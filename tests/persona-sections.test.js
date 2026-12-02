@@ -177,26 +177,30 @@ check('an unknown section in the data is ignored, not emitted', () => {
 console.log('\n3. traits (PT-04)...');
 
 const lib = (section, id) => findTrait(section, id).trait.text;
+const libLine = (section, id) => {
+    const { trait } = findTrait(section, id);
+    return `- ${trait.label}: ${trait.text}`;
+};
 
-check('a picked trait assembles its library text under the section heading', () => {
+check('a picked trait assembles as a character-sheet bullet under the section heading', () => {
     const out = assemblePersonaPrompt({ traits: { personality: [{ id: 'calm' }] } });
-    assert.strictEqual(out, `## Personality\n${lib('personality', 'calm')}`);
+    assert.strictEqual(out, `## Personality\n${libLine('personality', 'calm')}`);
 });
 
-check('traits join as one paragraph, in pick order, ahead of the own text', () => {
+check('traits join as a bullet list, in pick order, ahead of the own text', () => {
     const persona = {
         sections: { personality: 'Hums while thinking.' },
         traits: { personality: [{ id: 'curious' }, { id: 'calm' }] },
     };
     assert.strictEqual(
         sectionBody(persona, 'personality'),
-        `${lib('personality', 'curious')} ${lib('personality', 'calm')}\n\nHums while thinking.`,
+        `${libLine('personality', 'curious')}\n${libLine('personality', 'calm')}\n\nHums while thinking.`,
     );
 });
 
-check('a customised trait uses its own text, not the library', () => {
+check('a customised trait keeps its label and uses its own text, not the library', () => {
     const out = assemblePersonaPrompt({ traits: { speech: [{ id: 'terse', text: 'Never more than ten words.' }] } });
-    assert.strictEqual(out, '## Voice\nNever more than ten words.');
+    assert.strictEqual(out, '## Voice\n- Terse: Never more than ten words.');
 });
 
 check('blank customised text falls back to the library', () => {
@@ -207,14 +211,14 @@ check('blank customised text falls back to the library', () => {
 
 check('an unknown id is left out of the prompt but reported to the editor', () => {
     const persona = { traits: { personality: [{ id: 'no_such_trait' }, { id: 'calm' }] } };
-    assert.strictEqual(sectionBody(persona, 'personality'), lib('personality', 'calm'));
+    assert.strictEqual(sectionBody(persona, 'personality'), libLine('personality', 'calm'));
     const unknown = resolveTraits(persona, 'personality').find((t) => t.id === 'no_such_trait');
     assert.strictEqual(unknown.known, false);
 });
 
-check('an unknown id that was customised keeps working', () => {
+check('an unknown id that was customised keeps working without leaking its raw id', () => {
     const out = sectionBody({ traits: { personality: [{ id: 'gone_now', text: 'Whistles.' }] } }, 'personality');
-    assert.strictEqual(out, 'Whistles.');
+    assert.strictEqual(out, '- Whistles.');
 });
 
 check('a retired trait leaves the picker but still assembles', () => {
@@ -223,7 +227,7 @@ check('a retired trait leaves the picker but still assembles', () => {
     try {
         const offered = pickerGroups('personality').flatMap((g) => g.traits.map((t) => t.id));
         assert.ok(!offered.includes('calm'));
-        assert.strictEqual(sectionBody({ traits: { personality: [{ id: 'calm' }] } }, 'personality'), trait.text);
+        assert.strictEqual(sectionBody({ traits: { personality: [{ id: 'calm' }] } }, 'personality'), `- ${trait.label}: ${trait.text}`);
     } finally {
         delete trait.retired;
     }
@@ -291,6 +295,14 @@ check('the library covers exactly the trait sections, and general has none', () 
     assert.deepStrictEqual(Object.keys(TRAIT_LIBRARY).sort(), [...TRAIT_SECTION_IDS].sort());
     assert.ok(TRAIT_SECTION_IDS.every((id) => AUTHORED_SECTION_IDS.includes(id)));
     assert.ok(!TRAIT_SECTION_IDS.includes('general'));
+});
+
+check('labels and unquoted trait text use neutral third-person (no first-person user pronouns)', () => {
+    for (const t of allTraits) {
+        const unquotedText = t.text.replace(/'[^']*'/g, '');
+        assert.doesNotMatch(t.label, /\b(I|me|my|mine)\b/i, `first-person pronoun in label: ${t.id} (${t.label})`);
+        assert.doesNotMatch(unquotedText, /\b(I|me|my|mine)\b/i, `first-person pronoun in text: ${t.id} (${t.text})`);
+    }
 });
 
 console.log('\n' + '='.repeat(60));

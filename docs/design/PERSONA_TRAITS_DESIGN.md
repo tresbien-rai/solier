@@ -175,10 +175,13 @@ caller goes through. For each section, in the existing order:
 Both go under the section's existing `## Heading`. A section with neither still
 emits nothing.
 
-**Built (PT-04):** trait sentences joined into one paragraph (reads as a
-character description) rather than a bullet list (reads as a rule sheet). The
-assembled text read naturally when checked in the running app; revisit only if
-a live chat suggests otherwise.
+**Built (PT-04):** originally joined trait sentences into one paragraph.
+**Amended (2026-12-01):** traits now assemble as a character-sheet bullet list
+(`- Label: Text`) ahead of the section's custom paragraph, and all library text
+and labels use clipped third-person neutral (`"the user"`, never `"me"`) to
+match the v2 system prompt voice. Passing the label alongside the behavioural
+cue anchors the trait more clearly for the model and keeps multi-trait sections
+scannable; the editor's Prompt text preview renders the same list.
 
 **Stored data is read tolerantly** (`resolveTraits` in `js/persona-traits.js`),
 because a persona that fails to assemble is worse than one missing a trait:
