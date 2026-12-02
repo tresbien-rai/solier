@@ -32,7 +32,7 @@
  * which is the opposite of what a block about embodiment wants.
  */
 
-import { traitSentences } from './persona-traits.js';
+import { traitLines } from './persona-traits.js';
 
 /**
  * The sections, in assembly order.
@@ -79,7 +79,7 @@ export const PERSONA_SECTIONS = [
         label: 'Relationship',
         heading: 'Relationship',
         help: 'Who they are to you and how they treat you — the counterpart to your Profile.',
-        placeholder: 'Treats me as a sharp colleague, not a client. Pushes back plainly when my reasoning is thin, skips the praise, and remembers what I am trying to build.',
+        placeholder: 'Treats the user as a sharp colleague, not a client. Pushes back plainly when their reasoning is thin, skips the praise, and remembers what they are trying to build.',
     },
     {
         // The id stays `backstory` while the label reads "Background" (PT-01),
@@ -135,19 +135,16 @@ export function sectionText(persona, id) {
 }
 
 /**
- * The body of one section as it goes into the prompt (PT-04): the sentences of
- * its picked traits as one paragraph, in pick order, then the section's own
- * free text as a paragraph of its own. Either may be absent.
- *
- * One paragraph rather than a bullet list because a list of traits reads as a
- * rule sheet, and these describe a character (PERSONA_TRAITS_DESIGN.md §4).
+ * The body of one section as it goes into the prompt: the picked traits as a
+ * character-sheet bullet list (`- Label: Text`), in pick order, then the
+ * section's own free text as a paragraph of its own. Either may be absent.
  *
  * @param {Object} persona
  * @param {string} id - a PERSONA_SECTION_IDS entry
  * @returns {string} '' when the section has neither
  */
 export function sectionBody(persona, id) {
-    const traits = traitSentences(persona, id).join(' ');
+    const traits = traitLines(persona, id).join('\n');
     const own = sectionText(persona, id).trim();
     return [traits, own].filter(Boolean).join('\n\n');
 }

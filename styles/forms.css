@@ -2801,11 +2801,28 @@
 
 .trait-text { margin-bottom: 8px; }
 
-.trait-paragraph {
+.trait-list {
     margin: 0 0 6px;
+    padding-left: 16px;
     font-size: var(--text-sm);
-    line-height: 1.6;
+    line-height: 1.55;
     overflow-wrap: anywhere;
+}
+
+.trait-list-item { margin-bottom: 3px; }
+.trait-list-item:last-child { margin-bottom: 0; }
+.trait-list-item.is-editing { list-style: none; margin-left: -16px; }
+
+.trait-sentence-label {
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.trait-edit-label {
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-secondary);
+    margin-bottom: 4px;
 }
 
 .trait-sentence {

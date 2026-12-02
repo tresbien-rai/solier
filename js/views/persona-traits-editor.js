@@ -148,32 +148,31 @@ function tagsHTML(sec, traits) {
 }
 
 function textHTML(sec, traits) {
-    const chunks = [];
-    let run = [];
-    const flush = () => {
-        if (run.length) chunks.push(`<p class="trait-paragraph">${run.join(' ')}</p>`);
-        run = [];
-    };
+    const items = [];
     for (const t of traits) {
         if (!t.text) continue;
         const key = keyOf(sec, t.id);
+        const labelPrefix = t.known ? `<span class="trait-sentence-label">${escapeHtml(t.label)}:</span> ` : '';
         if (editing && editing.sec === sec && editing.id === t.id) {
-            flush();
             const pick = ((persona.traits || {})[sec] || []).find((p) => p.id === t.id);
             const value = pick && typeof pick.text === 'string' ? pick.text : t.text;
-            chunks.push(`<div class="trait-edit" data-trait-key="${escapeHtml(key)}">
-                <textarea class="trait-edit-field" rows="2" data-sec="${sec}" data-id="${escapeHtml(t.id)}"
-                          aria-label="${escapeHtml(t.label)} sentence">${escapeHtml(value)}</textarea>
-                <div class="trait-edit-bar">${editBarHTML(sec, t.id, value)}</div>
-            </div>`);
+            items.push(`<li class="trait-list-item is-editing">
+                <div class="trait-edit" data-trait-key="${escapeHtml(key)}">
+                    ${t.known ? `<div class="trait-edit-label">${escapeHtml(t.label)}:</div>` : ''}
+                    <textarea class="trait-edit-field" rows="2" data-sec="${sec}" data-id="${escapeHtml(t.id)}"
+                              aria-label="${escapeHtml(t.label)} sentence">${escapeHtml(value)}</textarea>
+                    <div class="trait-edit-bar">${editBarHTML(sec, t.id, value)}</div>
+                </div>
+            </li>`);
             continue;
         }
-        run.push(`<span class="trait-sentence${t.customised ? ' is-customised' : ''}" role="button" tabindex="0"`
+        items.push(`<li class="trait-list-item"><span class="trait-sentence${t.customised ? ' is-customised' : ''}" role="button" tabindex="0"`
             + ` data-trait-action="edit" data-sec="${sec}" data-id="${escapeHtml(t.id)}" data-trait-key="${escapeHtml(key)}"`
-            + ` title="${escapeHtml(t.label)}${t.customised ? ' (customised)' : ''}: click to edit">${escapeHtml(t.text)}</span>`);
+            + ` title="${escapeHtml(t.label)}${t.customised ? ' (customised)' : ''}: click to edit">${labelPrefix}${escapeHtml(t.text)}</span></li>`);
     }
-    flush();
-    return chunks.join('') || '<p class="trait-text-empty">No traits chosen yet — pick from the library above, or write in your own words below.</p>';
+    return items.length
+        ? `<ul class="trait-list">${items.join('')}</ul>`
+        : '<p class="trait-text-empty">No traits chosen yet — pick from the library above, or write in your own words below.</p>';
 }
 
 /** The status line under an open sentence: library text or customised, plus Reset and Done. */
