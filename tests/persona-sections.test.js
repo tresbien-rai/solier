@@ -23,6 +23,10 @@ import {
     PERSONA_SECTIONS,
     PERSONA_SECTION_IDS,
     AUTHORED_SECTION_IDS,
+    PERSONA_PROFILE_FIELDS,
+    PERSONA_PROFILE_FIELD_IDS,
+    profileBody,
+    profileFieldCount,
     assemblePersonaPrompt,
     filledSectionCount,
     sectionText,
@@ -303,6 +307,44 @@ check('labels and unquoted trait text use neutral third-person (no first-person 
         assert.doesNotMatch(t.label, /\b(I|me|my|mine)\b/i, `first-person pronoun in label: ${t.id} (${t.label})`);
         assert.doesNotMatch(unquotedText, /\b(I|me|my|mine)\b/i, `first-person pronoun in text: ${t.id} (${t.text})`);
     }
+});
+
+console.log('\n5. persona profile...');
+
+check('profile fields assemble as a bullet list ahead of Personality, omitting blank fields', () => {
+    const persona = {
+        profile: {
+            fullName: 'Dr. Clara Vance',
+            age: 'Late 30s',
+            gender: '   ',
+            appearance: 'Wire-rim glasses, wool coat.',
+        },
+        sections: { personality: 'Dry and unflappable.' },
+    };
+    const out = assemblePersonaPrompt(persona);
+    assert.strictEqual(
+        out,
+        '## Profile\n- Full name: Dr. Clara Vance\n- Age: Late 30s\n- Appearance: Wire-rim glasses, wool coat.\n\n## Personality\nDry and unflappable.',
+    );
+    assert.strictEqual(profileFieldCount(persona), 3);
+    assert.strictEqual(filledSectionCount(persona), 2);
+});
+
+check('profile custom notes assemble as a paragraph underneath the bullets', () => {
+    const out = profileBody({
+        profile: {
+            age: '28',
+            notes: 'Always carries a brass fountain pen.',
+        },
+    });
+    assert.strictEqual(out, '- Age: 28\n\nAlways carries a brass fountain pen.');
+});
+
+check('empty or whitespace-only profile emits nothing and ignores unknown keys', () => {
+    assert.strictEqual(profileBody({}), '');
+    assert.strictEqual(profileBody({ profile: { age: '  ', futureKey: 'ignored' } }), '');
+    assert.strictEqual(assemblePersonaPrompt({ profile: { age: '  ' } }), '');
+    assert.strictEqual(PERSONA_PROFILE_FIELD_IDS.length, PERSONA_PROFILE_FIELDS.length);
 });
 
 console.log('\n' + '='.repeat(60));

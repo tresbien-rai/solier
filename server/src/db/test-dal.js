@@ -62,7 +62,17 @@ try {
   if (JSON.stringify(fresh.traits) !== '{}') {
     throw new Error('a new persona should start with no traits');
   }
-  console.log('   ✓ Persona traits round-trip and survive a partial update');
+  if (JSON.stringify(fresh.profile) !== '{}') {
+    throw new Error('a new persona should start with an empty profile');
+  }
+  const prof = { fullName: 'Solier', age: 'Ageless', appearance: 'Warm amber eyes.' };
+  dal.updatePersona(persona.id, user.id, { profile: prof });
+  dal.updatePersona(persona.id, user.id, { name: 'Updated Assistant' });
+  const withProfile = dal.getPersonaById(persona.id, user.id);
+  if (JSON.stringify(withProfile.profile) !== JSON.stringify(prof)) {
+    throw new Error(`profile did not round-trip: ${JSON.stringify(withProfile.profile)}`);
+  }
+  console.log('   ✓ Persona traits & profile round-trip and survive a partial update');
 
   // Test conversation creation
   console.log('\n4. Testing conversation operations...');

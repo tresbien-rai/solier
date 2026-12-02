@@ -72,6 +72,12 @@ const MAX_TRAIT_PICKS = 64;
 const TRAIT_ID_PATTERN = /^[a-z0-9_]{1,64}$/;
 const MAX_TRAIT_TEXT = 2000;
 const MAX_TRAIT_TEXT_TOTAL = 24_000;
+// Persona profile fields (migration 018). Shared with routes/personas.js so an
+// import can never store a profile object that the next save would reject.
+const MAX_PROFILE_KEYS = 16;
+const MAX_PROFILE_KEY = 40;
+const MAX_PROFILE_VALUE = 4000;
+const MAX_PROFILE_TOTAL = 16_000;
 const MAX_EXPRESSIONS = 24;
 const MAX_EMOJI = 8;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // matches the avatar upload limit
@@ -230,6 +236,32 @@ function sanitizeTraits(raw) {
   return out;
 }
 
+/**
+ * Sanitize the persona profile fields of an imported bundle (migration 018).
+ * Tolerant and forward-compatible, like sections: unknown keys survive a
+ * round-trip while malformed values are skipped and total size is bounded.
+ *
+ * @param {unknown} raw
+ * @returns {Object} field id -> text
+ */
+function sanitizeProfile(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  let total = 0;
+  for (const key of Object.keys(raw)) {
+    if (Object.keys(out).length >= MAX_PROFILE_KEYS) break;
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    if (typeof key !== 'string' || key.length > MAX_PROFILE_KEY) continue;
+    if (typeof raw[key] !== 'string') continue;
+    const value = str(raw[key], MAX_PROFILE_VALUE);
+    if (!value) continue;
+    if (total + value.length > MAX_PROFILE_TOTAL) break;
+    total += value.length;
+    out[key] = value;
+  }
+  return out;
+}
+
 function validateBundle(bundle) {
   if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle)) {
     throw AppError.validation(`Not a valid ${config.brand} bundle`);
@@ -283,6 +315,7 @@ function validateBundle(bundle) {
       systemPrompt: str(src.systemPrompt, MAX_SYSTEM_PROMPT),
       sections: sanitizeSections(src.sections),
       traits: sanitizeTraits(src.traits),
+      profile: sanitizeProfile(src.profile),
       expressions,
     },
     avatar,
@@ -302,4 +335,8 @@ module.exports = {
   TRAIT_ID_PATTERN,
   MAX_TRAIT_TEXT,
   MAX_TRAIT_TEXT_TOTAL,
+  MAX_PROFILE_KEYS,
+  MAX_PROFILE_KEY,
+  MAX_PROFILE_VALUE,
+  MAX_PROFILE_TOTAL,
 };

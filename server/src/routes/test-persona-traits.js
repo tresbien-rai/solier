@@ -14,7 +14,7 @@
  */
 
 const assert = require('node:assert');
-const { validatePersonaTraits } = require('./personas');
+const { validatePersonaTraits, validatePersonaProfile } = require('./personas');
 const { validateBundle, BUNDLE_FORMAT, BUNDLE_VERSION, BUNDLE_KIND_PERSONA } = require('../utils/personaBundle');
 
 console.log('='.repeat(60));
@@ -140,6 +140,27 @@ check('a __proto__ section key is ignored on import', () => {
 check('nonsense in place of the traits object imports as no traits', () => {
   assert.deepStrictEqual(validateBundle(bundle({ traits: 'calm' })).persona.traits, {});
   assert.deepStrictEqual(validateBundle(bundle({ traits: [1, 2] })).persona.traits, {});
+});
+
+console.log('\n3. persona profile validation & bundle import...');
+
+check('validatePersonaProfile trims values, drops blanks, and keeps filled fields', () => {
+  const out = validatePersonaProfile({ fullName: '  Solier  ', age: '   ', appearance: 'Amber eyes.' });
+  assert.deepStrictEqual(out, { fullName: 'Solier', appearance: 'Amber eyes.' });
+});
+
+check('validatePersonaProfile rejects non-objects, non-string values, and oversized fields', () => {
+  assert.throws(() => validatePersonaProfile('nope'), /must be an object/);
+  assert.throws(() => validatePersonaProfile([]), /must be an object/);
+  assert.throws(() => validatePersonaProfile({ age: 28 }), /must be a string/);
+  assert.throws(() => validatePersonaProfile({ appearance: 'x'.repeat(4001) }), /4000 characters/);
+});
+
+check('bundle import sanitizes profile fields tolerantly and ignores __proto__', () => {
+  const rawProfile = JSON.parse('{"__proto__": "bad", "fullName": "  Clara  ", "age": 30, "appearance": "Glasses."}');
+  const out = validateBundle(bundle({ profile: rawProfile })).persona.profile;
+  assert.deepStrictEqual(out, { fullName: 'Clara', appearance: 'Glasses.' });
+  assert.strictEqual(Object.getPrototypeOf(out), Object.prototype);
 });
 
 console.log('\n' + '='.repeat(60));

@@ -22,7 +22,14 @@ import {
     personaAvatarHTML, createPersona, applyPersonaModelSettings, hydratePersonas,
 } from '../persona-helpers.js';
 import { savePersonas, autoSaveSettings } from '../settings-store.js';
-import { PERSONA_SECTIONS, AUTHORED_SECTION_IDS, sectionText } from '../persona-sections.js';
+import {
+    PERSONA_SECTIONS,
+    AUTHORED_SECTION_IDS,
+    PERSONA_PROFILE_FIELDS,
+    sectionText,
+    profileFieldValue,
+    profileFieldCount,
+} from '../persona-sections.js';
 import { wireTraitEditor, syncTraitEditors } from './persona-traits-editor.js';
 import { renderConversationList, renderConversation, startNewConversation } from './chats.js';
 import { setActiveConversation, forgetConversationDraft } from '../active-conversation.js';
@@ -409,6 +416,7 @@ async function exportPersona(personaId, opts = {}) {
                 systemPrompt: persona.systemPrompt || '',
                 sections: persona.sections || {},
                 traits: persona.traits || {},
+                profile: persona.profile || {},
                 avatar,
                 expressions,
             },
@@ -503,14 +511,43 @@ function showPersonaCardMenu(anchorEl, personaId) {
 
 /** True once the fields exist, so a repaint sets values instead of rebuilding. */
 let sectionFieldsBuilt = false;
+/** Track which persona id last synced the Profile disclosure open state. */
+let lastProfilePersonaId = null;
 
 /** The textarea for one section id. */
 function sectionField(id) {
     return document.getElementById(`personaSection_${id}`);
 }
 
+/** The input/textarea for one profile field id. */
+function profileFieldEl(id) {
+    return document.getElementById(`personaProfile_${id}`);
+}
+
+/** Update the collapsible Profile header summary count from current DOM values. */
+function updatePersonaProfileMeta(count) {
+    const meta = document.getElementById('personaProfileMeta');
+    if (!meta) return;
+    if (count === 0) {
+        meta.textContent = 'Optional — full name, age, gender, identity, language, appearance';
+        meta.classList.remove('has-values');
+    } else {
+        meta.textContent = count === 1 ? '1 field' : `${count} fields`;
+        meta.classList.add('has-values');
+    }
+}
+
+function countDomProfileFields() {
+    let n = 0;
+    for (const f of PERSONA_PROFILE_FIELDS) {
+        const el = profileFieldEl(f.id);
+        if (el && el.value.trim()) n++;
+    }
+    return n;
+}
+
 /**
- * Build the section textareas once.
+ * Build the collapsible Profile disclosure and the five section textareas once.
  *
  * Rebuilding on every sync would destroy the caret mid-word, the same trap the
  * Profile view avoids — so this runs once and `syncPersonaSectionFields` only
@@ -519,12 +556,48 @@ function sectionField(id) {
 function buildPersonaSectionFields() {
     const host = elements.personaSectionFields;
     if (!host) return;
+
+    const profileFieldsMarkup = PERSONA_PROFILE_FIELDS.map((field) => {
+        const fid = escapeHtml(field.id);
+        const spanClass = field.width === 'full' ? ' persona-profile-field-full' : '';
+        const titleAttr = field.hint ? ` title="${escapeHtml(field.hint)}"` : '';
+        const control = field.type === 'textarea'
+            ? `<div class="textarea-resizable">
+                    <textarea id="personaProfile_${fid}" class="persona-profile-input"
+                              data-profile-field="${fid}" rows="${field.rows || 2}"
+                              placeholder="${escapeHtml(field.placeholder)}"></textarea>
+                    <div class="textarea-resize-handle" aria-hidden="true" title="Drag to resize"></div>
+               </div>`
+            : `<input type="text" id="personaProfile_${fid}" class="persona-profile-input"
+                      data-profile-field="${fid}" placeholder="${escapeHtml(field.placeholder)}"${titleAttr}>`;
+        return `
+            <div class="persona-profile-field${spanClass}">
+                <label for="personaProfile_${fid}"${titleAttr}>${escapeHtml(field.label)}</label>
+                ${control}
+            </div>`;
+    }).join('');
+
+    const profileBlock = `
+        <details class="persona-profile-disclosure" id="personaProfileDisclosure">
+            <summary class="persona-profile-summary">
+                <span class="persona-profile-summary-main">
+                    <span class="persona-profile-chevron" aria-hidden="true">▸</span>
+                    <span class="persona-profile-title">Profile</span>
+                </span>
+                <span class="persona-profile-meta" id="personaProfileMeta">Optional — full name, age, gender, identity, language, appearance</span>
+            </summary>
+            <div class="persona-profile-body">
+                <p class="help-text">Optional character details sent at the top of the prompt — useful for tying the persona to its avatar and cultural lens. Empty fields are left out.</p>
+                <div class="persona-profile-grid">${profileFieldsMarkup}</div>
+            </div>
+        </details>`;
+
     // Each section (PT-05): its picked traits as tags, then one panel holding
-    // the section's Prompt text — the trait sentences as assembled — with the
+    // the section's Prompt text — the trait lines as assembled — with the
     // section's own textarea underneath as its next paragraph. The tags and
-    // sentences are rendered by views/persona-traits-editor.js into the two
+    // lines are rendered by views/persona-traits-editor.js into the two
     // `data-trait-*` containers; the textarea stays here, untouched by it.
-    host.innerHTML = AUTHORED_SECTION_IDS.map((id) => {
+    const sectionsMarkup = AUTHORED_SECTION_IDS.map((id) => {
         const section = PERSONA_SECTIONS.find((s) => s.id === id);
         const sid = escapeHtml(id);
         return `
@@ -545,10 +618,16 @@ function buildPersonaSectionFields() {
             </div>`;
     }).join('');
 
-    // One delegated listener rather than five: the fields never change identity,
-    // but delegation keeps this correct if the vocabulary grows.
+    host.innerHTML = profileBlock + sectionsMarkup;
+
+    // One delegated listener for both profile fields and section textareas.
     host.addEventListener('input', (e) => {
-        if (e.target.dataset.sectionId) autoSaveSettings();
+        if (e.target.dataset.profileField) {
+            updatePersonaProfileMeta(countDomProfileFields());
+            autoSaveSettings();
+        } else if (e.target.dataset.sectionId) {
+            autoSaveSettings();
+        }
     });
     wireTraitEditor(host);
     // The handles this just rendered are inert until wired. Built once, so
@@ -558,7 +637,7 @@ function buildPersonaSectionFields() {
 }
 
 /**
- * Reflect a persona's sections into the editor fields.
+ * Reflect a persona's profile and sections into the editor fields.
  *
  * Skips whichever field currently has focus. Every other field in this editor
  * is written unconditionally on repaint, which is fine because a repaint does
@@ -570,6 +649,21 @@ function buildPersonaSectionFields() {
 export function syncPersonaSectionFields(persona) {
     if (!elements.personaSectionFields) return;
     if (!sectionFieldsBuilt) buildPersonaSectionFields();
+
+    for (const f of PERSONA_PROFILE_FIELDS) {
+        const el = profileFieldEl(f.id);
+        if (!el || el === document.activeElement) continue;
+        el.value = persona ? profileFieldValue(persona, f.id) : '';
+    }
+    const filledCount = persona ? profileFieldCount(persona) : 0;
+    updatePersonaProfileMeta(filledCount);
+    const pid = persona ? persona.id : null;
+    if (pid !== lastProfilePersonaId) {
+        lastProfilePersonaId = pid;
+        const disclosure = document.getElementById('personaProfileDisclosure');
+        if (disclosure) disclosure.open = filledCount > 0;
+    }
+
     for (const id of AUTHORED_SECTION_IDS) {
         const field = sectionField(id);
         if (!field || field === document.activeElement) continue;

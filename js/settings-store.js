@@ -28,7 +28,7 @@ import { displayError } from './components/errors.js';
 // The pure vocabulary leaf. Deliberately NOT views/personas.js, which owns the
 // rendering side: that module already imports this one, and importing it back
 // would be the dependency cycle docs/design/REFACTOR_PLAN.md rule 3 forbids.
-import { AUTHORED_SECTION_IDS } from './persona-sections.js';
+import { AUTHORED_SECTION_IDS, PERSONA_PROFILE_FIELD_IDS } from './persona-sections.js';
 
 /**
  * Keep the active fixed persona's pin pointing at the layer's current model.
@@ -64,6 +64,7 @@ export function savePersonas() {
             systemPrompt: p.systemPrompt,
             sections: p.sections || {},
             traits: p.traits || {},
+            profile: p.profile || {},
             prefill: p.prefill,
             // avatarFilename is INTENTIONALLY omitted. It's owned by the avatar
             // endpoints (POST/DELETE /api/personas/:id/avatar) — including it
@@ -154,8 +155,30 @@ export function saveAllSettingsFromUI() {
         persona.roleLabel = elements.personaRoleLabel.value.trim();
         persona.systemPrompt = elements.systemPrompt.value;
         persona.sections = readPersonaSectionFields();
+        persona.profile = readPersonaProfileFields(persona.profile);
         persona.updatedAt = Date.now();
     }
+}
+
+/**
+ * Read the persona editor's Profile fields into a profile object.
+ * Empty fields are omitted so untouched personas stay `{}`.
+ * If the editor fields haven't been built yet, returns `existing` untouched.
+ * @param {Object} [existing]
+ * @returns {Object} field id -> text
+ */
+function readPersonaProfileFields(existing) {
+    if (!document.getElementById(`personaProfile_${PERSONA_PROFILE_FIELD_IDS[0]}`)) {
+        return existing || {};
+    }
+    const out = {};
+    for (const id of PERSONA_PROFILE_FIELD_IDS) {
+        const field = document.getElementById(`personaProfile_${id}`);
+        if (!field) continue;
+        const value = field.value.trim();
+        if (value) out[id] = value;
+    }
+    return out;
 }
 
 /**
