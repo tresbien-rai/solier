@@ -27,6 +27,10 @@ const {
   TRAIT_ID_PATTERN,
   MAX_TRAIT_TEXT: TRAIT_TEXT_MAX,
   MAX_TRAIT_TEXT_TOTAL: TRAIT_TEXT_TOTAL_MAX,
+  MAX_PROFILE_KEYS: PROFILE_MAX_KEYS,
+  MAX_PROFILE_KEY: PROFILE_KEY_MAX,
+  MAX_PROFILE_VALUE: PROFILE_VALUE_MAX,
+  MAX_PROFILE_TOTAL: PROFILE_TOTAL_MAX,
 } = require('../utils/personaBundle');
 const {
   AVATARS_DIR,
@@ -188,6 +192,47 @@ function validatePersonaTraits(traits) {
 }
 
 /**
+ * Validate the persona `profile` object (migration 018) and return it
+ * normalized (trimmed, empty values omitted). Shape and size only, like
+ * `sections`: the client owns the field vocabulary (js/persona-sections.js).
+ *
+ * @param {unknown} profile
+ * @returns {Object}
+ */
+function validatePersonaProfile(profile) {
+  if (typeof profile !== 'object' || Array.isArray(profile) || profile === null) {
+    throw AppError.validation('profile must be an object');
+  }
+  const keys = Object.keys(profile);
+  if (keys.length > PROFILE_MAX_KEYS) {
+    throw AppError.validation(`A persona profile may have at most ${PROFILE_MAX_KEYS} fields`);
+  }
+  const out = {};
+  let total = 0;
+  for (const key of keys) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    if (key.length > PROFILE_KEY_MAX) {
+      throw AppError.validation('A profile field name is too long');
+    }
+    const raw = profile[key];
+    if (typeof raw !== 'string') {
+      throw AppError.validation('Each profile field must be a string');
+    }
+    const value = raw.trim();
+    if (!value) continue;
+    if (value.length > PROFILE_VALUE_MAX) {
+      throw AppError.validation(`Each profile field must be ${PROFILE_VALUE_MAX} characters or fewer`);
+    }
+    total += value.length;
+    out[key] = value;
+  }
+  if (total > PROFILE_TOTAL_MAX) {
+    throw AppError.validation(`The persona profile is too long (limit ${PROFILE_TOTAL_MAX} characters)`);
+  }
+  return out;
+}
+
+/**
  * Format a persona record for API response
  * Converts snake_case DB fields to camelCase
  * @param {Object} persona - Persona record from DAL (with parsed JSON fields)
@@ -203,6 +248,7 @@ function formatPersona(persona) {
     systemPrompt: persona.system_prompt,
     sections: persona.sections || {},
     traits: persona.traits || {},
+    profile: persona.profile || {},
     prefill: persona.prefill,
     avatarFilename: persona.avatar_filename,
     expressions: persona.expressions,
@@ -259,7 +305,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
  * Creates a persona linked to the authenticated user.
  */
 router.post('/', asyncHandler(async (req, res) => {
-  const { name, tagline, roleLabel, systemPrompt, sections, traits, prefill, expressions, modelConfig } = req.body;
+  const { name, tagline, roleLabel, systemPrompt, sections, traits, profile, prefill, expressions, modelConfig } = req.body;
 
   if (!name || typeof name !== 'string' || name.trim() === '') {
     throw AppError.validation('Name is required');
@@ -270,6 +316,7 @@ router.post('/', asyncHandler(async (req, res) => {
   }
   if (sections !== undefined) validatePersonaSections(sections);
   const cleanTraits = traits === undefined ? undefined : validatePersonaTraits(traits);
+  const cleanProfile = profile === undefined ? undefined : validatePersonaProfile(profile);
   if (prefill !== undefined && typeof prefill !== 'string') {
     throw AppError.validation('prefill must be a string');
   }
@@ -287,6 +334,7 @@ router.post('/', asyncHandler(async (req, res) => {
     systemPrompt,
     sections,
     traits: cleanTraits,
+    profile: cleanProfile,
     prefill,
     expressions,
     modelConfig,
@@ -320,6 +368,7 @@ router.post('/import', express.json({ limit: '32mb' }), asyncHandler(async (req,
     systemPrompt: incoming.systemPrompt,
     sections: incoming.sections,
     traits: incoming.traits,
+    profile: incoming.profile,
     prefill: '',
     expressions: incoming.expressions,
     modelConfig: {}, // shared mode; never inherit a pin or toolsEnabled
@@ -374,7 +423,7 @@ router.post('/import', express.json({ limit: '32mb' }), asyncHandler(async (req,
  * Updates persona (only if owned by user) and bumps updatedAt.
  */
 router.put('/:id', asyncHandler(async (req, res) => {
-  const { name, tagline, roleLabel, systemPrompt, sections, traits, prefill, avatarFilename, expressions, modelConfig } = req.body;
+  const { name, tagline, roleLabel, systemPrompt, sections, traits, profile, prefill, avatarFilename, expressions, modelConfig } = req.body;
   const updateData = {};
 
   if (name !== undefined) {
@@ -400,6 +449,9 @@ router.put('/:id', asyncHandler(async (req, res) => {
   }
   if (traits !== undefined) {
     updateData.traits = validatePersonaTraits(traits);
+  }
+  if (profile !== undefined) {
+    updateData.profile = validatePersonaProfile(profile);
   }
   if (prefill !== undefined) {
     if (typeof prefill !== 'string') {
@@ -481,3 +533,4 @@ router.delete('/:id', asyncHandler(async (req, res) => {
 module.exports = router;
 // For server/src/routes/test-persona-traits.js.
 module.exports.validatePersonaTraits = validatePersonaTraits;
+module.exports.validatePersonaProfile = validatePersonaProfile;

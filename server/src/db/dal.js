@@ -141,14 +141,14 @@ function getPersonaById(personaId, userId) {
  * @param {Object} data - Persona data
  * @returns {Object} The created persona record
  */
-function createPersona(userId, { name, tagline, roleLabel, systemPrompt, sections, traits, prefill, avatarFilename, expressions, modelConfig }) {
+function createPersona(userId, { name, tagline, roleLabel, systemPrompt, sections, traits, profile, prefill, avatarFilename, expressions, modelConfig }) {
   const db = getDb();
   const id = generateId();
   const timestamp = now();
 
   const stmt = db.prepare(`
-    INSERT INTO personas (id, user_id, name, tagline, role_label, system_prompt, sections, traits, prefill, avatar_filename, expressions, model_config, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO personas (id, user_id, name, tagline, role_label, system_prompt, sections, traits, profile, prefill, avatar_filename, expressions, model_config, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   stmt.run(
@@ -160,6 +160,7 @@ function createPersona(userId, { name, tagline, roleLabel, systemPrompt, section
     systemPrompt || '',
     JSON.stringify(sections || {}),
     JSON.stringify(traits || {}),
+    JSON.stringify(profile || {}),
     prefill || '',
     avatarFilename || '',
     JSON.stringify(expressions || {}),
@@ -210,6 +211,10 @@ function updatePersona(personaId, userId, data) {
   if (data.traits !== undefined) {
     updates.push('traits = ?');
     values.push(JSON.stringify(data.traits || {}));
+  }
+  if (data.profile !== undefined) {
+    updates.push('profile = ?');
+    values.push(JSON.stringify(data.profile || {}));
   }
   if (data.prefill !== undefined) {
     updates.push('prefill = ?');
@@ -304,6 +309,8 @@ function parsePersonaJson(persona) {
     // PT-04. Same tolerance, same reason: an unreadable traits column reads
     // as "nothing picked", and the persona still assembles from its text.
     traits: parsePersonaObjectColumn(persona.traits),
+    // Optional character-sheet profile fields (migration 018).
+    profile: parsePersonaObjectColumn(persona.profile),
   };
 }
 

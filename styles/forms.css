@@ -2716,6 +2716,102 @@
     margin-bottom: 14px;
 }
 
+/* Collapsible Persona Profile block (full name, age, gender, identity, language, appearance). */
+.persona-profile-disclosure {
+    margin-bottom: 22px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--bg-tertiary);
+}
+
+.persona-profile-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 10px 12px;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.persona-profile-summary::-webkit-details-marker { display: none; }
+
+.persona-profile-summary-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.persona-profile-chevron {
+    display: inline-block;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    transition: transform 0.15s ease;
+}
+
+.persona-profile-disclosure[open] .persona-profile-chevron {
+    transform: rotate(90deg);
+}
+
+.persona-profile-title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.persona-profile-meta {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.persona-profile-meta.has-values {
+    color: var(--accent);
+    font-weight: 500;
+}
+
+.persona-profile-body {
+    padding: 0 12px 12px;
+    border-top: 1px solid var(--border-color);
+}
+
+.persona-profile-body > .help-text {
+    margin: 10px 0 12px;
+}
+
+.persona-profile-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+}
+
+.persona-profile-field {
+    min-width: 0;
+}
+
+.persona-profile-field-full {
+    grid-column: 1 / -1;
+}
+
+.persona-profile-field > label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.persona-profile-field .textarea-resizable {
+    margin-bottom: 0;
+}
+
+@media (max-width: 600px) {
+    .persona-profile-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 /* Each section (PT-05): label, help, trait tags, then one panel holding the
    Prompt text and the section's own textarea. The break between sections
    comes from the section block, not the fields inside it. */

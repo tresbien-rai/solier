@@ -44,6 +44,7 @@ export async function createPersona(name = CONFIG.defaults.assistantName) {
         systemPrompt: created.systemPrompt || '',
         sections: (created.sections && typeof created.sections === 'object') ? created.sections : {},
         traits: (created.traits && typeof created.traits === 'object') ? created.traits : {},
+        profile: (created.profile && typeof created.profile === 'object') ? created.profile : {},
         prefill: created.prefill || '',
         avatarFilename: created.avatarFilename || '',
         expressions: (created.expressions && typeof created.expressions === 'object')
@@ -122,6 +123,7 @@ export function hydratePersonas(personas) {
             // PT-04: the ready-made traits picked per section, assembled
             // ahead of each section's own text (js/persona-traits.js).
             traits: (p.traits && typeof p.traits === 'object') ? p.traits : {},
+            profile: (p.profile && typeof p.profile === 'object') ? p.profile : {},
             prefill: p.prefill || '',
             avatarFilename: p.avatarFilename || '',
             expressions,

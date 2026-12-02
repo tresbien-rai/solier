@@ -35,6 +35,109 @@
 import { traitLines } from './persona-traits.js';
 
 /**
+ * Optional character-sheet profile fields, assembled into `## Profile` at the
+ * very top of `<main_persona>` (ahead of Personality). Every field is optional;
+ * blank fields are omitted, and an empty profile emits no heading at all.
+ */
+export const PERSONA_PROFILE_FIELDS = [
+    {
+        id: 'fullName',
+        label: 'Full name',
+        width: 'half',
+        type: 'text',
+        placeholder: 'e.g., Solier, Dr. Clara Vance',
+    },
+    {
+        id: 'age',
+        label: 'Age',
+        width: 'half',
+        type: 'text',
+        placeholder: 'e.g., 28, late 30s, ageless',
+    },
+    {
+        id: 'gender',
+        label: 'Gender / Sex',
+        width: 'half',
+        type: 'text',
+        placeholder: 'e.g., Woman (she/her), Male, Non-binary',
+    },
+    {
+        id: 'identity',
+        label: 'Identity',
+        width: 'half',
+        type: 'text',
+        hint: 'Species, nature, nationality, or what they are.',
+        placeholder: 'e.g., Human, Android, Talking black cat',
+    },
+    {
+        id: 'language',
+        label: 'Language & culture',
+        width: 'full',
+        type: 'text',
+        placeholder: 'e.g., Speaks English with occasional Korean idioms; Seoul café sensibility',
+    },
+    {
+        id: 'appearance',
+        label: 'Appearance',
+        width: 'full',
+        type: 'textarea',
+        rows: 2,
+        placeholder: 'Visual details matching their avatar — e.g., Warm amber eyes, ink-stained fingers, oversized cream cardigan',
+    },
+    {
+        id: 'notes',
+        label: 'Custom notes',
+        width: 'full',
+        type: 'textarea',
+        rows: 2,
+        isNotes: true,
+        placeholder: 'Anything else about who they are — height, voice pitch, custom key-value lines…',
+    },
+];
+
+/** Every profile field id, for validation and DOM reading. */
+export const PERSONA_PROFILE_FIELD_IDS = PERSONA_PROFILE_FIELDS.map((f) => f.id);
+
+/**
+ * The trimmed value of one profile field.
+ * @param {Object} persona
+ * @param {string} id - a PERSONA_PROFILE_FIELD_IDS entry
+ * @returns {string}
+ */
+export function profileFieldValue(persona, id) {
+    const profile = (persona && persona.profile) || {};
+    return typeof profile[id] === 'string' ? profile[id].trim() : '';
+}
+
+/**
+ * How many profile fields have non-empty values.
+ * @param {Object} persona
+ * @returns {number}
+ */
+export function profileFieldCount(persona) {
+    return PERSONA_PROFILE_FIELDS.filter((f) => profileFieldValue(persona, f.id)).length;
+}
+
+/**
+ * The body of `## Profile` as it goes into the prompt: `- Label: Value` bullets
+ * for filled fields in vocabulary order, followed by `notes` as its own
+ * paragraph if present. Returns '' when nothing is filled.
+ * @param {Object} persona
+ * @returns {string}
+ */
+export function profileBody(persona) {
+    const lines = [];
+    let notes = '';
+    for (const field of PERSONA_PROFILE_FIELDS) {
+        const value = profileFieldValue(persona, field.id);
+        if (!value) continue;
+        if (field.isNotes) notes = value;
+        else lines.push(`- ${field.label}: ${value}`);
+    }
+    return [lines.join('\n'), notes].filter(Boolean).join('\n\n');
+}
+
+/**
  * The sections, in assembly order.
  *
  * Order is deliberate: the behaviour-shaping parts come first and Background
@@ -169,6 +272,8 @@ export function sectionBody(persona, id) {
  */
 export function assemblePersonaPrompt(persona) {
     const parts = [];
+    const profile = profileBody(persona);
+    if (profile) parts.push(`## Profile\n${profile}`);
     for (const section of PERSONA_SECTIONS) {
         const text = sectionBody(persona, section.id);
         if (!text) continue;
@@ -178,11 +283,12 @@ export function assemblePersonaPrompt(persona) {
 }
 
 /**
- * How many sections a persona has actually filled, with traits or text.
+ * How many sections a persona has actually filled, with profile fields, traits, or text.
  * Used by the editor to decide whether to show the scaffolding expanded.
  * @param {Object} persona
  * @returns {number}
  */
 export function filledSectionCount(persona) {
-    return PERSONA_SECTIONS.filter((s) => sectionBody(persona, s.id)).length;
+    const profileCount = profileBody(persona) ? 1 : 0;
+    return profileCount + PERSONA_SECTIONS.filter((s) => sectionBody(persona, s.id)).length;
 }

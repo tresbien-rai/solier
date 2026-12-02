@@ -150,8 +150,10 @@ try {
   // 016: persona traits (PT-04). An existing persona arrives with nothing
   // picked and its own text untouched, so it assembles exactly as before.
   check('016_persona_traits applied', applied.includes('016_persona_traits'));
+  check('018_persona_profile applied', applied.includes('018_persona_profile'));
   const legacyRow = db.prepare('SELECT * FROM personas WHERE id = ?').get(legacyPersona);
   check('personas.traits column added, defaulting to {}', legacyRow.traits === '{}');
+  check('personas.profile column added, defaulting to {}', legacyRow.profile === '{}');
   check('an existing persona keeps its prompt and sections', legacyRow.system_prompt === 'You are helpful.' && legacyRow.sections === '{}');
   check('existing chats default to NULL (inherit)',
     db.prepare('SELECT tools_enabled FROM conversations WHERE id = ?').get(cP1).tools_enabled === null);

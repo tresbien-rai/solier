@@ -48,6 +48,10 @@ CREATE TABLE IF NOT EXISTS personas (
     -- vocabulary and assembly; the server only checks shape and size.
     -- Added to existing databases by migration 016.
     traits          TEXT DEFAULT '{}',
+    -- Optional character-sheet profile fields (fullName, age, gender, identity,
+    -- language, appearance, notes), JSON. Empty keys are omitted on assembly.
+    -- Added to existing databases by migration 018.
+    profile         TEXT DEFAULT '{}',
     prefill         TEXT DEFAULT '',
     avatar_filename TEXT DEFAULT '',
     expressions     TEXT DEFAULT '{}',   -- JSON: { "happy": { "emoji": "😊", "imageKey": "..." }, ... }
