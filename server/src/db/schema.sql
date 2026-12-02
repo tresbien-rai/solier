@@ -188,8 +188,6 @@ CREATE INDEX IF NOT EXISTS idx_user_files_user_id ON user_files(user_id);
 -- `Tessera/Chats/<conversationId>/`. Mirrors user_files but scoped to a
 -- conversation. New table => created by CREATE TABLE IF NOT EXISTS on boot; no
 -- migration needed (user_files/WR-02b precedent).
--- `last_touched_turn` is reserved for FC-03 (recency-scoped live injection); it
--- is written now so no later migration is needed, and stays NULL until FC-03.
 CREATE TABLE IF NOT EXISTS conversation_files (
     id                TEXT PRIMARY KEY,
     conversation_id   TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -197,7 +195,6 @@ CREATE TABLE IF NOT EXISTS conversation_files (
     mime_type         TEXT DEFAULT '',
     size_bytes        INTEGER DEFAULT 0,
     drive_file_id     TEXT DEFAULT '',
-    last_touched_turn INTEGER,
     inject_mode       TEXT,             -- context toggle (CT-01): NULL/'auto' = recency window, 'pin' = every turn, 'mute' = never (migration 010 backfills old DBs)
     created_at        INTEGER NOT NULL
 );

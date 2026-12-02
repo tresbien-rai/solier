@@ -69,6 +69,13 @@ try {
       system_prompt TEXT DEFAULT '',
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
     );
+    -- Legacy conversation_files shape with unused last_touched_turn (dropped in 019).
+    CREATE TABLE conversation_files (
+      id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, filename TEXT NOT NULL,
+      mime_type TEXT DEFAULT '', size_bytes INTEGER DEFAULT 0,
+      drive_file_id TEXT DEFAULT '', last_touched_turn INTEGER,
+      created_at INTEGER NOT NULL
+    );
   `);
 
   // --- Seed legacy data -----------------------------------------------------
@@ -154,6 +161,9 @@ try {
   const legacyRow = db.prepare('SELECT * FROM personas WHERE id = ?').get(legacyPersona);
   check('personas.traits column added, defaulting to {}', legacyRow.traits === '{}');
   check('personas.profile column added, defaulting to {}', legacyRow.profile === '{}');
+  check('019_drop_last_touched_turn applied', applied.includes('019_drop_last_touched_turn'));
+  const cfCols = db.prepare('PRAGMA table_info(conversation_files)').all().map(c => c.name);
+  check('conversation_files.last_touched_turn dropped', !cfCols.includes('last_touched_turn'));
   check('an existing persona keeps its prompt and sections', legacyRow.system_prompt === 'You are helpful.' && legacyRow.sections === '{}');
   check('existing chats default to NULL (inherit)',
     db.prepare('SELECT tools_enabled FROM conversations WHERE id = ?').get(cP1).tools_enabled === null);
