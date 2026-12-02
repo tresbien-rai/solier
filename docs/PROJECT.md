@@ -58,6 +58,14 @@ How we work (branches, verification, merging, wrap-up) lives in
 > `Before`/`After` toggle, `+ Add block` / `Remove block` custom blocks in both layers,
 > cross-layer `Persona prompt`, fixed file-drop overlay conflict during drag-and-drop, and
 > simplified Automation settings copy (`Auto-name chats`, `Avatar expression system`).
+> 2026-12-01: shipped persona trait library v2 & character-sheet list assembly (#251, all 171
+> traits rewritten in clipped third-person neutral `"the user"`, 20 new traits added, Voice
+> seeds removed, `uses_nicknames` in Behaviour, `- Label: Text` assembly & editor preview),
+> optional Persona Profile section (#252, migration 018 `personas.profile`, collapsible editor
+> disclosure for Full name/Age/Gender/Identity/Language & culture/Appearance/Custom notes,
+> `## Profile` ahead of Personality, `.tessera` bundle support), cause-specific Google Drive
+> error wording & 404-tolerant file delete/trash (#253), and dropped unused
+> `conversation_files.last_touched_turn` column (#254, migration 019).
 
 ---
 
@@ -245,7 +253,7 @@ the persona prompt instead of complementing it. Don't rebuild it.
 **System layer** (server-side, `prompts/presets.js` + `prompts/tessera.js`, cached prefix), default order (DF-02 / DF-04):
 
 1. `orientation` — `<operating_environment>`: what Solier is and `<tool_trail>` mechanics, without imposing generic-assistant rules onto quirky/RP personas.
-2. `persona` — `<main_persona>` auto-wrapping `# Persona: {{char}}` + the persona's assembled prompt from six sections (`js/persona-sections.js`: Personality, Voice, Expertise, Relationship, Background, General guidance; picked traits from `js/persona-traits.js` ahead of free-text). Switchable to the Message Layer via presets.
+2. `persona` — `<main_persona>` auto-wrapping `# Persona: {{char}}` + optional `## Profile` character-sheet fields (`Full name`, `Age`, `Gender / Sex`, `Identity`, `Language & culture`, `Appearance`, `Custom notes`) + the persona's assembled prompt from six sections (`js/persona-sections.js`: Personality, Voice, Expertise, Relationship, Background, General guidance; picked traits from `js/persona-traits.js` as `- Label: Text` bullets ahead of free-text). Switchable to the Message Layer via presets.
 3. `capabilities` — protected `<capabilities>` sub-layer wrapping whichever capabilities are active for this request (`## Workspace & Project`, `## File Tools` only when `toolsEnabled === true`, `## Scratchpad` when active, `## Avatar Expressions` when persona has expressions and aux expressions is off). Omitted completely when none are active; movable in order, server-managed wording.
 
 **Message layer** (assembled per request, never persisted):
@@ -309,7 +317,8 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Tool trail in history | ✅ live-verified | TT-01…03, #214–#216, #218 | `TOOL_TRAIL_DESIGN.md` |
 | UI polish backlog | ✅ (UIP-01…09 ✅) | UIP-01…09, #230, #231, #233, #234, #235, #237, #238, #239, #245 | `../UI_POLISH.md` |
 | Defaults v2 (Soli starter, unset model, v2 prompt & Workbench editor) | 🟡 (live send check owed) | DF-01…04, #246–#249 | `DEFAULTS_V2_DESIGN.md` |
-| Persona traits (ready-made, combinable, customisable) | ✅ (PT-06/07 later) | PT-01…05, #222–#226 | `PERSONA_TRAITS_DESIGN.md`, `PERSONA_TRAITS_LIBRARY.md` |
+| Persona traits (ready-made, combinable, customisable) | ✅ (PT-06/07 later) | PT-01…05, #222–#226, #251 | `PERSONA_TRAITS_DESIGN.md`, `PERSONA_TRAITS_LIBRARY.md` |
+| Persona Profile section (optional appearance/age/gender/language) | ✅ | migration 018, #252 | — |
 | Docs consolidation + session workflow | ✅ | DOC-01…03, #204–#206 | `PROJECT.md`, `CLAUDE.md` |
 
 ---
@@ -434,18 +443,8 @@ server log and against Drive, not just from the model's reply:
   Gemini 3.8 Flash and 4 Argon reject with a clear 400.
 
 ### Small open items
-- File rows whose Drive file was deleted outside the app still list, then fail
-  to open with the generic Drive error. Re-uploading fixes one by hand.
-- `wrapDriveError` (`utils/drive.js`) says "Please reconnect your account" for
-  every Drive failure, 404s included, so non-auth problems look like auth
-  problems. Word it by cause.
-- `conversation_files.last_touched_turn` is unused (superseded by
-  `file_revisions.turn`); tidy up some time.
 - Intermittent: about 1 turn in 12 on Gemini once returned tool-call syntax as
   text with no tool run. Not reproducible; looks model-side.
-- Persona trait library (`js/persona-traits.js`) currently writes trait sentences
-  from a first-person user perspective (`"me"` meaning the user). Plan a wording
-  pass to neutral third-person (`"the user"`) to match the v2 system prompt voice.
 
 ---
 
