@@ -122,29 +122,90 @@ async function forceRefresh(auth) {
 }
 
 /**
+ * Extract the HTTP status code (if numeric) from a googleapis / gaxios error.
+ * @param {any} err
+ * @returns {number|undefined}
+ */
+function driveErrorStatus(err) {
+  const status = err?.response?.status ?? err?.code;
+  return typeof status === 'number' ? status : undefined;
+}
+
+/**
+ * Extract the Google API error reason (e.g. 'storageQuotaExceeded',
+ * 'rateLimitExceeded', 'invalid_grant') if present.
+ * @param {any} err
+ * @returns {string}
+ */
+function driveErrorReason(err) {
+  const r =
+    err?.errors?.[0]?.reason ||
+    err?.response?.data?.error?.errors?.[0]?.reason ||
+    (typeof err?.response?.data?.error === 'string' ? err.response.data.error : '');
+  return typeof r === 'string' ? r : '';
+}
+
+/**
  * Determine whether an error from googleapis is an auth/expiry failure.
  * @param {any} err
  * @returns {boolean}
  */
 function isAuthError(err) {
-  const status = err?.response?.status ?? err?.code;
-  return status === 401;
+  return driveErrorStatus(err) === 401;
 }
 
+const TRANSIENT_NET_CODES = new Set([
+  'ENOTFOUND',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EAI_AGAIN',
+  'ECONNREFUSED',
+]);
+
+const RATE_LIMIT_REASONS = new Set([
+  'rateLimitExceeded',
+  'userRateLimitExceeded',
+  'sharingRateLimitExceeded',
+]);
+
 /**
- * Wrap a non-AppError Drive failure as an AppError.drive(), logging context
- * without leaking tokens.
+ * Wrap a non-AppError Drive failure as an AppError.drive() worded by cause,
+ * logging context without leaking tokens.
  * @param {any} err
  * @param {string} label
  * @returns {AppError}
  */
 function wrapDriveError(err, label) {
   if (err instanceof AppError) return err;
+  const status = driveErrorStatus(err);
+  const reason = driveErrorReason(err);
+  const netCode = typeof err?.code === 'string' ? err.code : '';
   logger.error(
-    { label, status: err?.response?.status ?? err?.code, msg: err?.message },
+    { label, status: status ?? (netCode || undefined), reason: reason || undefined, msg: err?.message },
     'Google Drive operation failed'
   );
-  return AppError.drive();
+
+  if (status === 401 || reason === 'invalid_grant' || /invalid_grant/i.test(err?.message || '')) {
+    return AppError.drive('Google Drive session expired. Please reconnect your account.');
+  }
+  if (status === 404) {
+    return AppError.drive(
+      `That file is no longer in Google Drive (it may have been deleted or moved outside ${config.brand}).`
+    );
+  }
+  if (status === 403 && reason === 'storageQuotaExceeded') {
+    return AppError.drive('Your Google Drive storage is full.');
+  }
+  if (status === 429 || (status === 403 && RATE_LIMIT_REASONS.has(reason))) {
+    return AppError.drive('Google Drive is temporarily rate-limiting requests. Try again in a moment.');
+  }
+  if (status === 403) {
+    return AppError.drive('Google Drive denied access to that file. Please check permissions or reconnect your account.');
+  }
+  if ((status !== undefined && status >= 500 && status <= 599) || TRANSIENT_NET_CODES.has(netCode)) {
+    return AppError.drive('Google Drive is temporarily unreachable. Try again in a moment.');
+  }
+  return AppError.drive('Google Drive returned an unexpected error. Try again in a moment.');
 }
 
 /**
@@ -459,7 +520,13 @@ async function downloadFileText(auth, fileId) {
  */
 function deleteFile(auth, fileId) {
   return execute(auth, 'deleteFile', async (drive) => {
-    await drive.files.delete({ fileId });
+    try {
+      await drive.files.delete({ fileId });
+    } catch (err) {
+      // Already deleted outside the app — let callers clean up their DB row.
+      if (driveErrorStatus(err) === 404) return false;
+      throw err;
+    }
     return true;
   });
 }
@@ -498,7 +565,13 @@ function moveFileToFolder(auth, fileId, destFolderId) {
  */
 function trashFile(auth, fileId) {
   return execute(auth, 'trashFile', async (drive) => {
-    await drive.files.update({ fileId, requestBody: { trashed: true } });
+    try {
+      await drive.files.update({ fileId, requestBody: { trashed: true } });
+    } catch (err) {
+      // Already deleted outside the app — treat as already gone.
+      if (driveErrorStatus(err) === 404) return false;
+      throw err;
+    }
     return true;
   });
 }
@@ -546,4 +619,5 @@ module.exports = {
   trashFile,
   moveFileToFolder,
   listFiles,
+  wrapDriveError,
 };
