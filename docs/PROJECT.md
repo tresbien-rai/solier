@@ -326,29 +326,49 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 ## 7. Current focus and next targets
 
 **Next up (unless the user redirects):**
-1. **Live with persona traits** (PT-01…05 shipped 2026-11-07…09). Build a few
-   personas with the trait picker, on a phone too, and note what reads badly
-   in the editor or in replies. Trait wording lives in `js/persona-traits.js`
-   and can be improved any time (ids stay). PT-06 (bundles: an archetype in
-   one pick) and PT-07 (saving your own traits) are recorded, not designed;
-   pick them up only if living with traits asks for them.
-2. **UP-05 / UP-06 — persona notes.** A per-persona store distilled from that
+1. **UP-05 / UP-06 — persona notes.** A per-persona store distilled from that
    persona's own conversations, written *between* conversations by the aux
    model, visible and editable by the user. This also covers the "more uses for
    the aux model" target. Design: `docs/design/PROFILE_DESIGN.md`.
-3. **Live verification of the completed UI polish pass** (`docs/UI_POLISH.md`,
-   UIP-01…08 all shipped 2026-11-11…16, #230–#239): test UIP-03…08 visually on a
-   real phone (checklist in §8) alongside living with persona traits.
+2. **Live verification pass** — test the completed UI polish (`UIP-03…09`),
+   persona traits (`PT-05` + `#251` list assembly), Persona Profile (`#252`),
+   and Defaults v2 / expression streaming (`#243`, `#246–#249`) on a real phone
+   and with real provider keys (checklist in §8). PT-06 (bundles) and PT-07
+   (user-saved traits) stay parked unless living with traits asks for them.
+3. **Web search** *(planned, not yet designed — needs a short provider research pass first)*:
+   two-stage BYOK approach matching Solier's customisability.
+   - *Stage 1:* Provider-native search grounding first (Anthropic `web_search`,
+     Gemini `google_search`) so users need zero extra API keys.
+   - *Stage 2:* Optional provider-agnostic `web_search` (+ `fetch_url`) tool via
+     a user-supplied search key (e.g. Brave/Tavily) for users who prefer it or
+     for providers/local LLMs without native search.
+4. **Multimodal capabilities (model-capability-aware)** *(planned, not yet designed)*:
+   tag models in the catalog with supported capabilities so the composer and
+   tools only offer what the active model can do. Rough priority order:
+   1. Native **PDFs** (chat attachments + working files — subsumes deferred `CF-02b`).
+   2. **Video input** (e.g., sharing a YouTube link or clip to a Gemini-backed
+      persona for summary/analysis).
+   3. **Image generation** (multimodal outputs — diagrams, illustrations,
+      potentially avatar art).
+   4. **Audio & TTS** (voice input and spoken persona replies).
+   5. *Horizon:* richer generative outputs as models mature (short video,
+      animated/moving images, 3D models).
 
 **Later:**
-4. **File digests** (`docs/design/SESSION_STATE_DESIGN.md` §7) — deterministic first line,
+5. **File digests** (`docs/design/SESSION_STATE_DESIGN.md` §7) — deterministic first line,
    then model-written summaries, then aux model; store provenance from day one.
-5. **More providers — OpenAI first.** Key storage and validation exist; it
+6. **More providers — OpenAI first.** Key storage and validation exist; it
    needs a provider module and one entry in `providers/registry.js`. The user's
    framing: do this once the platform is stable.
-6. **Harness** — the assistant doing more on its own (longer, multi-step
-   work), building on the tool loop. A long-horizon goal the user raised
-   2026-11-06; not designed. Wait until more features are in.
+7. **Persona-powered sub-agents & Harness** *(long-horizon, not yet designed — sits
+   after Persona Notes, Web Search, and early Multimodal)*: builds on the tool
+   loop for longer, multi-step work, with a distinctly Solier twist — calling
+   other opt-in personas from the user's roster "into the room" (with their own
+   prompt, traits, avatar/expressions, and pinned model), presented via inline
+   collapsible guest "pop-in" cards (and optional floating-avatar cameos), plus
+   user-triggered `@mention` summoning in the composer.
+8. **App UI localisation (i18n)** *(horizon)* — multi-language UI support
+   (distinct from Persona `Language & culture`, which already shipped in `#252`).
 
 ---
 
