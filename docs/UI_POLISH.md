@@ -331,3 +331,11 @@ Redesigned `#settingsView` across all four tabs (`Appearance`, `Files`, `Advance
 - **Self-themed 4×2 Theme Grid & 4-col Font Grid:** Replaced flex-wrapped theme/font rows (which stretched orphan items on row 2/3) with explicit CSS Grids (`4×2` Light/Dark desktop, `2×4` phone for Themes; `4-col` desktop, `2-col` phone for Fonts). Each theme tile wears its own palette background, border, text ink, and solid accent dot.
 - **Tactile Files Stepper, Unified Advanced & Compact Account:** Replaced the native `<input type="number">` spinner on Files with a `− / N / +` stepper (`Off` at `0`, `1 turn` / `N turns`), tightened Advanced Automation/Presets copy, unified `Import…` / `+ New preset` / `Assemble now` / `.preset-action` onto `32px` `.btn-sm` pills, and replaced the `720px` `Sign out` bar with a compact Account identity card.
 - **App-wide Font-Switching Stability & Alignment:** Added `--font-adjust: 0.54` (`font-size-adjust` with `@supports` fallback), explicit `line-height` on base controls and fixed `40px` height on `.settings-tabs`, `text-box: trim-both cap alphabetic` (`.ui-btn-label`) for optical vertical centering across fonts, `scrollbar-gutter: stable` on `.main-view-panel` (eliminating the `7px` horizontal tab jump), mobile tab fit on `390px`, fixed `.settings-section .checkbox-row` specificity, and removed dead `#settingsModal` CSS.
+
+---
+
+## UIP-10 — Live activity chips & tool-run progress polish
+
+**Status:** open (raised 2026-12-05).
+
+While a model is running tools (file reads/edits, scratchpad updates, and upcoming web searches or sub-agent consults), the current activity chips are minimal and easy to miss. Refine and polish the live tool-run UI — mirroring what modern AI dev harnesses show while waiting on a response — so the user gets clear, calm, step-by-step feedback on what is happening in real time (active step spinner/pulse, clear tool labels & targets, collapsible completed steps, and clean phone-width wrapping). Prototype before building (per `CLAUDE.md`).
