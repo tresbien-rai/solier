@@ -73,6 +73,9 @@ How we work (branches, verification, merging, wrap-up) lives in
 > native PDFs, Gemini video/YouTube input, tool-backed image generation with vision QC &
 > Drive storage, audio/TTS, and horizon outputs), and logged `UIP-10` (live activity chips
 > & tool-run progress polish) in `docs/UI_POLISH.md`.
+> 2026-12-06: designed Persona-Powered Sub-Agents (`docs/design/SUBAGENTS_DESIGN.md`,
+> `SA-01`…`SA-05`: opt-in helper roster, single-turn read-only parallel consults with
+> pinned-model routing, inline collapsible Guest Cards, and composer `@mention` summoning).
 
 ---
 
@@ -328,6 +331,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Persona Profile section (optional appearance/age/gender/language) | ✅ | migration 018, #252 | — |
 | Web search (Stage 1 native + Gemini bridge; Stage 2 external key) | 📐 | WS-01…06 | `WEB_SEARCH_DESIGN.md` |
 | Multimodal capabilities (PDFs, video/YT, image gen + vision QC, audio/TTS) | 📐 | MM-01…06 | `MULTIMODAL_DESIGN.md` |
+| Persona-powered sub-agents (opt-in helpers, parallel consults, `@mention`) | 📐 | SA-01…05 | `SUBAGENTS_DESIGN.md` |
 | Docs consolidation + session workflow | ✅ | DOC-01…03, #204–#206 | `PROJECT.md`, `CLAUDE.md` |
 
 ---
@@ -370,13 +374,13 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 6. **More providers — OpenAI first.** Key storage and validation exist; it
    needs a provider module and one entry in `providers/registry.js`. The user's
    framing: do this once the platform is stable.
-7. **Persona-powered sub-agents & Harness** *(long-horizon, not yet designed — sits
-   after Persona Notes, Web Search, and early Multimodal)*: builds on the tool
-   loop for longer, multi-step work, with a distinctly Solier twist — calling
-   other opt-in personas from the user's roster "into the room" (with their own
-   prompt, traits, avatar/expressions, and pinned model), presented via inline
-   collapsible guest "pop-in" cards (and optional floating-avatar cameos), plus
-   user-triggered `@mention` summoning in the composer.
+7. **Persona-powered sub-agents & Harness** (`docs/design/SUBAGENTS_DESIGN.md`,
+   `SA-01`…`SA-05` — sits later, after Persona Notes, Web Search, and early Multimodal):
+   v1 starts lean with opt-in helper personas (`chat → persona → off`), single-turn
+   read-only `consult_persona` calls with parallel fan-out (max 4 per turn, pinned-model
+   routing, no recursion), inline collapsible Guest Cards (prototyped before build), and
+   composer `@mention` summoning. Longer-horizon v2 expands into helper tool use,
+   multi-turn sub-threads, and deeper Harness autonomy.
 8. **App UI localisation (i18n)** *(horizon)* — multi-language UI support
    (distinct from Persona `Language & culture`, which already shipped in `#252`).
 
@@ -670,3 +674,4 @@ check it isn't here, then add it.** (Two features once both used `P-`.)
 | DF | Defaults v2 (starter persona Soli, unset model, v2 prompt architecture & workbench editor) |
 | WS | Web search (Stage 1 provider-native + Gemini bridge; Stage 2 external search + `fetch_url`) |
 | MM | Multimodal capabilities (capability metadata, native PDFs, video/YT, image gen + vision QC, audio/TTS) |
+| SA | Persona-powered sub-agents (opt-in helper roster, parallel consults, Guest Cards, `@mention`) |
