@@ -66,6 +66,10 @@ How we work (branches, verification, merging, wrap-up) lives in
 > `## Profile` ahead of Personality, `.tessera` bundle support), cause-specific Google Drive
 > error wording & 404-tolerant file delete/trash (#253), and dropped unused
 > `conversation_files.last_touched_turn` column (#254, migration 019).
+> 2026-12-05: designed Web Search (`docs/design/WEB_SEARCH_DESIGN.md`, `WS-01`…`WS-06`:
+> Stage 1 provider-native Anthropic + Gemini with automatic Search Bridge alongside custom
+> tools, Stage 2 optional external search key + `fetch_url`) and logged `UIP-10` (live
+> activity chips & tool-run progress polish) in `docs/UI_POLISH.md`.
 
 ---
 
@@ -319,6 +323,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Defaults v2 (Soli starter, unset model, v2 prompt & Workbench editor) | 🟡 (live send check owed) | DF-01…04, #246–#249 | `DEFAULTS_V2_DESIGN.md` |
 | Persona traits (ready-made, combinable, customisable) | ✅ (PT-06/07 later) | PT-01…05, #222–#226, #251 | `PERSONA_TRAITS_DESIGN.md`, `PERSONA_TRAITS_LIBRARY.md` |
 | Persona Profile section (optional appearance/age/gender/language) | ✅ | migration 018, #252 | — |
+| Web search (Stage 1 native + Gemini bridge; Stage 2 external key) | 📐 | WS-01…06 | `WEB_SEARCH_DESIGN.md` |
 | Docs consolidation + session workflow | ✅ | DOC-01…03, #204–#206 | `PROJECT.md`, `CLAUDE.md` |
 
 ---
@@ -335,13 +340,17 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
    and Defaults v2 / expression streaming (`#243`, `#246–#249`) on a real phone
    and with real provider keys (checklist in §8). PT-06 (bundles) and PT-07
    (user-saved traits) stay parked unless living with traits asks for them.
-3. **Web search** *(planned, not yet designed — needs a short provider research pass first)*:
+3. **Web search** (`docs/design/WEB_SEARCH_DESIGN.md`, `WS-01`…`WS-06`):
    two-stage BYOK approach matching Solier's customisability.
-   - *Stage 1:* Provider-native search grounding first (Anthropic `web_search`,
-     Gemini `google_search`) so users need zero extra API keys.
-   - *Stage 2:* Optional provider-agnostic `web_search` (+ `fetch_url`) tool via
-     a user-supplied search key (e.g. Brave/Tavily) for users who prefer it or
-     for providers/local LLMs without native search.
+   - *Stage 1 (`WS-01`…`WS-04`):* Provider-native search first (Anthropic `web_search`
+     alongside custom tools; Gemini `google_search` directly when custom tools are off,
+     and automatic Search Bridge via an inner Gemini call when File Tools/Scratchpad are
+     on), `chat → persona → off` toggle, collapsible `Sources (N)` strip, `<tool_trail>`
+     logging, and search count tracking.
+   - *Stage 2 (`WS-05`…`WS-06`):* Optional external search key (Brave/Tavily) + `fetch_url`
+     for users who prefer it or for providers/local LLMs without native search.
+   *(Pairs nicely with `UIP-10` in `docs/UI_POLISH.md`: refining live activity chips /
+   tool-run progress UI to mirror modern AI dev harnesses while waiting on a response.)*
 4. **Multimodal capabilities (model-capability-aware)** *(planned, not yet designed)*:
    tag models in the catalog with supported capabilities so the composer and
    tools only offer what the active model can do. Rough priority order:
@@ -658,3 +667,4 @@ check it isn't here, then add it.** (Two features once both used `P-`.)
 | TT | Tool trail in history |
 | PT | Persona traits |
 | DF | Defaults v2 (starter persona Soli, unset model, v2 prompt architecture & workbench editor) |
+| WS | Web search (Stage 1 provider-native + Gemini bridge; Stage 2 external search + `fetch_url`) |
