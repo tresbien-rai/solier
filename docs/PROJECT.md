@@ -68,8 +68,11 @@ How we work (branches, verification, merging, wrap-up) lives in
 > `conversation_files.last_touched_turn` column (#254, migration 019).
 > 2026-12-05: designed Web Search (`docs/design/WEB_SEARCH_DESIGN.md`, `WS-01`…`WS-06`:
 > Stage 1 provider-native Anthropic + Gemini with automatic Search Bridge alongside custom
-> tools, Stage 2 optional external search key + `fetch_url`) and logged `UIP-10` (live
-> activity chips & tool-run progress polish) in `docs/UI_POLISH.md`.
+> tools, Stage 2 optional external search key + `fetch_url`), designed Multimodal
+> Capabilities (`docs/design/MULTIMODAL_DESIGN.md`, `MM-01`…`MM-06`: capability metadata,
+> native PDFs, Gemini video/YouTube input, tool-backed image generation with vision QC &
+> Drive storage, audio/TTS, and horizon outputs), and logged `UIP-10` (live activity chips
+> & tool-run progress polish) in `docs/UI_POLISH.md`.
 
 ---
 
@@ -324,6 +327,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Persona traits (ready-made, combinable, customisable) | ✅ (PT-06/07 later) | PT-01…05, #222–#226, #251 | `PERSONA_TRAITS_DESIGN.md`, `PERSONA_TRAITS_LIBRARY.md` |
 | Persona Profile section (optional appearance/age/gender/language) | ✅ | migration 018, #252 | — |
 | Web search (Stage 1 native + Gemini bridge; Stage 2 external key) | 📐 | WS-01…06 | `WEB_SEARCH_DESIGN.md` |
+| Multimodal capabilities (PDFs, video/YT, image gen + vision QC, audio/TTS) | 📐 | MM-01…06 | `MULTIMODAL_DESIGN.md` |
 | Docs consolidation + session workflow | ✅ | DOC-01…03, #204–#206 | `PROJECT.md`, `CLAUDE.md` |
 
 ---
@@ -351,17 +355,14 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
      for users who prefer it or for providers/local LLMs without native search.
    *(Pairs nicely with `UIP-10` in `docs/UI_POLISH.md`: refining live activity chips /
    tool-run progress UI to mirror modern AI dev harnesses while waiting on a response.)*
-4. **Multimodal capabilities (model-capability-aware)** *(planned, not yet designed)*:
-   tag models in the catalog with supported capabilities so the composer and
-   tools only offer what the active model can do. Rough priority order:
-   1. Native **PDFs** (chat attachments + working files — subsumes deferred `CF-02b`).
-   2. **Video input** (e.g., sharing a YouTube link or clip to a Gemini-backed
-      persona for summary/analysis).
-   3. **Image generation** (multimodal outputs — diagrams, illustrations,
-      potentially avatar art).
-   4. **Audio & TTS** (voice input and spoken persona replies).
-   5. *Horizon:* richer generative outputs as models mature (short video,
-      animated/moving images, 3D models).
+4. **Multimodal capabilities (model-capability-aware)** (`docs/design/MULTIMODAL_DESIGN.md`,
+   `MM-01`…`MM-06`): tag models in the catalog with supported capabilities (`MM-01`), then:
+   - `MM-02`: Native **PDFs** (chat attachments + working files on Claude & Gemini — subsumes `CF-02b`).
+   - `MM-03`: **Video & YouTube input** on Gemini (native YouTube `fileUri` + Files API for large clips).
+   - `MM-04`: **Image generation** via dedicated Image model + `generate_image` tool (works even from
+     Claude personas, saved to Drive, resized preview returned in `tool_result` for native vision QC).
+   - `MM-05`: **Audio input & on-demand TTS**.
+   - `MM-06` *(horizon)*: richer generative outputs (short video, animated images, 3D models).
 
 **Later:**
 5. **File digests** (`docs/design/SESSION_STATE_DESIGN.md` §7) — deterministic first line,
@@ -668,3 +669,4 @@ check it isn't here, then add it.** (Two features once both used `P-`.)
 | PT | Persona traits |
 | DF | Defaults v2 (starter persona Soli, unset model, v2 prompt architecture & workbench editor) |
 | WS | Web search (Stage 1 provider-native + Gemini bridge; Stage 2 external search + `fetch_url`) |
+| MM | Multimodal capabilities (capability metadata, native PDFs, video/YT, image gen + vision QC, audio/TTS) |
