@@ -347,6 +347,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Multimodal capabilities (PDFs, video/YT, image gen + vision QC, audio/TTS) | 📐 | MM-01…06 | `MULTIMODAL_DESIGN.md` |
 | Persona-powered sub-agents (opt-in helpers, parallel consults, `@mention`) | 📐 | SA-01…05 | `SUBAGENTS_DESIGN.md` |
 | OpenAI provider (Responses API, full parity + model controls) | ✅ live-verified | OA-01…04, #261–#265 | `OPENAI_PROVIDER_DESIGN.md` |
+| OpenAI-compatible gateways (OpenRouter, Ollama, LM Studio, custom URL) | 📐 | GW-01…04 | `OPENAI_COMPAT_GATEWAY_DESIGN.md` |
 | Docs consolidation + session workflow | ✅ | DOC-01…03, #204–#206 | `PROJECT.md`, `CLAUDE.md` |
 
 ---
@@ -386,10 +387,10 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 **Later:**
 5. **File digests** (`docs/design/SESSION_STATE_DESIGN.md` §7) — deterministic first line,
    then model-written summaries, then aux model; store provenance from day one.
-6. **More providers — OpenAI-compatible gateways.** First-class OpenAI (Responses API)
-   is shipped (`OA-01`…`OA-04`); next is a Chat Completions (`/v1/chat/completions`)
-   adapter with configurable base URL for third-party & local gateways (OpenRouter,
-   Ollama, LM Studio, DeepSeek, etc.).
+6. **More providers — OpenAI-compatible gateways** (`docs/design/OPENAI_COMPAT_GATEWAY_DESIGN.md`,
+   `GW-01`…`GW-04`): First-class OpenAI (Responses API) is shipped (`OA-01`…`OA-04`);
+   next is a Chat Completions (`/v1/chat/completions`) adapter with user-configured base URL
+   + optional key for third-party & local gateways (OpenRouter, Ollama, LM Studio, DeepSeek, etc.).
 7. **Persona-powered sub-agents & Harness** (`docs/design/SUBAGENTS_DESIGN.md`,
    `SA-01`…`SA-05` — sits later, after Persona Notes, Web Search, and early Multimodal):
    v1 starts lean with opt-in helper personas (`chat → persona → off`), single-turn
@@ -703,3 +704,4 @@ check it isn't here, then add it.** (Two features once both used `P-`.)
 | MM | Multimodal capabilities (capability metadata, native PDFs, video/YT, image gen + vision QC, audio/TTS) |
 | SA | Persona-powered sub-agents (opt-in helper roster, parallel consults, Guest Cards, `@mention`) |
 | OA | OpenAI provider (Responses API, tool loop, usage, Models tab & controls) |
+| GW | OpenAI-compatible gateways (Chat Completions adapter for OpenRouter, Ollama, LM Studio, custom URL) |
