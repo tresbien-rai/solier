@@ -19,7 +19,7 @@ const {
   buildProfileMessageBlock, describeProfileMessageBlock,
   PROFILE_SECTION,
 } = require('./tessera');
-const { normalizeProfile } = require('../utils/userProfile');
+const { normalizeProfile, validateProfile } = require('../utils/userProfile');
 
 let failures = 0;
 function check(label, fn) {
@@ -109,17 +109,44 @@ check('a name-only profile hasProfileData=true and renders cleanly in <user_prof
 check('filled details render as bullets ahead of sections, omitting empty fields', () => {
   const p = normalizeProfile({
     preferredName: 'Jack',
-    details: { pronouns: 'he/him', role: 'Software engineer', notes: 'Direct answers preferred.' },
+    details: {
+      fullName: 'Jonathan Smith',
+      pronouns: 'he/him',
+      role: 'Software engineer',
+      timezone: 'America/Vancouver',
+      notes: 'Direct answers preferred.',
+    },
     sections: [{ id: 'a', title: 'Work', body: 'Solier.', enabled: true }],
   });
   assert.strictEqual(hasProfileData(normalizeProfile({ details: { pronouns: 'they/them' } })), true);
   const out = renderProfile(p);
+  assert.ok(out.includes('- Full name: Jonathan Smith'), 'fullName bullet');
   assert.ok(out.includes('- Pronouns: he/him'), 'pronouns bullet');
   assert.ok(out.includes('- Role / Occupation: Software engineer'), 'role bullet');
+  assert.ok(out.includes('- Time zone: America/Vancouver'), 'timezone bullet');
   assert.ok(out.includes('Direct answers preferred.'), 'notes included');
-  assert.ok(!out.includes('Location'), 'empty fields omitted');
-  assert.ok(!out.includes('Languages'), 'empty fields omitted');
-  assert.ok(out.indexOf('- Pronouns:') < out.indexOf('### Work'), 'details precede sections');
+  assert.ok(!out.includes('- Location:'), 'empty location omitted');
+  assert.ok(!out.includes('- Language & culture:'), 'empty language omitted');
+  assert.ok(out.indexOf('- Full name:') < out.indexOf('### Work'), 'details precede sections');
+});
+
+check('timezone validation accepts valid IANA zones, allows blank, and rejects invalid strings', () => {
+  const valid = validateProfile({ details: { timezone: 'Asia/Tokyo', location: 'Tokyo' } });
+  assert.strictEqual(valid.details.timezone, 'Asia/Tokyo');
+  assert.strictEqual(valid.details.location, 'Tokyo');
+
+  const blank = validateProfile({ details: { timezone: '' } });
+  assert.strictEqual(blank.details.timezone, undefined);
+
+  assert.throws(
+    () => validateProfile({ details: { timezone: 'Mars/Olympus_Mons' } }),
+    /valid IANA time zone/i
+  );
+
+  // normalizeProfile is tolerant and drops invalid stored timezones without throwing
+  const normalized = normalizeProfile({ details: { timezone: 'Not/A_Zone', location: 'Vancouver' } });
+  assert.strictEqual(normalized.details.timezone, undefined);
+  assert.strictEqual(normalized.details.location, 'Vancouver');
 });
 
 console.log('\n2. resolveUserName...');

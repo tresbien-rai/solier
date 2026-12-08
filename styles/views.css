@@ -1447,7 +1447,8 @@ button.role-badge:is(:interest-source, .interest-source) {
     grid-column: 1 / -1;
 }
 
-.profile-detail-field > label {
+.profile-detail-field > label,
+.profile-detail-label-row label {
     display: block;
     margin-bottom: 4px;
     font-size: var(--text-xs);
@@ -1455,11 +1456,138 @@ button.role-badge:is(:interest-source, .interest-source) {
     color: var(--text-secondary);
 }
 
+.profile-detail-label-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.profile-detail-action {
+    border: none;
+    background: none;
+    padding: 0;
+    margin-bottom: 4px;
+    font-family: var(--font-main);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--accent);
+    cursor: pointer;
+    transition: opacity 0.15s;
+}
+
+.profile-detail-action:hover {
+    text-decoration: underline;
+}
+
 .profile-detail-field input {
     width: 100%;
     height: 36px;
     padding: 0 11px;
     margin: 0;
+}
+
+/* Branded Time zone <select> matching Solier's base-select styling (UIP-11/13) */
+.profile-detail-field select.profile-detail-select {
+    width: 100%;
+    max-width: 100%;
+    height: 36px;
+    margin: 0;
+    padding: 0 11px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-family: var(--font-main);
+    font-size: var(--text-sm);
+    line-height: 1.25;
+    cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s;
+}
+
+.profile-detail-field select.profile-detail-select:hover {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border-color));
+}
+
+.profile-detail-field select.profile-detail-select:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+@supports (appearance: base-select) {
+    .profile-detail-field select.profile-detail-select,
+    .profile-detail-field select.profile-detail-select::picker(select) {
+        appearance: base-select;
+    }
+
+    .profile-detail-field select.profile-detail-select {
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .profile-detail-field select.profile-detail-select::picker-icon {
+        flex-shrink: 0;
+        color: var(--text-muted);
+        transition: transform 0.15s ease;
+    }
+
+    .profile-detail-field select.profile-detail-select:open::picker-icon {
+        transform: rotate(180deg);
+    }
+
+    .profile-detail-field select.profile-detail-select::picker(select) {
+        margin-top: 4px;
+        padding: 4px;
+        max-height: 280px;
+        overflow-y: auto;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        background: var(--bg-secondary);
+        color: var(--text-primary);
+        box-shadow: var(--shadow-lg);
+    }
+
+    .profile-detail-field select.profile-detail-select optgroup {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-muted);
+        padding: 6px 8px 2px;
+    }
+
+    .profile-detail-field select.profile-detail-select option {
+        padding: 6px 10px;
+        border-radius: calc(var(--radius-md) - 4px);
+        font-size: var(--text-sm);
+        font-weight: 400;
+        color: var(--text-primary);
+        cursor: pointer;
+    }
+
+    .profile-detail-field select.profile-detail-select option:hover,
+    .profile-detail-field select.profile-detail-select option:focus {
+        background: var(--accent-subtle);
+        color: var(--accent);
+    }
+
+    .profile-detail-field select.profile-detail-select option::checkmark {
+        color: var(--accent);
+    }
+}
+
+@supports not (appearance: base-select) {
+    .profile-detail-field select.profile-detail-select {
+        appearance: none;
+        -webkit-appearance: none;
+        padding: 0 30px 0 11px;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='%237d6c55' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 10px center;
+    }
 }
 
 .profile-detail-field .textarea-resizable {
