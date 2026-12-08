@@ -197,6 +197,26 @@ function buildRequestBody(params) {
     body.stream = true;
   }
 
+  // Apply routing & effort controls shared across generations (Claude 4.6+ effort,
+  // service_tier, speed).
+  const applyAnthropicExtras = () => {
+    const a = modelParams?.anthropic || {};
+    if (supportsEffort(model) && a.effort && a.effort !== 'default') {
+      const allowed = supportsMaxEffort(model)
+        ? ['low', 'medium', 'high', 'xhigh', 'max']
+        : ['low', 'medium', 'high', 'xhigh'];
+      if (allowed.includes(a.effort)) {
+        body.output_config = { effort: a.effort };
+      }
+    }
+    if (a.serviceTier === 'standard_only') {
+      body.service_tier = 'standard_only';
+    }
+    if (a.speed === 'fast') {
+      body.speed = 'fast';
+    }
+  };
+
   // Current-generation models (Claude 4.7 and later — see
   // isCurrentGenerationModel) take no sampling parameters at all and only
   // adaptive thinking: `temperature`/`top_p`/`top_k` and `budget_tokens` each
@@ -210,6 +230,7 @@ function buildRequestBody(params) {
     if (modelParams.anthropic?.thinkingEnabled) {
       body.thinking = { type: 'adaptive' };
     }
+    applyAnthropicExtras();
     return body;
   }
 
@@ -254,6 +275,8 @@ function buildRequestBody(params) {
         budget_tokens: modelParams.anthropic.thinkingBudget || 4000,
       };
     }
+
+    applyAnthropicExtras();
   }
 
   return body;
@@ -281,6 +304,24 @@ function isCurrentGenerationModel(model) {
  */
 function acceptsPrefill(model) {
   return !claudeAtLeast(model, 4, 6);
+}
+
+/**
+ * Whether a model supports `output_config.effort` (Claude 4.6 and later).
+ * @param {string} model
+ * @returns {boolean}
+ */
+function supportsEffort(model) {
+  return claudeAtLeast(model, 4, 6);
+}
+
+/**
+ * Whether a model supports `output_config.effort: 'max'` (Opus 4.6+).
+ * @param {string} model
+ * @returns {boolean}
+ */
+function supportsMaxEffort(model) {
+  return claudeAtLeast(model, 4, 6) && /^claude-opus-/i.test(String(model || ''));
 }
 
 // The model view mirrors these two rules in js/util/model-rules.js;
@@ -769,6 +810,8 @@ module.exports = {
   buildRequestBody,
   isCurrentGenerationModel,
   acceptsPrefill,
+  supportsEffort,
+  supportsMaxEffort,
   // Tool contract (Track A, P2-01) — consumed by the chat tool loop.
   formatTools,
   extractToolCalls,

@@ -155,6 +155,22 @@ function buildRequestBody(params) {
     generationConfig.thinkingConfig = { thinkingBudget: g.thinkingBudget };
   }
 
+  // Additional Gemini generationConfig controls (mediaResolution, seed,
+  // presencePenalty, frequencyPenalty). Each is omitted when unset/disabled.
+  const VALID_MEDIA_RES = ['MEDIA_RESOLUTION_LOW', 'MEDIA_RESOLUTION_MEDIUM', 'MEDIA_RESOLUTION_HIGH'];
+  if (VALID_MEDIA_RES.includes(g.mediaResolution)) {
+    generationConfig.mediaResolution = g.mediaResolution;
+  }
+  if (g.seedEnabled === true && g.seed !== undefined && g.seed !== '' && Number.isInteger(Number(g.seed))) {
+    generationConfig.seed = Number(g.seed);
+  }
+  if (g.presencePenaltyEnabled === true && typeof g.presencePenalty === 'number' && Number.isFinite(g.presencePenalty)) {
+    generationConfig.presencePenalty = g.presencePenalty;
+  }
+  if (g.frequencyPenaltyEnabled === true && typeof g.frequencyPenalty === 'number' && Number.isFinite(g.frequencyPenalty)) {
+    generationConfig.frequencyPenalty = g.frequencyPenalty;
+  }
+
   const body = {
     contents,
     generationConfig,
