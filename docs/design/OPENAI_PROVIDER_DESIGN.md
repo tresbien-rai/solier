@@ -1,6 +1,6 @@
 # OpenAI Provider — Design & Implementation Plan
 
-> **Status (2026-12-07):** Designed, in progress — Responses API (`/v1/responses`) provider at full parity with Anthropic & Gemini (`OA-01`…`OA-04`).
+> **Status (2026-12-07):** Complete (live-verified) — Responses API (`/v1/responses`) provider shipped at full parity with Anthropic & Gemini (`OA-01`…`OA-04`, PRs `#261–#265`). Live-verified on `gpt-6.2-sol` (catalog fetch, streaming tool loop with `list_files` + `<session_state>`, round-1 prompt cache hit, usage tracking).
 
 Arising from: the 2026-12-07 OpenAI provider kickoff session.
 
@@ -41,7 +41,7 @@ OpenAI exposes a richer control surface than Anthropic/Gemini on Responses API, 
 | Top P | `topP` (`topPEnabled`) | `top_p` | Same sampling rule as `temperature`. |
 | Max tokens | `maxTokens` | `max_output_tokens` | Always sent (includes hidden reasoning tokens on reasoning models). |
 | Streaming | `streaming` | `stream: true` | Standard toggle. |
-| Reasoning effort | `openai.reasoningEffort` | `reasoning: { effort }` | Options: `default` (omit), `none`, `minimal`, `low`, `medium`, `high`, `xhigh`. Shown on reasoning-capable models (o-series, GPT-5+); omitted on non-reasoning models (e.g. `gpt-4o`, `gpt-4.1`). |
+| Reasoning effort | `openai.reasoningEffort` | `reasoning: { effort }` | Options adapt by generation: GPT-6+ (`low`, `medium`, `high`, `xhigh`, `max` — rejects `none`/`minimal`); GPT-5.1/5.2 (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`); base GPT-5 (`minimal`..`high`); o-series (`low`..`high`). Server drops stale incompatible values when switching models. Omitted on non-reasoning models (`gpt-4o`, `gpt-4.1`). |
 | Verbosity | `openai.verbosity` | `text: { verbosity }` | Options: `default` (omit), `low`, `medium`, `high`. Shown on GPT-5+ models. |
 | Service tier | `openai.serviceTier` | `service_tier` | Options: `auto` (omit), `default`, `flex`, `priority`. Available across models; OpenAI returns a clear 400 if an account/model doesn't support `flex`/`priority`. |
 | Truncation | `openai.truncation` | `truncation` | Options: `disabled` (omit — error if context exceeded), `auto` (drop middle items). |

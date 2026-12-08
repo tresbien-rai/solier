@@ -339,3 +339,11 @@ Redesigned `#settingsView` across all four tabs (`Appearance`, `Files`, `Advance
 **Status:** open (raised 2026-12-05).
 
 While a model is running tools (file reads/edits, scratchpad updates, and upcoming web searches or sub-agent consults), the current activity chips are minimal and easy to miss. Refine and polish the live tool-run UI — mirroring what modern AI dev harnesses show while waiting on a response — so the user gets clear, calm, step-by-step feedback on what is happening in real time (active step spinner/pulse, clear tool labels & targets, collapsible completed steps, and clean phone-width wrapping). Prototype before building (per `CLAUDE.md`).
+
+---
+
+## UIP-11 — Model customisation detail view polish
+
+**Status:** open (raised 2026-12-07 during OpenAI `OA-04` live verification).
+
+The Models detail / customisation view (`js/views/models.js`, `styles/models.css`) still uses an older layout compared to the updated Settings (`UIP-09`), Persona Editor (`UIP-05`), and Chats (`UIP-08`) views. As more providers and model-specific parameters arrive (e.g. OpenAI's Reasoning effort, Verbosity, Service tier, Context truncation, and Prompt cache retention), bring the Model customisation menu up to the same visual language — structured `.setting-card` rows, calm helper copy, clean toggle switches / segmented controls where appropriate, clear grouping of model-specific vs shared controls, and tidy desktop + phone-width hierarchy. Prototype before building (per `CLAUDE.md`).
