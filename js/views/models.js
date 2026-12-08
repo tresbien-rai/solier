@@ -32,6 +32,7 @@ import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
 import { positionPopover, attachPopoverOutsideClose } from '../components/menus.js';
 import { setupTextareaResizers } from '../components/textarea-resize.js';
+import { wireHintTooltips } from '../components/tooltips.js';
 
 const INFO_ICON_SVG = '<svg class="model-info-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7v4M8 4.8v.4" stroke-linecap="round"/></svg>';
 const DISCLOSURE_CHEV_SVG = '<svg class="model-disclosure-chev" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
@@ -187,12 +188,12 @@ export function renderModelDetail(provider, modelId) {
         <div class="model-detail-head">
             <div class="model-detail-crumb-row">
                 <div class="settings-view-crumb">${mobileMenuButtonHTML()}<button class="back-link" id="modelDetailBack" type="button">‹ Models</button></div>
-                <button class="btn-secondary btn-sm" id="modelDetailReset" type="button">Reset defaults</button>
+                <button class="btn btn-secondary btn-pill btn-sm" id="modelDetailReset" type="button"><span class="ui-btn-label">Reset defaults</span></button>
             </div>
             <div class="model-detail-title">
                 <span class="model-detail-name">${escapeHtml(entry.name)}</span>
-                ${roleBadgesHTML(isActive, isAuxModel(provider, modelId))}
-                ${isActive ? '' : '<button class="modal-btn primary btn-sm" id="modelDetailUse" type="button">Use this model</button>'}
+                ${roleBadgesHTML(isActive, isAuxModel(provider, modelId), { interactive: true, idPrefix: 'modelDetailRoleTip' })}
+                ${isActive ? '' : '<button class="btn btn-primary btn-pill btn-sm" id="modelDetailUse" type="button"><span class="ui-btn-label">Use this model</span></button>'}
             </div>
             <p class="model-detail-sub"><span class="model-detail-id">${escapeHtml(entry.id)}</span><span>·</span><span>${escapeHtml(meta.label)}</span></p>
         </div>`;
@@ -239,6 +240,7 @@ export function renderModelDetail(provider, modelId) {
         });
     }
     wireParamControls(panel, provider, modelId, params, isActive);
+    wireHintTooltips(panel);
     setupTextareaResizers(); // the prefill field's handle is freshly rendered
 }
 
@@ -678,15 +680,23 @@ export const ROLES = {
     },
 };
 
+function roleBadgeToggletipHTML(role, idPrefix) {
+    const tipId = `${idPrefix}-${role}`;
+    return `<button type="button" class="role-badge ${role}" interestfor="${tipId}" popovertarget="${tipId}" popovertargetaction="show" aria-label="About ${ROLES[role].label} model">${ROLES[role].label}</button>`
+        + `<div class="hint-tooltip" id="${tipId}" popover="hint">${escapeHtml(ROLES[role].hint)}</div>`;
+}
+
 /**
  * The role markers for a catalog entry: none, one, or both.
  * One helper so the three places that show them cannot drift apart again.
  * @param {boolean} isMain
  * @param {boolean} isAux
+ * @param {{ interactive?: boolean, idPrefix?: string }} [opts]
  */
-export function roleBadgesHTML(isMain, isAux) {
-    const badge = (role) =>
-        `<span class="role-badge ${role}" title="${escapeHtml(ROLES[role].hint)}">${ROLES[role].label}</span>`;
+export function roleBadgesHTML(isMain, isAux, opts = {}) {
+    const badge = (role) => opts.interactive
+        ? roleBadgeToggletipHTML(role, opts.idPrefix || 'roleTip')
+        : `<span class="role-badge ${role}">${ROLES[role].label}</span>`;
     return (isMain ? badge('main') : '') + (isAux ? badge('aux') : '');
 }
 
@@ -697,8 +707,8 @@ export function roleBadgesHTML(isMain, isAux) {
  * paragraph on a settings page — but "Main: Gemini 3.1 Pro Preview / Aux:
  * None" answers the same question at a glance, and answers the one people
  * actually have ("which is which right now?") rather than the one the prose
- * answered ("what are these?"). The explanation survives as hover text on the
- * role name and on the card badges, for whoever wants it.
+ * answered ("what are these?"). The explanation lives in an accessible
+ * hover/focus/tap toggletip on each role chip.
  */
 function renderModelRoles() {
     const host = document.getElementById('modelRoles');
@@ -722,10 +732,11 @@ function renderModelRoles() {
     // the same label rather than two greys that happen to share a word.
     host.innerHTML = rows.map(r => `
         <div class="model-role">
-            <span class="role-badge ${r.role}" title="${escapeHtml(ROLES[r.role].hint)}">${ROLES[r.role].label}</span>
+            ${roleBadgeToggletipHTML(r.role, 'modelRoleTip')}
             <span class="model-role-value${r.value ? '' : ' none'}">${r.value ? escapeHtml(r.value) : 'None'}</span>
         </div>`).join('')
         + `<p class="model-role-how">Set either from a model's ⋯ menu — here or in the model switcher.</p>`;
+    wireHintTooltips(host);
 }
 
 export function renderModelsCatalog() {
