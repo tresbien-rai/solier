@@ -296,7 +296,7 @@ const IDS = ['claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude
   'gemini-4-argon', 'gemini-flash-latest',
   'gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini', 'chatgpt-4o-latest',
   'o1', 'o1-pro', 'o3', 'o3-mini', 'o4-mini',
-  'gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-5-chat-latest', 'gpt-5.1', 'gpt-5.2', 'gpt-6',
+  'gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-5-chat-latest', 'gpt-5.1', 'gpt-5.2', 'gpt-6', 'gpt-6.2-sol', 'gpt-6-luna',
   'my-custom-model', '', undefined];
 
 (async () => {
@@ -325,6 +325,7 @@ const IDS = ['claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude
     for (const id of IDS) {
       assert.strictEqual(client.isOpenAIReasoningModel(id), openai.isReasoningModel(id), `reasoning:${id}`);
       assert.strictEqual(client.isOpenAIGpt5Plus(id), openai.isGpt5PlusModel(id), `gpt5Plus:${id}`);
+      assert.strictEqual(client.isOpenAIGpt6Plus(id), openai.isGpt6PlusModel(id), `gpt6Plus:${id}`);
       assert.strictEqual(client.openaiSupportsNoneEffort(id), openai.supportsNoneEffort(id), `noneEffort:${id}`);
       assert.strictEqual(client.openaiSupportsCacheRetention(id), openai.supportsCacheRetention(id), `cacheRet:${id}`);
       for (const effort of [undefined, 'default', 'none', 'medium', 'high']) {

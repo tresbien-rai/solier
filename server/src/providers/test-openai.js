@@ -48,7 +48,7 @@ check('identifies reasoning models (o-series and GPT-5+, excluding -chat aliases
   }
 });
 
-check('sampling allowed on non-reasoning models and GPT-5.1+ with effort=none only', () => {
+check('sampling allowed on non-reasoning models and GPT-5.1/5.2 with effort=none only', () => {
   assert.strictEqual(openai.supportsSampling('gpt-4o', undefined), true);
   assert.strictEqual(openai.supportsSampling('gpt-4.1', 'high'), true);
   assert.strictEqual(openai.supportsSampling('gpt-5-chat-latest', undefined), true);
@@ -62,7 +62,11 @@ check('sampling allowed on non-reasoning models and GPT-5.1+ with effort=none on
   assert.strictEqual(openai.supportsSampling('gpt-5.1', 'medium'), false);
   assert.strictEqual(openai.supportsSampling('gpt-5.1', 'none'), true);
   assert.strictEqual(openai.supportsSampling('gpt-5.2', 'none'), true);
-  assert.strictEqual(openai.supportsSampling('gpt-6', 'none'), true);
+
+  // GPT-6+ (e.g. gpt-6.2-sol) rejects effort: 'none' and sampling params
+  assert.strictEqual(openai.supportsSampling('gpt-6', 'none'), false);
+  assert.strictEqual(openai.supportsSampling('gpt-6.2-sol', 'none'), false);
+  assert.strictEqual(openai.supportsSampling('gpt-6-luna', 'low'), false);
 });
 
 check('cache retention 24h supported on GPT-4.1 and GPT-5+ only', () => {
@@ -167,6 +171,27 @@ check('gpt-5.1 with reasoningEffort=none unlocks temperature and top_p', () => {
   assert.strictEqual(body.top_p, 0.9);
 });
 
+check('gpt-6.2-sol drops incompatible effort=none and accepts effort=max', () => {
+  const dropped = openai.buildRequestBody({
+    model: 'gpt-6.2-sol',
+    messages: [{ role: 'user', content: 'Hi' }],
+    modelParams: {
+      temperature: 0.7,
+      temperatureEnabled: true,
+      openai: { reasoningEffort: 'none' },
+    },
+  });
+  assert.strictEqual(dropped.reasoning, undefined, 'stale effort=none must be dropped on gpt-6.2-sol');
+  assert.strictEqual(dropped.temperature, undefined, 'sampling must not be sent on gpt-6.2-sol');
+
+  const maxBody = openai.buildRequestBody({
+    model: 'gpt-6.2-sol',
+    messages: [{ role: 'user', content: 'Hi' }],
+    modelParams: { openai: { reasoningEffort: 'max' } },
+  });
+  assert.deepStrictEqual(maxBody.reasoning, { effort: 'max' });
+});
+
 check('translates Anthropic-shaped image and PDF blocks into input_image and input_file', () => {
   const body = openai.buildRequestBody({
     model: 'gpt-5',
@@ -257,15 +282,16 @@ check('isChatModelId keeps chat/reasoning models and drops non-chat clutter', ()
   }
 });
 
-check('mapApiError maps 401, 429, 400, and 503 appropriately', () => {
+check('mapApiError maps 401 to PROVIDER_ERROR (never AUTH_ERROR), 400 to VALIDATION_ERROR, 429, and 503', () => {
   const mkRes = (status, retryAfter) => ({
     status,
     statusText: 'Error',
     headers: { get: (k) => (k.toLowerCase() === 'retry-after' ? retryAfter : null) },
   });
-  assert.strictEqual(openai.mapApiError(mkRes(401), {}).code, 'AUTH_ERROR');
+  assert.strictEqual(openai.mapApiError(mkRes(401), {}).code, 'PROVIDER_ERROR');
+  assert.strictEqual(openai.mapApiError(mkRes(401), {}).statusCode, 502);
   assert.strictEqual(openai.mapApiError(mkRes(429, '15'), { error: { message: 'slow down' } }).code, 'RATE_LIMITED');
-  assert.strictEqual(openai.mapApiError(mkRes(400), { error: { message: 'bad param' } }).code, 'PROVIDER_ERROR');
+  assert.strictEqual(openai.mapApiError(mkRes(400), { error: { message: 'bad param' } }).code, 'VALIDATION_ERROR');
   assert.strictEqual(openai.mapApiError(mkRes(503), {}).code, 'PROVIDER_ERROR');
 });
 

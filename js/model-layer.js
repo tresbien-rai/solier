@@ -28,7 +28,7 @@ import { getDefaultModelConfig } from './config.js';
 import { FilePanel } from './file-panel/index.js';
 import {
     isCurrentClaude, claudeAcceptsPrefill, isCurrentGemini,
-    isOpenAIReasoningModel, isOpenAIGpt5Plus, openaiSupportsNoneEffort,
+    isOpenAIReasoningModel, isOpenAIGpt5Plus, isOpenAIGpt6Plus, openaiSupportsNoneEffort,
     openaiSupportsSampling, openaiSupportsCacheRetention,
 } from './util/model-rules.js';
 
@@ -212,6 +212,7 @@ export function modelParamRules(provider, modelId, params = null) {
         const effort = params?.openai?.reasoningEffort;
         const reasoning = isOpenAIReasoningModel(modelId);
         const gpt5Plus = isOpenAIGpt5Plus(modelId);
+        const gpt6Plus = isOpenAIGpt6Plus(modelId);
         const canNone = openaiSupportsNoneEffort(modelId);
         const sampling = openaiSupportsSampling(modelId, effort);
         const cacheRet = openaiSupportsCacheRetention(modelId);
@@ -228,6 +229,18 @@ export function modelParamRules(provider, modelId, params = null) {
 
         if (!reasoning) {
             rules.hidden.push('openai.reasoningEffort');
+        } else if (gpt6Plus) {
+            // GPT-6+ (e.g. gpt-6.2-sol) supports low..max and rejects none/minimal.
+            rules.overrides['openai.reasoningEffort'] = {
+                options: [
+                    { value: 'default', label: 'Model default' },
+                    { value: 'low',     label: 'Low' },
+                    { value: 'medium',  label: 'Medium' },
+                    { value: 'high',    label: 'High' },
+                    { value: 'xhigh',   label: 'Extra high' },
+                    { value: 'max',     label: 'Max' },
+                ],
+            };
         } else if (!canNone) {
             // Base GPT-5 and o-series do not accept effort: 'none'.
             rules.overrides['openai.reasoningEffort'] = {
@@ -238,7 +251,6 @@ export function modelParamRules(provider, modelId, params = null) {
                         { value: 'low',     label: 'Low' },
                         { value: 'medium',  label: 'Medium' },
                         { value: 'high',    label: 'High' },
-                        { value: 'xhigh',   label: 'Extra high' },
                     ]
                     : [
                         { value: 'default', label: 'Model default' },
@@ -482,6 +494,7 @@ export const OPENAI_EXTRA_PARAMS = [
         { value: 'medium',  label: 'Medium' },
         { value: 'high',    label: 'High' },
         { value: 'xhigh',   label: 'Extra high' },
+        { value: 'max',     label: 'Max' },
       ] },
     { path: 'openai.verbosity', label: 'Response verbosity', group: 'behaviour',
       control: 'select', default: 'default',
