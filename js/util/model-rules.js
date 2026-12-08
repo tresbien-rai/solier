@@ -82,6 +82,7 @@ export function isCurrentGemini(model) {
 
 const OPENAI_O_SERIES_ID = /^o[134](?:-|$)/i;
 const OPENAI_GPT5_PLUS_ID = /^gpt-([5-9]|\d{2,})(?:\.(\d+))?(?:-|$)/i;
+const OPENAI_GPT6_PLUS_ID = /^gpt-([6-9]|\d{2,})(?:\.(\d+))?(?:-|$)/i;
 const OPENAI_GPT41_ID = /^gpt-4\.1(?:-|$)/i;
 const OPENAI_CHAT_ALIAS_SUFFIX = /-chat(?:-|$)/i;
 
@@ -109,8 +110,19 @@ export function isOpenAIGpt5Plus(model) {
 }
 
 /**
- * GPT-5.1+ / GPT-6+ models accept `reasoning.effort: 'none'`, unlocking
- * sampling parameters (`temperature` / `top_p`).
+ * GPT-6+ family (e.g. `gpt-6.2-sol`, `gpt-6-luna`), which supports
+ * `low` / `medium` / `high` / `xhigh` / `max` and rejects `none` / `minimal`.
+ * @param {string} model
+ * @returns {boolean}
+ */
+export function isOpenAIGpt6Plus(model) {
+    const id = String(model || '');
+    return OPENAI_GPT6_PLUS_ID.test(id) && !OPENAI_CHAT_ALIAS_SUFFIX.test(id);
+}
+
+/**
+ * GPT-5.1 / 5.2 models accept `reasoning.effort: 'none'`, unlocking sampling
+ * parameters (`temperature` / `top_p`). Base GPT-5 and GPT-6+ reject `none`.
  * @param {string} model
  * @returns {boolean}
  */
@@ -121,7 +133,7 @@ export function openaiSupportsNoneEffort(model) {
     if (!m) return false;
     const major = Number(m[1]);
     const minor = m[2] === undefined ? 0 : Number(m[2]);
-    return major > 5 || (major === 5 && minor >= 1);
+    return major === 5 && minor >= 1;
 }
 
 /**

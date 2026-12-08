@@ -36,6 +36,7 @@ function buildHeaders(apiKey) {
 
 const O_SERIES_ID = /^o[134](?:-|$)/i;
 const GPT5_PLUS_ID = /^gpt-([5-9]|\d{2,})(?:\.(\d+))?(?:-|$)/i;
+const GPT6_PLUS_ID = /^gpt-([6-9]|\d{2,})(?:\.(\d+))?(?:-|$)/i;
 const GPT41_ID = /^gpt-4\.1(?:-|$)/i;
 const CHAT_ALIAS_SUFFIX = /-chat(?:-|$)/i;
 
@@ -64,9 +65,21 @@ function isGpt5PlusModel(model) {
 }
 
 /**
- * Whether a GPT-5+ model supports `reasoning.effort: 'none'` (GPT-5.1 and
- * later, or GPT-6+), which unlocks sampling parameters (`temperature`/`top_p`).
- * Base `gpt-5` / `gpt-5-mini` / `gpt-5-nano` do not accept `effort: 'none'`.
+ * Whether an OpenAI model id is in the GPT-6+ family (e.g. `gpt-6.2-sol`,
+ * `gpt-6-luna`), which supports `low` / `medium` / `high` / `xhigh` / `max`
+ * reasoning effort and rejects `none` and `minimal`.
+ * @param {string} model
+ * @returns {boolean}
+ */
+function isGpt6PlusModel(model) {
+  const id = String(model || '');
+  return GPT6_PLUS_ID.test(id) && !CHAT_ALIAS_SUFFIX.test(id);
+}
+
+/**
+ * Whether an OpenAI model supports `reasoning.effort: 'none'` (GPT-5.1 / 5.2),
+ * which unlocks sampling parameters (`temperature`/`top_p`).
+ * Base `gpt-5` and GPT-6+ (e.g. `gpt-6.2-sol`) reject `effort: 'none'`.
  * @param {string} model
  * @returns {boolean}
  */
@@ -77,7 +90,27 @@ function supportsNoneEffort(model) {
   if (!m) return false;
   const major = Number(m[1]);
   const minor = m[2] === undefined ? 0 : Number(m[2]);
-  return major > 5 || (major === 5 && minor >= 1);
+  return major === 5 && minor >= 1;
+}
+
+/**
+ * Supported `reasoning.effort` values for a reasoning model id.
+ * Used to drop stale/incompatible effort values carried over from another
+ * model profile rather than sending them and tripping a 400.
+ * @param {string} model
+ * @returns {Set<string>}
+ */
+function allowedReasoningEfforts(model) {
+  if (isGpt6PlusModel(model)) {
+    return new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+  }
+  if (supportsNoneEffort(model)) {
+    return new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']);
+  }
+  if (isGpt5PlusModel(model)) {
+    return new Set(['minimal', 'low', 'medium', 'high']);
+  }
+  return new Set(['low', 'medium', 'high']);
 }
 
 /**
@@ -202,8 +235,14 @@ function buildRequestBody(params) {
   const o = modelParams?.openai || {};
   const reasoningEffort = o.reasoningEffort;
 
-  // Reasoning effort (reasoning-capable models only)
-  if (isReasoningModel(model) && reasoningEffort && reasoningEffort !== 'default') {
+  // Reasoning effort (reasoning-capable models only; drop stale values that
+  // the selected model rejects so switching models never triggers a 400).
+  if (
+    isReasoningModel(model)
+    && reasoningEffort
+    && reasoningEffort !== 'default'
+    && allowedReasoningEfforts(model).has(reasoningEffort)
+  ) {
     body.reasoning = { effort: reasoningEffort };
   }
 
@@ -397,7 +436,19 @@ function mapApiError(response, errorData) {
   const code = errObj.code;
 
   if (status === 401) {
-    return AppError.auth('Invalid OpenAI API key. Please check your API key in Settings.');
+    // Never return AppError.auth (HTTP 401) for an upstream provider key error:
+    // the client's global 401 handler treats HTTP 401 as Solier session expiry
+    // and bounces the user back to the login screen. Matches anthropic.js & gemini.js.
+    return AppError.provider('Invalid OpenAI API key. Please check your API key in Models.', {
+      provider: 'openai',
+      status: 401,
+      type,
+      code,
+    });
+  }
+
+  if (status === 400) {
+    return AppError.validation(message, { provider: 'openai', type, code });
   }
 
   if (status === 429) {
@@ -405,7 +456,7 @@ function mapApiError(response, errorData) {
     return AppError.rateLimited(retryAfter, `OpenAI rate limit exceeded: ${message}`);
   }
 
-  if (status === 400 || status === 403 || status === 404) {
+  if (status === 403 || status === 404) {
     return AppError.provider(message, { provider: 'openai', status, type, code });
   }
 
@@ -792,6 +843,7 @@ module.exports = {
   // Model classification rules (mirrored in js/util/model-rules.js)
   isReasoningModel,
   isGpt5PlusModel,
+  isGpt6PlusModel,
   supportsNoneEffort,
   supportsSampling,
   supportsCacheRetention,
