@@ -347,3 +347,11 @@ While a model is running tools (file reads/edits, scratchpad updates, and upcomi
 **Status:** open (raised 2026-12-07 during OpenAI `OA-04` live verification).
 
 The Models detail / customisation view (`js/views/models.js`, `styles/models.css`) still uses an older layout compared to the updated Settings (`UIP-09`), Persona Editor (`UIP-05`), and Chats (`UIP-08`) views. As more providers and model-specific parameters arrive (e.g. OpenAI's Reasoning effort, Verbosity, Service tier, Context truncation, and Prompt cache retention), bring the Model customisation menu up to the same visual language — structured `.setting-card` rows, calm helper copy, clean toggle switches / segmented controls where appropriate, clear grouping of model-specific vs shared controls, and tidy desktop + phone-width hierarchy. Prototype before building (per `CLAUDE.md`).
+
+---
+
+## UIP-12 — Add model modal redesign
+
+**Status:** open (raised 2026-12-07 alongside `UIP-11`).
+
+After fetching a provider's available models in the **Add model** modal (`#modelModal`, `js/views/models.js`), the flat grid of cards (`#availableModelsGrid`) is hard to scan — especially for providers like OpenAI and Google that return dozens of models and dated snapshots. Redesign the fetched model picker with search/filter, cleaner list rows (human-readable name + muted ID + Add/Added state), sensible grouping or snapshot collapsing, and a cleaner manual-entry disclosure. Prototype before building (per `CLAUDE.md`).
