@@ -75,3 +75,73 @@ export function isCurrentGemini(model) {
     const minor = m[2] === undefined ? 0 : Number(m[2]);
     return major > 3 || (major === 3 && minor >= 5);
 }
+
+// ---------------------------------------------------------------------------
+// OpenAI (OA-03 — mirrors server/src/providers/openai.js)
+// ---------------------------------------------------------------------------
+
+const OPENAI_O_SERIES_ID = /^o[134](?:-|$)/i;
+const OPENAI_GPT5_PLUS_ID = /^gpt-([5-9]|\d{2,})(?:\.(\d+))?(?:-|$)/i;
+const OPENAI_GPT41_ID = /^gpt-4\.1(?:-|$)/i;
+const OPENAI_CHAT_ALIAS_SUFFIX = /-chat(?:-|$)/i;
+
+/**
+ * Reasoning-capable OpenAI models (o-series and GPT-5+, excluding `-chat`
+ * non-reasoning aliases like `gpt-5-chat-latest`).
+ * @param {string} model
+ * @returns {boolean}
+ */
+export function isOpenAIReasoningModel(model) {
+    const id = String(model || '');
+    if (OPENAI_O_SERIES_ID.test(id)) return true;
+    if (OPENAI_GPT5_PLUS_ID.test(id) && !OPENAI_CHAT_ALIAS_SUFFIX.test(id)) return true;
+    return false;
+}
+
+/**
+ * GPT-5+ family (excluding `-chat` aliases), which supports `text.verbosity`.
+ * @param {string} model
+ * @returns {boolean}
+ */
+export function isOpenAIGpt5Plus(model) {
+    const id = String(model || '');
+    return OPENAI_GPT5_PLUS_ID.test(id) && !OPENAI_CHAT_ALIAS_SUFFIX.test(id);
+}
+
+/**
+ * GPT-5.1+ / GPT-6+ models accept `reasoning.effort: 'none'`, unlocking
+ * sampling parameters (`temperature` / `top_p`).
+ * @param {string} model
+ * @returns {boolean}
+ */
+export function openaiSupportsNoneEffort(model) {
+    const id = String(model || '');
+    if (OPENAI_CHAT_ALIAS_SUFFIX.test(id)) return false;
+    const m = OPENAI_GPT5_PLUS_ID.exec(id);
+    if (!m) return false;
+    const major = Number(m[1]);
+    const minor = m[2] === undefined ? 0 : Number(m[2]);
+    return major > 5 || (major === 5 && minor >= 1);
+}
+
+/**
+ * Whether OpenAI accepts `temperature` / `top_p` for this model + effort.
+ * @param {string} model
+ * @param {string} [reasoningEffort]
+ * @returns {boolean}
+ */
+export function openaiSupportsSampling(model, reasoningEffort) {
+    if (!isOpenAIReasoningModel(model)) return true;
+    if (openaiSupportsNoneEffort(model) && reasoningEffort === 'none') return true;
+    return false;
+}
+
+/**
+ * Whether OpenAI supports `prompt_cache_retention: '24h'` (GPT-4.1 & GPT-5+).
+ * @param {string} model
+ * @returns {boolean}
+ */
+export function openaiSupportsCacheRetention(model) {
+    const id = String(model || '');
+    return OPENAI_GPT41_ID.test(id) || OPENAI_GPT5_PLUS_ID.test(id);
+}

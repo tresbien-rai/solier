@@ -17,6 +17,7 @@ const assert = require('node:assert');
 
 const anthropic = require('./anthropic');
 const gemini = require('./gemini');
+const openai = require('./openai');
 
 let failures = 0;
 
@@ -292,7 +293,11 @@ const IDS = ['claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude
   'claude-opus-4-1-20250805', 'claude-3-5-sonnet-20241022', 'claude-3-7-sonnet-latest',
   'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite',
   'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash',
-  'gemini-4-argon', 'gemini-flash-latest', 'my-custom-model', '', undefined];
+  'gemini-4-argon', 'gemini-flash-latest',
+  'gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini', 'chatgpt-4o-latest',
+  'o1', 'o1-pro', 'o3', 'o3-mini', 'o4-mini',
+  'gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-5-chat-latest', 'gpt-5.1', 'gpt-5.2', 'gpt-6',
+  'my-custom-model', '', undefined];
 
 (async () => {
   console.log('\n7. The model view agrees with the server on every id...');
@@ -314,6 +319,21 @@ const IDS = ['claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude
   check('Gemini current generation: client === server', () => {
     for (const id of IDS) {
       assert.strictEqual(client.isCurrentGemini(id), gemini.isCurrentGenerationModel(id), String(id));
+    }
+  });
+  check('OpenAI model rules: client === server on every id & effort', () => {
+    for (const id of IDS) {
+      assert.strictEqual(client.isOpenAIReasoningModel(id), openai.isReasoningModel(id), `reasoning:${id}`);
+      assert.strictEqual(client.isOpenAIGpt5Plus(id), openai.isGpt5PlusModel(id), `gpt5Plus:${id}`);
+      assert.strictEqual(client.openaiSupportsNoneEffort(id), openai.supportsNoneEffort(id), `noneEffort:${id}`);
+      assert.strictEqual(client.openaiSupportsCacheRetention(id), openai.supportsCacheRetention(id), `cacheRet:${id}`);
+      for (const effort of [undefined, 'default', 'none', 'medium', 'high']) {
+        assert.strictEqual(
+          client.openaiSupportsSampling(id, effort),
+          openai.supportsSampling(id, effort),
+          `sampling:${id}:${effort}`
+        );
+      }
     }
   });
 

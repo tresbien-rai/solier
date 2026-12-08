@@ -26,7 +26,11 @@ import { state } from './state.js';
 import { elements } from './dom.js';
 import { getDefaultModelConfig } from './config.js';
 import { FilePanel } from './file-panel/index.js';
-import { isCurrentClaude, claudeAcceptsPrefill, isCurrentGemini } from './util/model-rules.js';
+import {
+    isCurrentClaude, claudeAcceptsPrefill, isCurrentGemini,
+    isOpenAIReasoningModel, isOpenAIGpt5Plus, openaiSupportsNoneEffort,
+    openaiSupportsSampling, openaiSupportsCacheRetention,
+} from './util/model-rules.js';
 
 /**
  * Get the ACTIVE MODEL LAYER (WR-12) — the provider/model/params every send
@@ -122,6 +126,7 @@ export function mergeModelConfig(serverConfig) {
     const incoming = serverConfig.modelParams || {};
     const incomingAnthropic = incoming.anthropic || {};
     const incomingGoogle = incoming.google || {};
+    const incomingOpenAI = incoming.openai || {};
     // Normalize half-set pairs (e.g. legacy { provider: 'anthropic', model: '' }):
     // both provider and model must be present for a model to count as set (DF-01).
     const hasBoth = Boolean(serverConfig.provider && serverConfig.model);
@@ -136,6 +141,7 @@ export function mergeModelConfig(serverConfig) {
             ...incoming,
             anthropic: { ...defaults.modelParams.anthropic, ...incomingAnthropic },
             google: { ...defaults.modelParams.google, ...incomingGoogle },
+            openai: { ...defaults.modelParams.openai, ...incomingOpenAI },
         },
     };
 }
@@ -174,7 +180,7 @@ export function paramVisible(d, params) {
  * @returns {{notes: Array<{group: string, paths: string[], note: string}>,
  *            hidden: string[], overrides: Object<string, Object>}}
  */
-export function modelParamRules(provider, modelId) {
+export function modelParamRules(provider, modelId, params = null) {
     const rules = { notes: [], hidden: [], overrides: {} };
     if (provider === 'anthropic') {
         const current = isCurrentClaude(modelId);
@@ -202,6 +208,53 @@ export function modelParamRules(provider, modelId) {
             options: [{ value: 'off', label: 'Model default' }, { value: 'level', label: 'Level' }],
             help: 'Gemini 3.5 and later think by level. Model default lets the model choose.',
         };
+    } else if (provider === 'openai') {
+        const effort = params?.openai?.reasoningEffort;
+        const reasoning = isOpenAIReasoningModel(modelId);
+        const gpt5Plus = isOpenAIGpt5Plus(modelId);
+        const canNone = openaiSupportsNoneEffort(modelId);
+        const sampling = openaiSupportsSampling(modelId, effort);
+        const cacheRet = openaiSupportsCacheRetention(modelId);
+
+        if (!sampling) {
+            rules.notes.push({
+                group: 'sampling',
+                paths: ['temperature', 'topP'],
+                note: canNone
+                    ? 'Temperature and Top P are only available on this model when Reasoning effort is set to None.'
+                    : 'Temperature and Top P aren’t supported on OpenAI reasoning models — the model controls its own sampling.',
+            });
+        }
+
+        if (!reasoning) {
+            rules.hidden.push('openai.reasoningEffort');
+        } else if (!canNone) {
+            // Base GPT-5 and o-series do not accept effort: 'none'.
+            rules.overrides['openai.reasoningEffort'] = {
+                options: gpt5Plus
+                    ? [
+                        { value: 'default', label: 'Model default' },
+                        { value: 'minimal', label: 'Minimal' },
+                        { value: 'low',     label: 'Low' },
+                        { value: 'medium',  label: 'Medium' },
+                        { value: 'high',    label: 'High' },
+                        { value: 'xhigh',   label: 'Extra high' },
+                    ]
+                    : [
+                        { value: 'default', label: 'Model default' },
+                        { value: 'low',     label: 'Low' },
+                        { value: 'medium',  label: 'Medium' },
+                        { value: 'high',    label: 'High' },
+                    ],
+            };
+        }
+
+        if (!gpt5Plus) {
+            rules.hidden.push('openai.verbosity');
+        }
+        if (!cacheRet) {
+            rules.hidden.push('openai.promptCacheRetention');
+        }
     }
     return rules;
 }
@@ -417,6 +470,60 @@ export const GEMINI_EXTRA_PARAMS = [
  * @param {string} [provider] - the model's provider; defaults to the current one.
  */
 
+export const OPENAI_EXTRA_PARAMS = [
+    { path: 'openai.reasoningEffort', label: 'Reasoning effort', group: 'behaviour',
+      control: 'select', default: 'default',
+      help: 'How much internal reasoning the model spends before answering.',
+      options: [
+        { value: 'default', label: 'Model default' },
+        { value: 'none',    label: 'None (unlocks sampling)' },
+        { value: 'minimal', label: 'Minimal' },
+        { value: 'low',     label: 'Low' },
+        { value: 'medium',  label: 'Medium' },
+        { value: 'high',    label: 'High' },
+        { value: 'xhigh',   label: 'Extra high' },
+      ] },
+    { path: 'openai.verbosity', label: 'Response verbosity', group: 'behaviour',
+      control: 'select', default: 'default',
+      help: 'Controls how terse or detailed replies are (GPT-5+ models).',
+      options: [
+        { value: 'default', label: 'Model default' },
+        { value: 'low',     label: 'Low (concise)' },
+        { value: 'medium',  label: 'Medium' },
+        { value: 'high',    label: 'High (detailed)' },
+      ] },
+    { path: 'openai.serviceTier', label: 'Service tier', group: 'behaviour',
+      control: 'select', default: 'auto',
+      help: 'Routing priority on OpenAI infrastructure (Flex is lower cost, Priority is faster).',
+      options: [
+        { value: 'auto',     label: 'Auto (API default)' },
+        { value: 'default',  label: 'Standard' },
+        { value: 'flex',     label: 'Flex' },
+        { value: 'priority', label: 'Priority' },
+      ] },
+    { path: 'openai.truncation', label: 'Context truncation', group: 'behaviour',
+      control: 'select', default: 'disabled',
+      help: 'Auto drops middle turns if a conversation exceeds the model context window.',
+      options: [
+        { value: 'disabled', label: 'Disabled (error if over limit)' },
+        { value: 'auto',     label: 'Auto' },
+      ] },
+    { path: 'openai.promptCacheRetention', label: 'Prompt cache retention', group: 'behaviour',
+      control: 'select', default: 'default',
+      help: 'Extended 24-hour cache keeps long conversation prefixes warm longer (GPT-4.1 / GPT-5+).',
+      options: [
+        { value: 'default', label: 'Standard (in-memory)' },
+        { value: '24h',     label: 'Extended (24 hours)' },
+      ] },
+];
+
+// OpenAI Responses API accepts temperature, top_p, max_output_tokens, and
+// streaming — not top_k, stop_sequences, or response prefill.
+const OPENAI_SAMPLING_PARAMS = SAMPLING_PARAMS.filter(
+    d => d.path === 'temperature' || d.path === 'topP' || d.path === 'maxTokens'
+);
+const OPENAI_BEHAVIOUR_PARAMS = BEHAVIOUR_PARAMS.filter(d => d.path === 'streaming');
+
 export const PROVIDERS = {
     anthropic: {
         id: 'anthropic', label: 'Anthropic', tagline: 'Claude', status: 'live',
@@ -429,8 +536,8 @@ export const PROVIDERS = {
         params: [...SAMPLING_PARAMS, ...BEHAVIOUR_PARAMS, ...GEMINI_EXTRA_PARAMS],
     },
     openai: {
-        id: 'openai', label: 'OpenAI', tagline: 'GPT', status: 'soon',
+        id: 'openai', label: 'OpenAI', tagline: 'GPT', status: 'live',
         icon: PROVIDER_ICON_OPENAI, keyPlaceholder: 'sk-…',
-        params: [],
+        params: [...OPENAI_SAMPLING_PARAMS, ...OPENAI_BEHAVIOUR_PARAMS, ...OPENAI_EXTRA_PARAMS],
     },
 };

@@ -97,6 +97,13 @@ export function getDefaultModelConfig() {
                 safetyHate: 'BLOCK_MEDIUM_AND_ABOVE',
                 safetySexual: 'BLOCK_MEDIUM_AND_ABOVE',
                 safetyDangerous: 'BLOCK_MEDIUM_AND_ABOVE'
+            },
+            openai: {
+                reasoningEffort: 'default',
+                verbosity: 'default',
+                serviceTier: 'auto',
+                truncation: 'disabled',
+                promptCacheRetention: 'default'
             }
         }
     };

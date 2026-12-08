@@ -119,7 +119,7 @@ export function renderModelDetail(provider, modelId) {
     // Adapt the provider's params to this model (modelParamRules): what it
     // doesn't take is hidden — with a note in its place when one of those
     // params would otherwise be on screen — and help/options follow the model.
-    const rules = modelParamRules(provider, modelId);
+    const rules = modelParamRules(provider, modelId, params);
     const shown = meta.params.filter(d => paramVisible(d, params));
     const unavailable = rules.notes.filter(u => shown.some(d => u.paths.includes(d.path)));
     const hidden = new Set([...rules.hidden, ...unavailable.flatMap(u => u.paths)]);
