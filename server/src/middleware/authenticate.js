@@ -36,6 +36,54 @@ function extractToken(req) {
 }
 
 /**
+ * Set the auth JWT as an httpOnly cookie. Shared by OAuth callback, dev-login,
+ * and sliding session refresh so cookie flags and lifetime stay identical.
+ * @param {import('express').Response} res
+ * @param {string} token
+ */
+function setAuthCookie(res, token) {
+  res.cookie('token', token, {
+    httpOnly: true,
+    secure: !config.isDev,
+    sameSite: 'lax',
+    maxAge: config.sessionMaxAgeMs,
+  });
+}
+
+/**
+ * Return true when a verified JWT is old enough to warrant sliding the session
+ * window forward.
+ * @param {{ iat?: number }} decoded
+ * @param {number} [nowSec]
+ * @returns {boolean}
+ */
+function shouldRefreshSession(decoded, nowSec = Math.floor(Date.now() / 1000)) {
+  if (!decoded || typeof decoded.iat !== 'number') return false;
+  return (nowSec - decoded.iat) >= config.sessionRefreshAfterSeconds;
+}
+
+/**
+ * Re-issue the auth cookie when the current session token is past the sliding
+ * refresh threshold. No-ops if the token is still fresh or headers were sent.
+ * @param {import('express').Response} res
+ * @param {{ userId: string, email: string, displayName?: string, iat?: number }} decoded
+ * @param {number} [nowSec]
+ * @returns {boolean} true if a refreshed cookie was written
+ */
+function maybeRefreshSessionCookie(res, decoded, nowSec = Math.floor(Date.now() / 1000)) {
+  if (!res || res.headersSent || !shouldRefreshSession(decoded, nowSec)) {
+    return false;
+  }
+  const freshToken = generateToken({
+    userId: decoded.userId,
+    email: decoded.email,
+    displayName: decoded.displayName,
+  });
+  setAuthCookie(res, freshToken);
+  return true;
+}
+
+/**
  * Authentication middleware
  * Verifies JWT and attaches user to request
  *
@@ -62,6 +110,14 @@ function authenticate(req, res, next) {
       email: decoded.email,
       displayName: decoded.displayName,
     };
+
+    // Slide the 30-day session forward on active cookie-authenticated requests
+    // (never for Bearer-header or query-token callers).
+    const authHeader = req.headers.authorization;
+    const usedBearer = Boolean(authHeader && authHeader.startsWith('Bearer '));
+    if (!usedBearer && req.cookies?.token && token === req.cookies.token) {
+      maybeRefreshSessionCookie(res, decoded);
+    }
 
     next();
   } catch (err) {
@@ -146,4 +202,7 @@ module.exports = {
   generateToken,
   verifyToken,
   extractToken,
+  setAuthCookie,
+  shouldRefreshSession,
+  maybeRefreshSessionCookie,
 };

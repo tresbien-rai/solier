@@ -14,7 +14,12 @@ const { google } = require('googleapis');
 const config = require('../config');
 const dal = require('../db/dal');
 const { encrypt } = require('../utils/encryption');
-const { authenticate, generateToken } = require('../middleware/authenticate');
+const {
+  authenticate,
+  generateToken,
+  setAuthCookie,
+  maybeRefreshSessionCookie,
+} = require('../middleware/authenticate');
 const { asyncHandler } = require('../middleware/errorHandler');
 const AppError = require('../utils/AppError');
 const { logger } = require('../utils/logger');
@@ -82,22 +87,6 @@ function seedNewUserDefaults(userId) {
     avatarPosition: 'top-right',
     showAvatar: true,
     currentModelConfig: { provider: null, model: null },
-  });
-}
-
-/**
- * Set the auth JWT as an httpOnly cookie. Shared by the OAuth callback and the
- * dev-login path so the session cookie is identical regardless of how the user
- * authenticated.
- * @param {import('express').Response} res
- * @param {string} token
- */
-function setAuthCookie(res, token) {
-  res.cookie('token', token, {
-    httpOnly: true,
-    secure: !config.isDev,
-    sameSite: 'lax',
-    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
   });
 }
 
@@ -282,6 +271,9 @@ router.get('/status', (req, res) => {
   try {
     const jwt = require('jsonwebtoken');
     const decoded = jwt.verify(token, config.jwtSecret);
+
+    // Slide active cookie sessions forward on page load too.
+    maybeRefreshSessionCookie(res, decoded);
 
     res.json({
       authenticated: true,
