@@ -81,6 +81,13 @@ How we work (branches, verification, merging, wrap-up) lives in
 > (`SUPPORT_EMAIL` env var, Google Limited Use & `drive.file` disclosures, linked from login
 > and Settings → Account), and added the Sienna **Colophon Book** SVG/PNG favicons & 120/512px
 > logos alongside saved `colophon-sun.svg`, `sunlit-monogram.svg`, and `PALETTES.md` in `assets/brand/`.
+> 2026-12-07 (evening): shipped full-parity **OpenAI provider** (`OA-01`…`OA-04`, `#261–#265`)
+> on the Responses API (`/v1/responses`, `store: false`, stateless `reasoning.encrypted_content`
+> tool-loop replay, `openaiUsageWatcher`, image + PDF attachments, filtered `/v1/models`, and
+> live Models tab with Responses API controls + GPT-6+ effort tiers). Live-verified on `gpt-6.2-sol`
+> (streaming 2-round tool loop, `list_files` + `<session_state>`, round-1 cache hit of 1,040 tokens).
+> Fixed upstream 401 mapping so bad provider keys return `PROVIDER_ERROR` (502) instead of triggering
+> Solier's 401 login bounce, and logged `UIP-11` (Model customisation detail view polish) in `docs/UI_POLISH.md`.
 
 ---
 
@@ -111,8 +118,7 @@ workspace or project with knowledge files; the model can create, read, edit and
 move files; a per-conversation **scratchpad** holds work-in-progress that both
 sides edit; every file keeps a revision history.
 
-- **Providers built:** Anthropic, Google Gemini. OpenAI has key storage but no
-  provider module yet.
+- **Providers built:** Anthropic, Google Gemini, OpenAI (Responses API).
 - **Deployed on:** Railway (Hobby), one Express service serving API + frontend.
   See [`docs/DEPLOY_RAILWAY.md`](DEPLOY_RAILWAY.md).
 - **Where it lives (all named Solier since 2026-11-18):** GitHub
@@ -190,7 +196,7 @@ The schema is `server/src/db/schema.sql` plus numbered migrations in
 | Directory | What's there |
 |---|---|
 | `routes/` | One file per resource: `auth`, `personas`, `conversations`, `chat`, `files`, `projects`, `workspaces`, `presets`, `profile`, `settings`, `apiKeys`, `avatars` |
-| `providers/` | `anthropic.js`, `gemini.js`, and `registry.js` — **the one provider dispatch map**. `IMPLEMENTED_PROVIDER_IDS` is narrower than the valid-id list; anything that makes a call must check it |
+| `providers/` | `anthropic.js`, `gemini.js`, `openai.js`, and `registry.js` — **the one provider dispatch map**. `IMPLEMENTED_PROVIDER_IDS` is narrower than the valid-id list whenever a future provider has key storage before its module lands; anything that makes a call must check it |
 | `prompts/` | `tessera.js` (base layer), `presets.js` (block composition), `profile.js`, `sessionState.js`, `title.js` |
 | `tools/` | Model tools (`create/read/edit/move` file, scratchpad) and their shared write path `storeWriter.js` |
 | `utils/` | Context gathering (`projectContext.js`, `activeFiles.js`, `scratchpadContext.js`, `contextState.js`), `provenance.js`, `drive.js`, `encryption.js`, `AppError.js` |
@@ -337,7 +343,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Web search (Stage 1 native + Gemini bridge; Stage 2 external key) | 📐 | WS-01…06 | `WEB_SEARCH_DESIGN.md` |
 | Multimodal capabilities (PDFs, video/YT, image gen + vision QC, audio/TTS) | 📐 | MM-01…06 | `MULTIMODAL_DESIGN.md` |
 | Persona-powered sub-agents (opt-in helpers, parallel consults, `@mention`) | 📐 | SA-01…05 | `SUBAGENTS_DESIGN.md` |
-| OpenAI provider (Responses API, full parity + model controls) | 📐 | OA-01…04 | `OPENAI_PROVIDER_DESIGN.md` |
+| OpenAI provider (Responses API, full parity + model controls) | ✅ live-verified | OA-01…04, #261–#265 | `OPENAI_PROVIDER_DESIGN.md` |
 | Docs consolidation + session workflow | ✅ | DOC-01…03, #204–#206 | `PROJECT.md`, `CLAUDE.md` |
 
 ---
@@ -377,9 +383,10 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 **Later:**
 5. **File digests** (`docs/design/SESSION_STATE_DESIGN.md` §7) — deterministic first line,
    then model-written summaries, then aux model; store provenance from day one.
-6. **More providers — OpenAI first.** Key storage and validation exist; it
-   needs a provider module and one entry in `providers/registry.js`. The user's
-   framing: do this once the platform is stable.
+6. **More providers — OpenAI-compatible gateways.** First-class OpenAI (Responses API)
+   is shipped (`OA-01`…`OA-04`); next is a Chat Completions (`/v1/chat/completions`)
+   adapter with configurable base URL for third-party & local gateways (OpenRouter,
+   Ollama, LM Studio, DeepSeek, etc.).
 7. **Persona-powered sub-agents & Harness** (`docs/design/SUBAGENTS_DESIGN.md`,
    `SA-01`…`SA-05` — sits later, after Persona Notes, Web Search, and early Multimodal):
    v1 starts lean with opt-in helper personas (`chat → persona → off`), single-turn
@@ -539,6 +546,17 @@ Things that cost real time. Most were silent — nothing errored.
   `providers/gemini.js` sends them none of the three. Ignored params return
   200, so nothing would have shown the difference.
 - Google terminates SSE lines with CRLF.
+- **Never return `AppError.auth` (HTTP 401) for an upstream provider API-key error.**
+  HTTP 401 from Solier's own API is reserved exclusively for Solier session expiry —
+  `js/api-client.js`'s `on401Handler` immediately bounces the user back to the login
+  screen. Every provider module (`anthropic.js`, `gemini.js`, `openai.js`, and any
+  future provider) MUST map upstream 401/invalid-key responses to `AppError.provider`
+  (HTTP 502) so the UI shows a clear key error without dropping the user's session.
+- **OpenAI GPT-6+ (`gpt-6.2-sol`, `gpt-6-luna`, etc.) rejects `reasoning.effort: "none"`
+  and `"minimal"`** — supported effort levels are `low`, `medium`, `high`, `xhigh`, and
+  `max`, and sampling (`temperature`/`top_p`) is not accepted. `providers/openai.js`
+  (mirrored in `js/util/model-rules.js`) drops stale incompatible effort values
+  server-side so switching between GPT-5.1 and GPT-6+ never trips a 400.
 
 ### Frontend
 - **The `styles/` link order in `index.html` is the cascade** — don't reorder.
