@@ -10,9 +10,10 @@
  */
 
 const assert = require('node:assert');
-const { anthropicUsageWatcher, geminiUsageWatcher } = require('./usageWatcher');
+const { anthropicUsageWatcher, geminiUsageWatcher, openaiUsageWatcher } = require('./usageWatcher');
 const anthropic = require('./anthropic');
 const gemini = require('./gemini');
+const openai = require('./openai');
 
 let failures = 0;
 function check(label, fn) {
@@ -197,6 +198,45 @@ check('a stop before any frame lands yields null rather than a row of zeroes', (
   const w = anthropicUsageWatcher();
   w.push('event: ping\n');   // truncated mid-frame
   assert.strictEqual(w.usage(), null);
+});
+
+// ---------------------------------------------------------------------------
+console.log('\n5. OpenAI Responses API: settled usage on response.completed / response.incomplete...');
+
+const O_WIRE = [
+  `event: response.created\ndata: ${JSON.stringify({ type: 'response.created', response: { id: 'resp_1', status: 'in_progress', usage: null } })}\n\n`,
+  `event: response.output_text.delta\ndata: ${JSON.stringify({ type: 'response.output_text.delta', delta: 'Hello' })}\n\n`,
+  `event: response.completed\ndata: ${JSON.stringify({ type: 'response.completed', response: { id: 'resp_1', status: 'completed', usage: { input_tokens: 1200, input_tokens_details: { cached_tokens: 800 }, output_tokens: 350, output_tokens_details: { reasoning_tokens: 200 }, total_tokens: 1550 } } })}\n\n`,
+].join('');
+
+check('latches response.completed usage and survives arbitrary chunking', () => {
+  for (const size of [1, 13, 64, O_WIRE.length]) {
+    const w = openaiUsageWatcher();
+    pushInChunks(w, O_WIRE, size);
+    const u = w.usage();
+    assert.ok(u, `no usage latched at chunk size ${size}`);
+    assert.strictEqual(u.input_tokens, 1200);
+    assert.strictEqual(u.output_tokens, 350);
+    assert.strictEqual(u.input_tokens_details.cached_tokens, 800);
+    assert.strictEqual(u.output_tokens_details.reasoning_tokens, 200);
+  }
+});
+
+check('latches response.incomplete usage (e.g. max_output_tokens cutoff)', () => {
+  const w = openaiUsageWatcher();
+  w.push(`event: response.incomplete\ndata: ${JSON.stringify({ type: 'response.incomplete', response: { status: 'incomplete', usage: { input_tokens: 500, output_tokens: 4096 } } })}\n\n`);
+  assert.strictEqual(w.usage().output_tokens, 4096);
+});
+
+check('feeds the real OpenAI extractUsage normaliser without double-counting cached input', () => {
+  const w = openaiUsageWatcher();
+  w.push(O_WIRE);
+  const n = openai.extractUsage({ usage: w.usage() });
+  assert.strictEqual(n.inputTokens, 400, 'uncached input = 1200 - 800');
+  assert.strictEqual(n.cacheRead, 800);
+  assert.strictEqual(n.cacheWrite, 0);
+  assert.strictEqual(n.outputTokens, 350);
+  assert.strictEqual(n.thinkingTokens, 200);
 });
 
 console.log('');

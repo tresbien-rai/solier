@@ -2,10 +2,9 @@
  * The provider dispatch map (AX-01).
  *
  * One source of truth for "which providers can this server actually call".
- * That is a narrower question than "which provider ids are valid" — `openai` is
- * a recognised id with API-key storage and validation behind it, but there is
- * no module to dispatch to yet, so anything that intends to MAKE a call must
- * check this list rather than the id list.
+ * That can be narrower than "which provider ids are valid" whenever a future
+ * provider has API-key storage before its module lands, so anything that
+ * intends to MAKE a call checks this list rather than the id list.
  *
  * It lives here rather than in routes/chat.js because the chat loop is no
  * longer the only caller: the aux model (settings) and chat titling (AX-02)
@@ -15,13 +14,13 @@
 
 const anthropic = require('./anthropic');
 const gemini = require('./gemini');
+const openai = require('./openai');
 
 /** Provider id -> module. Add a provider here and every dispatcher sees it. */
 const providers = {
   anthropic,
   google: gemini,
-  // openai: not implemented yet — see VALID_PROVIDERS in routes/apiKeys.js for
-  // the wider set of ids the app accepts keys for.
+  openai,
 };
 
 /** Ids this server can actually make a call with. */
