@@ -41,13 +41,111 @@ import { mobileMenuButtonHTML } from '../shell.js';
  */
 let meta = null;
 const FALLBACK_DETAIL_FIELDS = [
+    { id: 'fullName', label: 'Full name', width: 'half', type: 'text', placeholder: 'e.g., Jordan Taylor' },
     { id: 'pronouns', label: 'Pronouns', width: 'half', type: 'text', placeholder: 'e.g., she/her, he/him, they/them' },
     { id: 'age', label: 'Age', width: 'half', type: 'text', placeholder: 'e.g., 28, early 30s' },
-    { id: 'location', label: 'Location & timezone', width: 'half', type: 'text', placeholder: 'e.g., Vancouver (PST), Tokyo' },
     { id: 'role', label: 'Role / Occupation', width: 'half', type: 'text', placeholder: 'e.g., Product designer, grad student' },
+    { id: 'location', label: 'Location', width: 'half', type: 'text', placeholder: 'e.g., Vancouver, BC or Tokyo' },
+    { id: 'timezone', label: 'Time zone', width: 'half', type: 'timezone', placeholder: 'Not set' },
     { id: 'language', label: 'Language & culture', width: 'full', type: 'text', placeholder: 'e.g., English & Korean; metric units' },
     { id: 'notes', label: 'Quick notes', width: 'full', type: 'textarea', rows: 3, isNotes: true, placeholder: 'Communication style, accessibility, or quick reminders…' },
 ];
+
+const FALLBACK_TIMEZONES = [
+    'UTC',
+    'America/Anchorage', 'America/Los_Angeles', 'America/Vancouver', 'America/Denver',
+    'America/Phoenix', 'America/Chicago', 'America/Mexico_City', 'America/New_York',
+    'America/Toronto', 'America/Halifax', 'America/Sao_Paulo', 'America/Argentina/Buenos_Aires',
+    'Europe/London', 'Europe/Dublin', 'Europe/Paris', 'Europe/Berlin', 'Europe/Madrid',
+    'Europe/Rome', 'Europe/Amsterdam', 'Europe/Stockholm', 'Europe/Warsaw', 'Europe/Athens',
+    'Europe/Helsinki', 'Europe/Istanbul',
+    'Africa/Cairo', 'Africa/Johannesburg', 'Africa/Lagos', 'Africa/Nairobi',
+    'Asia/Dubai', 'Asia/Kolkata', 'Asia/Bangkok', 'Asia/Singapore', 'Asia/Hong_Kong',
+    'Asia/Shanghai', 'Asia/Taipei', 'Asia/Seoul', 'Asia/Tokyo', 'Asia/Manila', 'Asia/Jakarta',
+    'Australia/Perth', 'Australia/Adelaide', 'Australia/Sydney', 'Australia/Brisbane',
+    'Pacific/Auckland', 'Pacific/Honolulu',
+];
+
+const TZ_REGION_ORDER = [
+    'America', 'Europe', 'Asia', 'Pacific', 'Australia', 'Africa', 'Atlantic', 'Indian', 'Arctic', 'Antarctica', 'UTC',
+];
+
+let cachedTimezones = null;
+
+function getDeviceTimeZone() {
+    try {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        return typeof tz === 'string' && tz.trim() ? tz.trim() : '';
+    } catch {
+        return '';
+    }
+}
+
+function getAllTimeZones() {
+    if (cachedTimezones) return cachedTimezones;
+    let zones = FALLBACK_TIMEZONES;
+    try {
+        if (typeof Intl !== 'undefined' && typeof Intl.supportedValuesOf === 'function') {
+            const supported = Intl.supportedValuesOf('timeZone');
+            if (Array.isArray(supported) && supported.length > 0) {
+                zones = supported.includes('UTC') ? supported : ['UTC', ...supported];
+            }
+        }
+    } catch {
+        // Use fallback list
+    }
+    const now = new Date();
+    cachedTimezones = zones.map((tz) => {
+        let offset = '';
+        try {
+            const parts = new Intl.DateTimeFormat('en-US', {
+                timeZone: tz,
+                timeZoneName: 'shortOffset',
+            }).formatToParts(now);
+            const raw = parts.find((p) => p.type === 'timeZoneName')?.value || '';
+            offset = raw.replace(/^GMT/, 'UTC').replace('-', '−');
+        } catch {
+            offset = '';
+        }
+        const region = tz.includes('/') ? tz.split('/')[0] : 'UTC';
+        const display = tz.replace(/_/g, ' ');
+        return {
+            id: tz,
+            region,
+            label: offset ? `${display} (${offset})` : display,
+        };
+    });
+    return cachedTimezones;
+}
+
+function timezoneOptionsHTML(selectedValue) {
+    const zones = getAllTimeZones();
+    const groups = new Map();
+    let hasSelected = !selectedValue;
+    for (const z of zones) {
+        if (z.id === selectedValue) hasSelected = true;
+        const key = TZ_REGION_ORDER.includes(z.region) ? z.region : 'Other';
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(z);
+    }
+
+    let html = `<option value=""${!selectedValue ? ' selected' : ''}>Not set</option>`;
+    if (selectedValue && !hasSelected) {
+        html += `<option value="${escapeHtml(selectedValue)}" selected>${escapeHtml(selectedValue.replace(/_/g, ' '))}</option>`;
+    }
+
+    const orderedKeys = [
+        ...TZ_REGION_ORDER.filter((k) => groups.has(k)),
+        ...[...groups.keys()].filter((k) => !TZ_REGION_ORDER.includes(k)),
+    ];
+    for (const region of orderedKeys) {
+        const opts = groups.get(region)
+            .map((z) => `<option value="${escapeHtml(z.id)}"${z.id === selectedValue ? ' selected' : ''}>${escapeHtml(z.label)}</option>`)
+            .join('');
+        html += `<optgroup label="${escapeHtml(region)}">${opts}</optgroup>`;
+    }
+    return html;
+}
 const FALLBACK_META = {
     detailFields: FALLBACK_DETAIL_FIELDS,
     sections: [],
@@ -256,6 +354,7 @@ function sectionMarkup(section, index, total, limits) {
 function detailFieldsMarkup(profile, limits) {
     const d = (profile && profile.details) || {};
     const max = limits.detailValueChars || 300;
+    const deviceTz = getDeviceTimeZone();
     return detailFields().map((f) => {
         const val = typeof d[f.id] === 'string' ? d[f.id] : '';
         const cls = f.width === 'full' ? 'profile-detail-field full' : 'profile-detail-field';
@@ -268,6 +367,20 @@ function detailFieldsMarkup(profile, limits) {
                               placeholder="${escapeHtml(f.placeholder || '')}">${escapeHtml(val)}</textarea>
                     <div class="textarea-resize-handle" aria-hidden="true" title="Drag to resize"></div>
                 </div>
+            </div>`;
+        }
+        if (f.type === 'timezone') {
+            const useDeviceBtn = deviceTz
+                ? `<button type="button" class="profile-detail-action" id="profileUseDeviceTz" title="Set to this device's time zone (${escapeHtml(deviceTz)})">Use device</button>`
+                : '';
+            return `<div class="${cls}">
+                <div class="profile-detail-label-row">
+                    <label for="profileDetail_${escapeHtml(f.id)}">${escapeHtml(f.label)}</label>
+                    ${useDeviceBtn}
+                </div>
+                <select id="profileDetail_${escapeHtml(f.id)}" name="${escapeHtml(f.id)}" class="profile-detail-select" data-detail-field="${escapeHtml(f.id)}">
+                    ${timezoneOptionsHTML(val)}
+                </select>
             </div>`;
         }
         return `<div class="${cls}">
@@ -307,7 +420,7 @@ function build() {
                 <div class="setting-row">
                     <div class="setting-copy">
                         <label class="setting-label" for="profilePreferredName">Preferred name</label>
-                        <div class="setting-desc">How personas address you in chats.${accountName
+                        <div class="setting-desc">What personas call you in chats.${accountName
                             ? ` Leave blank to use your account name (${escapeHtml(accountName)}).`
                             : ''}</div>
                     </div>
@@ -323,7 +436,7 @@ function build() {
                     <summary class="profile-details-summary">
                         <div class="setting-copy">
                             <span class="setting-label">Basic details</span>
-                            <span class="setting-desc">Quick character-sheet facts (pronouns, timezone, role, language). Empty fields are omitted.</span>
+                            <span class="setting-desc">Share only what you want personas to know — blank fields are never sent.</span>
                         </div>
                         <div class="profile-details-meta-wrap">
                             <span class="profile-details-badge${filledCount > 0 ? ' has-values' : ''}" id="profileDetailsBadge">${filledCount > 0 ? `${filledCount} filled` : 'Optional'}</span>
@@ -455,9 +568,15 @@ function wire() {
         scheduleSave();
     });
 
-    // The enabled toggle is a change, not an input.
+    // The enabled toggle and <select> details fire change, not input.
     root.addEventListener('change', (e) => {
         const t = e.target;
+        if (t.dataset.detailField) {
+            if (!state.profile.details || typeof state.profile.details !== 'object') state.profile.details = {};
+            state.profile.details[t.dataset.detailField] = t.value;
+            scheduleSave();
+            return;
+        }
         if (t.dataset.field !== 'enabled') return;
         const section = sectionFor(t);
         if (!section) return;
@@ -469,6 +588,25 @@ function wire() {
     });
 
     root.addEventListener('click', async (e) => {
+        const deviceTzBtn = e.target.closest('#profileUseDeviceTz');
+        if (deviceTzBtn) {
+            const tz = getDeviceTimeZone();
+            const sel = document.getElementById('profileDetail_timezone');
+            if (tz && sel) {
+                if (![...sel.options].some((o) => o.value === tz)) {
+                    const opt = document.createElement('option');
+                    opt.value = tz;
+                    opt.textContent = tz.replace(/_/g, ' ');
+                    sel.appendChild(opt);
+                }
+                sel.value = tz;
+                if (!state.profile.details || typeof state.profile.details !== 'object') state.profile.details = {};
+                state.profile.details.timezone = tz;
+                scheduleSave();
+            }
+            return;
+        }
+
         const addBtn = e.target.closest('#profileAddSection');
         if (addBtn) return addSection();
 

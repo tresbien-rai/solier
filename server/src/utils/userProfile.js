@@ -57,14 +57,27 @@ const MAX_PROFILE_CHARS = 16000;
  * Empty fields are omitted completely from `<user_profile>`.
  */
 const DETAIL_FIELDS = [
+  { id: 'fullName', label: 'Full name', width: 'half', type: 'text', placeholder: 'e.g., Jordan Taylor' },
   { id: 'pronouns', label: 'Pronouns', width: 'half', type: 'text', placeholder: 'e.g., she/her, he/him, they/them' },
   { id: 'age', label: 'Age', width: 'half', type: 'text', placeholder: 'e.g., 28, early 30s' },
-  { id: 'location', label: 'Location & timezone', width: 'half', type: 'text', placeholder: 'e.g., Vancouver (PST), Tokyo' },
   { id: 'role', label: 'Role / Occupation', width: 'half', type: 'text', placeholder: 'e.g., Product designer, grad student' },
+  { id: 'location', label: 'Location', width: 'half', type: 'text', placeholder: 'e.g., Vancouver, BC or Tokyo' },
+  { id: 'timezone', label: 'Time zone', width: 'half', type: 'timezone', placeholder: 'Not set' },
   { id: 'language', label: 'Language & culture', width: 'full', type: 'text', placeholder: 'e.g., English & Korean; metric units' },
   { id: 'notes', label: 'Quick notes', width: 'full', type: 'textarea', rows: 3, isNotes: true, placeholder: 'Communication style, accessibility, or quick reminders…' },
 ];
 const DETAIL_FIELD_IDS = DETAIL_FIELDS.map((f) => f.id);
+
+/** Check whether a non-empty string is a valid IANA time zone identifier. */
+function isValidTimeZone(tz) {
+  if (typeof tz !== 'string' || !tz.trim()) return false;
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** A profile with nothing in it — what a user has before they write one. */
 function emptyProfile() {
@@ -116,7 +129,9 @@ function normalizeProfile(raw) {
   if (raw.details && typeof raw.details === 'object' && !Array.isArray(raw.details)) {
     for (const id of DETAIL_FIELD_IDS) {
       const val = str(raw.details[id]).trim().slice(0, MAX_DETAIL_VALUE_CHARS);
-      if (val) details[id] = val;
+      if (!val) continue;
+      if (id === 'timezone' && !isValidTimeZone(val)) continue;
+      details[id] = val;
     }
   }
 
@@ -181,6 +196,9 @@ function validateProfile(raw) {
       const val = raw.details[id].trim();
       if (val.length > MAX_DETAIL_VALUE_CHARS) {
         throw AppError.validation(`Profile detail "${id}" must be ${MAX_DETAIL_VALUE_CHARS} characters or fewer`);
+      }
+      if (val && id === 'timezone' && !isValidTimeZone(val)) {
+        throw AppError.validation(`Profile detail "timezone" must be a valid IANA time zone`);
       }
       if (val) details[id] = val;
     }
@@ -258,6 +276,7 @@ module.exports = {
   normalizeProfile,
   validateProfile,
   profileTextLength,
+  isValidTimeZone,
   DETAIL_FIELDS,
   DETAIL_FIELD_IDS,
   SUGGESTED_SECTIONS,
