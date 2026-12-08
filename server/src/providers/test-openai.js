@@ -282,6 +282,16 @@ check('isChatModelId keeps chat/reasoning models and drops non-chat clutter', ()
   }
 });
 
+check('formatModelDisplayName turns raw OpenAI ids into human-readable names', () => {
+  assert.strictEqual(openai.formatModelDisplayName('gpt-6.2-sol'), 'GPT-6.2 Sol');
+  assert.strictEqual(openai.formatModelDisplayName('gpt-6-luna'), 'GPT-6 Luna');
+  assert.strictEqual(openai.formatModelDisplayName('gpt-5.1-mini'), 'GPT-5.1 Mini');
+  assert.strictEqual(openai.formatModelDisplayName('gpt-4o-mini'), 'GPT-4o Mini');
+  assert.strictEqual(openai.formatModelDisplayName('o4-mini-2025-04-16'), 'o4 Mini (2025-04-16)');
+  assert.strictEqual(openai.formatModelDisplayName('chatgpt-4o-latest'), 'ChatGPT-4o Latest');
+  assert.strictEqual(openai.formatModelDisplayName('gpt-5-2025-08-07'), 'GPT-5 (2025-08-07)');
+});
+
 check('mapApiError maps 401 to PROVIDER_ERROR (never AUTH_ERROR), 400 to VALIDATION_ERROR, 429, and 503', () => {
   const mkRes = (status, retryAfter) => ({
     status,

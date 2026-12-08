@@ -799,6 +799,57 @@ function isChatModelId(id) {
 }
 
 /**
+ * Format an OpenAI model id into a readable display name matching Anthropic
+ * and Gemini's catalog polish (OpenAI's `/v1/models` omits display names).
+ * Examples: `gpt-6.2-sol` → `GPT-6.2 Sol`, `gpt-5.1-mini` → `GPT-5.1 Mini`,
+ * `o4-mini-2025-04-16` → `o4 Mini (2025-04-16)`.
+ * @param {string} id
+ * @returns {string}
+ */
+function formatModelDisplayName(id) {
+  if (!id || typeof id !== 'string') return '';
+  let rest = id.trim();
+  let dateSuffix = '';
+  const dateMatch = /-(\d{4}-\d{2}-\d{2})$/.exec(rest);
+  if (dateMatch) {
+    dateSuffix = ` (${dateMatch[1]})`;
+    rest = rest.slice(0, dateMatch.index);
+  }
+
+  let head = '';
+  let tail = rest;
+  const chatGptMatch = /^chatgpt-([0-9][^-]*)(?:-(.*))?$/i.exec(rest);
+  const gptMatch = /^gpt-([0-9][^-]*)(?:-(.*))?$/i.exec(rest);
+  const oMatch = /^(o[134])(?:-(.*))?$/i.exec(rest);
+
+  if (chatGptMatch) {
+    head = `ChatGPT-${chatGptMatch[1]}`;
+    tail = chatGptMatch[2] || '';
+  } else if (gptMatch) {
+    head = `GPT-${gptMatch[1]}`;
+    tail = gptMatch[2] || '';
+  } else if (oMatch) {
+    head = oMatch[1].toLowerCase();
+    tail = oMatch[2] || '';
+  }
+
+  const formatWord = (w) => {
+    if (!w) return '';
+    if (/^[0-9]+(?:\.[0-9]+)?$/.test(w)) return w;
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  };
+
+  const parts = [];
+  if (head) parts.push(head);
+  if (tail) {
+    for (const token of tail.split('-').filter(Boolean)) {
+      parts.push(formatWord(token));
+    }
+  }
+  return (parts.join(' ') || id) + dateSuffix;
+}
+
+/**
  * Fetch available chat/reasoning models from OpenAI.
  * @param {string} apiKey - User's OpenAI API key
  * @returns {Promise<Array<{id: string, name: string, created?: number}>>}
@@ -820,7 +871,7 @@ async function listModels(apiKey) {
     .sort((a, b) => (b.created || 0) - (a.created || 0))
     .map((m) => ({
       id: m.id,
-      name: m.id,
+      name: formatModelDisplayName(m.id),
       created: m.created,
     }));
 }
@@ -848,4 +899,5 @@ module.exports = {
   supportsSampling,
   supportsCacheRetention,
   isChatModelId,
+  formatModelDisplayName,
 };

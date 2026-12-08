@@ -1467,16 +1467,24 @@
 
 .floating-avatar.hidden {
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
     transform: scale(0.8);
 }
 
 /* The frame is the draggable target (the wrapper stays pointer-events:none so
-   it doesn't block clicks on messages outside the box). */
+   it doesn't block clicks on messages outside the box). Explicitly revoke
+   pointer-events when hidden — a child's `pointer-events: auto` overrides its
+   parent's `pointer-events: none`, which otherwise left an invisible grab box
+   blocking clicks on non-chat views (such as the `< Models` back link). */
 .floating-avatar .avatar-frame {
     pointer-events: auto;
     cursor: grab;
     touch-action: none;
+}
+
+.floating-avatar.hidden .avatar-frame {
+    pointer-events: none;
 }
 
 .floating-avatar.dragging {
