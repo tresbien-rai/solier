@@ -22,8 +22,10 @@ const { asyncHandler } = require('../middleware/errorHandler');
 const {
   validateProfile,
   profileTextLength,
+  DETAIL_FIELDS,
   SUGGESTED_SECTIONS,
   MAX_PREFERRED_NAME_CHARS,
+  MAX_DETAIL_VALUE_CHARS,
   MAX_SECTIONS,
   MAX_TITLE_CHARS,
   MAX_BODY_CHARS,
@@ -44,6 +46,7 @@ router.use(authenticate);
  */
 const LIMITS = {
   preferredNameChars: MAX_PREFERRED_NAME_CHARS,
+  detailValueChars: MAX_DETAIL_VALUE_CHARS,
   sections: MAX_SECTIONS,
   titleChars: MAX_TITLE_CHARS,
   bodyChars: MAX_BODY_CHARS,
@@ -85,7 +88,7 @@ router.put('/', asyncHandler(async (req, res) => {
  * need tuning once real profiles exist.
  */
 router.get('/suggested', asyncHandler(async (req, res) => {
-  res.json({ sections: SUGGESTED_SECTIONS, limits: LIMITS });
+  res.json({ detailFields: DETAIL_FIELDS, sections: SUGGESTED_SECTIONS, limits: LIMITS });
 }));
 
 module.exports = router;

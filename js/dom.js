@@ -198,7 +198,6 @@ export const elements = {
     importPresetBtn: document.getElementById('importPresetBtn'),
     presetListPanel: document.getElementById('presetListPanel'),
     presetEditor: document.getElementById('presetEditor'),
-    composerPresetButton: document.getElementById('composerPresetButton'),
     promptInspector: document.getElementById('promptInspector'),
     refreshInspectorBtn: document.getElementById('refreshInspectorBtn'),
     personaPresetSelect: document.getElementById('personaPresetSelect'),

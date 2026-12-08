@@ -40,17 +40,33 @@ import { mobileMenuButtonHTML } from '../shell.js';
  * anyway, so a stale client limit can never corrupt a profile.
  */
 let meta = null;
+const FALLBACK_DETAIL_FIELDS = [
+    { id: 'pronouns', label: 'Pronouns', width: 'half', type: 'text', placeholder: 'e.g., she/her, he/him, they/them' },
+    { id: 'age', label: 'Age', width: 'half', type: 'text', placeholder: 'e.g., 28, early 30s' },
+    { id: 'location', label: 'Location & timezone', width: 'half', type: 'text', placeholder: 'e.g., Vancouver (PST), Tokyo' },
+    { id: 'role', label: 'Role / Occupation', width: 'half', type: 'text', placeholder: 'e.g., Product designer, grad student' },
+    { id: 'language', label: 'Language & culture', width: 'full', type: 'text', placeholder: 'e.g., English & Korean; metric units' },
+    { id: 'notes', label: 'Quick notes', width: 'full', type: 'textarea', rows: 3, isNotes: true, placeholder: 'Communication style, accessibility, or quick reminders…' },
+];
 const FALLBACK_META = {
+    detailFields: FALLBACK_DETAIL_FIELDS,
     sections: [],
-    limits: { preferredNameChars: 60, sections: 12, titleChars: 60, bodyChars: 4000, profileChars: 16000 },
+    limits: { preferredNameChars: 60, detailValueChars: 300, sections: 12, titleChars: 60, bodyChars: 4000, profileChars: 16000 },
 };
+
+const UP_SVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12V4M4.5 7.5L8 4l3.5 3.5"/></svg>';
+const DN_SVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v8M4.5 8.5L8 12l3.5-3.5"/></svg>';
+const DEL_SVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+const CHEV_SVG = '<svg class="profile-details-chev" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
 
 /** Debounce handle for the profile PUT. Mirrors autoSaveSettings' 300ms. */
 let saveTimeout = null;
-/** True while a save is in flight, so the status line can say so. */
+/** True while a save is in flight, so the status pill can say so. */
 let saving = false;
 /** Set when the DOM has been built for the current profile object. */
 let built = false;
+/** Whether the "Preview as sent" box is expanded. */
+let showPreview = false;
 
 /** The id of whatever created a newly added section, so focus can land on it. */
 let focusSectionId = null;
@@ -59,15 +75,60 @@ let focusSectionId = null;
 // Data
 // ---------------------------------------------------------------------------
 
+function detailFields() {
+    return (meta && Array.isArray(meta.detailFields) && meta.detailFields.length > 0)
+        ? meta.detailFields
+        : FALLBACK_DETAIL_FIELDS;
+}
+
 /** Characters that would actually reach the model (mirrors profileTextLength). */
 function textLength(profile) {
     if (!profile) return 0;
     let total = (profile.preferredName || '').length;
+    const d = profile.details || {};
+    for (const f of detailFields()) {
+        const v = typeof d[f.id] === 'string' ? d[f.id].trim() : '';
+        if (v) total += v.length;
+    }
     for (const s of profile.sections || []) {
         if (s.enabled === false) continue;
         total += (s.title || '').length + (s.body || '').length;
     }
     return total;
+}
+
+function filledDetailsCount(profile) {
+    const d = (profile && profile.details) || {};
+    return detailFields().filter((f) => typeof d[f.id] === 'string' && d[f.id].trim().length > 0).length;
+}
+
+/** Compose the exact `<user_profile>` preview string matching server/src/prompts/profile.js. */
+function buildPreviewText(profile) {
+    const accountName = (state.user && state.user.displayName) || '';
+    const name = (profile?.preferredName || '').trim() || accountName || 'User';
+    const d = (profile && profile.details) || {};
+    const detailBullets = [];
+    let notesText = '';
+    for (const f of detailFields()) {
+        const val = typeof d[f.id] === 'string' ? d[f.id].trim() : '';
+        if (!val) continue;
+        if (f.isNotes) notesText = val;
+        else detailBullets.push(`- ${f.label}: ${val}`);
+    }
+    const parts = [];
+    if (detailBullets.length > 0) parts.push(detailBullets.join('\n'));
+    if (notesText) parts.push(notesText);
+    for (const s of (profile?.sections || [])) {
+        if (!s || s.enabled === false) continue;
+        const title = (s.title || '').trim();
+        const body = (s.body || '').trim();
+        if (!title && !body) continue;
+        parts.push(title ? `### ${title}\n${body}`.trim() : body);
+    }
+    if (!((profile?.preferredName || '').trim()) && parts.length === 0) {
+        return '(Empty — nothing is sent to personas until you add a preferred name, basic detail, or enabled section.)';
+    }
+    return ['<user_profile>', `# User: ${name}`, ...(parts.length ? ['', parts.join('\n\n')] : []), '</user_profile>'].join('\n');
 }
 
 /**
@@ -112,6 +173,7 @@ async function save() {
     try {
         const saved = await API.profile.update({
             preferredName: state.profile.preferredName || '',
+            details: state.profile.details || {},
             sections: (state.profile.sections || []).map((s) => ({
                 id: s.id,
                 title: s.title || '',
@@ -158,7 +220,7 @@ export function flushProfileSave() {
  * the second one a resized box would snap back every time the list re-renders —
  * which it does on every add, delete and reorder.
  */
-function sectionMarkup(section, index, limits) {
+function sectionMarkup(section, index, total, limits) {
     const enabled = section.enabled !== false;
     const placeholder = (meta.sections[index] && meta.sections[index].placeholder)
         || 'Context, preferences, or background you want carried into your conversations…';
@@ -169,76 +231,135 @@ function sectionMarkup(section, index, limits) {
                        maxlength="${limits.titleChars}" placeholder="Section title"
                        value="${escapeHtml(section.title || '')}" aria-label="Section title">
                 <div class="profile-section-actions">
-                    <label class="profile-section-toggle" title="${enabled ? 'Included in every chat' : 'Kept, but not sent to the model'}">
-                        <input type="checkbox" data-field="enabled" ${enabled ? 'checked' : ''}>
-                        <span>${enabled ? 'On' : 'Off'}</span>
-                    </label>
-                    <button type="button" class="profile-section-btn" data-action="up" title="Move up" aria-label="Move section up">↑</button>
-                    <button type="button" class="profile-section-btn" data-action="down" title="Move down" aria-label="Move section down">↓</button>
-                    <button type="button" class="profile-section-btn danger" data-action="delete" title="Delete section" aria-label="Delete section">×</button>
+                    <input type="checkbox" role="switch" class="setting-switch" data-field="enabled"
+                           ${enabled ? 'checked' : ''}
+                           title="${enabled ? 'Included in chats' : 'Kept, not sent to personas'}"
+                           aria-label="Include section in chats">
+                    <span class="profile-actions-divider" aria-hidden="true"></span>
+                    <button type="button" class="profile-section-btn" data-action="up" ${index === 0 ? 'disabled' : ''} title="Move up" aria-label="Move section up">${UP_SVG}</button>
+                    <button type="button" class="profile-section-btn" data-action="down" ${index === total - 1 ? 'disabled' : ''} title="Move down" aria-label="Move section down">${DN_SVG}</button>
+                    <button type="button" class="profile-section-btn danger" data-action="delete" title="Delete section" aria-label="Delete section">${DEL_SVG}</button>
                 </div>
             </div>
-            <div class="textarea-resizable">
-                <textarea id="profileSection_${escapeHtml(section.id)}"
-                          class="profile-section-body" data-field="body" rows="4"
-                          maxlength="${limits.bodyChars}"
-                          placeholder="${escapeHtml(placeholder)}">${escapeHtml(section.body || '')}</textarea>
-                <div class="textarea-resize-handle" aria-hidden="true" title="Drag to resize"></div>
+            <div class="profile-section-card-body">
+                <div class="textarea-resizable">
+                    <textarea id="profileSection_${escapeHtml(section.id)}"
+                              class="profile-section-body" data-field="body" rows="4"
+                              maxlength="${limits.bodyChars}"
+                              placeholder="${escapeHtml(placeholder)}">${escapeHtml(section.body || '')}</textarea>
+                    <div class="textarea-resize-handle" aria-hidden="true" title="Drag to resize"></div>
+                </div>
             </div>
         </div>`;
 }
 
-/** Build the whole page. Only called when there is no DOM for this profile. */
+function detailFieldsMarkup(profile, limits) {
+    const d = (profile && profile.details) || {};
+    const max = limits.detailValueChars || 300;
+    return detailFields().map((f) => {
+        const val = typeof d[f.id] === 'string' ? d[f.id] : '';
+        const cls = f.width === 'full' ? 'profile-detail-field full' : 'profile-detail-field';
+        if (f.type === 'textarea') {
+            return `<div class="${cls}">
+                <label for="profileDetail_${escapeHtml(f.id)}">${escapeHtml(f.label)}</label>
+                <div class="textarea-resizable">
+                    <textarea id="profileDetail_${escapeHtml(f.id)}" data-detail-field="${escapeHtml(f.id)}"
+                              rows="${f.rows || 2}" maxlength="${max}"
+                              placeholder="${escapeHtml(f.placeholder || '')}">${escapeHtml(val)}</textarea>
+                    <div class="textarea-resize-handle" aria-hidden="true" title="Drag to resize"></div>
+                </div>
+            </div>`;
+        }
+        return `<div class="${cls}">
+            <label for="profileDetail_${escapeHtml(f.id)}">${escapeHtml(f.label)}</label>
+            <input type="text" id="profileDetail_${escapeHtml(f.id)}" data-detail-field="${escapeHtml(f.id)}"
+                   maxlength="${max}" placeholder="${escapeHtml(f.placeholder || '')}" value="${escapeHtml(val)}">
+        </div>`;
+    }).join('');
+}
+
+/** Build the whole page (UIP-13 Option A — Prompt Section Cards + Basic details). */
 function build() {
     const limits = meta.limits;
     const profile = state.profile;
+    if (!profile.details || typeof profile.details !== 'object') profile.details = {};
     const accountName = (state.user && state.user.displayName) || '';
+    const filledCount = filledDetailsCount(profile);
 
     elements.profileView.innerHTML = `
-        <div class="section-head">
-            <div class="section-head-left">
-                ${mobileMenuButtonHTML()}
-                <h1 class="section-title">Profile</h1>
-            </div>
-        </div>
-        <div class="settings-modal-body">
-            <div class="settings-section">
-                <p class="section-note">Synced to your account.</p>
-                <p class="help-text profile-intro">
-                    Who you are, in your own words — the counterpart to a persona. Anything enabled here
-                    is shared with your personas as background, so you don't have to introduce yourself in every chat.
-                </p>
-
-                <label for="profilePreferredName">
-                    What should I call you?
-                    <span class="field-counter" id="profileNameCount"></span>
-                </label>
-                <input type="text" id="profilePreferredName" maxlength="${limits.preferredNameChars}"
-                       placeholder="${escapeHtml(accountName || 'Your name')}"
-                       value="${escapeHtml(profile.preferredName || '')}">
-                <p class="help-text">
-                    The name your personas use for you.${accountName
-                        ? ` Left empty, they fall back to your account name (${escapeHtml(accountName)}).`
-                        : ''}
-                </p>
+        <div class="profile-page">
+            <div class="profile-header">
+                <div class="section-head-left">
+                    ${mobileMenuButtonHTML()}
+                    <h1 class="section-title">Profile</h1>
+                    <span class="profile-sync-pill">Synced</span>
+                </div>
+                <div class="profile-status-pill" id="profileStatus" title="Included in chats with personas that have profile access enabled">
+                    <span class="profile-status-dot" aria-hidden="true"></span>
+                    <span id="profileStatusText">Saved</span>
+                </div>
             </div>
 
-            <div class="settings-section">
-                <h3>About you</h3>
-                <p class="help-text">
-                    Write as much or as little as you like. Sections are yours — rename them,
-                    reorder them, add your own. Turn one <em>Off</em> to keep it without sending it.
-                </p>
-                <div id="profileSections"></div>
-                <button type="button" class="section-secondary-btn" id="profileAddSection">+ Add section</button>
+            <div class="profile-group-head">
+                <span class="profile-group-title">Identity</span>
+            </div>
+            <div class="setting-card profile-identity-card">
+                <div class="setting-row">
+                    <div class="setting-copy">
+                        <label class="setting-label" for="profilePreferredName">Preferred name</label>
+                        <div class="setting-desc">How personas address you in chats.${accountName
+                            ? ` Leave blank to use your account name (${escapeHtml(accountName)}).`
+                            : ''}</div>
+                    </div>
+                    <div class="setting-control profile-name-control">
+                        <input type="text" class="profile-name-input" id="profilePreferredName"
+                               maxlength="${limits.preferredNameChars}"
+                               placeholder="${escapeHtml(accountName || 'Your name')}"
+                               value="${escapeHtml(profile.preferredName || '')}">
+                        <span class="profile-name-counter" id="profileNameCount"></span>
+                    </div>
+                </div>
+                <details class="profile-details-disclosure"${filledCount > 0 ? ' open' : ''}>
+                    <summary class="profile-details-summary">
+                        <div class="setting-copy">
+                            <span class="setting-label">Basic details</span>
+                            <span class="setting-desc">Quick character-sheet facts (pronouns, timezone, role, language). Empty fields are omitted.</span>
+                        </div>
+                        <div class="profile-details-meta-wrap">
+                            <span class="profile-details-badge${filledCount > 0 ? ' has-values' : ''}" id="profileDetailsBadge">${filledCount > 0 ? `${filledCount} filled` : 'Optional'}</span>
+                            ${CHEV_SVG}
+                        </div>
+                    </summary>
+                    <div class="profile-details-body">
+                        <div class="profile-details-grid">
+                            ${detailFieldsMarkup(profile, limits)}
+                        </div>
+                    </div>
+                </details>
             </div>
 
-            <div class="settings-section">
-                <p class="profile-status" id="profileStatus"></p>
+            <div class="profile-group-head">
+                <span class="profile-group-title">Context sections</span>
+                <button type="button" class="btn btn-secondary btn-pill btn-sm" id="profileAddSection">
+                    <span class="ui-btn-label">+ Add section</span>
+                </button>
             </div>
+            <p class="profile-group-desc">
+                Shared with personas that have profile access enabled. Toggle a section off to keep it saved without sending it.
+            </p>
+            <div class="profile-sections-list" id="profileSections"></div>
+
+            <div class="profile-footer-row">
+                <button type="button" class="btn btn-secondary btn-pill btn-sm" id="profileTogglePreview">
+                    <span class="ui-btn-label" id="profilePreviewBtnLabel">Preview as sent</span>
+                </button>
+                <span class="setting-desc">Limit: ${limits.profileChars.toLocaleString()} chars · Up to ${limits.sections} sections</span>
+            </div>
+            <pre class="profile-preview-box" id="profilePreviewBox" hidden></pre>
         </div>`;
 
     renderSections();
+    setupTextareaResizers();
     wire();
     built = true;
 }
@@ -249,36 +370,49 @@ function renderSections() {
     if (!host) return;
     const sections = state.profile.sections || [];
     if (sections.length === 0) {
-        host.innerHTML = `<p class="profile-empty">No sections yet. Add one to start describing yourself.</p>`;
+        host.innerHTML = `<p class="profile-empty">No context sections yet. Add one to share ongoing projects, preferences, or background.</p>`;
         return;
     }
-    host.innerHTML = sections.map((s, i) => sectionMarkup(s, i, meta.limits)).join('');
-    // Fresh handles are inert until wired, and this runs again on every add,
-    // delete and reorder — so the call belongs here rather than in build().
-    // setupTextareaResizers is idempotent and skips handles it already knows.
+    host.innerHTML = sections.map((s, i) => sectionMarkup(s, i, sections.length, meta.limits)).join('');
     setupTextareaResizers();
 }
 
-/** The saved / saving / size line under the form. */
+/** Update the live status pill, name counter, basic-details badge, and preview box. */
 function syncStatus() {
-    const el = document.getElementById('profileStatus');
-    if (!el) return;
+    const pill = document.getElementById('profileStatus');
+    const textEl = document.getElementById('profileStatusText');
     const chars = textLength(state.profile);
     const limits = meta ? meta.limits : FALLBACK_META.limits;
     const pending = saving || !!saveTimeout;
-    // Rough, and labelled rough. The status bar's real token count comes from
-    // the provider; this is only here to make "is my profile getting big"
-    // answerable while typing.
     const tokens = Math.round(chars / 4);
-    el.textContent = pending
-        ? 'Saving…'
-        : `Saved. ${chars.toLocaleString()} of ${limits.profileChars.toLocaleString()} characters (~${tokens.toLocaleString()} tokens), sent with every message.`;
-    el.classList.toggle('pending', pending);
+    if (textEl) {
+        textEl.textContent = pending
+            ? 'Saving…'
+            : `Saved · ${chars.toLocaleString()} chars (~${tokens.toLocaleString()} tokens)`;
+    }
+    if (pill) pill.classList.toggle('pending', pending);
 
     const counter = document.getElementById('profileNameCount');
     if (counter) {
         const n = (state.profile.preferredName || '').length;
         counter.textContent = `${n}/${limits.preferredNameChars}`;
+    }
+
+    const badge = document.getElementById('profileDetailsBadge');
+    if (badge) {
+        const count = filledDetailsCount(state.profile);
+        badge.textContent = count > 0 ? `${count} filled` : 'Optional';
+        badge.classList.toggle('has-values', count > 0);
+    }
+
+    const previewBox = document.getElementById('profilePreviewBox');
+    if (previewBox) {
+        previewBox.hidden = !showPreview;
+        if (showPreview) previewBox.textContent = buildPreviewText(state.profile);
+    }
+    const previewLbl = document.getElementById('profilePreviewBtnLabel');
+    if (previewLbl) {
+        previewLbl.textContent = showPreview ? 'Hide prompt preview' : 'Preview as sent';
     }
 }
 
@@ -299,11 +433,17 @@ function wire() {
     const root = elements.profileView;
 
     // Typing: mutate the model, save, and touch NOTHING else in the DOM. The
-    // status line is the one exception, and it is not an ancestor of the input.
+    // status pill and optional preview box are not ancestors of any input.
     root.addEventListener('input', (e) => {
         const t = e.target;
         if (t.id === 'profilePreferredName') {
             state.profile.preferredName = t.value;
+            scheduleSave();
+            return;
+        }
+        if (t.dataset.detailField) {
+            if (!state.profile.details || typeof state.profile.details !== 'object') state.profile.details = {};
+            state.profile.details[t.dataset.detailField] = t.value;
             scheduleSave();
             return;
         }
@@ -324,14 +464,20 @@ function wire() {
         section.enabled = t.checked;
         const host = t.closest('.profile-section');
         if (host) host.classList.toggle('disabled', !t.checked);
-        const label = t.parentElement.querySelector('span');
-        if (label) label.textContent = t.checked ? 'On' : 'Off';
+        t.title = t.checked ? 'Included in chats' : 'Kept, not sent to personas';
         scheduleSave();
     });
 
     root.addEventListener('click', async (e) => {
         const addBtn = e.target.closest('#profileAddSection');
         if (addBtn) return addSection();
+
+        const previewBtn = e.target.closest('#profileTogglePreview');
+        if (previewBtn) {
+            showPreview = !showPreview;
+            syncStatus();
+            return;
+        }
 
         const btn = e.target.closest('[data-action]');
         if (!btn) return;
