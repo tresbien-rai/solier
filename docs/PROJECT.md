@@ -95,6 +95,13 @@ How we work (branches, verification, merging, wrap-up) lives in
 > and shipped **`UIP-13`** (Profile Prompt Section Cards polish + collapsible `Basic details`
 > backed by migration `020_user_profile_details` + `Preview as sent` + retired per-chat composer
 > preset pill).
+> 2026-12-08: shipped Models UI polish (`#272`: Add model toolbar alignment, Model detail
+> `Reset defaults` / `Use this model` pill consistency, and accessible `popover="hint"` +
+> `interestfor` toggletips on `Main`/`Aux` role chips), Profile `Basic details` follow-up
+> (`#273`: optional `Full name`, split `Location` + IANA `Time zone` dropdown with `Use device`
+> and server-side IANA validation, and privacy-first copy), and designed **Time & Location
+> Awareness** (`docs/design/TIME_LOCATION_AWARENESS_DESIGN.md`, `TL-01`…`TL-04`) alongside
+> expanded **Multilingual UI (i18n)** horizon notes.
 
 ---
 
@@ -343,7 +350,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Persona notes (tier 2, aux-written) | 📐 | UP-05, UP-06 | `PROFILE_DESIGN.md` |
 | File digests | 📐 | — | `SESSION_STATE_DESIGN.md` §7 |
 | Tool trail in history | ✅ live-verified | TT-01…03, #214–#216, #218 | `TOOL_TRAIL_DESIGN.md` |
-| UI polish backlog | ✅ (UIP-01…09, 11–12 ✅; UIP-10 open) | UIP-01…09, 11–12, #230–#245, #268 | `../UI_POLISH.md` |
+| UI polish backlog | ✅ (UIP-01…09, 11–13 ✅; UIP-10 open) | UIP-01…09, 11–13, #230–#245, #268–#273 | `../UI_POLISH.md` |
 | Defaults v2 (Soli starter, unset model, v2 prompt & Workbench editor) | 🟡 (live send check owed) | DF-01…04, #246–#249 | `DEFAULTS_V2_DESIGN.md` |
 | Persona traits (ready-made, combinable, customisable) | ✅ (PT-06/07 later) | PT-01…05, #222–#226, #251 | `PERSONA_TRAITS_DESIGN.md`, `PERSONA_TRAITS_LIBRARY.md` |
 | Persona Profile section (optional appearance/age/gender/language) | ✅ | migration 018, #252 | — |
@@ -352,6 +359,8 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Persona-powered sub-agents (opt-in helpers, parallel consults, `@mention`) | 📐 | SA-01…05 | `SUBAGENTS_DESIGN.md` |
 | OpenAI provider (Responses API, full parity + model controls) | ✅ live-verified | OA-01…04, #261–#265 | `OPENAI_PROVIDER_DESIGN.md` |
 | OpenAI-compatible gateways (OpenRouter, Ollama, LM Studio, custom URL) | 📐 | GW-01…04 | `OPENAI_COMPAT_GATEWAY_DESIGN.md` |
+| Time & location awareness (opt-in persona clock, immutable message timestamps, future coarse location & triggers) | 📐 | TL-01…04 | `TIME_LOCATION_AWARENESS_DESIGN.md` |
+| App UI localisation / multilingual UI (i18n) | ⏸ horizon | — | — |
 | Docs consolidation + session workflow | ✅ | DOC-01…03, #204–#206 | `PROJECT.md`, `CLAUDE.md` |
 
 ---
@@ -402,8 +411,17 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
    routing, no recursion), inline collapsible Guest Cards (prototyped before build), and
    composer `@mention` summoning. Longer-horizon v2 expands into helper tool use,
    multi-turn sub-threads, and deeper Harness autonomy.
-8. **App UI localisation (i18n)** *(horizon)* — multi-language UI support
-   (distinct from Persona `Language & culture`, which already shipped in `#252`).
+8. **Time & location awareness** (`docs/design/TIME_LOCATION_AWARENESS_DESIGN.md`,
+   `TL-01`…`TL-04`): strictly opt-in per-persona capabilities (off by default). Stage 1
+   (`TL-01`…`TL-02`) combines Profile's synced IANA **Home time zone** with silent device
+   timezone detection, immutable per-message timestamps from `messages.created_at` (cache-safe),
+   and `<current_time>` in `<current_context>`. Stage 2 (`TL-03`…`TL-04`) adds opt-in
+   coarse live location awareness (city/region) and lays the groundwork for future time-
+   and location-based triggers/scheduled tasks.
+9. **App UI localisation / multilingual UI (i18n)** *(horizon)* — full multi-language
+   interface support (language picker in Settings → Appearance, translatable UI strings,
+   locale-aware date/time/number formatting, and RTL layout readiness; distinct from
+   Persona/User `Language & culture`, which already shipped in `#252` / `#273`).
 
 ---
 
@@ -709,3 +727,4 @@ check it isn't here, then add it.** (Two features once both used `P-`.)
 | SA | Persona-powered sub-agents (opt-in helper roster, parallel consults, Guest Cards, `@mention`) |
 | OA | OpenAI provider (Responses API, tool loop, usage, Models tab & controls) |
 | GW | OpenAI-compatible gateways (Chat Completions adapter for OpenRouter, Ollama, LM Studio, custom URL) |
+| TL | Time & location awareness (opt-in persona clock, immutable message timestamps, coarse live location, triggers) |
