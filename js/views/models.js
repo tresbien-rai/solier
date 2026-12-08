@@ -429,6 +429,27 @@ export function saveCustomModels() {
  * made adding a model for any other provider unreachable.
  */
 export let modelModalProvider = null;
+let modelModalTab = 'browse';
+let modelModalQuery = '';
+let modelModalHideSnapshots = true;
+const fetchedModelsCache = Object.create(null);
+
+/** Switch between 'browse' (API list) and 'manual' (custom ID) tabs in #modelModal. */
+function setModelModalTab(tab) {
+    modelModalTab = tab === 'manual' ? 'manual' : 'browse';
+    const isBrowse = modelModalTab === 'browse';
+    if (elements.modelModalTabBrowse) {
+        elements.modelModalTabBrowse.classList.toggle('active', isBrowse);
+        elements.modelModalTabBrowse.setAttribute('aria-selected', String(isBrowse));
+    }
+    if (elements.modelModalTabManual) {
+        elements.modelModalTabManual.classList.toggle('active', !isBrowse);
+        elements.modelModalTabManual.setAttribute('aria-selected', String(!isBrowse));
+    }
+    if (elements.modelModalBrowsePane) elements.modelModalBrowsePane.hidden = !isBrowse;
+    if (elements.modelModalManualPane) elements.modelModalManualPane.hidden = isBrowse;
+    renderFetchSection();
+}
 
 /**
  * Provider chips inside the add-model modal — single-select, unlike the
@@ -460,45 +481,72 @@ export function renderModelModalProviders() {
     renderFetchSection();
 }
 
+/** Clear the visible browse list/toolbar (e.g. while switching providers or without a key). */
+function clearAvailableModelsUI() {
+    if (elements.availableModelsToolbar) elements.availableModelsToolbar.hidden = true;
+    if (elements.availableModelsMeta) elements.availableModelsMeta.hidden = true;
+    if (elements.availableModelsGrid) {
+        elements.availableModelsGrid.style.display = 'none';
+        elements.availableModelsGrid.innerHTML = '';
+    }
+}
+
 /**
- * Switch the modal to another provider: the fetched grid belongs to the old
- * provider, so it's cleared. The manual-add fields are left alone — a half-typed
- * model id is still valid for the newly picked provider.
+ * Switch the modal to another provider: reset search, show cached list if
+ * present or auto-fetch when the provider has a saved API key.
  * @param {string} provider
  */
 export function selectModalProvider(provider) {
     if (!PROVIDERS[provider] || provider === modelModalProvider) return;
     modelModalProvider = provider;
-    elements.availableModelsGrid.style.display = 'none';
-    elements.availableModelsGrid.innerHTML = '';
+    modelModalQuery = '';
+    if (elements.availableModelsSearch) elements.availableModelsSearch.value = '';
+    clearAvailableModelsUI();
     renderModelModalProviders();
+    loadOrFetchModalProvider(provider);
+}
+
+/** Render cached models for `provider` or kick off a fetch when keyed. */
+function loadOrFetchModalProvider(provider) {
+    if (!state.apiKeyStatus[provider]?.hasKey) {
+        clearAvailableModelsUI();
+        return;
+    }
+    if (Array.isArray(fetchedModelsCache[provider])) {
+        renderAvailableModelsGrid(fetchedModelsCache[provider], provider);
+    } else {
+        handleFetchModels();
+    }
 }
 
 /**
- * The primary slot + help text for the selected provider. The slot holds one
- * button, whichever action is actually available: Fetch when the provider has a
- * key, "Add <Provider> API key" when it doesn't — rather than a disabled Fetch
- * that can't do anything. Adding a model *manually* never needs a key, so the
- * missing key is stated, not forced (no auto-opening popover).
- *
- * The "not every provider" caveat is literal: the server rejects a provider
- * whose module has no listModels() (see server/src/routes/chat.js).
+ * Update the top-right action slot (Refresh vs Add key) and quiet help note.
  */
 export function renderFetchSection() {
     const provider = modelModalProvider;
     const meta = PROVIDERS[provider];
+    if (!meta) return;
     const hasKey = !!state.apiKeyStatus[provider]?.hasKey;
+    const isBrowse = modelModalTab === 'browse';
+    const hasCached = Array.isArray(fetchedModelsCache[provider]);
 
-    elements.fetchModelsBtn.hidden = !hasKey;
+    elements.fetchModelsBtn.hidden = !hasKey || !isBrowse;
     elements.fetchModelsBtn.disabled = !hasKey;
-    // "Add key" opens the same provider-key popover the catalog uses. It renders
-    // at body level (z-index 1000) above the modal overlay (250), so it stacks.
-    elements.modalKeyBtn.hidden = hasKey;
-    elements.modalKeyBtn.textContent = `Add ${meta.label} API key`;
+    const fetchLabel = elements.fetchModelsBtn.querySelector('.ui-btn-label');
+    if (fetchLabel) fetchLabel.textContent = hasCached ? '↻ Refresh' : 'Fetch models';
 
-    elements.fetchModelsHelp.innerHTML = hasKey
-        ? `Fetches the model list from ${escapeHtml(meta.label)}'s API. Not every provider offers a list endpoint — add the model manually below if this comes up empty.`
-        : `No ${escapeHtml(meta.label)} API key saved. Add one to fetch the model list — or add a model manually below, which doesn't need a key.`;
+    elements.modalKeyBtn.hidden = hasKey;
+    const keyLabel = elements.modalKeyBtn.querySelector('.ui-btn-label');
+    if (keyLabel) keyLabel.textContent = `Add ${meta.label} API key`;
+    else elements.modalKeyBtn.textContent = `Add ${meta.label} API key`;
+
+    if (!hasKey) {
+        elements.fetchModelsHelp.innerHTML = `No ${escapeHtml(meta.label)} API key saved. Add a key above to browse ${escapeHtml(meta.label)}'s models — or switch to <strong>Add manually</strong>.`;
+    } else if (hasCached) {
+        elements.fetchModelsHelp.innerHTML = '';
+    } else {
+        elements.fetchModelsHelp.innerHTML = `Loading ${escapeHtml(meta.label)} models…`;
+    }
 }
 
 /**
@@ -506,8 +554,11 @@ export function renderFetchSection() {
  * popover writes through saveProviderKey/clearStoredApiKey). No-op when closed.
  */
 export function refreshAddModelModal() {
+    // Drop cached lists whenever a key changes so a newly saved or swapped key fetches fresh.
+    for (const k of Object.keys(fetchedModelsCache)) delete fetchedModelsCache[k];
     if (!elements.modelModal?.classList.contains('visible')) return;
     renderModelModalProviders();
+    loadOrFetchModalProvider(modelModalProvider);
 }
 
 /**
@@ -520,14 +571,17 @@ export function openModelModal(provider) {
         ? provider
         : getActiveModelConfig().provider;
     modelModalProvider = PROVIDERS[preferred] ? preferred : Object.keys(PROVIDERS)[0];
-
-    elements.availableModelsGrid.style.display = 'none';
-    elements.availableModelsGrid.innerHTML = '';
+    modelModalQuery = '';
+    modelModalHideSnapshots = true;
+    if (elements.availableModelsSearch) elements.availableModelsSearch.value = '';
     elements.newModelId.value = '';
     elements.newModelName.value = '';
-    renderModelModalProviders();
 
+    clearAvailableModelsUI();
+    setModelModalTab('browse');
+    renderModelModalProviders();
     elements.modelModal.classList.add('visible');
+    loadOrFetchModalProvider(modelModalProvider);
 }
 
 export function selectModel(modelId, provider) {
@@ -972,8 +1026,56 @@ export function refreshAfterModelChange() {
     updateSendButtonState();
 }
 
+/** Whether a model id looks like a dated/versioned snapshot (e.g. -2025-08-07, -20251001, -preview-05-20, -001). */
+function isDatedSnapshot(id) {
+    const s = String(id || '');
+    return /(?:-\d{4}-\d{2}-\d{2}|-\d{8}|-(?:preview|exp)-\d{2}-\d{2}|-\d{3})$/i.test(s);
+}
+
+/** Derive a clean family heading for sticky group headers in the Add Model modal (UIP-12). */
+function getModelFamily(id, provider) {
+    const s = String(id || '').toLowerCase();
+    if (provider === 'openai') {
+        const gpt = /^(?:chatgpt-)?gpt-(\d+)/.exec(s);
+        if (gpt) return `GPT-${gpt[1]}`;
+        if (/^o[134](?:-|$)/.test(s)) return 'o-Series';
+        return 'Other';
+    }
+    if (provider === 'anthropic') {
+        const m = /^claude-[a-z]+-(\d+)/.exec(s) || /^claude-(\d+)/.exec(s);
+        if (m) return `Claude ${m[1]}`;
+        return 'Other';
+    }
+    if (provider === 'google') {
+        const m = /^gemini-(\d+(?:\.\d+)?)/.exec(s);
+        if (m) {
+            const major = m[1].split('.')[0];
+            return Number(major) >= 3 ? `Gemini ${major}` : `Gemini ${m[1]}`;
+        }
+        return 'Other';
+    }
+    return 'Models';
+}
+
+/** Sort family headings newest-generation first, with 'Other' always last. */
+function familySortKey(family) {
+    if (family === 'Other' || family === 'Models') return [99, 0, family];
+    if (family === 'o-Series') return [2, 0, family];
+    const ver = /(\d+(?:\.\d+)?)/.exec(family);
+    if (ver) return [1, -parseFloat(ver[1]), family];
+    return [50, 0, family];
+}
+
+function compareFamilies(a, b) {
+    const ka = familySortKey(a);
+    const kb = familySortKey(b);
+    if (ka[0] !== kb[0]) return ka[0] - kb[0];
+    if (ka[1] !== kb[1]) return ka[1] - kb[1];
+    return ka[2].localeCompare(kb[2]);
+}
+
 /**
- * Render available models grid after fetching from API
+ * Render available models in the Family-Grouped List after fetching from API (UIP-12).
  * @param {Array} models - Array of { id, display_name } from API
  * @param {string} provider - The provider they were fetched from
  */
@@ -981,41 +1083,95 @@ export function renderAvailableModelsGrid(models, provider) {
     const grid = elements.availableModelsGrid;
     const providerModels = state.settings.customModels[provider] || [];
     grid.innerHTML = '';
-    grid.style.display = 'grid';
+    grid.style.display = 'block';
 
-    if (models.length === 0) {
-        grid.innerHTML = '<p class="help-text">No models returned by this provider.</p>';
+    const list = Array.isArray(models) ? models : [];
+    const snapCount = list.filter(m => isDatedSnapshot(m.id)).length;
+    const q = modelModalQuery.trim().toLowerCase();
+
+    if (elements.availableModelsToolbar) {
+        elements.availableModelsToolbar.hidden = list.length === 0;
+    }
+    if (elements.availableModelsSnapToggle) {
+        elements.availableModelsSnapToggle.hidden = snapCount === 0;
+        elements.availableModelsSnapToggle.classList.toggle('on', modelModalHideSnapshots);
+        elements.availableModelsSnapToggle.setAttribute('aria-pressed', String(modelModalHideSnapshots));
+        if (elements.availableModelsSnapLabel) {
+            elements.availableModelsSnapLabel.textContent = modelModalHideSnapshots
+                ? `Snapshots hidden (${snapCount})`
+                : 'Showing snapshots';
+        }
+    }
+
+    if (list.length === 0) {
+        if (elements.availableModelsMeta) elements.availableModelsMeta.hidden = true;
+        grid.innerHTML = '<div class="available-models-empty">No models returned by this provider. Use the Add manually tab to enter a model ID.</div>';
         return;
     }
 
-    models.forEach(model => {
-        const alreadyAdded = providerModels.some(m => m.id === model.id);
-        const card = document.createElement('div');
-        card.className = `available-model-card ${alreadyAdded ? 'already-added' : ''}`;
-        // Escaped like every other interpolation in the app: this text comes
-        // from the provider's model list, and an unescaped quote in a display
-        // name would break out of the data-model-name attribute below.
-        card.innerHTML = `
-            <span class="available-model-name">${escapeHtml(model.display_name)}</span>
-            <span class="available-model-id">${escapeHtml(model.id)}</span>
-            <button class="add-available-model-btn" data-model-id="${escapeHtml(model.id)}" data-model-name="${escapeHtml(model.display_name)}" ${alreadyAdded ? 'disabled' : ''}>
-                ${alreadyAdded ? 'Added' : '+ Add'}
-            </button>
-        `;
-        grid.appendChild(card);
+    const filtered = list.filter(m => {
+        // Searching always searches across snapshots too so typing a date finds it.
+        if (modelModalHideSnapshots && isDatedSnapshot(m.id) && !q) return false;
+        if (!q) return true;
+        return m.display_name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q);
     });
 
-    // Add click listeners for add buttons
+    if (elements.availableModelsMeta) {
+        elements.availableModelsMeta.hidden = false;
+        elements.availableModelsMeta.innerHTML = `<span>Showing ${filtered.length} of ${list.length} models</span><span>${escapeHtml(PROVIDERS[provider]?.label || provider)}</span>`;
+    }
+
+    if (filtered.length === 0) {
+        grid.innerHTML = `<div class="available-models-empty">No models match “${escapeHtml(modelModalQuery)}”. Try clearing the filter or switch to Add manually.</div>`;
+        return;
+    }
+
+    // Group by family, sorted newest generation first with Other last
+    const groups = new Map();
+    for (const model of filtered) {
+        const family = getModelFamily(model.id, provider);
+        if (!groups.has(family)) groups.set(family, []);
+        groups.get(family).push(model);
+    }
+    const sortedFamilies = [...groups.keys()].sort(compareFamilies);
+
+    const frag = document.createDocumentFragment();
+    for (const family of sortedFamilies) {
+        const items = groups.get(family);
+        const hdr = document.createElement('div');
+        hdr.className = 'available-model-group-head';
+        hdr.textContent = family;
+        frag.appendChild(hdr);
+
+        for (const model of items) {
+            const alreadyAdded = providerModels.some(m => m.id === model.id);
+            const row = document.createElement('div');
+            row.className = `available-model-row${alreadyAdded ? ' already-added' : ''}`;
+            row.innerHTML = `
+                <div class="available-model-copy">
+                    <span class="available-model-name">${escapeHtml(model.display_name)}</span>
+                    <span class="available-model-id">${escapeHtml(model.id)}</span>
+                </div>
+                <button type="button" class="add-available-model-btn" data-model-id="${escapeHtml(model.id)}" data-model-name="${escapeHtml(model.display_name)}" ${alreadyAdded ? 'disabled' : ''}>
+                    <span class="ui-btn-label">${alreadyAdded ? '✓ Added' : '+ Add'}</span>
+                </button>
+            `;
+            frag.appendChild(row);
+        }
+    }
+    grid.appendChild(frag);
+
     grid.querySelectorAll('.add-available-model-btn:not([disabled])').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            const modelId = e.target.dataset.modelId;
-            const modelName = e.target.dataset.modelName;
+        btn.addEventListener('click', () => {
+            const modelId = btn.dataset.modelId;
+            const modelName = btn.dataset.modelName;
             if (addCustomModel(modelId, modelName, provider)) {
                 refreshAfterModelChange();
-                // Update the button
-                e.target.textContent = 'Added';
-                e.target.disabled = true;
-                e.target.closest('.available-model-card').classList.add('already-added');
+                const lbl = btn.querySelector('.ui-btn-label');
+                if (lbl) lbl.textContent = '✓ Added';
+                else btn.textContent = '✓ Added';
+                btn.disabled = true;
+                btn.closest('.available-model-row')?.classList.add('already-added');
             }
         });
     });
@@ -1029,28 +1185,33 @@ export function closeModelModal() {
 }
 
 /**
- * Handle fetch models button click
+ * Handle fetch / refresh models button click
  */
 export async function handleFetchModels() {
     const btn = elements.fetchModelsBtn;
-    const originalText = btn.textContent;
-    // Capture the provider: the user can switch chips while the request is in
-    // flight, and the results belong to the provider that was asked.
+    const lbl = btn?.querySelector('.ui-btn-label');
     const provider = modelModalProvider;
 
     try {
         btn.disabled = true;
-        btn.textContent = 'Fetching…';
+        if (lbl) lbl.textContent = 'Fetching…';
+        if (elements.fetchModelsHelp) {
+            elements.fetchModelsHelp.innerHTML = `Loading ${escapeHtml(PROVIDERS[provider]?.label || provider)} models…`;
+        }
 
         const models = await fetchAvailableModels(provider);
+        fetchedModelsCache[provider] = models;
         if (provider !== modelModalProvider) return; // switched away mid-flight
+        renderFetchSection();
         renderAvailableModelsGrid(models, provider);
     } catch (error) {
         console.error('Failed to fetch models:', error);
+        if (provider === modelModalProvider && elements.fetchModelsHelp) {
+            elements.fetchModelsHelp.innerHTML = `Could not load ${escapeHtml(PROVIDERS[provider]?.label || provider)} models. Check your key or use Add manually.`;
+        }
         displayError(error, { action: `fetch ${PROVIDERS[provider]?.label || provider} models` });
     } finally {
-        btn.disabled = !state.apiKeyStatus[modelModalProvider]?.hasKey;
-        btn.textContent = originalText;
+        renderFetchSection();
     }
 }
 
@@ -1076,17 +1237,11 @@ export function handleAddModelManually() {
         refreshAfterModelChange();
         elements.newModelId.value = '';
         elements.newModelName.value = '';
-        // The modal no longer lists your models (the catalog does), so say so.
         showToast(`${name} added to ${PROVIDERS[provider]?.label || provider}`);
 
-        // Update available grid if visible
-        if (elements.availableModelsGrid.style.display !== 'none') {
-            const addedCard = elements.availableModelsGrid.querySelector(`[data-model-id="${id}"]`);
-            if (addedCard) {
-                addedCard.textContent = 'Added';
-                addedCard.disabled = true;
-                addedCard.closest('.available-model-card')?.classList.add('already-added');
-            }
+        // Refresh the Browse list in place if this provider was already fetched
+        if (Array.isArray(fetchedModelsCache[provider])) {
+            renderAvailableModelsGrid(fetchedModelsCache[provider], provider);
         }
     } else {
         showToast('That model is already in your catalog.', { type: 'warning' });
@@ -1267,6 +1422,28 @@ export function setupModelsEvents() {
         e.stopPropagation();
         showProviderKeyPopover(elements.modalKeyBtn, modelModalProvider);
     });
+    if (elements.modelModalTabBrowse) {
+        elements.modelModalTabBrowse.addEventListener('click', () => setModelModalTab('browse'));
+    }
+    if (elements.modelModalTabManual) {
+        elements.modelModalTabManual.addEventListener('click', () => setModelModalTab('manual'));
+    }
+    if (elements.availableModelsSearch) {
+        elements.availableModelsSearch.addEventListener('input', (e) => {
+            modelModalQuery = e.target.value;
+            if (Array.isArray(fetchedModelsCache[modelModalProvider])) {
+                renderAvailableModelsGrid(fetchedModelsCache[modelModalProvider], modelModalProvider);
+            }
+        });
+    }
+    if (elements.availableModelsSnapToggle) {
+        elements.availableModelsSnapToggle.addEventListener('click', () => {
+            modelModalHideSnapshots = !modelModalHideSnapshots;
+            if (Array.isArray(fetchedModelsCache[modelModalProvider])) {
+                renderAvailableModelsGrid(fetchedModelsCache[modelModalProvider], modelModalProvider);
+            }
+        });
+    }
 
     // Close model modal on overlay click
     elements.modelModal.addEventListener('click', (e) => {

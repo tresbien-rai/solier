@@ -355,6 +355,9 @@ Redesigned `#modelDetailPanel` (`js/model-layer.js`, `js/views/models.js`, `styl
 
 ## UIP-12 — Add model modal redesign
 
-**Status:** open (raised 2026-12-07 alongside `UIP-11`).
+**Status:** shipped (2026-12-07; Family-Grouped List + 2-Tab Modal locked from interactive prototype).
 
-After fetching a provider's available models in the **Add model** modal (`#modelModal`, `js/views/models.js`), the flat grid of cards (`#availableModelsGrid`) is hard to scan — especially for providers like OpenAI and Google that return dozens of models and dated snapshots. Redesign the fetched model picker with search/filter, cleaner list rows (human-readable name + muted ID + Add/Added state), sensible grouping or snapshot collapsing, and a cleaner manual-entry disclosure. Prototype before building (per `CLAUDE.md`).
+Redesigned `#modelModal` (`index.html`, `js/dom.js`, `js/views/models.js`, `styles/forms.css`) into a clean two-tab modal (**Browse from API** / **Add manually**) with provider chips + refresh/key action in the top strip:
+- **Auto-fetching Family-Grouped List:** Opening the modal or switching to a keyed provider fetches and caches its models automatically, rendering single-column rows (human-readable name + muted monospace ID + `+ Add` / `✓ Added` pill) under sticky family headers (`GPT-6`, `GPT-5`, `o-Series`, `GPT-4`, `Claude 5`, `Claude 4`, `Gemini 4`, `Gemini 3`, etc.).
+- **Live search + optically centered Snapshot toggle:** Instant filtering by name or ID (keeping focus intact) plus a default-on **Snapshots hidden (N)** toggle using `.ui-btn-label` (`text-box: trim-both cap alphabetic; line-height: 1;`) for clean optical vertical centering.
+- **Dedicated Add manually tab:** Keeps custom Model ID + Display Name entry one click away without crowding the browsable list.
