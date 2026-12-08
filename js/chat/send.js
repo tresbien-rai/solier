@@ -636,9 +636,9 @@ export async function callAPIStreaming(userMessage, attachments = []) {
         // ApiError-shaped object and throw — the throw rejects the stream
         // promise, which surfaces in the chat catch (partial bubble removed,
         // inline error + Retry shown).
-        if (payload.type === 'error' || (payload.error && typeof payload.error === 'object')) {
-            const provErr = payload.error || {};
-            const err = new Error(provErr.message || 'The provider reported an error mid-response.');
+        if (payload.type === 'error' || payload.type === 'response.failed' || (payload.error && typeof payload.error === 'object')) {
+            const provErr = payload.error || payload.response?.error || {};
+            const err = new Error(provErr.message || payload.message || 'The provider reported an error mid-response.');
             err.name = 'ApiError';
             err.code = 'PROVIDER_ERROR';
             err.status = 502;
@@ -669,6 +669,12 @@ export async function callAPIStreaming(userMessage, attachments = []) {
                         });
                     }
                 }
+            }
+        } else if (params.provider === 'openai') {
+            // OpenAI Responses API emits named SSE events; text chunks arrive
+            // as `response.output_text.delta` with a string `delta`.
+            if (payload.type === 'response.output_text.delta' && typeof payload.delta === 'string') {
+                appendStreamChunk(payload.delta);
             }
         }
     });

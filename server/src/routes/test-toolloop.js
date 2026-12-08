@@ -14,6 +14,7 @@ const { getDb, closeDb } = require('../db/connection');
 const dal = require('../db/dal');
 const anthropic = require('../providers/anthropic');
 const gemini = require('../providers/gemini');
+const openai = require('../providers/openai');
 const { runToolLoop, resolveToolsEnabled, resolveRequestContainers } = require('./chat');
 
 let failures = 0;
@@ -460,6 +461,70 @@ const toolContext = { userId: 'u1', workspace: null, project: null, conversation
     check('pre-tool narration reaches the client', text.includes('Reading it now.'));
     check('final answer reaches the client', text.includes('All done!'));
     check('rounds separated by a blank line', text === 'Reading it now.\n\nAll done!');
+  }
+
+  // --- 11b. OpenAI Responses API streaming tool loop (OA-02) ----------------
+  console.log('\n11b. OpenAI Responses API streaming tool loop (OA-02)...');
+  {
+    const deltas = [];
+    const requests = [];
+    const round1 = {
+      id: 'resp_r1',
+      model: 'gpt-5',
+      status: 'completed',
+      output: [
+        { type: 'reasoning', id: 'rs_1', summary: [], encrypted_content: 'enc_r1' },
+        { type: 'message', id: 'm_1', role: 'assistant', content: [{ type: 'output_text', text: 'Checking files.' }] },
+        { type: 'function_call', id: 'fc_1', call_id: 'call_1', name: 'list_files', arguments: '{}' },
+      ],
+      usage: { input_tokens: 100, output_tokens: 30 },
+    };
+    const round2 = {
+      id: 'resp_r2',
+      model: 'gpt-5',
+      status: 'completed',
+      output: [
+        { type: 'message', id: 'm_2', role: 'assistant', content: [{ type: 'output_text', text: 'Done!' }] },
+      ],
+      usage: { input_tokens: 140, output_tokens: 10 },
+    };
+    const script = [
+      { deltas: ['Checking ', 'files.'], resp: round1 },
+      { deltas: ['Done!'], resp: round2 },
+    ];
+    const fakeOpenAI = {
+      streamRaw: async (apiKey, params, { onDelta }) => {
+        requests.push(params);
+        const step = script.shift();
+        for (const d of step.deltas) {
+          onDelta({ type: 'response.output_text.delta', delta: d });
+        }
+        return step.resp;
+      },
+      extractToolCalls: openai.extractToolCalls,
+      buildToolResultMessage: openai.buildToolResultMessage,
+      formatChatResult: openai.formatChatResult,
+      formatFinalSseEvent: openai.formatFinalSseEvent,
+      extractUsage: openai.extractUsage,
+    };
+
+    const out = await runToolLoop({
+      providerModule: fakeOpenAI,
+      provider: 'openai',
+      apiKey: 'k',
+      params: { ...baseParams, model: 'gpt-5' },
+      toolContext,
+      onDelta: (p) => deltas.push(p),
+    });
+
+    const text = deltas.map((d) => d.delta || '').join('');
+    check('OpenAI streamed loop completes with streamed: true', out.streamed === true);
+    check('OpenAI streamed rounds separated by blank line', text === 'Checking files.\n\nDone!');
+    check('OpenAI continuation replays encrypted reasoning + function_call + function_call_output',
+      requests.length === 2
+      && requests[1].messages[1]._openaiItems[0].encrypted_content === 'enc_r1'
+      && requests[1].messages[2]._openaiItems[0].type === 'function_call_output'
+      && requests[1].messages[2]._openaiItems[0].call_id === 'call_1');
   }
 
   // --- 12. Toggle resolution: override → persona base → off (DB) -----------
