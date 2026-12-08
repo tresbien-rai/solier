@@ -361,3 +361,13 @@ Redesigned `#modelModal` (`index.html`, `js/dom.js`, `js/views/models.js`, `styl
 - **Auto-fetching Family-Grouped List:** Opening the modal or switching to a keyed provider fetches and caches its models automatically, rendering single-column rows (human-readable name + muted monospace ID + `+ Add` / `✓ Added` pill) under sticky family headers (`GPT-6`, `GPT-5`, `o-Series`, `GPT-4`, `Claude 5`, `Claude 4`, `Gemini 4`, `Gemini 3`, etc.).
 - **Live search + optically centered Snapshot toggle:** Instant filtering by name or ID (keeping focus intact) plus a default-on **Snapshots hidden (N)** toggle using `.ui-btn-label` (`text-box: trim-both cap alphabetic; line-height: 1;`) for clean optical vertical centering.
 - **Dedicated Add manually tab:** Keeps custom Model ID + Display Name entry one click away without crowding the browsable list.
+
+---
+
+## UIP-13 — Profile menu polish & prompt-editor alignment
+
+**Status:** open (raised 2026-12-07).
+
+Bring the **Profile** view (`js/views/profile.js`, `styles/views.css`) up to Solier's current visual language and calm neutral copy — matching the Persona Editor's prompt-authoring rhythm and `UIP-09`/`UIP-11` Setting Cards:
+- Replace conversational/dated wording (`"What should I call you?"`, `"Synced to your account."`, `"About you"`) with calm, consistent UI labels (`Preferred name`, subtle `Synced` pill, clear section help).
+- Upgrade section cards from older raw checkboxes + text arrows (`↑` / `↓` / `×`) to clean Setting Cards with `role="switch"` toggles, crisp SVG icon actions, live token/character pill in the header/footer, and clean desktop + phone-width layout. Prototype before building (per `CLAUDE.md`).
