@@ -337,6 +337,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Web search (Stage 1 native + Gemini bridge; Stage 2 external key) | 📐 | WS-01…06 | `WEB_SEARCH_DESIGN.md` |
 | Multimodal capabilities (PDFs, video/YT, image gen + vision QC, audio/TTS) | 📐 | MM-01…06 | `MULTIMODAL_DESIGN.md` |
 | Persona-powered sub-agents (opt-in helpers, parallel consults, `@mention`) | 📐 | SA-01…05 | `SUBAGENTS_DESIGN.md` |
+| OpenAI provider (Responses API, full parity + model controls) | 📐 | OA-01…04 | `OPENAI_PROVIDER_DESIGN.md` |
 | Docs consolidation + session workflow | ✅ | DOC-01…03, #204–#206 | `PROJECT.md`, `CLAUDE.md` |
 
 ---
@@ -680,3 +681,4 @@ check it isn't here, then add it.** (Two features once both used `P-`.)
 | WS | Web search (Stage 1 provider-native + Gemini bridge; Stage 2 external search + `fetch_url`) |
 | MM | Multimodal capabilities (capability metadata, native PDFs, video/YT, image gen + vision QC, audio/TTS) |
 | SA | Persona-powered sub-agents (opt-in helper roster, parallel consults, Guest Cards, `@mention`) |
+| OA | OpenAI provider (Responses API, tool loop, usage, Models tab & controls) |
