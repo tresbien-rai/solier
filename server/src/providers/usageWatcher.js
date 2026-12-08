@@ -100,4 +100,26 @@ function geminiUsageWatcher() {
   return { push: watcher.push, usage: () => usage };
 }
 
-module.exports = { createUsageWatcher, anthropicUsageWatcher, geminiUsageWatcher };
+/**
+ * Latch OpenAI Responses API usage across a passthrough stream.
+ *
+ * Mid-stream events carry no usage; the final `response.completed` (or
+ * `response.incomplete` on truncation/cut-off) frame carries the authoritative
+ * `response.usage` object.
+ *
+ * @returns {{push: (text: string) => void, usage: () => Object|null}}
+ */
+function openaiUsageWatcher() {
+  let usage = null;
+  const watcher = createUsageWatcher((payload) => {
+    if (
+      (payload?.type === 'response.completed' || payload?.type === 'response.incomplete')
+      && payload.response?.usage
+    ) {
+      usage = payload.response.usage;
+    }
+  });
+  return { push: watcher.push, usage: () => usage };
+}
+
+module.exports = { createUsageWatcher, anthropicUsageWatcher, geminiUsageWatcher, openaiUsageWatcher };
