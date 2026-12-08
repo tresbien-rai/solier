@@ -84,7 +84,10 @@ export function getDefaultModelConfig() {
             topKEnabled: true,
             anthropic: {
                 thinkingEnabled: false,
-                thinkingBudget: 4000
+                thinkingBudget: 4000,
+                effort: 'default',
+                serviceTier: 'auto',
+                speed: 'standard'
             },
             google: {
                 // thinkingApi selects which thinking control is sent: 'off',
@@ -93,6 +96,13 @@ export function getDefaultModelConfig() {
                 thinkingApi: 'off',
                 thinkingLevel: 'medium',
                 thinkingBudget: -1,
+                mediaResolution: 'default',
+                seedEnabled: false,
+                seed: 0,
+                presencePenaltyEnabled: false,
+                presencePenalty: 0,
+                frequencyPenaltyEnabled: false,
+                frequencyPenalty: 0,
                 safetyHarassment: 'BLOCK_MEDIUM_AND_ABOVE',
                 safetyHate: 'BLOCK_MEDIUM_AND_ABOVE',
                 safetySexual: 'BLOCK_MEDIUM_AND_ABOVE',

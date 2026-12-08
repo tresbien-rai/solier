@@ -14,6 +14,7 @@
 import { state } from '../state.js';
 import { elements } from '../dom.js';
 import { API } from '../api-client.js';
+import { getDefaultModelConfig } from '../config.js';
 import {
     PROVIDERS, providerIconHtml, getActiveModelConfig, hasActiveModel, getCatalogEntry, applyModelToLayer,
     getModelParamsForEdit, getParamByPath, setParamByPath,
@@ -32,79 +33,135 @@ import { displayError } from '../components/errors.js';
 import { positionPopover, attachPopoverOutsideClose } from '../components/menus.js';
 import { setupTextareaResizers } from '../components/textarea-resize.js';
 
-/** Render one param control from its descriptor + current value. */
+const INFO_ICON_SVG = '<svg class="model-info-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7v4M8 4.8v.4" stroke-linecap="round"/></svg>';
+const DISCLOSURE_CHEV_SVG = '<svg class="model-disclosure-chev" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
+
+/** Render one param control as a UIP-11 Setting Card row. */
 export function renderParamControl(d, params) {
     const raw = getParamByPath(params, d.path);
     const v = raw === undefined ? d.default : raw;
     const enabled = d.enableKey ? (getParamByPath(params, d.enableKey) !== false) : true;
     const p = escapeHtml(d.path);
-    const label = escapeHtml(d.label) + (d.unit ? ` <span class="param-unit">(${escapeHtml(d.unit)})</span>` : '');
-    const enableBox = d.enableKey
-        ? `<input type="checkbox" class="param-enable" data-enable="${escapeHtml(d.enableKey)}" ${enabled ? 'checked' : ''}> `
+    const title = escapeHtml(d.label) + (d.unit ? ` <span class="param-unit">(${escapeHtml(d.unit)})</span>` : '');
+    const desc = d.help ? `<div class="setting-desc">${escapeHtml(d.help)}</div>` : '';
+    const copy = `<div class="setting-copy"><div class="setting-label">${title}</div>${desc}</div>`;
+    const enableSwitch = d.enableKey
+        ? `<input type="checkbox" role="switch" class="setting-switch param-enable" data-enable="${escapeHtml(d.enableKey)}" ${enabled ? 'checked' : ''} aria-label="Enable ${escapeHtml(d.label)}">`
         : '';
-    const help = d.help ? `<p class="param-help">${escapeHtml(d.help)}</p>` : '';
     const dis = enabled ? '' : 'disabled';
-    let control = '';
+
     switch (d.control) {
         case 'range':
-            control = `<div class="param-row">
-                <div class="param-label">${enableBox}${label}<span class="param-val" data-valfor="${p}">${fmtParamValue(v, d)}</span></div>
-                <input type="range" data-path="${p}" min="${d.min}" max="${d.max}" step="${d.step || 1}" value="${v}" ${dis}>
+            return `<div class="model-slider-row">
+                <div class="model-slider-top">
+                    ${copy}
+                    <div class="setting-control">
+                        <span class="value-pill param-val" data-valfor="${p}">${enabled ? fmtParamValue(v, d) : 'Off'}</span>
+                        ${enableSwitch}
+                    </div>
+                </div>
+                <div class="model-slider-track${enabled ? '' : ' dimmed'}">
+                    <input type="range" data-path="${p}" min="${d.min}" max="${d.max}" step="${d.step || 1}" value="${v}" ${dis}>
+                </div>
             </div>`;
-            break;
+
+        case 'tokens': {
+            const step = d.step || 1024;
+            const presets = Array.isArray(d.presets) && d.presets.length > 0
+                ? `<div class="token-presets">${d.presets.map(([pv, pl]) =>
+                    `<button type="button" class="token-preset-chip${Number(v) === pv ? ' active' : ''}" data-preset-path="${p}" data-preset-val="${pv}">${escapeHtml(pl)}</button>`
+                ).join('')}</div>`
+                : '';
+            return `<div class="setting-row">
+                ${copy}
+                <div class="setting-control token-stepper-col">
+                    <div class="stepper token-stepper">
+                        <button type="button" class="stepper-btn" data-step-path="${p}" data-step-delta="${-step}" aria-label="Decrease ${escapeHtml(d.label)}">−</button>
+                        <input type="number" data-path="${p}" ${d.min !== undefined ? `min="${d.min}"` : ''} ${d.max !== undefined ? `max="${d.max}"` : ''} value="${v}">
+                        <button type="button" class="stepper-btn" data-step-path="${p}" data-step-delta="${step}" aria-label="Increase ${escapeHtml(d.label)}">+</button>
+                    </div>
+                    ${presets}
+                </div>
+            </div>`;
+        }
+
         case 'number':
-            control = `<div class="param-row param-row-inline">
-                <div class="param-label">${enableBox}${label}</div>
-                <input type="number" data-path="${p}" ${d.min !== undefined ? `min="${d.min}"` : ''} ${d.max !== undefined ? `max="${d.max}"` : ''} value="${v}" ${dis}>
+            return `<div class="setting-row">
+                ${copy}
+                <div class="setting-control">
+                    <input type="number" class="model-num-input" data-path="${p}" ${d.min !== undefined ? `min="${d.min}"` : ''} ${d.max !== undefined ? `max="${d.max}"` : ''} value="${v}" ${dis}>
+                    ${enableSwitch}
+                </div>
             </div>`;
-            break;
+
         case 'toggle':
-            control = `<div class="param-row param-row-inline">
-                <label class="param-label"><input type="checkbox" data-path="${p}" ${v ? 'checked' : ''}> ${label}</label>
+            return `<div class="setting-row row-inline-mobile">
+                ${copy}
+                <div class="setting-control">
+                    <input type="checkbox" role="switch" class="setting-switch" data-path="${p}" ${v ? 'checked' : ''} aria-label="${escapeHtml(d.label)}">
+                </div>
             </div>`;
-            break;
+
+        case 'segmented': {
+            const btns = (d.options || []).map(o => {
+                const ov = typeof o === 'string' ? o : o.value;
+                const ol = typeof o === 'string' ? (o.charAt(0).toUpperCase() + o.slice(1)) : o.label;
+                return `<button type="button" class="${ov === v ? 'active' : ''}" data-seg-path="${p}" data-seg-val="${escapeHtml(ov)}" aria-pressed="${ov === v}">${escapeHtml(ol)}</button>`;
+            }).join('');
+            return `<div class="setting-row">
+                ${copy}
+                <div class="setting-control">
+                    <div class="segmented" role="group" aria-label="${escapeHtml(d.label)}">${btns}</div>
+                </div>
+            </div>`;
+        }
+
         case 'select': {
             const opts = (d.options || []).map(o => {
                 const ov = typeof o === 'string' ? o : o.value;
                 const ol = typeof o === 'string' ? (o.charAt(0).toUpperCase() + o.slice(1)) : o.label;
                 return `<option value="${escapeHtml(ov)}" ${ov === v ? 'selected' : ''}>${escapeHtml(ol)}</option>`;
             }).join('');
-            control = `<div class="param-row param-row-inline">
-                <div class="param-label">${label}</div>
-                <select data-path="${p}">${opts}</select>
+            return `<div class="setting-row">
+                ${copy}
+                <div class="setting-control">
+                    <select class="model-select" name="${p}" data-path="${p}" aria-label="${escapeHtml(d.label)}">${opts}</select>
+                </div>
             </div>`;
-            break;
         }
+
         case 'textarea':
             // Same resizable wrapper as the persona prompt and container
             // instructions, so every multi-line field in the app is one box
             // with one drag-bar. The id is what lets the dragged height persist.
-            control = `<div class="param-row">
-                <div class="param-label">${label}</div>
+            return `<div class="setting-row stacked">
+                ${copy}
                 <div class="textarea-resizable">
                     <textarea id="paramText_${p}" data-path="${p}" rows="3" placeholder="Text to start the reply with…">${escapeHtml(v || '')}</textarea>
                     <div class="textarea-resize-handle" aria-hidden="true" title="Drag to resize"></div>
                 </div>
             </div>`;
-            break;
+
         case 'tags': {
             const tags = (Array.isArray(v) ? v : []).map((t, i) =>
                 `<span class="param-tag" data-tagindex="${i}">${escapeHtml(t)}<span class="param-tag-x">×</span></span>`).join('');
-            control = `<div class="param-row">
-                <div class="param-label">${label}</div>
-                <div class="param-tags" data-tagsfor="${p}">${tags}</div>
-                <input type="text" class="param-tag-input" data-tagsinput="${p}" placeholder="Type and press Enter">
+            return `<div class="setting-row stacked">
+                ${copy}
+                <div class="model-tags-box">
+                    ${tags ? `<div class="param-tags" data-tagsfor="${p}">${tags}</div>` : ''}
+                    <input type="text" class="param-tag-input" data-tagsinput="${p}" placeholder="Type a sequence and press Enter…">
+                </div>
             </div>`;
-            break;
         }
     }
-    return control + help;
+    return '';
 }
 
 /**
- * Render the per-model detail view into #modelDetailPanel: header (back, name,
- * id, Active/Use), then Sampling and Behaviour groups built from the provider's
- * visible descriptors (Safety folded into a collapsible subgroup).
+ * Render the per-model detail view into #modelDetailPanel (UIP-11 Option A):
+ * header (back, Reset defaults, name, badges, Use button, id · provider), then
+ * three structured Setting Cards (Reasoning & Output, Sampling, API &
+ * Infrastructure) with collapsible Safety filters nested inside API.
  */
 export function renderModelDetail(provider, modelId) {
     const panel = document.getElementById('modelDetailPanel');
@@ -125,29 +182,43 @@ export function renderModelDetail(provider, modelId) {
     const hidden = new Set([...rules.hidden, ...unavailable.flatMap(u => u.paths)]);
     const visible = shown.filter(d => !hidden.has(d.path))
         .map(d => rules.overrides[d.path] ? { ...d, ...rules.overrides[d.path] } : d);
+
     let html = `
         <div class="model-detail-head">
-            <div class="settings-view-crumb">${mobileMenuButtonHTML()}<button class="back-link" id="modelDetailBack" type="button">‹ Models</button></div>
+            <div class="model-detail-crumb-row">
+                <div class="settings-view-crumb">${mobileMenuButtonHTML()}<button class="back-link" id="modelDetailBack" type="button">‹ Models</button></div>
+                <button class="btn-secondary btn-sm" id="modelDetailReset" type="button">Reset defaults</button>
+            </div>
             <div class="model-detail-title">
                 <span class="model-detail-name">${escapeHtml(entry.name)}</span>
                 ${roleBadgesHTML(isActive, isAuxModel(provider, modelId))}
-                ${isActive ? '' : '<button class="modal-btn primary" id="modelDetailUse" type="button">Use this model</button>'}
+                ${isActive ? '' : '<button class="modal-btn primary btn-sm" id="modelDetailUse" type="button">Use this model</button>'}
             </div>
-            <p class="model-detail-sub">${escapeHtml(entry.id)} · ${escapeHtml(meta.label)}</p>
+            <p class="model-detail-sub"><span class="model-detail-id">${escapeHtml(entry.id)}</span><span>·</span><span>${escapeHtml(meta.label)}</span></p>
         </div>`;
 
-    for (const [group, gLabel] of [['sampling', 'Sampling'], ['behaviour', 'Behaviour']]) {
+    const groups = [
+        ['core', 'Reasoning & Output'],
+        ['sampling', 'Sampling'],
+        ['api', 'API & Infrastructure'],
+    ];
+
+    for (const [group, gLabel] of groups) {
         const descs = visible.filter(d => d.group === group);
-        if (descs.length === 0) continue;
-        html += `<div class="param-group-title">${gLabel}</div><div class="param-card">`;
-        unavailable.filter(u => u.group === group)
-            .forEach(u => html += `<p class="param-unavailable">${escapeHtml(u.note)}</p>`);
+        const notes = unavailable.filter(u => u.group === group);
+        if (descs.length === 0 && notes.length === 0) continue;
+
+        html += `<div class="param-group-title">${gLabel}</div><div class="setting-card model-setting-card">`;
+        notes.forEach(u => {
+            html += `<div class="model-info-row">${INFO_ICON_SVG}<span>${escapeHtml(u.note)}</span></div>`;
+        });
         descs.filter(d => !d.subgroup).forEach(d => html += renderParamControl(d, params));
         const subs = [...new Set(descs.filter(d => d.subgroup).map(d => d.subgroup))];
         subs.forEach(sub => {
-            html += `<details class="param-subgroup"><summary>${escapeHtml(sub.charAt(0).toUpperCase() + sub.slice(1))}</summary>`;
+            const subLabel = sub === 'safety' ? 'Safety filters' : (sub.charAt(0).toUpperCase() + sub.slice(1));
+            html += `<details class="model-subgroup"><summary><span>${escapeHtml(subLabel)}</span>${DISCLOSURE_CHEV_SVG}</summary><div class="model-subgroup-body">`;
             descs.filter(d => d.subgroup === sub).forEach(d => html += renderParamControl(d, params));
-            html += `</details>`;
+            html += `</div></details>`;
         });
         html += `</div>`;
     }
@@ -156,6 +227,17 @@ export function renderModelDetail(provider, modelId) {
     document.getElementById('modelDetailBack').addEventListener('click', () => navigate({ type: 'models' }));
     const useBtn = document.getElementById('modelDetailUse');
     if (useBtn) useBtn.addEventListener('click', () => { selectModel(modelId, provider); renderModelsView(); });
+    const resetBtn = document.getElementById('modelDetailReset');
+    if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+            const fresh = getDefaultModelConfig().modelParams;
+            Object.keys(params).forEach(k => delete params[k]);
+            Object.assign(params, JSON.parse(JSON.stringify(fresh)));
+            autoSaveSettings();
+            renderModelDetail(provider, modelId);
+            showToast('Model settings reset to defaults', 'info');
+        });
+    }
     wireParamControls(panel, provider, modelId, params, isActive);
     setupTextareaResizers(); // the prefill field's handle is freshly rendered
 }
@@ -164,8 +246,9 @@ export function renderModelDetail(provider, modelId) {
  * Attach change handlers to a detail view's controls. Every edit writes through
  * the descriptor path into the params bag, then persists (debounced via
  * autoSaveSettings, which mirrors the active layer to its profile). Controls
- * that can change what's visible/enabled (selects, toggles, enable boxes, tags)
- * re-render the view; value-only controls (range/number/textarea) update live.
+ * that can change what's visible/enabled (selects, segmented pills, toggles,
+ * enable switches, tags, token presets) re-render the view; value-only controls
+ * (range/number/textarea) update live.
  */
 export function wireParamControls(panel, provider, modelId, params, isActive) {
     const commit = () => autoSaveSettings();
@@ -181,8 +264,35 @@ export function wireParamControls(panel, provider, modelId, params, isActive) {
     panel.querySelectorAll('input[type=number][data-path]').forEach(inp =>
         inp.addEventListener('input', () => {
             const n = parseFloat(inp.value);
-            setParamByPath(params, inp.dataset.path, Number.isFinite(n) ? n : 0);
+            if (!Number.isFinite(n)) return;
+            setParamByPath(params, inp.dataset.path, n);
+            // Keep quick-preset chip active states in sync if present
+            panel.querySelectorAll(`[data-preset-path="${inp.dataset.path}"]`).forEach(chip => {
+                chip.classList.toggle('active', Number(chip.dataset.presetVal) === n);
+            });
             commit();
+        }));
+    panel.querySelectorAll('[data-step-path]').forEach(btn =>
+        btn.addEventListener('click', () => {
+            const path = btn.dataset.stepPath;
+            const delta = Number(btn.dataset.stepDelta);
+            const desc = descByPath(provider, path) || {};
+            const cur = Number(getParamByPath(params, path) ?? desc.default ?? 0);
+            let next = cur + delta;
+            if (desc.min !== undefined) next = Math.max(desc.min, next);
+            if (desc.max !== undefined) next = Math.min(desc.max, next);
+            setParamByPath(params, path, next);
+            commit(); rerender();
+        }));
+    panel.querySelectorAll('[data-preset-path]').forEach(chip =>
+        chip.addEventListener('click', () => {
+            setParamByPath(params, chip.dataset.presetPath, Number(chip.dataset.presetVal));
+            commit(); rerender();
+        }));
+    panel.querySelectorAll('[data-seg-path]').forEach(btn =>
+        btn.addEventListener('click', () => {
+            setParamByPath(params, btn.dataset.segPath, btn.dataset.segVal);
+            commit(); rerender();
         }));
     panel.querySelectorAll('input[type=checkbox][data-path]').forEach(inp =>
         inp.addEventListener('change', () => {

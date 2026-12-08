@@ -344,9 +344,12 @@ While a model is running tools (file reads/edits, scratchpad updates, and upcomi
 
 ## UIP-11 — Model customisation detail view polish
 
-**Status:** open (raised 2026-12-07 during OpenAI `OA-04` live verification).
+**Status:** shipped (2026-12-07; Option A Unified Setting Cards locked from interactive prototype).
 
-The Models detail / customisation view (`js/views/models.js`, `styles/models.css`) still uses an older layout compared to the updated Settings (`UIP-09`), Persona Editor (`UIP-05`), and Chats (`UIP-08`) views. As more providers and model-specific parameters arrive (e.g. OpenAI's Reasoning effort, Verbosity, Service tier, Context truncation, and Prompt cache retention), bring the Model customisation menu up to the same visual language — structured `.setting-card` rows, calm helper copy, clean toggle switches / segmented controls where appropriate, clear grouping of model-specific vs shared controls, and tidy desktop + phone-width hierarchy. Prototype before building (per `CLAUDE.md`).
+Redesigned `#modelDetailPanel` (`js/model-layer.js`, `js/views/models.js`, `styles/models.css`) into **Option A (Unified Setting Cards)** matching `UIP-09` Settings, alongside full frontier parameter parity for Anthropic (`output_config.effort`, `speed`, `service_tier`) and Google Gemini (`mediaResolution`, `seed`, `presencePenalty`, `frequencyPenalty`):
+- Grouped controls into three calm `.setting-card` surfaces (**Reasoning & Output**, **Sampling**, **API & Infrastructure**) with helper text tucked directly below each label inside `.setting-copy`, a **Reset defaults** action in the header, and calm inline info rows when a model locks sampling/prefill.
+- Replaced native `<input type="number">` spin triangles on **Max output tokens** / **Thinking budget** with Solier's tactile `.stepper` + quick-preset chips (`4k / 8k / 16k / 32k`), centered cleanly at `390px` phone width.
+- Upgraded short option controls to `.segmented` pills, binary/optional knobs to `role="switch"` `.setting-switch` + `.value-pill`, and 5+ option selects to native Customizable Select (`appearance: base-select`) with a single styled arrow and themed picker popover (plus a single-chevron fallback for Firefox).
 
 ---
 

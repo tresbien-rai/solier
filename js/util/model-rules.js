@@ -53,6 +53,24 @@ export function claudeAcceptsPrefill(model) {
     return !atLeast(model, 4, 6);
 }
 
+/**
+ * Effort (`output_config.effort`) is supported from Claude 4.6 on.
+ * @param {string} model
+ * @returns {boolean}
+ */
+export function claudeSupportsEffort(model) {
+    return atLeast(model, 4, 6);
+}
+
+/**
+ * Effort `'max'` is supported on Opus 4.6 and later.
+ * @param {string} model
+ * @returns {boolean}
+ */
+export function claudeSupportsMaxEffort(model) {
+    return atLeast(model, 4, 6) && /^claude-opus-/i.test(String(model || ''));
+}
+
 // ---------------------------------------------------------------------------
 // Gemini
 // ---------------------------------------------------------------------------

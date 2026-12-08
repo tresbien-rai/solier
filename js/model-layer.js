@@ -27,7 +27,7 @@ import { elements } from './dom.js';
 import { getDefaultModelConfig } from './config.js';
 import { FilePanel } from './file-panel/index.js';
 import {
-    isCurrentClaude, claudeAcceptsPrefill, isCurrentGemini,
+    isCurrentClaude, claudeAcceptsPrefill, claudeSupportsEffort, claudeSupportsMaxEffort, isCurrentGemini,
     isOpenAIReasoningModel, isOpenAIGpt5Plus, isOpenAIGpt6Plus, openaiSupportsNoneEffort,
     openaiSupportsSampling, openaiSupportsCacheRetention,
 } from './util/model-rules.js';
@@ -184,22 +184,37 @@ export function modelParamRules(provider, modelId, params = null) {
     const rules = { notes: [], hidden: [], overrides: {} };
     if (provider === 'anthropic') {
         const current = isCurrentClaude(modelId);
+        const effortOk = claudeSupportsEffort(modelId);
+        const maxEffortOk = claudeSupportsMaxEffort(modelId);
         if (current) {
             rules.notes.push({ group: 'sampling', paths: ['temperature', 'topP', 'topK'],
                 note: 'Temperature, Top P and Top K aren’t available on Claude 4.7 and later — the model sets its own sampling.' });
             rules.hidden.push('anthropic.thinkingBudget');
         }
         if (!claudeAcceptsPrefill(modelId)) {
-            rules.notes.push({ group: 'behaviour', paths: ['prefill'],
+            rules.notes.push({ group: 'sampling', paths: ['prefill'],
                 note: 'Response prefill isn’t supported on Claude 4.6 and later, so it isn’t sent.' });
         }
+        if (!effortOk) {
+            rules.hidden.push('anthropic.effort');
+        } else if (!maxEffortOk) {
+            rules.overrides['anthropic.effort'] = {
+                options: [
+                    { value: 'default', label: 'Model default' },
+                    { value: 'low',     label: 'Low' },
+                    { value: 'medium',  label: 'Medium' },
+                    { value: 'high',    label: 'High' },
+                    { value: 'xhigh',   label: 'Extra high' },
+                ],
+            };
+        }
         rules.overrides['anthropic.thinkingEnabled'] = { help: current
-            ? 'Deeper reasoning. Claude 4.7 and later decide for themselves how much to think — there’s no budget to set.'
+            ? 'Adaptive thinking: Claude 4.7+ decides per turn how deeply to deliberate.'
             : 'Deeper reasoning, up to the token budget you set.' };
     } else if (provider === 'google' && isCurrentGemini(modelId)) {
         rules.notes.push({ group: 'sampling', paths: ['temperature', 'topP', 'topK'],
-            note: 'Gemini 3.5 and later ignore Temperature, Top P and Top K — the model uses its own settings, so they aren’t sent.' });
-        rules.notes.push({ group: 'behaviour', paths: ['prefill'],
+            note: 'Gemini 3.5 and later ignore Temperature, Top P and Top K — only penalties and seed apply.' });
+        rules.notes.push({ group: 'sampling', paths: ['prefill'],
             note: 'Response prefill isn’t supported on Gemini 3.5 and later, so it isn’t sent.' });
         // No budget mode: a budget stored from an older model shows as (and is
         // sent as) "Model default".
@@ -400,7 +415,7 @@ export function providerIconHtml(provider) {
 }
 
 export const GEMINI_SAFETY_PARAMS = ['Harassment', 'Hate', 'Sexual', 'Dangerous'].map(cat => ({
-    path: `google.safety${cat}`, label: cat, group: 'behaviour', subgroup: 'safety',
+    path: `google.safety${cat}`, label: cat, group: 'api', subgroup: 'safety',
     control: 'select', default: 'BLOCK_MEDIUM_AND_ABOVE',
     options: [
         { value: 'BLOCK_LOW_AND_ABOVE',    label: 'Block most' },
@@ -411,40 +426,74 @@ export const GEMINI_SAFETY_PARAMS = ['Harassment', 'Hate', 'Sexual', 'Dangerous'
     ],
 }));
 
-// The param definitions each provider's detail view renders. They live here
-// because PROVIDERS below is their only consumer.
+// The param definitions each provider's detail view renders. Organized into
+// three Setting Cards (UIP-11): 'core' (Reasoning & Output), 'sampling'
+// (Sampling), and 'api' (API & Infrastructure).
 export const SAMPLING_PARAMS = [
     { path: 'temperature', label: 'Temperature', group: 'sampling',
       control: 'range', min: 0, max: 2, step: 0.01, default: 1.0,
       enableKey: 'temperatureEnabled',
-      help: 'Higher = more creative, lower = more focused.' },
+      help: 'Higher = more creative and varied; lower = more focused.' },
     { path: 'topP', label: 'Top P', group: 'sampling',
       control: 'range', min: 0, max: 1, step: 0.01, default: 0.95,
-      enableKey: 'topPEnabled' },
+      enableKey: 'topPEnabled',
+      help: 'Nucleus sampling cutoff. Usually leave off when using Temperature.' },
     { path: 'topK', label: 'Top K', group: 'sampling',
-      control: 'number', min: 1, max: 100, default: 40, enableKey: 'topKEnabled' },
-    { path: 'maxTokens', label: 'Max tokens', group: 'sampling',
-      control: 'number', min: 1, max: 32000, default: 4096 },
+      control: 'number', min: 1, max: 100, default: 40, enableKey: 'topKEnabled',
+      help: 'Limits token selection to the top K candidates.' },
+    { path: 'maxTokens', label: 'Max output tokens', group: 'core',
+      control: 'tokens', min: 256, max: 128000, step: 1024, default: 8192,
+      presets: [[4096, '4k'], [8192, '8k'], [16384, '16k'], [32768, '32k']],
+      help: 'Upper cap per reply (includes internal reasoning tokens).' },
     { path: 'stopSequences', label: 'Stop sequences', group: 'sampling',
-      control: 'tags', default: [] },
+      control: 'tags', default: [],
+      help: 'Optional strings that stop generation immediately when produced.' },
 ];
 
 
 export const BEHAVIOUR_PARAMS = [
-    { path: 'streaming', label: 'Streaming', group: 'behaviour',
-      control: 'toggle', default: false },
-    { path: 'prefill', label: 'Response prefill', group: 'behaviour',
+    { path: 'streaming', label: 'Streaming', group: 'core',
+      control: 'toggle', default: true,
+      help: 'Show replies word-by-word as they arrive.' },
+    { path: 'prefill', label: 'Response prefill', group: 'sampling',
       control: 'textarea', default: '',
       help: 'The model continues from this text (hidden in responses).' },
 ];
 
 
 export const ANTHROPIC_EXTRA_PARAMS = [
-    { path: 'anthropic.thinkingEnabled', label: 'Extended thinking', group: 'behaviour',
+    { path: 'anthropic.thinkingEnabled', label: 'Extended thinking', group: 'core',
       control: 'toggle', default: false, help: 'Deeper reasoning (Claude 4+).' },
-    { path: 'anthropic.thinkingBudget', label: 'Thinking budget', group: 'behaviour',
-      control: 'number', min: 1024, max: 32000, default: 4000, unit: 'tokens',
+    { path: 'anthropic.thinkingBudget', label: 'Thinking budget', group: 'core',
+      control: 'tokens', min: 1024, max: 32000, step: 1024, default: 4000,
+      presets: [[2048, '2k'], [4096, '4k'], [8192, '8k'], [16384, '16k']],
+      help: 'Token budget reserved for internal reasoning.',
       showWhen: { path: 'anthropic.thinkingEnabled', eq: true } },
+    { path: 'anthropic.effort', label: 'Effort', group: 'core',
+      control: 'select', default: 'default',
+      help: 'Steers reasoning depth and response thoroughness (Claude 4.6+).',
+      options: [
+        { value: 'default', label: 'Model default' },
+        { value: 'low',     label: 'Low' },
+        { value: 'medium',  label: 'Medium' },
+        { value: 'high',    label: 'High' },
+        { value: 'xhigh',   label: 'Extra high' },
+        { value: 'max',     label: 'Max' },
+      ] },
+    { path: 'anthropic.speed', label: 'Speed mode', group: 'api',
+      control: 'segmented', default: 'standard',
+      help: 'Fast mode delivers ~2.5× higher output speed at premium per-token pricing.',
+      options: [
+        { value: 'standard', label: 'Standard' },
+        { value: 'fast',     label: 'Fast' },
+      ] },
+    { path: 'anthropic.serviceTier', label: 'Service tier', group: 'api',
+      control: 'segmented', default: 'auto',
+      help: 'Use Priority capacity when provisioned, or stay on Standard capacity only.',
+      options: [
+        { value: 'auto',          label: 'Auto' },
+        { value: 'standard_only', label: 'Standard only' },
+      ] },
 ];
 
 
@@ -452,23 +501,49 @@ export const GEMINI_EXTRA_PARAMS = [
     // Gemini's thinking control split by model generation, exposed via a
     // user-set mode switch (the general model-variant pattern): 'level' and
     // 'budget' are mutually exclusive in the API and can't be auto-detected
-    // from an arbitrary model id. mediaResolution was dropped — it's Gemini-3
-    // only, per-attachment, and was never sent by the backend.
-    { path: 'google.thinkingApi', label: 'Thinking control', group: 'behaviour',
-      control: 'select', default: 'off',
+    // from an arbitrary model id.
+    { path: 'google.thinkingApi', label: 'Thinking control', group: 'core',
+      control: 'segmented', default: 'off',
       options: [
         { value: 'off',    label: 'Off' },
-        { value: 'level',  label: 'Level (Gemini 3+)' },
-        { value: 'budget', label: 'Budget (Gemini 2.5)' },
+        { value: 'level',  label: 'Level (3+)' },
+        { value: 'budget', label: 'Budget (2.5)' },
       ] },
-    { path: 'google.thinkingLevel', label: 'Thinking level', group: 'behaviour',
-      control: 'select', default: 'medium',
-      options: ['minimal', 'low', 'medium', 'high'],
+    { path: 'google.thinkingLevel', label: 'Thinking level', group: 'core',
+      control: 'segmented', default: 'medium',
+      help: 'How much internal reasoning to spend per turn.',
+      options: [
+        { value: 'minimal', label: 'Minimal' },
+        { value: 'low',     label: 'Low' },
+        { value: 'medium',  label: 'Medium' },
+        { value: 'high',    label: 'High' },
+      ],
       showWhen: { path: 'google.thinkingApi', eq: 'level' } },
-    { path: 'google.thinkingBudget', label: 'Thinking budget', group: 'behaviour',
+    { path: 'google.thinkingBudget', label: 'Thinking budget', group: 'core',
       control: 'number', min: -1, max: 32000, default: -1, unit: 'tokens',
       help: '0 = off, -1 = dynamic.',
       showWhen: { path: 'google.thinkingApi', eq: 'budget' } },
+    { path: 'google.presencePenalty', label: 'Presence penalty', group: 'sampling',
+      control: 'range', min: -2, max: 2, step: 0.1, default: 0,
+      enableKey: 'google.presencePenaltyEnabled',
+      help: 'Positive values encourage introducing new topics and vocabulary.' },
+    { path: 'google.frequencyPenalty', label: 'Frequency penalty', group: 'sampling',
+      control: 'range', min: -2, max: 2, step: 0.1, default: 0,
+      enableKey: 'google.frequencyPenaltyEnabled',
+      help: 'Positive values reduce repeating the same words or phrasing.' },
+    { path: 'google.seed', label: 'Seed', group: 'sampling',
+      control: 'number', default: 0,
+      enableKey: 'google.seedEnabled',
+      help: 'Optional integer for best-effort repeatable outputs.' },
+    { path: 'google.mediaResolution', label: 'Media resolution', group: 'api',
+      control: 'segmented', default: 'default',
+      help: 'Visual and PDF token detail (lower saves context and cost).',
+      options: [
+        { value: 'default',                 label: 'Default' },
+        { value: 'MEDIA_RESOLUTION_LOW',    label: 'Low' },
+        { value: 'MEDIA_RESOLUTION_MEDIUM', label: 'Medium' },
+        { value: 'MEDIA_RESOLUTION_HIGH',   label: 'High' },
+      ] },
     ...GEMINI_SAFETY_PARAMS,
 ];
 
@@ -483,7 +558,7 @@ export const GEMINI_EXTRA_PARAMS = [
  */
 
 export const OPENAI_EXTRA_PARAMS = [
-    { path: 'openai.reasoningEffort', label: 'Reasoning effort', group: 'behaviour',
+    { path: 'openai.reasoningEffort', label: 'Reasoning effort', group: 'core',
       control: 'select', default: 'default',
       help: 'How much internal reasoning the model spends before answering.',
       options: [
@@ -496,37 +571,37 @@ export const OPENAI_EXTRA_PARAMS = [
         { value: 'xhigh',   label: 'Extra high' },
         { value: 'max',     label: 'Max' },
       ] },
-    { path: 'openai.verbosity', label: 'Response verbosity', group: 'behaviour',
-      control: 'select', default: 'default',
-      help: 'Controls how terse or detailed replies are (GPT-5+ models).',
+    { path: 'openai.verbosity', label: 'Response verbosity', group: 'core',
+      control: 'segmented', default: 'default',
+      help: 'Steers how terse or detailed replies are (GPT-5+ models).',
       options: [
-        { value: 'default', label: 'Model default' },
-        { value: 'low',     label: 'Low (concise)' },
+        { value: 'default', label: 'Default' },
+        { value: 'low',     label: 'Low' },
         { value: 'medium',  label: 'Medium' },
-        { value: 'high',    label: 'High (detailed)' },
+        { value: 'high',    label: 'High' },
       ] },
-    { path: 'openai.serviceTier', label: 'Service tier', group: 'behaviour',
-      control: 'select', default: 'auto',
+    { path: 'openai.serviceTier', label: 'Service tier', group: 'api',
+      control: 'segmented', default: 'auto',
       help: 'Routing priority on OpenAI infrastructure (Flex is lower cost, Priority is faster).',
       options: [
-        { value: 'auto',     label: 'Auto (API default)' },
+        { value: 'auto',     label: 'Auto' },
         { value: 'default',  label: 'Standard' },
         { value: 'flex',     label: 'Flex' },
         { value: 'priority', label: 'Priority' },
       ] },
-    { path: 'openai.truncation', label: 'Context truncation', group: 'behaviour',
-      control: 'select', default: 'disabled',
-      help: 'Auto drops middle turns if a conversation exceeds the model context window.',
+    { path: 'openai.promptCacheRetention', label: 'Prompt cache retention', group: 'api',
+      control: 'segmented', default: 'default',
+      help: 'Extended 24h cache keeps long conversation prefixes warm longer (GPT-4.1 / GPT-5+).',
       options: [
-        { value: 'disabled', label: 'Disabled (error if over limit)' },
-        { value: 'auto',     label: 'Auto' },
+        { value: 'default', label: 'In-memory' },
+        { value: '24h',     label: '24 hours' },
       ] },
-    { path: 'openai.promptCacheRetention', label: 'Prompt cache retention', group: 'behaviour',
-      control: 'select', default: 'default',
-      help: 'Extended 24-hour cache keeps long conversation prefixes warm longer (GPT-4.1 / GPT-5+).',
+    { path: 'openai.truncation', label: 'Context truncation', group: 'api',
+      control: 'segmented', default: 'disabled',
+      help: 'Auto drops middle turns instead of erroring if the context window fills up.',
       options: [
-        { value: 'default', label: 'Standard (in-memory)' },
-        { value: '24h',     label: 'Extended (24 hours)' },
+        { value: 'disabled', label: 'Disabled' },
+        { value: 'auto',     label: 'Auto' },
       ] },
 ];
 
@@ -541,16 +616,16 @@ export const PROVIDERS = {
     anthropic: {
         id: 'anthropic', label: 'Anthropic', tagline: 'Claude', status: 'live',
         icon: PROVIDER_ICON_ANTHROPIC, keyPlaceholder: 'sk-ant-…',
-        params: [...SAMPLING_PARAMS, ...BEHAVIOUR_PARAMS, ...ANTHROPIC_EXTRA_PARAMS],
+        params: [...ANTHROPIC_EXTRA_PARAMS, ...SAMPLING_PARAMS, ...BEHAVIOUR_PARAMS],
     },
     google: {
         id: 'google', label: 'Google', tagline: 'Gemini', status: 'live',
         icon: PROVIDER_ICON_GEMINI, keyPlaceholder: 'AIza…',
-        params: [...SAMPLING_PARAMS, ...BEHAVIOUR_PARAMS, ...GEMINI_EXTRA_PARAMS],
+        params: [...GEMINI_EXTRA_PARAMS, ...SAMPLING_PARAMS, ...BEHAVIOUR_PARAMS],
     },
     openai: {
         id: 'openai', label: 'OpenAI', tagline: 'GPT', status: 'live',
         icon: PROVIDER_ICON_OPENAI, keyPlaceholder: 'sk-…',
-        params: [...OPENAI_SAMPLING_PARAMS, ...OPENAI_BEHAVIOUR_PARAMS, ...OPENAI_EXTRA_PARAMS],
+        params: [...OPENAI_EXTRA_PARAMS, ...OPENAI_SAMPLING_PARAMS, ...OPENAI_BEHAVIOUR_PARAMS],
     },
 };

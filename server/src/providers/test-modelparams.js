@@ -316,6 +316,81 @@ const IDS = ['claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude
       assert.strictEqual(client.claudeAcceptsPrefill(id), anthropic.acceptsPrefill(id), String(id));
     }
   });
+  check('Claude effort & max effort: client === server', () => {
+    for (const id of IDS) {
+      assert.strictEqual(client.claudeSupportsEffort(id), anthropic.supportsEffort(id), `effort:${id}`);
+      assert.strictEqual(client.claudeSupportsMaxEffort(id), anthropic.supportsMaxEffort(id), `maxEffort:${id}`);
+    }
+  });
+  check('Anthropic output_config.effort, service_tier, and speed', () => {
+    const opus = anthropic.buildRequestBody({
+      model: 'claude-opus-5-5',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: { anthropic: { effort: 'max', serviceTier: 'standard_only', speed: 'fast' } },
+    });
+    assert.deepStrictEqual(opus.output_config, { effort: 'max' });
+    assert.strictEqual(opus.service_tier, 'standard_only');
+    assert.strictEqual(opus.speed, 'fast');
+
+    // Non-Opus drops stale effort: 'max' rather than 400ing
+    const sonnet = anthropic.buildRequestBody({
+      model: 'claude-sonnet-5-5',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: { anthropic: { effort: 'max', serviceTier: 'auto', speed: 'standard' } },
+    });
+    assert.strictEqual(sonnet.output_config, undefined);
+    assert.strictEqual(sonnet.service_tier, undefined);
+    assert.strictEqual(sonnet.speed, undefined);
+
+    // Claude 4.5 omits effort entirely
+    const old = anthropic.buildRequestBody({
+      model: 'claude-sonnet-4-5',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: { anthropic: { effort: 'high' } },
+    });
+    assert.strictEqual(old.output_config, undefined);
+  });
+  check('Gemini mediaResolution, seed, presencePenalty, frequencyPenalty', () => {
+    const body = gemini.buildRequestBody({
+      model: 'gemini-4-argon',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: {
+        google: {
+          mediaResolution: 'MEDIA_RESOLUTION_HIGH',
+          seedEnabled: true,
+          seed: 42,
+          presencePenaltyEnabled: true,
+          presencePenalty: 0.4,
+          frequencyPenaltyEnabled: true,
+          frequencyPenalty: -0.2,
+        },
+      },
+    });
+    assert.strictEqual(body.generationConfig.mediaResolution, 'MEDIA_RESOLUTION_HIGH');
+    assert.strictEqual(body.generationConfig.seed, 42);
+    assert.strictEqual(body.generationConfig.presencePenalty, 0.4);
+    assert.strictEqual(body.generationConfig.frequencyPenalty, -0.2);
+
+    const offBody = gemini.buildRequestBody({
+      model: 'gemini-4-argon',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: {
+        google: {
+          mediaResolution: 'default',
+          seedEnabled: false,
+          seed: 42,
+          presencePenaltyEnabled: false,
+          presencePenalty: 0.5,
+          frequencyPenaltyEnabled: false,
+          frequencyPenalty: 0.5,
+        },
+      },
+    });
+    assert.strictEqual(offBody.generationConfig.mediaResolution, undefined);
+    assert.strictEqual(offBody.generationConfig.seed, undefined);
+    assert.strictEqual(offBody.generationConfig.presencePenalty, undefined);
+    assert.strictEqual(offBody.generationConfig.frequencyPenalty, undefined);
+  });
   check('Gemini current generation: client === server', () => {
     for (const id of IDS) {
       assert.strictEqual(client.isCurrentGemini(id), gemini.isCurrentGenerationModel(id), String(id));
