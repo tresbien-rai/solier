@@ -46,14 +46,29 @@ const AppError = require('./AppError');
  * every conversation forever.
  */
 const MAX_PREFERRED_NAME_CHARS = 60;
+const MAX_DETAIL_VALUE_CHARS = 300;
 const MAX_SECTIONS = 12;
 const MAX_TITLE_CHARS = 60;
 const MAX_BODY_CHARS = 4000;
 const MAX_PROFILE_CHARS = 16000;
 
+/**
+ * Optional structured quick-details fields (UIP-13, mirroring Persona Profile).
+ * Empty fields are omitted completely from `<user_profile>`.
+ */
+const DETAIL_FIELDS = [
+  { id: 'pronouns', label: 'Pronouns', width: 'half', type: 'text', placeholder: 'e.g., she/her, he/him, they/them' },
+  { id: 'age', label: 'Age', width: 'half', type: 'text', placeholder: 'e.g., 28, early 30s' },
+  { id: 'location', label: 'Location & timezone', width: 'half', type: 'text', placeholder: 'e.g., Vancouver (PST), Tokyo' },
+  { id: 'role', label: 'Role / Occupation', width: 'half', type: 'text', placeholder: 'e.g., Product designer, grad student' },
+  { id: 'language', label: 'Language & culture', width: 'full', type: 'text', placeholder: 'e.g., English & Korean; metric units' },
+  { id: 'notes', label: 'Quick notes', width: 'full', type: 'textarea', rows: 3, isNotes: true, placeholder: 'Communication style, accessibility, or quick reminders…' },
+];
+const DETAIL_FIELD_IDS = DETAIL_FIELDS.map((f) => f.id);
+
 /** A profile with nothing in it — what a user has before they write one. */
 function emptyProfile() {
-  return { preferredName: '', sections: [] };
+  return { preferredName: '', details: {}, sections: [] };
 }
 
 /**
@@ -97,6 +112,14 @@ function normalizeProfile(raw) {
 
   const preferredName = str(raw.preferredName).trim().slice(0, MAX_PREFERRED_NAME_CHARS);
 
+  const details = {};
+  if (raw.details && typeof raw.details === 'object' && !Array.isArray(raw.details)) {
+    for (const id of DETAIL_FIELD_IDS) {
+      const val = str(raw.details[id]).trim().slice(0, MAX_DETAIL_VALUE_CHARS);
+      if (val) details[id] = val;
+    }
+  }
+
   const sections = [];
   const seenIds = new Set();
   if (Array.isArray(raw.sections)) {
@@ -119,7 +142,7 @@ function normalizeProfile(raw) {
     }
   }
 
-  return { preferredName, sections };
+  return { preferredName, details, sections };
 }
 
 /**
@@ -130,7 +153,7 @@ function normalizeProfile(raw) {
  * rather than the raw input.
  *
  * @param {unknown} raw
- * @returns {{preferredName: string, sections: Array<Object>}}
+ * @returns {{preferredName: string, details: Object, sections: Array<Object>}}
  */
 function validateProfile(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -143,6 +166,24 @@ function validateProfile(raw) {
   const preferredName = str(raw.preferredName).trim();
   if (preferredName.length > MAX_PREFERRED_NAME_CHARS) {
     throw AppError.validation(`Preferred name must be ${MAX_PREFERRED_NAME_CHARS} characters or fewer`);
+  }
+
+  if (raw.details !== undefined && (typeof raw.details !== 'object' || raw.details === null || Array.isArray(raw.details))) {
+    throw AppError.validation('details must be an object');
+  }
+  const details = {};
+  if (raw.details) {
+    for (const id of DETAIL_FIELD_IDS) {
+      if (raw.details[id] === undefined) continue;
+      if (typeof raw.details[id] !== 'string') {
+        throw AppError.validation(`Profile detail "${id}" must be a string`);
+      }
+      const val = raw.details[id].trim();
+      if (val.length > MAX_DETAIL_VALUE_CHARS) {
+        throw AppError.validation(`Profile detail "${id}" must be ${MAX_DETAIL_VALUE_CHARS} characters or fewer`);
+      }
+      if (val) details[id] = val;
+    }
   }
 
   if (raw.sections !== undefined && !Array.isArray(raw.sections)) {
@@ -184,7 +225,7 @@ function validateProfile(raw) {
     sections.push({ id, title, body: entry.body, enabled: entry.enabled !== false });
   }
 
-  const profile = { preferredName, sections };
+  const profile = { preferredName, details, sections };
   const total = JSON.stringify(profile).length;
   if (total > MAX_PROFILE_CHARS) {
     throw AppError.validation(`Profile is too large (${total} characters, limit ${MAX_PROFILE_CHARS})`);
@@ -194,19 +235,18 @@ function validateProfile(raw) {
 
 /**
  * Characters of profile text that would reach the model — titles and bodies of
- * ENABLED sections, plus the preferred name.
+ * ENABLED sections, plus filled quick-details and the preferred name.
  *
- * Not the stored size: ids, disabled sections and JSON punctuation cost the
- * user nothing per turn, and reporting them as though they did would make the
- * number useless for the thing it is for — deciding whether the profile has
- * grown too expensive to carry in every request.
- *
- * @param {{preferredName: string, sections: Array}} profile - a NORMALIZED profile
+ * @param {{preferredName: string, details?: Object, sections: Array}} profile - a NORMALIZED profile
  * @returns {number}
  */
 function profileTextLength(profile) {
-  let total = profile.preferredName.length;
-  for (const section of profile.sections) {
+  let total = (profile.preferredName || '').length;
+  const d = profile.details || {};
+  for (const id of DETAIL_FIELD_IDS) {
+    if (d[id]) total += d[id].length;
+  }
+  for (const section of profile.sections || []) {
     if (!section.enabled) continue;
     total += section.title.length + section.body.length;
   }
@@ -218,8 +258,11 @@ module.exports = {
   normalizeProfile,
   validateProfile,
   profileTextLength,
+  DETAIL_FIELDS,
+  DETAIL_FIELD_IDS,
   SUGGESTED_SECTIONS,
   MAX_PREFERRED_NAME_CHARS,
+  MAX_DETAIL_VALUE_CHARS,
   MAX_SECTIONS,
   MAX_TITLE_CHARS,
   MAX_BODY_CHARS,

@@ -106,6 +106,22 @@ check('a name-only profile hasProfileData=true and renders cleanly in <user_prof
   assert.ok(!block.text.includes('\n\n</user_profile>'), 'no trailing blank lines before closer');
 });
 
+check('filled details render as bullets ahead of sections, omitting empty fields', () => {
+  const p = normalizeProfile({
+    preferredName: 'Jack',
+    details: { pronouns: 'he/him', role: 'Software engineer', notes: 'Direct answers preferred.' },
+    sections: [{ id: 'a', title: 'Work', body: 'Solier.', enabled: true }],
+  });
+  assert.strictEqual(hasProfileData(normalizeProfile({ details: { pronouns: 'they/them' } })), true);
+  const out = renderProfile(p);
+  assert.ok(out.includes('- Pronouns: he/him'), 'pronouns bullet');
+  assert.ok(out.includes('- Role / Occupation: Software engineer'), 'role bullet');
+  assert.ok(out.includes('Direct answers preferred.'), 'notes included');
+  assert.ok(!out.includes('Location'), 'empty fields omitted');
+  assert.ok(!out.includes('Languages'), 'empty fields omitted');
+  assert.ok(out.indexOf('- Pronouns:') < out.indexOf('### Work'), 'details precede sections');
+});
+
 console.log('\n2. resolveUserName...');
 
 check('the preferred name wins over the account name', () => {

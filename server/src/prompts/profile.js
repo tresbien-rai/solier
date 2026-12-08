@@ -29,9 +29,27 @@
  * @param {{preferredName: string, sections: Array}} profile - a NORMALIZED profile
  * @returns {string} the rendered body, or '' when there is nothing to say
  */
+const { DETAIL_FIELDS } = require('../utils/userProfile');
+
 function renderProfile(profile) {
   if (!profile) return '';
   const parts = [];
+
+  // Structured quick-details (UIP-13): bullet list ahead of free-text sections,
+  // omitting any blank fields completely (mirrors Persona Profile assembly).
+  const d = profile.details || {};
+  const detailBullets = [];
+  let notesText = '';
+  for (const field of DETAIL_FIELDS) {
+    const val = typeof d[field.id] === 'string' ? d[field.id].trim() : '';
+    if (!val) continue;
+    if (field.isNotes) notesText = val;
+    else detailBullets.push(`- ${field.label}: ${val}`);
+  }
+  const detailParts = [];
+  if (detailBullets.length > 0) detailParts.push(detailBullets.join('\n'));
+  if (notesText) detailParts.push(notesText);
+  if (detailParts.length > 0) parts.push(detailParts.join('\n\n'));
 
   for (const section of profile.sections || []) {
     if (!section || section.enabled === false) continue;

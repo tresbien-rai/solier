@@ -366,8 +366,10 @@ Redesigned `#modelModal` (`index.html`, `js/dom.js`, `js/views/models.js`, `styl
 
 ## UIP-13 — Profile menu polish & prompt-editor alignment
 
-**Status:** open (raised 2026-12-07).
+**Status:** shipped (2026-12-07; Option A Prompt Section Cards + structured Basic details locked from interactive prototype; retired composer preset pill).
 
-Bring the **Profile** view (`js/views/profile.js`, `styles/views.css`) up to Solier's current visual language and calm neutral copy — matching the Persona Editor's prompt-authoring rhythm and `UIP-09`/`UIP-11` Setting Cards:
-- Replace conversational/dated wording (`"What should I call you?"`, `"Synced to your account."`, `"About you"`) with calm, consistent UI labels (`Preferred name`, subtle `Synced` pill, clear section help).
-- Upgrade section cards from older raw checkboxes + text arrows (`↑` / `↓` / `×`) to clean Setting Cards with `role="switch"` toggles, crisp SVG icon actions, live token/character pill in the header/footer, and clean desktop + phone-width layout. Prototype before building (per `CLAUDE.md`).
+Redesigned `#profileView` (`js/views/profile.js`, `styles/views.css`, migration `020_user_profile_details.js`, `server/src/utils/userProfile.js`, `server/src/prompts/profile.js`):
+- Replaced conversational/dated copy (`"What should I call you?"`, `"Synced to your account."`, `"About you"`) with calm, neutral UI labels (`Preferred name`, `Synced` pill, live `Saved · X chars (~Y tokens)` header pill, `Context sections`).
+- Added collapsible **Basic details** (`Pronouns`, `Age`, `Location & timezone`, `Role / Occupation`, `Language & culture`, `Quick notes`) mirroring Persona Profile (`#252`) — stored in `user_profile.details`, assembled ahead of free-text sections in `<user_profile>`, and omitted completely when blank.
+- Upgraded free-text sections to elevated Prompt Section Cards (Option A) with inline editable headings, `role="switch"` toggles, crisp SVG move/delete buttons, resizable textareas, and a **Preview as sent** toggle.
+- Retired `#composerPresetButton` from the chat composer and updated the Persona Editor Prompt Preset copy so presets live cleanly in Settings (account default) and Persona Editor (per persona).

@@ -89,8 +89,12 @@ How we work (branches, verification, merging, wrap-up) lives in
 > `<session_state>`, round-1 cache hit of 1,040 tokens). Fixed upstream 401 → `PROVIDER_ERROR`
 > (no session logout on bad provider keys) and hidden floating-avatar ghost grab-box (`#267`).
 > Shipped **`UIP-11`** (`#268`: Setting Cards Model detail view + Anthropic `effort`/`speed`/`service_tier`
-> & Gemini `mediaResolution`/`seed`/`presencePenalty`/`frequencyPenalty`) and **`UIP-12`**
-> (Family-Grouped 2-Tab Add model modal with auto-fetch, live search, and snapshot filtering).
+> & Gemini `mediaResolution`/`seed`/`presencePenalty`/`frequencyPenalty`), **`UIP-12`** (`#269`:
+> Family-Grouped 2-Tab Add model modal with auto-fetch, live search, and snapshot filtering),
+> designed **OpenAI-Compatible Gateways** (`#270`, `docs/design/OPENAI_COMPAT_GATEWAY_DESIGN.md`, `GW-01`…`GW-04`),
+> and shipped **`UIP-13`** (Profile Prompt Section Cards polish + collapsible `Basic details`
+> backed by migration `020_user_profile_details` + `Preview as sent` + retired per-chat composer
+> preset pill).
 
 ---
 
@@ -333,7 +337,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Aux model + auto chat titles | ✅ | AX-01, AX-02, #185, #186, #190 | — |
 | Prompt skeleton & expression delivery (Option A + opt-in aux Option B) | 🟡 | #243 | — |
 | Brand constant + rename to Solier | ✅ | BR-01, BR-02, #194, #228 | `PROFILE_DESIGN.md` §8 |
-| User profile (tier 1) | ✅ live-confirmed | UP-01…03, #195–#198 | `PROFILE_DESIGN.md` |
+| User profile (tier 1) | ✅ live-confirmed | UP-01…03, UIP-13, #195–#198 (migration 020 `Basic details`) | `PROFILE_DESIGN.md` |
 | Answer preferences | ❌ reverted on purpose | UP-04, #199 → #200 | `PROFILE_DESIGN.md` (D3 withdrawn) |
 | Persona sections + six-field editor | ✅ | PS-01, PS-02, #201–#203 | `PROFILE_DESIGN.md` §9 |
 | Persona notes (tier 2, aux-written) | 📐 | UP-05, UP-06 | `PROFILE_DESIGN.md` |

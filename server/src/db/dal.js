@@ -808,13 +808,23 @@ function getUserProfile(userId) {
   const row = db.prepare('SELECT * FROM user_profile WHERE user_id = ?').get(userId);
   if (!row) return { ...normalizeProfile(null), updatedAt: null };
 
-  let parsed = null;
+  let parsedSections = null;
   try {
-    parsed = JSON.parse(row.sections);
+    parsedSections = JSON.parse(row.sections);
   } catch {
-    parsed = null;
+    parsedSections = null;
   }
-  const profile = normalizeProfile({ preferredName: row.preferred_name, sections: parsed });
+  let parsedDetails = null;
+  try {
+    parsedDetails = row.details ? JSON.parse(row.details) : null;
+  } catch {
+    parsedDetails = null;
+  }
+  const profile = normalizeProfile({
+    preferredName: row.preferred_name,
+    details: parsedDetails,
+    sections: parsedSections,
+  });
   return { ...profile, updatedAt: row.updated_at };
 }
 
@@ -832,25 +842,26 @@ function getUserProfile(userId) {
  * route.
  *
  * @param {string} userId - The user's UUID
- * @param {{preferredName: string, sections: Array}} profile - validated profile
+ * @param {{preferredName: string, details?: Object, sections: Array}} profile - validated profile
  * @returns {Object} The stored profile, read back
  */
 function upsertUserProfile(userId, profile) {
   const db = getDb();
   const timestamp = now();
   const sections = JSON.stringify(profile.sections || []);
+  const details = JSON.stringify(profile.details || {});
   const preferredName = profile.preferredName || '';
 
   const existing = db.prepare('SELECT id FROM user_profile WHERE user_id = ?').get(userId);
   if (existing) {
     db.prepare(
-      'UPDATE user_profile SET preferred_name = ?, sections = ?, updated_at = ? WHERE user_id = ?'
-    ).run(preferredName, sections, timestamp, userId);
+      'UPDATE user_profile SET preferred_name = ?, details = ?, sections = ?, updated_at = ? WHERE user_id = ?'
+    ).run(preferredName, details, sections, timestamp, userId);
   } else {
     db.prepare(
-      `INSERT INTO user_profile (id, user_id, preferred_name, sections, source, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'user', ?, ?)`
-    ).run(generateId(), userId, preferredName, sections, timestamp, timestamp);
+      `INSERT INTO user_profile (id, user_id, preferred_name, details, sections, source, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'user', ?, ?)`
+    ).run(generateId(), userId, preferredName, details, sections, timestamp, timestamp);
   }
 
   return getUserProfile(userId);

@@ -37,7 +37,7 @@ import {
 import { createSidebarOverlay, openSidebar, closeSidebar, setupSidebarResize } from './sidebar.js';
 import {
     setupSettingsTabs, handlePresetListClick, createPreset,
-    syncPresetPill, showPresetMenu, syncPersonaPresetControl, setPersonaPresetBase,
+    syncPersonaPresetControl, setPersonaPresetBase,
     renderPromptInspector, promptPresetImport,
 } from './views/settings.js';
 import { ICON_SVG } from './util/markdown.js';
@@ -717,10 +717,8 @@ async function updateUI() {
     // (effective state depends on both persona base and per-chat override).
     syncPersonaToolsBaseControl();
     syncToolsToggle();
-    // Same pair for the prompt preset (AP-04): the persona's default and the
-    // composer pill, whose label depends on persona + chat + account default.
+    // Reflect the persona's prompt preset choice (inherits account default when unset).
     syncPersonaPresetControl();
-    syncPresetPill();
 
     // Keep the Models catalog current (Active badge, key badges) while open.
     if ((state.ui.mainView || {}).type === 'models') renderModelsCatalog();
@@ -1297,9 +1295,6 @@ function setupEventListeners() {
     setupSettingsTabs();
     if (elements.presetList) elements.presetList.addEventListener('click', handlePresetListClick);
     if (elements.createPresetBtn) elements.createPresetBtn.addEventListener('click', createPreset);
-    if (elements.composerPresetButton) {
-        elements.composerPresetButton.addEventListener('click', () => showPresetMenu(elements.composerPresetButton));
-    }
     if (elements.importPresetBtn) elements.importPresetBtn.addEventListener('click', promptPresetImport);
     if (elements.refreshInspectorBtn) {
         elements.refreshInspectorBtn.addEventListener('click', () => {

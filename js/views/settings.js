@@ -151,13 +151,11 @@ function presetList() {
 }
 
 /**
- * Repaint everything OUTSIDE the list that reads the preset set: the composer
- * pill and the persona editor's picker. Creating, deleting, or changing the
- * account default changes what those two say — the persona picker names the
- * account default in its "Inherit" row, so it goes stale otherwise.
+ * Repaint UI outside the preset list that reads the preset set: the persona
+ * editor's picker names the account default in its "Inherit" row, so it goes
+ * stale when presets are created, deleted, or the account default changes.
  */
 function refreshPresetDependentUi() {
-    syncPresetPill();
     syncPersonaPresetControl();
 }
 
@@ -1628,112 +1626,6 @@ export function presetLabel(id) {
     return preset ? preset.name : 'Built-in prompt';
 }
 
-/**
- * Reflect the effective preset on the composer pill.
- *
- * Hidden entirely when the user has no presets: until you make one there is
- * nothing to switch between, and an extra control in the composer would be pure
- * noise for the majority who never open Advanced.
- */
-export function syncPresetPill() {
-    const btn = elements.composerPresetButton;
-    if (!btn) return;
-    const any = Object.keys(state.presets).length > 0;
-    btn.hidden = !any;
-    if (!any) return;
-
-    const { id, source } = effectivePreset();
-    const label = presetLabel(id);
-    const nameEl = btn.querySelector('.preset-pill-name');
-    if (nameEl) nameEl.textContent = label;
-    // The pill is filled only when THIS chat pins a preset — inherited state is
-    // shown but not emphasised, the same distinction the tools toggle draws.
-    btn.classList.toggle('pinned', source === 'chat');
-    const from = {
-        chat: 'this chat',
-        persona: 'the persona',
-        account: 'your account default',
-        builtin: 'the default',
-    };
-    btn.title = `Prompt: ${label} (from ${from[source]}) — click to change for this chat`;
-}
-
-/** The quick-switch menu behind the composer pill. */
-export function showPresetMenu(anchorEl) {
-    const existing = document.querySelector('.context-menu, .key-popover');
-    if (existing) existing.remove();
-
-    const chat = getChatPresetOverride();
-    const inherited = inheritedPreset();
-    const menu = document.createElement('div');
-    menu.className = 'context-menu context-menu-wide';
-
-    const item = (value, label, note, active) => `
-        <button class="context-menu-item${active ? ' active' : ''}" data-value="${escapeHtml(value)}">
-            ${escapeHtml(label)}${note ? `<span class="preset-menu-note">${escapeHtml(note)}</span>` : ''}
-        </button>`;
-
-    let html = '<div class="context-menu-label">Prompt for this chat</div>';
-    html += item('', `Inherit — ${presetLabel(inherited.id)}`,
-        `from ${inherited.source === 'persona' ? 'the persona' : 'your account default'}`,
-        chat === null);
-    html += '<div class="context-menu-separator"></div>';
-    html += item(PRESET_NONE, 'Built-in prompt', '', chat === PRESET_NONE);
-    for (const p of presetList()) {
-        html += item(p.id, p.name, '', chat === p.id);
-    }
-    html += '<div class="context-menu-separator"></div>';
-    html += '<button class="context-menu-item" data-action="manage">Manage presets…</button>';
-    menu.innerHTML = html;
-
-    positionPopover(menu, anchorEl, 'right');
-    menu.querySelectorAll('.context-menu-item').forEach(el => {
-        el.addEventListener('click', () => {
-            menu.remove();
-            if (el.dataset.action === 'manage') {
-                navigate({ type: 'settings' });
-                showSettingsTab('advanced');
-                return;
-            }
-            setChatPreset(el.dataset.value || null);
-        });
-    });
-    attachPopoverOutsideClose(menu, anchorEl);
-}
-
-/** What this chat would fall back to with no override of its own. */
-function inheritedPreset() {
-    const base = personaPresetBase(getActivePersona());
-    if (base === PRESET_NONE) return { id: null, source: 'persona' };
-    if (base) return { id: base, source: 'persona' };
-    return { id: state.settings.defaultPresetId || null, source: 'account' };
-}
-
-/**
- * Pin (or clear) the active chat's preset. Stashed as pending for a chat that
- * doesn't exist yet — createConversation applies it, exactly as the file-tools
- * override works.
- * @param {string|null} value - a preset id, PRESET_NONE, or null to inherit
- */
-export async function setChatPreset(value) {
-    const convo = getActiveConversation();
-    if (!convo) {
-        state.pendingPresetId = value;
-        syncPresetPill();
-        return;
-    }
-    const previous = convo.presetId ?? null;
-    convo.presetId = value;
-    syncPresetPill();
-    try {
-        await API.conversations.update(convo.id, { presetId: value });
-    } catch (err) {
-        convo.presetId = previous;
-        syncPresetPill();
-        displayError(err, { action: 'change this chat’s prompt preset' });
-    }
-}
-
 // ===== Persona default =====
 
 /** Fill the persona editor's preset select and reflect the persona's choice. */
@@ -1763,7 +1655,6 @@ export function setPersonaPresetBase(value) {
     else delete persona.modelConfig.presetId;
     persona.updatedAt = Date.now();
     savePersonas();
-    syncPresetPill();
 }
 
 // =============================================================================

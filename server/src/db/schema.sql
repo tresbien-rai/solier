@@ -361,6 +361,7 @@ CREATE TABLE IF NOT EXISTS user_profile (
     id              TEXT PRIMARY KEY,
     user_id         TEXT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     preferred_name  TEXT DEFAULT '',
+    details         TEXT DEFAULT '{}',  -- JSON object: { pronouns, age, location, role, language, notes }
     sections        TEXT DEFAULT '[]',  -- JSON array: [{ id, title, body, enabled }]
     source          TEXT DEFAULT 'user',
     created_at      INTEGER NOT NULL,

@@ -26,10 +26,12 @@ const {
   validateProfile,
   profileTextLength,
   SUGGESTED_SECTIONS,
+  DETAIL_FIELDS,
   MAX_SECTIONS,
   MAX_TITLE_CHARS,
   MAX_BODY_CHARS,
   MAX_PREFERRED_NAME_CHARS,
+  MAX_DETAIL_VALUE_CHARS,
 } = require('./userProfile');
 
 let failures = 0;
@@ -111,6 +113,23 @@ check('section order is preserved', () => {
   assert.deepStrictEqual(out.sections.map((s) => s.title), ['One', 'Two']);
 });
 
+check('details normalizes known keys, trims, truncates, and drops unknown/blank keys', () => {
+  const out = normalizeProfile({
+    details: {
+      pronouns: '  they/them  ',
+      role: 'r'.repeat(MAX_DETAIL_VALUE_CHARS + 50),
+      location: '   ',
+      unknownKey: 'should drop',
+      languages: 123,
+    },
+  });
+  assert.strictEqual(out.details.pronouns, 'they/them');
+  assert.strictEqual(out.details.role.length, MAX_DETAIL_VALUE_CHARS);
+  assert.strictEqual(out.details.location, undefined);
+  assert.strictEqual(out.details.unknownKey, undefined);
+  assert.strictEqual(out.details.languages, undefined);
+});
+
 console.log('\n2. validate (strict write path)...');
 
 check('a well-formed profile passes through', () => {
@@ -120,8 +139,24 @@ check('a well-formed profile passes through', () => {
 });
 
 check('an empty profile is valid', () => {
-  assert.deepStrictEqual(validateProfile({}), { preferredName: '', sections: [] });
+  assert.deepStrictEqual(validateProfile({}), { preferredName: '', details: {}, sections: [] });
 });
+
+check('valid details are trimmed and blank entries omitted', () => {
+  const out = validateProfile({
+    details: { pronouns: ' she/her ', location: '   ', role: 'Designer' },
+  });
+  assert.deepStrictEqual(out.details, { pronouns: 'she/her', role: 'Designer' });
+});
+
+rejects('non-object details is rejected', () => validateProfile({ details: ['she/her'] }));
+check('unknown detail keys are stripped rather than persisted', () => {
+  const out = validateProfile({ details: { pronouns: 'they/them', astroSign: 'Aries' } });
+  assert.deepStrictEqual(out.details, { pronouns: 'they/them' });
+});
+rejects('non-string detail value is rejected', () => validateProfile({ details: { pronouns: 42 } }));
+rejects('over-long detail value is rejected', () =>
+  validateProfile({ details: { notes: 'x'.repeat(MAX_DETAIL_VALUE_CHARS + 1) } }));
 
 rejects('a non-object is rejected', () => validateProfile('nope'));
 rejects('an array is rejected', () => validateProfile([]));
@@ -151,12 +186,13 @@ check('the strict path REJECTS what the tolerant path repairs', () => {
 
 console.log('\n3. textLength (what actually reaches the model)...');
 
-check('counts enabled titles + bodies + the preferred name', () => {
+check('counts enabled titles + bodies + details + the preferred name', () => {
   const profile = normalizeProfile({
     preferredName: 'Jack',                                    // 4
+    details: { pronouns: 'he/him' },                          // 6
     sections: [section({ title: 'AB', body: 'CDE' })],        // 2 + 3
   });
-  assert.strictEqual(profileTextLength(profile), 9);
+  assert.strictEqual(profileTextLength(profile), 15);
 });
 
 check('disabled sections cost nothing', () => {
@@ -186,6 +222,15 @@ check('every suggestion has a title and a placeholder, and no body', () => {
   }
 });
 
+check('every detail field has id, label, and placeholder', () => {
+  assert.ok(DETAIL_FIELDS.length > 0);
+  for (const f of DETAIL_FIELDS) {
+    assert.ok(f.id && typeof f.id === 'string', 'id');
+    assert.ok(f.label && typeof f.label === 'string', 'label');
+    assert.ok(f.placeholder && typeof f.placeholder === 'string', 'placeholder');
+  }
+});
+
 // ---------------------------------------------------------------------------
 // 5. DAL round-trip
 // ---------------------------------------------------------------------------
@@ -210,13 +255,16 @@ try {
   check('upsert persists and reads back', () => {
     const written = dal.upsertUserProfile(userId, {
       preferredName: 'Jack',
+      details: { pronouns: 'he/him', location: 'Pacific (UTC-8)' },
       sections: [section({ id: 's1', title: 'About me', body: 'I write things.' })],
     });
     assert.strictEqual(written.preferredName, 'Jack');
+    assert.deepStrictEqual(written.details, { pronouns: 'he/him', location: 'Pacific (UTC-8)' });
     assert.strictEqual(written.sections[0].body, 'I write things.');
     assert.ok(written.updatedAt, 'stamped');
 
     const reread = dal.getUserProfile(userId);
+    assert.deepStrictEqual(reread.details, written.details);
     assert.deepStrictEqual(reread.sections, written.sections);
   });
 
