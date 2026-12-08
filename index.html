@@ -928,55 +928,77 @@
          model's provider. The old "Your Models" list was removed — the Models
          catalog lists and removes models. See docs/design/MODELS_TAB_REDESIGN.md §6. -->
     <div class="modal-overlay" id="modelModal">
-        <div class="modal-content modal-large">
+        <div class="modal-content modal-large add-model-modal">
             <div class="modal-header">
                 <h3>Add model</h3>
-                <button class="modal-close" id="closeModelModal">×</button>
+                <button class="modal-close" id="closeModelModal" aria-label="Close">×</button>
             </div>
-            <div class="modal-body">
-                <!-- Provider picker (single-select) -->
-                <div class="model-section">
-                    <h4>Select provider</h4>
+            <div class="modal-body add-model-body">
+                <!-- Top strip: single-select provider chips + Refresh / Add key action -->
+                <div class="add-model-top-strip">
                     <div class="provider-chips single" id="modelModalProviders" role="radiogroup" aria-label="Provider">
                         <!-- Populated dynamically -->
                     </div>
+                    <div class="add-model-top-action">
+                        <button type="button" class="btn btn-secondary btn-pill btn-sm" id="fetchModelsBtn">
+                            <span class="ui-btn-label">↻ Refresh</span>
+                        </button>
+                        <button type="button" class="btn btn-primary btn-pill btn-sm" id="modalKeyBtn" hidden>
+                            <span class="ui-btn-label">Add API key</span>
+                        </button>
+                    </div>
                 </div>
 
-                <hr class="modal-divider">
+                <!-- Two-tab bar: Browse from API vs Add manually (UIP-12) -->
+                <div class="add-model-tabs" role="tablist">
+                    <button type="button" class="add-model-tab active" id="modelModalTabBrowse" role="tab" aria-selected="true">
+                        <span class="ui-btn-label">Browse from API</span>
+                    </button>
+                    <button type="button" class="add-model-tab" id="modelModalTabManual" role="tab" aria-selected="false">
+                        <span class="ui-btn-label">Add manually</span>
+                    </button>
+                </div>
 
-                <!-- Add Model Section -->
-                <div class="model-section">
-                    <h4>Add model</h4>
+                <!-- Tab 1: Browse API models -->
+                <div class="add-model-pane" id="modelModalBrowsePane" role="tabpanel">
+                    <p class="help-text add-model-help" id="fetchModelsHelp"></p>
 
-                    <!-- Fetch from API. One primary slot, two states: without a
-                         key the only useful action is adding one, so that button
-                         takes the slot instead of a dead disabled Fetch. -->
-                    <div class="fetch-models-section">
-                        <button type="button" class="fetch-models-btn" id="fetchModelsBtn">
-                            Fetch available models
+                    <div class="add-model-toolbar" id="availableModelsToolbar" hidden>
+                        <div class="add-model-search-wrap">
+                            <svg class="add-model-search-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.8"/><path d="M11 11l3 3"/></svg>
+                            <input type="text" class="add-model-search" id="availableModelsSearch" placeholder="Search models by name or ID…">
+                        </div>
+                        <button type="button" class="add-model-snap-toggle on" id="availableModelsSnapToggle" aria-pressed="true" hidden>
+                            <span class="ui-btn-label" id="availableModelsSnapLabel">Snapshots hidden</span>
                         </button>
-                        <button type="button" class="fetch-models-btn" id="modalKeyBtn" hidden>Add API key</button>
-                        <p class="help-text" id="fetchModelsHelp"></p>
                     </div>
 
-                    <!-- Available Models Grid (shown after fetch) -->
-                    <div class="available-models-grid" id="availableModelsGrid" style="display: none;">
+                    <div class="add-model-meta" id="availableModelsMeta" hidden></div>
+
+                    <div class="available-models-list" id="availableModelsGrid" style="display: none;">
                         <!-- Populated dynamically after fetch -->
                     </div>
+                </div>
 
-                    <div class="manual-add-divider">
-                        <span>or add manually</span>
-                    </div>
-
-                    <!-- Manual Add Form -->
-                    <div class="manual-add-form">
-                        <label for="newModelId">Model ID</label>
-                        <input type="text" id="newModelId" placeholder="e.g., claude-sonnet-4-20250514">
-
-                        <label for="newModelName">Display name</label>
-                        <input type="text" id="newModelName" placeholder="e.g., Claude Sonnet 4">
-
-                        <button type="button" class="add-model-btn" id="addModelBtn">Add model</button>
+                <!-- Tab 2: Add custom model manually -->
+                <div class="add-model-pane" id="modelModalManualPane" role="tabpanel" hidden>
+                    <div class="setting-card add-model-manual-card">
+                        <p class="setting-desc">Add any model ID directly — useful for preview releases, custom snapshots, or providers without a list endpoint.</p>
+                        <div class="add-model-field-grid">
+                            <div class="add-model-field">
+                                <label for="newModelId">Model ID</label>
+                                <input type="text" id="newModelId" placeholder="e.g., gpt-6.2-sol">
+                            </div>
+                            <div class="add-model-field">
+                                <label for="newModelName">Display name</label>
+                                <input type="text" id="newModelName" placeholder="e.g., GPT-6.2 Sol">
+                            </div>
+                        </div>
+                        <div class="add-model-manual-actions">
+                            <button type="button" class="btn btn-primary btn-pill btn-sm" id="addModelBtn">
+                                <span class="ui-btn-label">Add model</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>

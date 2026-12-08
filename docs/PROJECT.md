@@ -83,11 +83,14 @@ How we work (branches, verification, merging, wrap-up) lives in
 > logos alongside saved `colophon-sun.svg`, `sunlit-monogram.svg`, and `PALETTES.md` in `assets/brand/`.
 > 2026-12-07 (evening): shipped full-parity **OpenAI provider** (`OA-01`…`OA-04`, `#261–#265`)
 > on the Responses API (`/v1/responses`, `store: false`, stateless `reasoning.encrypted_content`
-> tool-loop replay, `openaiUsageWatcher`, image + PDF attachments, filtered `/v1/models`, and
-> live Models tab with Responses API controls + GPT-6+ effort tiers). Live-verified on `gpt-6.2-sol`
-> (streaming 2-round tool loop, `list_files` + `<session_state>`, round-1 cache hit of 1,040 tokens).
-> Fixed upstream 401 mapping so bad provider keys return `PROVIDER_ERROR` (502) instead of triggering
-> Solier's 401 login bounce, and logged `UIP-11` (Model customisation detail view polish) in `docs/UI_POLISH.md`.
+> tool-loop replay, `openaiUsageWatcher`, image + PDF attachments, filtered `/v1/models` with
+> human-readable display names `#267`, and live Models tab with Responses API controls + GPT-6+
+> effort tiers). Live-verified on `gpt-6.2-sol` (streaming 2-round tool loop, `list_files` +
+> `<session_state>`, round-1 cache hit of 1,040 tokens). Fixed upstream 401 → `PROVIDER_ERROR`
+> (no session logout on bad provider keys) and hidden floating-avatar ghost grab-box (`#267`).
+> Shipped **`UIP-11`** (`#268`: Setting Cards Model detail view + Anthropic `effort`/`speed`/`service_tier`
+> & Gemini `mediaResolution`/`seed`/`presencePenalty`/`frequencyPenalty`) and **`UIP-12`**
+> (Family-Grouped 2-Tab Add model modal with auto-fetch, live search, and snapshot filtering).
 
 ---
 
@@ -336,7 +339,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Persona notes (tier 2, aux-written) | 📐 | UP-05, UP-06 | `PROFILE_DESIGN.md` |
 | File digests | 📐 | — | `SESSION_STATE_DESIGN.md` §7 |
 | Tool trail in history | ✅ live-verified | TT-01…03, #214–#216, #218 | `TOOL_TRAIL_DESIGN.md` |
-| UI polish backlog | ✅ (UIP-01…09 ✅) | UIP-01…09, #230, #231, #233, #234, #235, #237, #238, #239, #245 | `../UI_POLISH.md` |
+| UI polish backlog | ✅ (UIP-01…09, 11–12 ✅; UIP-10 open) | UIP-01…09, 11–12, #230–#245, #268 | `../UI_POLISH.md` |
 | Defaults v2 (Soli starter, unset model, v2 prompt & Workbench editor) | 🟡 (live send check owed) | DF-01…04, #246–#249 | `DEFAULTS_V2_DESIGN.md` |
 | Persona traits (ready-made, combinable, customisable) | ✅ (PT-06/07 later) | PT-01…05, #222–#226, #251 | `PERSONA_TRAITS_DESIGN.md`, `PERSONA_TRAITS_LIBRARY.md` |
 | Persona Profile section (optional appearance/age/gender/language) | ✅ | migration 018, #252 | — |
