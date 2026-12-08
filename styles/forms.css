@@ -2247,12 +2247,16 @@
     pointer-events: none;
 }
 
-.add-model-search {
+/* Higher specificity than `.modal-body input:where(...)` (0,1,1) so the modal's
+   generic 16px bottom margin does not stretch the search wrapper and push the
+   magnifier icon and snapshot toggle out of alignment. */
+.add-model-search-wrap .add-model-search {
     width: 100%;
     height: 34px;
     padding: 0 10px 0 32px;
     margin: 0;
     font-size: var(--text-sm);
+    line-height: 1.25;
 }
 
 /* Optically centered snapshot toggle pill (uses .ui-btn-label inside) */
