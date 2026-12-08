@@ -269,12 +269,96 @@ check('mapApiError maps 401, 429, 400, and 503 appropriately', () => {
   assert.strictEqual(openai.mapApiError(mkRes(503), {}).code, 'PROVIDER_ERROR');
 });
 
-console.log('');
-if (failures > 0) {
-  console.error(`${failures} OpenAI provider test(s) FAILED`);
-  process.exitCode = 1;
-} else {
-  console.log('='.repeat(60));
-  console.log('All OpenAI core provider tests passed!');
-  console.log('='.repeat(60));
-}
+// ---------------------------------------------------------------------------
+// 6. streamRaw SSE reassembly (OA-02)
+// ---------------------------------------------------------------------------
+(async () => {
+  console.log('\n6. streamRaw SSE reassembly (OA-02)...');
+
+  const origFetch = global.fetch;
+  const makeStreamResponse = (wire) => {
+    const encoder = new TextEncoder();
+    // Split into small chunks to verify frame reassembly across chunk boundaries.
+    const bytes = encoder.encode(wire);
+    let offset = 0;
+    const body = new ReadableStream({
+      pull(controller) {
+        if (offset >= bytes.length) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(bytes.slice(offset, offset + 17));
+        offset += 17;
+      },
+    });
+    return { ok: true, status: 200, body };
+  };
+
+  try {
+    const wire = [
+      `event: response.created\ndata: ${JSON.stringify({ type: 'response.created', response: { id: 'resp_s1', model: 'gpt-5' } })}\n\n`,
+      `event: response.output_text.delta\ndata: ${JSON.stringify({ type: 'response.output_text.delta', delta: 'Checking ' })}\n\n`,
+      `event: response.output_text.delta\ndata: ${JSON.stringify({ type: 'response.output_text.delta', delta: 'now.' })}\n\n`,
+      `event: response.output_item.done\ndata: ${JSON.stringify({ type: 'response.output_item.done', output_index: 0, item: { type: 'reasoning', summary: [], encrypted_content: 'enc_s1' } })}\n\n`,
+      `event: response.output_item.done\ndata: ${JSON.stringify({ type: 'response.output_item.done', output_index: 1, item: { type: 'function_call', call_id: 'call_s1', name: 'list_files', arguments: '{}' } })}\n\n`,
+      `event: response.completed\ndata: ${JSON.stringify({
+        type: 'response.completed',
+        response: {
+          id: 'resp_s1',
+          model: 'gpt-5',
+          status: 'completed',
+          output: [
+            { type: 'reasoning', summary: [], encrypted_content: 'enc_s1' },
+            { type: 'function_call', call_id: 'call_s1', name: 'list_files', arguments: '{}' },
+          ],
+          usage: { input_tokens: 300, input_tokens_details: { cached_tokens: 100 }, output_tokens: 50, output_tokens_details: { reasoning_tokens: 20 } },
+        },
+      })}\n\n`,
+    ].join('');
+
+    global.fetch = async () => makeStreamResponse(wire);
+    const deltas = [];
+    const assembled = await openai.streamRaw('sk-test', {
+      model: 'gpt-5',
+      messages: [{ role: 'user', content: 'list' }],
+    }, { onDelta: (d) => deltas.push(d) });
+
+    check('streamRaw forwards response.output_text.delta verbatim', () => {
+      assert.strictEqual(deltas.map((d) => d.delta).join(''), 'Checking now.');
+    });
+    check('streamRaw returns complete output and usage for extractToolCalls + extractUsage', () => {
+      const ex = openai.extractToolCalls(assembled);
+      assert.ok(ex);
+      assert.strictEqual(ex.calls[0].name, 'list_files');
+      assert.strictEqual(ex.rawAssistantMessage._openaiItems[0].encrypted_content, 'enc_s1');
+      const u = openai.extractUsage(assembled);
+      assert.strictEqual(u.inputTokens, 200);
+      assert.strictEqual(u.cacheRead, 100);
+      assert.strictEqual(u.thinkingTokens, 20);
+    });
+
+    const failWire = `event: response.failed\ndata: ${JSON.stringify({ type: 'response.failed', response: { status: 'failed', error: { code: 'server_error', message: 'boom' } } })}\n\n`;
+    global.fetch = async () => makeStreamResponse(failWire);
+    let threw = false;
+    try {
+      await openai.streamRaw('sk-test', { model: 'gpt-5', messages: [{ role: 'user', content: 'hi' }] });
+    } catch (err) {
+      threw = err.code === 'PROVIDER_ERROR' && err.message.includes('boom');
+    }
+    check('streamRaw throws AppError.provider on response.failed', () => {
+      assert.strictEqual(threw, true);
+    });
+  } finally {
+    global.fetch = origFetch;
+  }
+
+  console.log('');
+  if (failures > 0) {
+    console.error(`${failures} OpenAI provider test(s) FAILED`);
+    process.exitCode = 1;
+  } else {
+    console.log('='.repeat(60));
+    console.log('All OpenAI core provider tests passed!');
+    console.log('='.repeat(60));
+  }
+})();

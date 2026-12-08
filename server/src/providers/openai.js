@@ -185,7 +185,7 @@ function buildInputItems(messages) {
  * @returns {Object} Request body
  */
 function buildRequestBody(params) {
-  const { model, messages, systemPrompt, modelParams, stream = false } = params;
+  const { model, messages, systemPrompt, modelParams, tools, stream = false } = params;
 
   const body = {
     model,
@@ -237,11 +237,146 @@ function buildRequestBody(params) {
     body.prompt_cache_retention = o.promptCacheRetention;
   }
 
+  if (Array.isArray(tools) && tools.length > 0) {
+    body.tools = formatTools(tools);
+    // With `store: false`, requesting encrypted_content lets the tool loop
+    // replay reasoning items statelessly on continuation rounds.
+    if (isReasoningModel(model)) {
+      body.include = ['reasoning.encrypted_content'];
+    }
+  }
+
   if (stream) {
     body.stream = true;
   }
 
   return body;
+}
+
+// =============================================================================
+// Tool contract (OA-02) — mirrors providers/anthropic.js and providers/gemini.js
+// so routes/chat.js's tool loop stays 100% provider-agnostic.
+// =============================================================================
+
+/**
+ * Translate Solier's tool definitions into Responses API function tools.
+ * @param {Array<{name: string, description: string, input_schema: Object}>} toolDefinitions
+ * @returns {Array<Object>}
+ */
+function formatTools(toolDefinitions) {
+  return (toolDefinitions || []).map((t) => ({
+    type: 'function',
+    name: t.name,
+    description: t.description,
+    parameters: t.input_schema,
+  }));
+}
+
+/**
+ * Extract tool calls from a raw Responses API response, or null when the
+ * model finished without calling any tools.
+ *
+ * Strips server-side `id` / `status` fields on replayed items because Solier
+ * runs statelessly (`store: false`), where referencing unstored item IDs
+ * triggers a 400 on the continuation round. Preserves `reasoning` items that
+ * carry `encrypted_content`.
+ *
+ * @param {Object} data - Raw Responses API JSON
+ * @returns {{ calls: Array<{id: string, name: string, input: Object}>, rawAssistantMessage: Object } | null}
+ */
+function extractToolCalls(data) {
+  const output = Array.isArray(data?.output) ? data.output : [];
+  const fnCalls = output.filter((item) => item && item.type === 'function_call');
+  if (fnCalls.length === 0) return null;
+
+  const calls = fnCalls.map((item) => {
+    const rawArgs = typeof item.arguments === 'string' ? item.arguments : '';
+    let input;
+    try {
+      input = rawArgs.trim() === '' ? {} : JSON.parse(rawArgs);
+    } catch {
+      throw AppError.provider(
+        `OpenAI sent an unparsable tool input for ${item.name}`,
+        { provider: 'openai' }
+      );
+    }
+    return {
+      id: item.call_id,
+      name: item.name,
+      input,
+    };
+  });
+
+  const replayItems = [];
+  for (const item of output) {
+    if (!item) continue;
+    if (item.type === 'reasoning') {
+      // Only replay reasoning items that carry encrypted_content; stateless
+      // replay of an id-only reasoning stub is rejected when store=false.
+      if (item.encrypted_content) {
+        replayItems.push({
+          type: 'reasoning',
+          summary: Array.isArray(item.summary) ? item.summary : [],
+          encrypted_content: item.encrypted_content,
+        });
+      }
+    } else if (item.type === 'message') {
+      replayItems.push({
+        type: 'message',
+        role: item.role || 'assistant',
+        content: item.content,
+      });
+    } else if (item.type === 'function_call') {
+      replayItems.push({
+        type: 'function_call',
+        call_id: item.call_id,
+        name: item.name,
+        arguments: typeof item.arguments === 'string' ? item.arguments : JSON.stringify(item.arguments || {}),
+      });
+    }
+  }
+
+  return {
+    calls,
+    rawAssistantMessage: { role: 'assistant', _openaiItems: replayItems },
+  };
+}
+
+/**
+ * Build the continuation input items carrying tool execution results.
+ * @param {Array<{id: string, name: string}>} calls
+ * @param {Array<{content: string, isError?: boolean}>} results
+ * @returns {{ role: 'user', _openaiItems: Array<Object> }}
+ */
+function buildToolResultMessage(calls, results) {
+  if (calls.length !== results.length) {
+    throw new Error(`Tool result count (${results.length}) does not match call count (${calls.length})`);
+  }
+  return {
+    role: 'user',
+    _openaiItems: calls.map((call, i) => ({
+      type: 'function_call_output',
+      call_id: call.id,
+      output: String(results[i]?.content ?? ''),
+    })),
+  };
+}
+
+/**
+ * Format a text string as an OpenAI Responses API SSE delta event. Used both
+ * for the non-streaming fallback and for inserting a `\n\n` separator between
+ * streamed tool-loop rounds.
+ * @param {{ text?: string }} result
+ * @returns {{ event: string, data: Object }}
+ */
+function formatFinalSseEvent(result) {
+  return {
+    event: 'response.output_text.delta',
+    data: {
+      type: 'response.output_text.delta',
+      delta: result?.text || '',
+    },
+  };
 }
 
 // =============================================================================
@@ -393,6 +528,133 @@ async function chat(apiKey, params, signal) {
 }
 
 /**
+ * Streaming request that returns the SAME raw Responses API shape as chatRaw,
+ * while forwarding text deltas to `onDelta` as they arrive (for the tool loop).
+ *
+ * `onDelta` receives OpenAI's own `response.output_text.delta` payload
+ * unchanged so the client parser handles streamed tool turns identically to
+ * plain streamed turns.
+ *
+ * @param {string} apiKey
+ * @param {Object} params
+ * @param {{onDelta?: (payload: Object) => void}} [handlers]
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<Object>} Responses API response shape (output/model/usage/status)
+ */
+async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
+  const headers = buildHeaders(apiKey);
+  const body = buildRequestBody({ ...params, stream: true });
+
+  logger.debug({ model: body.model, inputCount: body.input.length }, 'OpenAI streaming tool-loop request');
+
+  const response = await fetch(OPENAI_API_URL, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+    signal,
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw mapApiError(response, errorData);
+  }
+
+  const outputItems = [];
+  const assembled = {
+    model: body.model,
+    status: undefined,
+    output: outputItems,
+    usage: undefined,
+  };
+
+  const handleEvent = (payload) => {
+    switch (payload?.type) {
+      case 'response.created':
+        if (payload.response?.model) assembled.model = payload.response.model;
+        if (payload.response?.id) assembled.id = payload.response.id;
+        break;
+      case 'response.output_text.delta':
+        if (typeof payload.delta === 'string' && onDelta) {
+          onDelta(payload);
+        }
+        break;
+      case 'response.output_item.done':
+        if (payload.item) {
+          if (typeof payload.output_index === 'number') {
+            outputItems[payload.output_index] = payload.item;
+          } else {
+            outputItems.push(payload.item);
+          }
+        }
+        break;
+      case 'response.completed':
+      case 'response.incomplete':
+        if (payload.response) {
+          assembled.id = payload.response.id || assembled.id;
+          assembled.model = payload.response.model || assembled.model;
+          assembled.status = payload.response.status || assembled.status;
+          if (payload.response.usage) assembled.usage = payload.response.usage;
+          if (Array.isArray(payload.response.output) && payload.response.output.length > 0) {
+            assembled.output = payload.response.output;
+          }
+        }
+        break;
+      case 'response.failed': {
+        const err = payload.response?.error || {};
+        throw AppError.provider(
+          err.message || 'OpenAI reported an error mid-stream',
+          { provider: 'openai', code: err.code }
+        );
+      }
+      case 'error':
+        throw AppError.provider(
+          payload.error?.message || payload.message || 'OpenAI reported an error mid-stream',
+          { provider: 'openai', code: payload.error?.code || payload.code }
+        );
+      default:
+        break;
+    }
+  };
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true }).replace(/\r/g, '');
+
+      let sep;
+      while ((sep = buffer.indexOf('\n\n')) !== -1) {
+        const frame = buffer.slice(0, sep);
+        buffer = buffer.slice(sep + 2);
+        for (const line of frame.split('\n')) {
+          if (!line.startsWith('data:')) continue;
+          const data = line.slice(5).trim();
+          if (!data || data === '[DONE]') continue;
+          let payload;
+          try { payload = JSON.parse(data); } catch { continue; }
+          handleEvent(payload);
+        }
+      }
+    }
+
+    if (assembled.output === outputItems) {
+      assembled.output = outputItems.filter(Boolean);
+    }
+    return assembled;
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      try { err.partialUsage = extractUsage(assembled); } catch { /* never mask the abort */ }
+    }
+    throw err;
+  }
+}
+
+/**
  * Streaming chat completion — pipes raw OpenAI SSE straight to Express `res`
  * while latching usage via `openaiUsageWatcher` without modifying bytes.
  *
@@ -515,12 +777,18 @@ async function listModels(apiKey) {
 module.exports = {
   chat,
   chatRaw,
+  streamRaw,
   stream,
   listModels,
   extractUsage,
   formatChatResult,
   buildRequestBody,
   mapApiError,
+  // Tool contract (OA-02)
+  formatTools,
+  extractToolCalls,
+  buildToolResultMessage,
+  formatFinalSseEvent,
   // Model classification rules (mirrored in js/util/model-rules.js)
   isReasoningModel,
   isGpt5PlusModel,

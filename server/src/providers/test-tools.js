@@ -14,6 +14,7 @@ const assert = require('node:assert');
 const { TOOL_DEFINITIONS, SCRATCHPAD_TOOL_DEFINITIONS } = require('../tools/definitions');
 const anthropic = require('./anthropic');
 const gemini = require('./gemini');
+const openai = require('./openai');
 
 let failures = 0;
 
@@ -329,6 +330,105 @@ check('gemini final chunk carries text + generated images as parts', () => {
   const parts = ev.data.candidates[0].content.parts;
   assert.strictEqual(parts[0].text, 'Done!');
   assert.deepStrictEqual(parts[1].inlineData, { mimeType: 'image/png', data: 'AAA' });
+});
+
+check('openai final chunk is a client-parseable response.output_text.delta', () => {
+  const ev = openai.formatFinalSseEvent({ text: 'Done!' });
+  assert.strictEqual(ev.event, 'response.output_text.delta');
+  assert.deepStrictEqual(ev.data, {
+    type: 'response.output_text.delta',
+    delta: 'Done!',
+  });
+});
+
+// ---------------------------------------------------------------------------
+console.log('\n7. OpenAI formatTools + extractToolCalls + buildToolResultMessage (OA-02)...');
+
+check('openai formatTools maps to top-level Responses API function tools', () => {
+  const tools = openai.formatTools(TOOL_DEFINITIONS);
+  assert.strictEqual(tools.length, 5);
+  assert.strictEqual(tools[0].type, 'function');
+  assert.strictEqual(tools[0].name, 'create_file');
+  assert.strictEqual(tools[0].parameters.properties.filename.type, 'string');
+});
+
+check('openai buildRequestBody includes reasoning.encrypted_content when tools active on reasoning model', () => {
+  const withTools = openai.buildRequestBody({
+    model: 'gpt-5',
+    messages: [{ role: 'user', content: 'hi' }],
+    tools: TOOL_DEFINITIONS,
+  });
+  assert.strictEqual(withTools.tools.length, 5);
+  assert.deepStrictEqual(withTools.include, ['reasoning.encrypted_content']);
+
+  const nonReasoning = openai.buildRequestBody({
+    model: 'gpt-4.1',
+    messages: [{ role: 'user', content: 'hi' }],
+    tools: TOOL_DEFINITIONS,
+  });
+  assert.strictEqual(nonReasoning.tools.length, 5);
+  assert.strictEqual(nonReasoning.include, undefined);
+});
+
+const openaiToolResponse = {
+  id: 'resp_1',
+  model: 'gpt-5',
+  status: 'completed',
+  output: [
+    { type: 'reasoning', id: 'rs_1', summary: [], encrypted_content: 'enc_blob_123' },
+    { type: 'reasoning', id: 'rs_2', summary: [] }, // no encrypted_content → must be skipped under store:false
+    { type: 'message', id: 'msg_1', status: 'completed', role: 'assistant', content: [{ type: 'output_text', text: 'Checking files.' }] },
+    { type: 'function_call', id: 'fc_1', status: 'completed', call_id: 'call_a', name: 'list_files', arguments: '{}' },
+    { type: 'function_call', id: 'fc_2', status: 'completed', call_id: 'call_b', name: 'read_file', arguments: '{"filename":"a.md"}' },
+  ],
+};
+
+check('openai extractToolCalls returns parallel calls and strips unstored ids on replay items', () => {
+  const extracted = openai.extractToolCalls(openaiToolResponse);
+  assert.ok(extracted);
+  assert.strictEqual(extracted.calls.length, 2);
+  assert.deepStrictEqual(extracted.calls[0], { id: 'call_a', name: 'list_files', input: {} });
+  assert.deepStrictEqual(extracted.calls[1], { id: 'call_b', name: 'read_file', input: { filename: 'a.md' } });
+
+  const items = extracted.rawAssistantMessage._openaiItems;
+  assert.strictEqual(items.length, 4, 'encrypted reasoning + message + 2 function_calls (id-only reasoning dropped)');
+  assert.deepStrictEqual(items[0], { type: 'reasoning', summary: [], encrypted_content: 'enc_blob_123' });
+  assert.strictEqual(items[1].id, undefined, 'message id stripped for store:false');
+  assert.strictEqual(items[2].id, undefined, 'function_call id stripped for store:false');
+  assert.strictEqual(items[2].call_id, 'call_a');
+});
+
+check('openai extractToolCalls returns null when no function_call items exist', () => {
+  assert.strictEqual(openai.extractToolCalls({ output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Hi' }] }] }), null);
+});
+
+check('openai buildToolResultMessage throws on calls/results length mismatch', () => {
+  assert.throws(() => openai.buildToolResultMessage([{ id: 'c1', name: 'list_files' }], []));
+});
+
+check('openai buildToolResultMessage emits function_call_output items that spread into buildRequestBody input', () => {
+  const { calls, rawAssistantMessage } = openai.extractToolCalls(openaiToolResponse);
+  const resultMsg = openai.buildToolResultMessage(calls, [
+    { content: 'a.md, b.md' },
+    { content: 'File not found', isError: true },
+  ]);
+  assert.strictEqual(resultMsg._openaiItems.length, 2);
+  assert.deepStrictEqual(resultMsg._openaiItems[0], {
+    type: 'function_call_output',
+    call_id: 'call_a',
+    output: 'a.md, b.md',
+  });
+
+  const body = openai.buildRequestBody({
+    model: 'gpt-5',
+    messages: [{ role: 'user', content: 'hi' }, rawAssistantMessage, resultMsg],
+    tools: TOOL_DEFINITIONS,
+  });
+  // 1 user message + 4 assistant replay items + 2 function_call_output items = 7
+  assert.strictEqual(body.input.length, 7);
+  assert.strictEqual(body.input[1].encrypted_content, 'enc_blob_123');
+  assert.strictEqual(body.input[5].type, 'function_call_output');
+  assert.strictEqual(body.input[6].call_id, 'call_b');
 });
 
 // ---------------------------------------------------------------------------
