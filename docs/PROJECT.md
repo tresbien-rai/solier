@@ -76,6 +76,11 @@ How we work (branches, verification, merging, wrap-up) lives in
 > 2026-12-06: designed Persona-Powered Sub-Agents (`docs/design/SUBAGENTS_DESIGN.md`,
 > `SA-01`…`SA-05`: opt-in helper roster, single-turn read-only parallel consults with
 > pinned-model routing, inline collapsible Guest Cards, and composer `@mention` summoning).
+> 2026-12-07: Google Auth Platform publish prep — bumped session JWT/cookie to 30 days with
+> 24h sliding refresh on active cookie sessions, added public `/privacy` and `/terms` pages
+> (`SUPPORT_EMAIL` env var, Google Limited Use & `drive.file` disclosures, linked from login
+> and Settings → Account), and added the Sienna **Colophon Book** SVG/PNG favicons & 120/512px
+> logos alongside saved `colophon-sun.svg`, `sunlit-monogram.svg`, and `PALETTES.md` in `assets/brand/`.
 
 ---
 

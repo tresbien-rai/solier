@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Solier</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
     <!-- UI, prose, code, and brand wordmark fonts (UIP-01) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -56,6 +59,11 @@
             </button>
             <button class="dev-login-btn" id="devLoginBtn" type="button" hidden>Dev login (local)</button>
             <div class="login-error" id="loginError" role="alert" hidden></div>
+            <nav class="login-legal" aria-label="Legal">
+                <a href="/privacy">Privacy Policy</a>
+                <span aria-hidden="true">·</span>
+                <a href="/terms">Terms of Service</a>
+            </nav>
         </div>
     </div>
 
@@ -627,6 +635,12 @@
                             </div>
                         </div>
                     </div>
+
+                    <nav class="account-legal" aria-label="Legal">
+                        <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+                        <span aria-hidden="true">·</span>
+                        <a href="/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a>
+                    </nav>
                 </div>
 
                 </div><!-- /.settings-modal-body -->

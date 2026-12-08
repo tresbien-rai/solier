@@ -29,6 +29,7 @@ const settingsRoutes = require('./routes/settings');
 const profileRoutes = require('./routes/profile');
 const presetsRoutes = require('./routes/presets');
 const filesRoutes = require('./routes/files');
+const legalRoutes = require('./routes/legal');
 const { chatRouter, modelsRouter } = require('./routes/chat');
 const { personaAvatarRouter, avatarServingRouter } = require('./routes/avatars');
 const { startAvatarSweep } = require('./tools/avatarSweep');
@@ -118,6 +119,12 @@ app.use('/api/avatars', avatarServingRouter);
 // Chat proxy (AI providers) - with per-user rate limiting
 app.use('/api/chat', authenticate, chatMinuteLimit, chatHourLimit, chatRouter);
 app.use('/api/models', modelsRouter);
+
+// =============================================================================
+// PUBLIC LEGAL PAGES (/privacy, /terms)
+// =============================================================================
+
+app.use(legalRoutes);
 
 // =============================================================================
 // STATIC FILES

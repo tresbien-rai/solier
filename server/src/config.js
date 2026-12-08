@@ -28,6 +28,10 @@ const config = {
   // The product display name. See BRAND above before using it anywhere.
   brand: BRAND,
 
+  // Public contact email shown on /privacy and /terms (optional).
+  // Kept in an env var so no personal address is hardcoded in the repo.
+  supportEmail: (process.env.SUPPORT_EMAIL || '').trim(),
+
   // Server
   port: parseInt(process.env.PORT, 10) || 3000,
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -41,10 +45,14 @@ const config = {
   allowDevLogin: (process.env.NODE_ENV || 'development') === 'development'
     && process.env.ALLOW_DEV_LOGIN === 'true',
 
-  // JWT
+  // JWT & Session
   // Default secret for development only - MUST be set in production
   jwtSecret: process.env.JWT_SECRET || 'dev-jwt-secret-do-not-use-in-production',
-  jwtExpiresIn: '7d',
+  jwtExpiresIn: '30d',
+  sessionMaxAgeMs: 30 * 24 * 60 * 60 * 1000, // 30 days (matches jwtExpiresIn)
+  // Sliding refresh: re-issue a fresh 30-day cookie once a day on active sessions
+  // so devices in regular use stay signed in without per-request cookie churn.
+  sessionRefreshAfterSeconds: 24 * 60 * 60,
 
   // Encryption (for API keys and Drive tokens)
   // Default key for development only - MUST be set in production

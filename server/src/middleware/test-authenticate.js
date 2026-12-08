@@ -1,54 +1,181 @@
 /**
- * Authentication Test Script
+ * Authentication & Sliding Session Test Script
  * Run with: node src/middleware/test-authenticate.js
  */
+
+const assert = require('node:assert/strict');
+const jwt = require('jsonwebtoken');
 
 // Set test secrets if not set
 if (!process.env.JWT_SECRET) {
   process.env.JWT_SECRET = 'test-jwt-secret-for-development-only';
 }
 
-const { generateToken, verifyToken } = require('./authenticate');
+const config = require('../config');
+const {
+  authenticate,
+  generateToken,
+  verifyToken,
+  shouldRefreshSession,
+  maybeRefreshSessionCookie,
+} = require('./authenticate');
 
-console.log('='.repeat(50));
-console.log('Authentication Test');
-console.log('='.repeat(50));
+let failures = 0;
+function check(name, fn) {
+  try {
+    fn();
+    console.log(`   ✓ ${name}`);
+  } catch (err) {
+    failures++;
+    console.error(`   ✗ ${name}: ${err.message}`);
+  }
+}
 
-try {
-  console.log('\n1. Testing token generation...');
-  const user = {
-    userId: 'test-user-123',
-    email: 'test@example.com',
-    displayName: 'Test User',
+function makeRes() {
+  const cookies = [];
+  return {
+    headersSent: false,
+    cookies,
+    cookie(name, value, opts) {
+      cookies.push({ name, value, opts });
+    },
   };
+}
 
-  const token = generateToken(user);
-  console.log(`   Token generated: ${token.slice(0, 50)}...`);
-  console.log(`   Token length: ${token.length} chars`);
+console.log('='.repeat(60));
+console.log('Authentication & Sliding Session Tests');
+console.log('='.repeat(60));
 
-  console.log('\n2. Testing token verification...');
+const user = {
+  userId: 'test-user-123',
+  email: 'test@example.com',
+  displayName: 'Test User',
+};
+
+console.log('\n1. Token generation & verification...');
+const token = generateToken(user);
+
+check('generates a valid 30-day JWT with user claims', () => {
   const decoded = verifyToken(token);
-  console.log(`   userId: ${decoded.userId} (expected: ${user.userId}) ${decoded.userId === user.userId ? '✓' : '✗'}`);
-  console.log(`   email: ${decoded.email} (expected: ${user.email}) ${decoded.email === user.email ? '✓' : '✗'}`);
-  console.log(`   displayName: ${decoded.displayName} (expected: ${user.displayName}) ${decoded.displayName === user.displayName ? '✓' : '✗'}`);
-  console.log(`   exp: ${new Date(decoded.exp * 1000).toISOString()}`);
-  console.log(`   iat: ${new Date(decoded.iat * 1000).toISOString()}`);
+  assert.ok(decoded);
+  assert.equal(decoded.userId, user.userId);
+  assert.equal(decoded.email, user.email);
+  assert.equal(decoded.displayName, user.displayName);
+  assert.equal(decoded.exp - decoded.iat, 30 * 24 * 60 * 60);
+  assert.equal(config.sessionMaxAgeMs, 30 * 24 * 60 * 60 * 1000);
+});
 
-  console.log('\n3. Testing invalid token...');
-  const invalid = verifyToken('invalid.token.here');
-  console.log(`   Result: ${invalid === null ? '✓ null (correct)' : '✗ should be null'}`);
-
-  console.log('\n4. Testing tampered token...');
+check('rejects invalid and tampered tokens', () => {
+  assert.equal(verifyToken('invalid.token.here'), null);
   const tampered = token.slice(0, -5) + 'XXXXX';
-  const tamperedResult = verifyToken(tampered);
-  console.log(`   Result: ${tamperedResult === null ? '✓ null (correct)' : '✗ should be null'}`);
+  assert.equal(verifyToken(tampered), null);
+});
 
-  console.log('\n' + '='.repeat(50));
-  console.log('All tests passed!');
-  console.log('='.repeat(50));
+console.log('\n2. Sliding session refresh rules...');
+check('does not refresh a freshly issued token (< 24h old)', () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  assert.equal(shouldRefreshSession({ iat: nowSec - 3600 }, nowSec), false);
+  const res = makeRes();
+  assert.equal(maybeRefreshSessionCookie(res, { ...user, iat: nowSec - 3600 }, nowSec), false);
+  assert.equal(res.cookies.length, 0);
+});
 
-} catch (err) {
-  console.error('\n✗ Test failed:', err.message);
-  console.error(err.stack);
+check('refreshes a token at or past the 24h threshold with a 30-day cookie', () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const oldIat = nowSec - config.sessionRefreshAfterSeconds - 60;
+  assert.equal(shouldRefreshSession({ iat: oldIat }, nowSec), true);
+  const res = makeRes();
+  assert.equal(maybeRefreshSessionCookie(res, { ...user, iat: oldIat }, nowSec), true);
+  assert.equal(res.cookies.length, 1);
+  assert.equal(res.cookies[0].name, 'token');
+  assert.equal(res.cookies[0].opts.httpOnly, true);
+  assert.equal(res.cookies[0].opts.sameSite, 'lax');
+  assert.equal(res.cookies[0].opts.maxAge, config.sessionMaxAgeMs);
+  const refreshed = verifyToken(res.cookies[0].value);
+  assert.equal(refreshed.userId, user.userId);
+  assert.ok(refreshed.iat > oldIat);
+});
+
+check('does not write a cookie if headers were already sent', () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const res = makeRes();
+  res.headersSent = true;
+  assert.equal(
+    maybeRefreshSessionCookie(res, { ...user, iat: nowSec - 100000 }, nowSec),
+    false
+  );
+  assert.equal(res.cookies.length, 0);
+});
+
+console.log('\n3. authenticate middleware...');
+const nowSec = Math.floor(Date.now() / 1000);
+const staleToken = jwt.sign(
+  {
+    userId: user.userId,
+    email: user.email,
+    displayName: user.displayName,
+    iat: nowSec - 2 * 24 * 60 * 60, // 2 days ago
+    exp: nowSec + 28 * 24 * 60 * 60, // still valid for 28 days
+  },
+  config.jwtSecret
+);
+
+check('cookie-authenticated request with fresh token does not re-issue cookie', () => {
+  const req = { headers: {}, cookies: { token }, query: {} };
+  const res = makeRes();
+  let nextErr = 'not-called';
+  authenticate(req, res, (err) => { nextErr = err; });
+  assert.equal(nextErr, undefined);
+  assert.equal(req.user.userId, user.userId);
+  assert.equal(res.cookies.length, 0);
+});
+
+check('cookie-authenticated request with >24h token slides the cookie forward', () => {
+  const req = { headers: {}, cookies: { token: staleToken }, query: {} };
+  const res = makeRes();
+  let nextErr = 'not-called';
+  authenticate(req, res, (err) => { nextErr = err; });
+  assert.equal(nextErr, undefined);
+  assert.equal(req.user.userId, user.userId);
+  assert.equal(res.cookies.length, 1);
+  assert.equal(res.cookies[0].opts.maxAge, config.sessionMaxAgeMs);
+});
+
+check('Bearer-authenticated request with >24h token does NOT write a cookie', () => {
+  const req = { headers: { authorization: `Bearer ${staleToken}` }, cookies: {}, query: {} };
+  const res = makeRes();
+  let nextErr = 'not-called';
+  authenticate(req, res, (err) => { nextErr = err; });
+  assert.equal(nextErr, undefined);
+  assert.equal(req.user.userId, user.userId);
+  assert.equal(res.cookies.length, 0);
+});
+
+check('expired token is rejected with AUTH_ERROR', () => {
+  const expiredToken = jwt.sign(
+    {
+      userId: user.userId,
+      email: user.email,
+      displayName: user.displayName,
+      iat: nowSec - 31 * 24 * 60 * 60,
+      exp: nowSec - 60,
+    },
+    config.jwtSecret
+  );
+  const req = { headers: {}, cookies: { token: expiredToken }, query: {} };
+  const res = makeRes();
+  let capturedErr = null;
+  authenticate(req, res, (err) => { capturedErr = err; });
+  assert.ok(capturedErr);
+  assert.equal(capturedErr.code, 'AUTH_ERROR');
+  assert.equal(res.cookies.length, 0);
+});
+
+console.log('\n' + '='.repeat(60));
+if (failures > 0) {
+  console.log(`${failures} authentication test(s) FAILED`);
+  console.log('='.repeat(60));
   process.exit(1);
 }
+console.log('All authentication tests passed!');
+console.log('='.repeat(60));
