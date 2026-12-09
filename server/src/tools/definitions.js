@@ -180,4 +180,28 @@ const SCRATCHPAD_TOOL_DEFINITIONS = [
   },
 ];
 
-module.exports = { TOOL_DEFINITIONS, SCRATCHPAD_TOOL_DEFINITIONS };
+/**
+ * Gemini Search Bridge tool (WS-03, docs/design/WEB_SEARCH_DESIGN.md D1).
+ * Advertised ONLY when provider === 'google', Web Search is enabled, AND at
+ * least one custom tool (file tools or scratchpad) is active — because Gemini
+ * forbids combining `{ google_search: {} }` and `functionDeclarations` in the
+ * same request. Executing this tool delegates to an inner Gemini call with
+ * `{ google_search: {} }` using the user's same Google API key.
+ */
+const WEB_SEARCH_TOOL_DEFINITION = {
+  name: 'web_search',
+  description:
+    'Search the web for current information, recent developments, documentation, or verifiable facts. Returns concise grounded findings and source URLs.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      query: {
+        type: 'string',
+        description: 'A focused web search query.',
+      },
+    },
+    required: ['query'],
+  },
+};
+
+module.exports = { TOOL_DEFINITIONS, SCRATCHPAD_TOOL_DEFINITIONS, WEB_SEARCH_TOOL_DEFINITION };
