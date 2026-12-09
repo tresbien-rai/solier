@@ -52,8 +52,14 @@ Today, personas have no awareness of wall-clock time or where the user is right 
 - Emit `## Time Awareness` inside protected `<capabilities>` only when `timeAwarenessEnabled === true`, guiding the model to use time naturally when relevant (gaps, schedules, time-of-day) without unnecessarily announcing the clock or echoing timestamp prefixes.
 - Display subtle, muted timestamps next to speaker labels in the chat thread across all chats (compact time/date, with full local date/time + timezone in the hover `title`).
 
-### D6. Future Stage 2 (Location Awareness) & Horizon Triggers
-- **`TL-03` (Location Awareness):** Designed in a dedicated follow-up session after Stage 1 ships. Strictly separate toggle (`locationAwarenessEnabled`, default `false`), coarse city/region granularity (never raw GPS), never persisted in message history.
+### D6. Stage 2 — Opt-In Location Awareness (`TL-03`, Locked) & Future Maps Horizon
+- **Persona-only opt-in:** Separate `locationAwarenessEnabled` toggle on `persona.modelConfig` (default `false`), surfaced under **Persona Editor → Defaults & Capabilities** (`Enable location awareness`). Completely independent of Time Awareness and Profile access.
+- **Offline coarse resolution (v1) + manual override:**
+  - Browser Geolocation (`navigator.geolocation`) resolves coordinates via authenticated `POST /api/location/resolve` backed by a bundled offline city table (`city-timezones`, ~7.3k cities) on the Solier server — coordinates **never leave the server**, never get logged, and never get persisted in SQLite.
+  - Resolved to coarse `City, Region, Country` (explicitly marked approximate), cached transiently in session state (15–30 min TTL) so sending messages never blocks on GPS.
+  - Paired with an optional manual session override (e.g., `"Shinjuku, Tokyo"`) and a clear contextual top-bar `📍` popover (visible ONLY when the active persona has Location Awareness ON) to activate, refresh, override, or pause location for the session.
+- **Transient volatile tail only:** Injected as `<current_location>` inside `<current_context>` at the volatile tail, never persisted into `messages` (100% prompt-cache safe across movement). Respects the Profile privacy boundary for static Profile `Location`.
+- **Future Stage 2b / Maps Horizon (`TL-03b`):** Because resolution sits cleanly behind `POST /api/location/resolve` and `locationAwareness.js`, future work can opt into external reverse geocoding and **Google Maps API / Gemini Maps grounding** for neighborhood precision, live routes, and nearby place recommendations without changing the core privacy model or chat chrome.
 - **`TL-04` (Triggers & Scheduled Tasks):** Horizon — builds cleanly on Profile's DST-safe IANA `timezone`.
 
 ---
@@ -64,5 +70,7 @@ Today, personas have no awareness of wall-clock time or where the user is right 
 |---|---|---|
 | **TL-01 + TL-02 (PR 1 — Backend)** | Migration `022_message_timezone.js`, `utils/timeAwareness.js`, DAL + conversations `timezone` validation, `## Time Awareness` in `tessera.js`, `<current_time>` + immutable user-turn timestamps in `chat.js`, unit & cache-prefix tests | Shipped (#281) |
 | **TL-01 + TL-02 (PR 2 — Frontend)** | Persona Editor `Enable time awareness` toggle, `clientTimeZone` on message save + chat/preview requests, assistant echo strip guard, subtle muted message-header timestamps in `thread.js` + `styles/chat.css`, desktop + 390px verification | Shipped (#282; live check owed) |
-| **TL-03** | Opt-in coarse live Location Awareness (`<current_location>`, reverse-geocoding strategy, privacy chrome) | Dedicated planning session after Stage 1 |
+| **TL-03 (PR 1 — Backend)** | Offline nearest-city resolver (`city-timezones`), `POST /api/location/resolve`, `## Location Awareness` in `<capabilities>`, transient `<current_location>` in `<current_context>`, unit & cache-prefix tests | In progress |
+| **TL-03 (PR 2 — Frontend)** | Persona Editor `Enable location awareness` toggle, contextual chat top-bar `📍` popover (device GPS + TTL cache + manual city override + pause), ephemeral `clientLocation` on `/api/chat*` & preview, desktop + 390px verification | Next |
+| **TL-03b (Horizon)** | External reverse geocoding & Google Maps API / Gemini Maps grounding (routes, nearby recommendations, opt-in finer precision) | Planned horizon |
 | **TL-04** | Time & location triggers / scheduled check-ins | Horizon |
