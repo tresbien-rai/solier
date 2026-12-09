@@ -189,6 +189,8 @@ try {
   check('conversations.web_search_enabled column added', convCols.includes('web_search_enabled'));
   check('messages.sources column added', messageCols.includes('sources'));
   check('usage_events.web_search_requests column added', usageCols.includes('web_search_requests'));
+  check('022_message_timezone applied', applied.includes('022_message_timezone'));
+  check('messages.timezone column added', messageCols.includes('timezone'));
   check('an existing persona keeps its prompt and sections', legacyRow.system_prompt === 'You are helpful.' && legacyRow.sections === '{}');
   check('existing chats default to NULL (inherit)',
     db.prepare('SELECT tools_enabled FROM conversations WHERE id = ?').get(cP1).tools_enabled === null);

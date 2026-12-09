@@ -8,6 +8,7 @@
 const { getDb, generateId, now } = require('./connection');
 const { normalizeProfile } = require('../utils/userProfile');
 const { sanitizeWebSources } = require('../utils/webSources');
+const { normalizeTimeZone } = require('../utils/timeAwareness');
 
 // =============================================================================
 // USERS
@@ -593,15 +594,16 @@ function getMessagesByConversation(conversationId, userId) {
  * @param {Object} data - Message data
  * @returns {Object} The created message record
  */
-function createMessage(conversationId, { role, content, attachments, model, sources }) {
+function createMessage(conversationId, { role, content, attachments, model, sources, timezone }) {
   const db = getDb();
   const id = generateId();
   const timestamp = now();
   const cleanSources = sanitizeWebSources(sources);
+  const cleanTimezone = normalizeTimeZone(timezone);
 
   const stmt = db.prepare(`
-    INSERT INTO messages (id, conversation_id, role, content, attachments, model, sources, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO messages (id, conversation_id, role, content, attachments, model, sources, timezone, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   stmt.run(
@@ -612,6 +614,7 @@ function createMessage(conversationId, { role, content, attachments, model, sour
     JSON.stringify(attachments || []),
     model || null,
     cleanSources ? JSON.stringify(cleanSources) : null,
+    cleanTimezone,
     timestamp
   );
 

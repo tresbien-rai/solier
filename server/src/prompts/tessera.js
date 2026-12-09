@@ -109,6 +109,9 @@ This is a live, shared space that sits beside the chat where both you and the us
 const CAPABILITY_WEB_SEARCH = `## Web Search
 You can search the web for current information, documentation, or verifiable facts when needed. Rely on what you actually retrieve — never invent URLs or claim to have checked a page you didn't visit.`;
 
+const CAPABILITY_TIME_AWARENESS = `## Time Awareness
+User messages are prefixed with the timestamp when they were sent (\`[Day YYYY-MM-DD HH:MM TZ]\`), and \`<current_time>\` inside \`<current_context>\` gives the current clock. Use time awareness naturally when relevant — such as time-of-day context, schedules, or long gaps between messages — without announcing the time unnecessarily or writing timestamp prefixes in your own replies.`;
+
 const EXPRESSION_SECTION = `## Avatar Expressions
 Associated commands: \`[expression: name]\`
 List of available avatar expressions: {{expressions}}
@@ -173,6 +176,12 @@ const CAPABILITY_SECTIONS = [
     text: CAPABILITY_WEB_SEARCH,
   },
   {
+    id: 'time_awareness',
+    title: 'Time Awareness',
+    condition: 'Active when Time Awareness is enabled for this persona',
+    text: CAPABILITY_TIME_AWARENESS,
+  },
+  {
     id: 'expressions',
     title: 'Avatar Expressions',
     condition: 'Active when the persona has expressions and Aux Expressions is off',
@@ -199,6 +208,7 @@ function buildCapabilitiesBlock(expressionNames, options = {}, macros = null) {
   if (options.toolsEnabled) sections.push(CAPABILITY_FILE_TOOLS);
   if (options.scratchpad) sections.push(SCRATCHPAD_SECTION);
   if (options.webSearchEnabled) sections.push(CAPABILITY_WEB_SEARCH);
+  if (options.timeAwarenessEnabled) sections.push(CAPABILITY_TIME_AWARENESS);
   if (names.length > 0 && !options.auxExpressions) {
     sections.push(expandMacros(EXPRESSION_SECTION, resolvedMacros).trim());
   }
@@ -563,7 +573,12 @@ function resolveStatePosition(options = {}) {
 function describeSessionState(options = {}) {
   const id = 'state';
   const position = resolveStatePosition(options);
-  const text = sessionStateBlock(options);
+  const parts = [];
+  const sText = sessionStateBlock(options);
+  if (sText) parts.push(sText);
+  const tText = typeof options.currentTime === 'string' ? options.currentTime.trim() : '';
+  if (tText) parts.push(tText);
+  const text = parts.join('\n\n');
   if (!text) {
     return {
       id,
@@ -595,6 +610,8 @@ module.exports = {
   ORIENTATION,
   CAPABILITY_WORKSPACE,
   CAPABILITY_FILE_TOOLS,
+  CAPABILITY_WEB_SEARCH,
+  CAPABILITY_TIME_AWARENESS,
   CAPABILITY_SECTIONS,
   EXPRESSION_SECTION,
   PROFILE_SECTION,

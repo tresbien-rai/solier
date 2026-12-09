@@ -136,6 +136,7 @@ function formatMessage(message) {
     attachments: message.attachments,
     model: message.model || null, // model id that generated it (WR-14); null for user/legacy rows
     sources: message.sources || null, // sanitised web search sources (WS-01); null when none
+    timezone: message.timezone || null, // IANA timezone when message was sent (TL-01/TL-02)
     createdAt: message.created_at,
   };
 }
@@ -391,7 +392,7 @@ router.delete('/:id', asyncHandler(async (req, res) => {
  */
 router.post('/:id/messages', asyncHandler(async (req, res) => {
   const conversationId = req.params.id;
-  const { role, content, attachments, model, sources } = req.body;
+  const { role, content, attachments, model, sources, timezone } = req.body;
 
   // Verify the conversation exists and belongs to the user
   const conversation = dal.getConversationById(conversationId, req.user.userId);
@@ -433,12 +434,22 @@ router.post('/:id/messages', asyncHandler(async (req, res) => {
     }
   }
 
+  // Validate timezone if provided (TL-01/TL-02: IANA timezone on message save).
+  // Non-string or overlong values are rejected; invalid/unknown IANA strings
+  // normalize to null in the DAL so an unusual browser zone never blocks sending.
+  if (timezone !== undefined && timezone !== null) {
+    if (typeof timezone !== 'string' || timezone.length > 100) {
+      throw AppError.validation('timezone must be an IANA timezone string (max 100 chars) or null');
+    }
+  }
+
   const message = dal.createMessage(conversationId, {
     role,
     content,
     attachments: attachments || [],
     model: model || null,
     sources: sources || null,
+    timezone: timezone || null,
   });
 
   res.status(201).json(formatMessage(message));

@@ -30,6 +30,7 @@ const { renderProfile, resolveUserName, hasProfileData } = require('../prompts/p
 const { PRESET_NONE } = require('../prompts/presets');
 const { executeToolCall } = require('../tools');
 const { mergeWebSources } = require('../utils/webSources');
+const { normalizeTimeZone, buildCurrentTimeBlock, stampUserMessages } = require('../utils/timeAwareness');
 const AppError = require('../utils/AppError');
 const { logger } = require('../utils/logger');
 
@@ -274,7 +275,7 @@ function countUserTurns(messages) {
  *
  * @returns {Promise<{ system: string|undefined, messages: Array, requestContext: object|null, currentTurn: number, toolsEnabled: boolean, scratchpadEnabled: boolean }>}
  */
-async function assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model, presetOverride }) {
+async function assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model, presetOverride, nowMs }) {
   const userId = req.user.userId;
   const toolsEnabled = resolveToolsEnabled(userId, containers.conversation);
   const promptOptions = resolvePromptOptions(req, containers, model, presetOverride);
@@ -291,6 +292,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
 
   const scratchpadEnabled = resolveScratchpadEnabled(userId, containers.conversation);
   const webSearchEnabled = resolveWebSearchEnabled(userId, containers.conversation);
+  const timeAwarenessEnabled = resolveTimeAwarenessEnabled(userId, containers.conversation);
   const hasContainer = Boolean(containers.workspace || containers.project);
   const includeCurrentContext = hasSessionContext({
     workspace: containers.workspace || null,
@@ -300,11 +302,44 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
     scratchpadEnabled,
   });
 
-  // DF-02: assemble volatile per-turn data (`<session_state>`, `<active_files>`,
-  // `<scratchpad>`) inside a single `<current_context>` XML envelope prepended
-  // ahead of the latest user message so the user's words land last with peak
-  // recency while keeping the entire history prefix 100% cache-identical.
-  // Omitted completely on bare chats (no container, no tools, no pad, 0 chat files).
+  // TL-01 / TL-02: when Time Awareness is enabled for the persona, freeze the
+  // request clock once (cache-safe across multi-round tool loops), stamp each
+  // user message from its persisted created_at + timezone (immutable across
+  // turns and travel), and emit <current_time> inside the volatile tail.
+  const requestNowMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+  let stampedMessages = messages;
+  let currentTimeBlock = '';
+  if (timeAwarenessEnabled) {
+    const clientTimeZone = normalizeTimeZone(req.body?.clientTimeZone);
+    const fallbackTimeZone = (promptOptions.profileEnabled && promptOptions.homeTimeZone)
+      ? promptOptions.homeTimeZone
+      : 'UTC';
+    let savedRows = [];
+    if (conversationId) {
+      try {
+        savedRows = dal.getMessagesByConversation(conversationId, userId);
+      } catch (err) {
+        logger.warn({ userId, conversationId, msg: err.message }, 'Could not load messages for timestamps');
+      }
+    }
+    stampedMessages = stampUserMessages(messages, savedRows, {
+      fallbackTimeZone,
+      defaultNowMs: requestNowMs,
+    });
+    currentTimeBlock = buildCurrentTimeBlock({
+      nowMs: requestNowMs,
+      clientTimeZone,
+      homeTimeZone: promptOptions.homeTimeZone,
+      profileEnabled: promptOptions.profileEnabled,
+    });
+  }
+
+  // DF-02: assemble volatile per-turn data (`<session_state>`, `<current_time>`,
+  // `<active_files>`, `<scratchpad>`) inside a single `<current_context>` XML
+  // envelope prepended ahead of the latest user message so the user's words
+  // land last with peak recency while keeping the entire history prefix 100%
+  // cache-identical. Bare chats without Time Awareness omit `<current_context>`
+  // completely; bare chats with Time Awareness emit ONLY `<current_time>`.
   const stateText = includeCurrentContext
     ? buildSessionState({
         workspace: containers.workspace || null,
@@ -319,24 +354,32 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
     expressionNames,
     toolsEnabled,
     webSearchEnabled,
+    timeAwarenessEnabled,
     hasContainer,
-    bareChat: !includeCurrentContext,
+    bareChat: !includeCurrentContext && !timeAwarenessEnabled,
     sessionState: stateText,
+    currentTime: currentTimeBlock,
   };
 
-  let trailingMessages = messages;
+  let trailingMessages = stampedMessages;
   const tailSegments = [];
-  if (includeCurrentContext) {
+  if (includeCurrentContext || currentTimeBlock) {
     const contextParts = [];
-    const sBlock = sessionStateBlock(withState);
-    if (sBlock) contextParts.push(sBlock);
+    if (includeCurrentContext) {
+      const sBlock = sessionStateBlock(withState);
+      if (sBlock) contextParts.push(sBlock);
+    }
+    if (currentTimeBlock) {
+      contextParts.push(currentTimeBlock);
+    }
+    if (includeCurrentContext) {
+      const activeBlock = await resolveActiveFileBlock(userId, conversationId, currentTurn, activeFileTurns);
+      if (activeBlock) contextParts.push(activeBlock);
 
-    const activeBlock = await resolveActiveFileBlock(userId, conversationId, currentTurn, activeFileTurns);
-    if (activeBlock) contextParts.push(activeBlock);
-
-    if (scratchpadEnabled) {
-      const scratchpadBlock = resolveScratchpadBlock(conversationId, currentTurn, config.scratchpad.injectDiffCount);
-      if (scratchpadBlock) contextParts.push(scratchpadBlock);
+      if (scratchpadEnabled) {
+        const scratchpadBlock = resolveScratchpadBlock(conversationId, currentTurn, config.scratchpad.injectDiffCount);
+        if (scratchpadBlock) contextParts.push(scratchpadBlock);
+      }
     }
 
     if (contextParts.length > 0) {
@@ -349,14 +392,14 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
   if (tailSegments.length > 0) {
     const tailPayload = tailSegments.join('\n\n');
     trailingMessages = resolveStatePosition(withState) === 'after'
-      ? appendToLastUserMessage(messages, tailPayload)
-      : prependToLastUserMessage(messages, tailPayload);
+      ? appendToLastUserMessage(stampedMessages, tailPayload)
+      : prependToLastUserMessage(stampedMessages, tailPayload);
   }
 
   const { system, messages: assembled } =
     assembleProviderInput(requestContext, systemPrompt, trailingMessages, expressionNames, scratchpadEnabled, withState);
   return {
-    system, messages: assembled, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled,
+    system, messages: assembled, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled, timeAwarenessEnabled,
     // AP-05: the inspector re-describes the SAME inputs rather than guessing.
     promptOptions: withState,
   };
@@ -426,6 +469,21 @@ function resolveWebSearchEnabled(userId, conversation) {
   if (!conversation.persona_id) return false;
   const persona = dal.getPersonaById(conversation.persona_id, userId);
   return persona?.modelConfig?.webSearchEnabled === true;
+}
+
+/**
+ * Resolve whether Time Awareness is enabled for this request (TL-01).
+ * Persona-only opt-in (default false). Resolved strictly server-side so
+ * non-time-aware personas stay completely insulated from real-world clocks.
+ *
+ * @param {string} userId
+ * @param {Object|null} conversation - conversations row (snake_case)
+ * @returns {boolean}
+ */
+function resolveTimeAwarenessEnabled(userId, conversation) {
+  if (!conversation?.persona_id) return false;
+  const persona = dal.getPersonaById(conversation.persona_id, userId);
+  return persona?.modelConfig?.timeAwarenessEnabled === true;
 }
 
 /**
@@ -524,6 +582,7 @@ function resolvePromptOptions(req, containers, model, presetOverride) {
     preset: presetOverride !== undefined ? presetOverride : resolvePromptPreset(userId, conversation),
     profileEnabled: resolveProfileEnabled(persona),
     hasProfile: hasProfileData(profile),
+    homeTimeZone: normalizeTimeZone(profile?.details?.timezone),
     auxExpressions: resolveAuxExpressionsActive(userId),
     macros: {
       personaName: (typeof persona?.name === 'string' ? persona.name.trim() : '')
@@ -1216,7 +1275,7 @@ router.post('/preview', asyncHandler(async (req, res) => {
 
   const {
     system: effectiveSystemPrompt, messages: effectiveMessages, requestContext,
-    toolsEnabled, scratchpadEnabled, webSearchEnabled, promptOptions,
+    toolsEnabled, scratchpadEnabled, webSearchEnabled, timeAwarenessEnabled, promptOptions,
   } = await assembleChatRequest(req, containers, {
     systemPrompt, messages, expressionNames, model, presetOverride,
   });
@@ -1269,6 +1328,7 @@ router.post('/preview', asyncHandler(async (req, res) => {
     toolsEnabled,
     scratchpadEnabled,
     webSearchEnabled,
+    timeAwarenessEnabled,
     promptBlocks,
     // What the preset layer actually resolved to, so the inspector can say
     // whether a preset applied at all without re-deriving the precedence.
@@ -1327,6 +1387,7 @@ module.exports = {
   resolveToolsEnabled,
   resolveWebSearchEnabled,
   resolveWebSearchMode,
+  resolveTimeAwarenessEnabled,
   // Exported for the usage-capture test (U-01): the capture path lives inside
   // the loop, so proving a write failure can't break a turn means driving the
   // real loop, not a reimplementation of it.
