@@ -90,6 +90,10 @@ function formatConversation(conversation) {
     scratchpadEnabled: conversation.scratchpad_enabled === null || conversation.scratchpad_enabled === undefined
       ? null
       : conversation.scratchpad_enabled === 1,
+    // Web search override (WS-01): null = inherit persona default (off), true/false = forced.
+    webSearchEnabled: conversation.web_search_enabled === null || conversation.web_search_enabled === undefined
+      ? null
+      : conversation.web_search_enabled === 1,
     // Prompt preset override (AP-04): null = inherit persona → account default,
     // an id = that preset, PRESET_NONE = the built-in layer, explicitly.
     presetId: conversation.preset_id || null,
@@ -131,6 +135,7 @@ function formatMessage(message) {
     content: message.content,
     attachments: message.attachments,
     model: message.model || null, // model id that generated it (WR-14); null for user/legacy rows
+    sources: message.sources || null, // sanitised web search sources (WS-01); null when none
     createdAt: message.created_at,
   };
 }
@@ -270,7 +275,7 @@ router.post('/', asyncHandler(async (req, res) => {
  * derived from the project; clearing both unfiles the chat).
  */
 router.put('/:id', asyncHandler(async (req, res) => {
-  const { title, personaId, projectId, workspaceId, toolsEnabled, scratchpadEnabled, presetId } = req.body;
+  const { title, personaId, projectId, workspaceId, toolsEnabled, scratchpadEnabled, webSearchEnabled, presetId } = req.body;
   const updateData = {};
 
   // Prompt preset override (AP-04): an owned preset id, PRESET_NONE for the
@@ -303,6 +308,15 @@ router.put('/:id', asyncHandler(async (req, res) => {
       throw AppError.validation('scratchpadEnabled must be true, false, or null');
     }
     updateData.scratchpadEnabled = scratchpadEnabled;
+  }
+
+  // Web search override (WS-01): boolean forces on/off, null clears back to
+  // inheriting the persona default (off).
+  if (webSearchEnabled !== undefined) {
+    if (webSearchEnabled !== null && typeof webSearchEnabled !== 'boolean') {
+      throw AppError.validation('webSearchEnabled must be true, false, or null');
+    }
+    updateData.webSearchEnabled = webSearchEnabled;
   }
 
   // Validate and collect fields to update
@@ -377,7 +391,7 @@ router.delete('/:id', asyncHandler(async (req, res) => {
  */
 router.post('/:id/messages', asyncHandler(async (req, res) => {
   const conversationId = req.params.id;
-  const { role, content, attachments, model } = req.body;
+  const { role, content, attachments, model, sources } = req.body;
 
   // Verify the conversation exists and belongs to the user
   const conversation = dal.getConversationById(conversationId, req.user.userId);
@@ -412,11 +426,19 @@ router.post('/:id/messages', asyncHandler(async (req, res) => {
     }
   }
 
+  // Validate sources if provided (WS-01: persisted web search sources)
+  if (sources !== undefined && sources !== null) {
+    if (typeof sources !== 'object' || Array.isArray(sources)) {
+      throw AppError.validation('sources must be an object or null');
+    }
+  }
+
   const message = dal.createMessage(conversationId, {
     role,
     content,
     attachments: attachments || [],
     model: model || null,
+    sources: sources || null,
   });
 
   res.status(201).json(formatMessage(message));

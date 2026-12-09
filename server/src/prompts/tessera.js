@@ -106,6 +106,9 @@ Associated commands: {\`write_scratchpad\`, \`edit_scratchpad\`}
 
 This is a live, shared space that sits beside the chat where both you and the user can freely make edits. It is best used for building upon and refining evolving work: drafts, plans, outlines, notes — updating it in place rather than appending a log (matching \`<current_content>\` verbatim for \`edit_scratchpad\`). Any changes made, with diff, are immediately visible to the user alongside any chat messages you send, so keep the chat itself brief rather than re-stating what went into the scratchpad.`;
 
+const CAPABILITY_WEB_SEARCH = `## Web Search
+You can search the web for current information, documentation, or verifiable facts when needed. Rely on what you actually retrieve — never invent URLs or claim to have checked a page you didn't visit.`;
+
 const EXPRESSION_SECTION = `## Avatar Expressions
 Associated commands: \`[expression: name]\`
 List of available avatar expressions: {{expressions}}
@@ -164,6 +167,12 @@ const CAPABILITY_SECTIONS = [
     text: SCRATCHPAD_SECTION,
   },
   {
+    id: 'web_search',
+    title: 'Web Search',
+    condition: 'Active when Web Search is turned on for this chat',
+    text: CAPABILITY_WEB_SEARCH,
+  },
+  {
     id: 'expressions',
     title: 'Avatar Expressions',
     condition: 'Active when the persona has expressions and Aux Expressions is off',
@@ -189,6 +198,7 @@ function buildCapabilitiesBlock(expressionNames, options = {}, macros = null) {
   if (options.hasContainer) sections.push(CAPABILITY_WORKSPACE);
   if (options.toolsEnabled) sections.push(CAPABILITY_FILE_TOOLS);
   if (options.scratchpad) sections.push(SCRATCHPAD_SECTION);
+  if (options.webSearchEnabled) sections.push(CAPABILITY_WEB_SEARCH);
   if (names.length > 0 && !options.auxExpressions) {
     sections.push(expandMacros(EXPRESSION_SECTION, resolvedMacros).trim());
   }

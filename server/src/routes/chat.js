@@ -289,6 +289,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
   }
 
   const scratchpadEnabled = resolveScratchpadEnabled(userId, containers.conversation);
+  const webSearchEnabled = resolveWebSearchEnabled(userId, containers.conversation);
   const hasContainer = Boolean(containers.workspace || containers.project);
   const includeCurrentContext = hasSessionContext({
     workspace: containers.workspace || null,
@@ -316,6 +317,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
     ...promptOptions,
     expressionNames,
     toolsEnabled,
+    webSearchEnabled,
     hasContainer,
     bareChat: !includeCurrentContext,
     sessionState: stateText,
@@ -353,7 +355,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
   const { system, messages: assembled } =
     assembleProviderInput(requestContext, systemPrompt, trailingMessages, expressionNames, scratchpadEnabled, withState);
   return {
-    system, messages: assembled, requestContext, currentTurn, toolsEnabled, scratchpadEnabled,
+    system, messages: assembled, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled,
     // AP-05: the inspector re-describes the SAME inputs rather than guessing.
     promptOptions: withState,
   };
@@ -404,6 +406,45 @@ function resolveToolsEnabled(userId, conversation) {
   if (!conversation.persona_id) return false;
   const persona = dal.getPersonaById(conversation.persona_id, userId);
   return persona?.modelConfig?.toolsEnabled === true;
+}
+
+/**
+ * Resolve whether Web Search is enabled for this request (WS-01).
+ * Precedence: conversation override (web_search_enabled 1/0) → persona default
+ * (model_config.webSearchEnabled) → false (off by default).
+ * Resolved server-side only so clients cannot inject web search via request body.
+ *
+ * @param {string} userId
+ * @param {Object|null} conversation - conversations row (snake_case)
+ * @returns {boolean}
+ */
+function resolveWebSearchEnabled(userId, conversation) {
+  if (!conversation) return false;
+  if (conversation.web_search_enabled === 0) return false;
+  if (conversation.web_search_enabled === 1) return true;
+  if (!conversation.persona_id) return false;
+  const persona = dal.getPersonaById(conversation.persona_id, userId);
+  return persona?.modelConfig?.webSearchEnabled === true;
+}
+
+/**
+ * Resolve the effective Stage 1 web search transport mode for a provider + tool mix.
+ * - Anthropic & OpenAI Responses API mix native web search cleanly with custom tools.
+ * - Gemini's `{ google_search: {} }` is mutually exclusive with custom function
+ *   declarations, so custom-tools-on chats route through the automatic Gemini
+ *   Search Bridge (`gemini_bridge`).
+ *
+ * @param {string} provider
+ * @param {boolean} webSearchEnabled
+ * @param {boolean} hasCustomTools
+ * @returns {'anthropic_native'|'openai_native'|'gemini_native'|'gemini_bridge'|'none'}
+ */
+function resolveWebSearchMode(provider, webSearchEnabled, hasCustomTools) {
+  if (!webSearchEnabled) return 'none';
+  if (provider === 'anthropic') return 'anthropic_native';
+  if (provider === 'openai') return 'openai_native';
+  if (provider === 'google') return hasCustomTools ? 'gemini_bridge' : 'gemini_native';
+  return 'none';
 }
 
 /**
@@ -1114,7 +1155,7 @@ router.post('/preview', asyncHandler(async (req, res) => {
 
   const {
     system: effectiveSystemPrompt, messages: effectiveMessages, requestContext,
-    toolsEnabled, scratchpadEnabled, promptOptions,
+    toolsEnabled, scratchpadEnabled, webSearchEnabled, promptOptions,
   } = await assembleChatRequest(req, containers, {
     systemPrompt, messages, expressionNames, model, presetOverride,
   });
@@ -1162,6 +1203,7 @@ router.post('/preview', asyncHandler(async (req, res) => {
     apiKeyLocation: 'sent as a request header (never in the body)',
     toolsEnabled,
     scratchpadEnabled,
+    webSearchEnabled,
     promptBlocks,
     // What the preset layer actually resolved to, so the inspector can say
     // whether a preset applied at all without re-deriving the precedence.
@@ -1218,6 +1260,8 @@ module.exports = {
   // Exported for headless tool-loop tests (P2-02).
   resolveRequestContainers,
   resolveToolsEnabled,
+  resolveWebSearchEnabled,
+  resolveWebSearchMode,
   // Exported for the usage-capture test (U-01): the capture path lives inside
   // the loop, so proving a write failure can't break a turn means driving the
   // real loop, not a reimplementation of it.
