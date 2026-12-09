@@ -366,7 +366,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Persona notes (tier 2, aux-written) | 📐 | UP-05, UP-06 | `PROFILE_DESIGN.md` |
 | File digests | 📐 | — | `SESSION_STATE_DESIGN.md` §7 |
 | Tool trail in history | ✅ live-verified | TT-01…03, #214–#216, #218 | `TOOL_TRAIL_DESIGN.md` |
-| UI polish backlog | ✅ (UIP-01…13 ✅) | UIP-01…13, #230–#245, #268–#275 | `../UI_POLISH.md` |
+| UI polish backlog | 📐 (UIP-01…13 ✅; UIP-14 planned) | UIP-01…13 (#230–#245, #268–#275); UIP-14 planned | `../UI_POLISH.md` |
 | Defaults v2 (Soli starter, unset model, v2 prompt & Workbench editor) | 🟡 (live send check owed) | DF-01…04, #246–#249 | `DEFAULTS_V2_DESIGN.md` |
 | Persona traits (ready-made, combinable, customisable) | ✅ (PT-06/07 later) | PT-01…05, #222–#226, #251 | `PERSONA_TRAITS_DESIGN.md`, `PERSONA_TRAITS_LIBRARY.md` |
 | Persona Profile section (optional appearance/age/gender/language) | ✅ | migration 018, #252 | — |
@@ -421,14 +421,17 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
    routing, no recursion), inline collapsible Guest Cards (prototyped before build), and
    composer `@mention` summoning. Longer-horizon v2 expands into helper tool use,
    multi-turn sub-threads, and deeper Harness autonomy.
-8. **Time & location awareness** (`docs/design/TIME_LOCATION_AWARENESS_DESIGN.md`,
-   `TL-01`…`TL-04`): strictly opt-in per-persona capabilities (off by default). Stage 1
-   (`TL-01`…`TL-02`) combines Profile's synced IANA **Home time zone** with silent device
-   timezone detection, immutable per-message timestamps from `messages.created_at` (cache-safe),
-   and `<current_time>` in `<current_context>`. Stage 2 (`TL-03`…`TL-04`) adds opt-in
-   coarse live location awareness (city/region) and lays the groundwork for future time-
-   and location-based triggers/scheduled tasks.
-9. **App UI localisation / multilingual UI (i18n)** *(horizon)* — full multi-language
+8. **Time & location awareness — Horizon (`TL-03b` & `TL-04`)** (`docs/design/TIME_LOCATION_AWARENESS_DESIGN.md`):
+   Stage 1 (`TL-01`…`TL-02`, opt-in persona clock + immutable user timestamps + subtle UI
+   timestamps) and Stage 2 (`TL-03`, opt-in coarse offline location + manual override +
+   contextual top-bar popover) are shipped (`#281–#284`). Next on this track: `TL-03b`
+   (external reverse geocoding & Google Maps API / Gemini Maps grounding for routes and
+   nearby recommendations) and `TL-04` (time- & location-based triggers/scheduled tasks).
+9. **Inline (messaging-style) avatar mode (`UIP-14`)** (`docs/UI_POLISH.md`):
+   expand avatar display from binary Floating PIP on/off to a 3-way mode (`Floating` /
+   `Inline` / `Off`) so persona portraits & expressions still appear beside assistant
+   bubbles when the floating PIP is turned off.
+10. **App UI localisation / multilingual UI (i18n)** *(horizon)* — full multi-language
    interface support (language picker in Settings → Appearance, translatable UI strings,
    locale-aware date/time/number formatting, and RTL layout readiness; distinct from
    Persona/User `Language & culture`, which already shipped in `#252` / `#273`).

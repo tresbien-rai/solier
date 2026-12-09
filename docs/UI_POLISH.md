@@ -375,3 +375,16 @@ Redesigned `#profileView` (`js/views/profile.js`, `styles/views.css`, migration 
 - Added collapsible **Basic details** (`Full name`, `Pronouns`, `Age`, `Role / Occupation`, `Location`, IANA `Time zone` dropdown with one-click `Use device`, `Language & culture`, `Quick notes`) mirroring Persona Profile (`#252`) — stored in `user_profile.details`, assembled ahead of free-text sections in `<user_profile>`, and omitted completely when blank (`#271`, `#273`).
 - Upgraded free-text sections to elevated Prompt Section Cards (Option A) with inline editable headings, `role="switch"` toggles, crisp SVG move/delete buttons, resizable textareas, and a **Preview as sent** toggle.
 - Retired `#composerPresetButton` from the chat composer and updated the Persona Editor Prompt Preset copy so presets live cleanly in Settings (account default) and Persona Editor (per persona).
+
+---
+
+## UIP-14 — Inline (messaging-style) avatar display mode
+
+**Status:** planned (raised 2026-12-09).
+
+Today the avatar display setting is binary: **Show floating avatar** ON (floating draggable PIP card over the chat area) or OFF (disables the persona avatar & expression portraits entirely in the thread).
+
+**Goal:** Turn avatar display into a clean mode choice (e.g., **Floating PIP** · **Inline (messaging-style)** · **Off**) so users who prefer an unobstructed chat canvas — or who simply like a classic messaging-app look — still see the persona's portrait and live expression changes directly alongside assistant messages:
+- **Inline mode:** Renders a compact persona portrait / emoji avatar beside each assistant message bubble (or grouped per assistant turn) in the message thread, reflecting the persona's current expression (or per-message expression if persisted later) and keeping the floating PIP hidden so it never overlaps message headers or timestamps on narrow screens.
+- **Settings & chat popover:** Upgrade **Settings → Appearance → Avatar display** and the chat top-bar Avatar PIP popover from a single on/off switch to a 3-way segmented mode selector (`Floating` / `Inline` / `Off`), migrating existing `showAvatar: true/false` preferences cleanly without breaking synced settings.
+- **Responsive fit:** Ensure inline message avatars stay crisp and proportional on both desktop and `390px` phone widths without squeezing message width or introducing horizontal scroll.
