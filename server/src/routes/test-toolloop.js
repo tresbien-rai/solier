@@ -144,9 +144,11 @@ const toolContext = { userId: 'u1', workspace: null, project: null, conversation
   {
     const provider = makeFakeProvider([structuredClone(parallelCallResponse), structuredClone(finalResponse)]);
     const events = [];
+    const sequence = [];
     const out = await runToolLoop({
       providerModule: provider, apiKey: 'k', params: { ...baseParams }, toolContext,
-      onEvent: (ev) => events.push(ev),
+      onToolStart: (ev) => sequence.push({ phase: 'start', ...ev }),
+      onEvent: (ev) => { events.push(ev); sequence.push({ phase: 'end', ...ev }); },
     });
 
     const resultMsg = provider.requests[1].messages[2];
@@ -156,6 +158,12 @@ const toolContext = { userId: 'u1', workspace: null, project: null, conversation
       && resultMsg.content[1].tool_use_id === 'toolu_b');
     check('events streamed per call, in order',
       events.length === 2 && events[0].tool === 'create_file' && events[1].tool === 'list_files');
+    check('onToolStart fires before onEvent for each call with matching callId (UIP-10)',
+      sequence.length === 4
+      && sequence[0].phase === 'start' && sequence[0].callId === 'toolu_a' && sequence[0].filename === 'a.md'
+      && sequence[1].phase === 'end' && sequence[1].callId === 'toolu_a'
+      && sequence[2].phase === 'start' && sequence[2].callId === 'toolu_b'
+      && sequence[3].phase === 'end' && sequence[3].callId === 'toolu_b');
     check('final still reached', out.result?.text === 'All done!');
   }
 
