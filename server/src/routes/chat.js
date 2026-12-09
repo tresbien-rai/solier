@@ -29,6 +29,7 @@ const { buildSessionState, hasSessionContext } = require('../prompts/sessionStat
 const { renderProfile, resolveUserName, hasProfileData } = require('../prompts/profile');
 const { PRESET_NONE } = require('../prompts/presets');
 const { executeToolCall } = require('../tools');
+const { mergeWebSources } = require('../utils/webSources');
 const AppError = require('../utils/AppError');
 const { logger } = require('../utils/logger');
 
@@ -675,6 +676,7 @@ function resolveAdvertisedTools(toolsEnabled, scratchpadEnabled) {
 async function runToolLoop({ providerModule, provider, apiKey, params, toolContext, signal, onToolStart = () => {}, onEvent = () => {}, onDelta = null }) {
   const messages = [...params.messages];
   const toolEvents = [];
+  const collectedSources = [];
   const streaming = Boolean(onDelta && typeof providerModule.streamRaw === 'function');
 
   // Rounds are separate provider calls, so their text arrives as separate runs
@@ -744,12 +746,28 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
   for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration++) {
     let data;
     roundHasText = false;
+    let streamedServerToolEvents = false;
     try {
       // `params.tools` is the resolved set (file tools and/or scratchpad tools,
-      // gated independently by the caller). Prefill is always dropped in the loop.
-      const callParams = { ...params, messages, prefill: undefined, tools: params.tools || TOOL_DEFINITIONS };
+      // gated independently by the caller). When native web search runs with
+      // custom tools OFF, `params.tools` is `[]` (not omitted), so pass it as-is
+      // rather than falling back to TOOL_DEFINITIONS. Prefill is always dropped.
+      const callParams = {
+        ...params,
+        messages,
+        prefill: undefined,
+        tools: params.tools !== undefined ? params.tools : TOOL_DEFINITIONS,
+      };
       data = streaming
-        ? await providerModule.streamRaw(apiKey, callParams, { onDelta: emitDelta }, signal)
+        ? await providerModule.streamRaw(apiKey, callParams, {
+            onDelta: emitDelta,
+            onToolStart,
+            onServerToolEvent: (ev) => {
+              streamedServerToolEvents = true;
+              toolEvents.push(ev);
+              onEvent(ev);
+            },
+          }, signal)
         : await providerModule.chatRaw(apiKey, callParams, signal);
     } catch (err) {
       if (err.name === 'AbortError') {
@@ -759,24 +777,38 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
         // here. Recorded as partial rather than dropped, because under-reporting
         // is the one failure this feature cannot afford.
         recordUsage(null, iteration, { aborted: true, partial: err.partialUsage });
-        return { aborted: true, toolEvents, streamed: streaming };
+        return { aborted: true, toolEvents, sources: mergeWebSources(collectedSources), streamed: streaming };
       }
       throw err;
     }
 
     recordUsage(data, iteration);
 
+    // Collect provider-native web search sources & (for non-streaming or providers
+    // that report grounding only at round end) completed server-tool events.
+    if (typeof providerModule.extractWebSources === 'function') {
+      const roundSources = providerModule.extractWebSources(data);
+      if (roundSources) collectedSources.push(roundSources);
+    }
+    if (!streamedServerToolEvents && typeof providerModule.extractServerToolEvents === 'function') {
+      for (const sev of providerModule.extractServerToolEvents(data)) {
+        toolEvents.push(sev);
+        onEvent(sev);
+      }
+    }
+
     const extraction = providerModule.extractToolCalls(data);
     if (!extraction) {
       // Streamed rounds have already delivered their text to the client, so
       // there is no result to format — and formatChatResult would throw on a
       // final round that legitimately produced none.
+      const mergedSources = mergeWebSources(collectedSources);
       return streaming
-        ? { toolEvents, streamed: true }
-        : { result: providerModule.formatChatResult(data, params.model), toolEvents };
+        ? { toolEvents, sources: mergedSources, streamed: true }
+        : { result: providerModule.formatChatResult(data, params.model), toolEvents, sources: mergedSources };
     }
 
-    if (signal?.aborted) return abortHere(iteration, { toolEvents, streamed: streaming });
+    if (signal?.aborted) return abortHere(iteration, { toolEvents, sources: mergeWebSources(collectedSources), streamed: streaming });
 
     messages.push(extraction.rawAssistantMessage);
 
@@ -814,7 +846,8 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
       toolEvents.push(event);
       onEvent(event);
 
-      if (signal?.aborted) return abortHere(iteration, { toolEvents, streamed: streaming });
+      if (result.sources) collectedSources.push(result.sources);
+      if (signal?.aborted) return abortHere(iteration, { toolEvents, sources: mergeWebSources(collectedSources), streamed: streaming });
     }
 
     messages.push(providerModule.buildToolResultMessage(extraction.calls, results));
@@ -869,9 +902,11 @@ router.post('/', asyncHandler(async (req, res) => {
 
   // Assemble the request (FC-03a KB relocation + FC-03b active-file injection).
   const containers = resolveRequestContainers(req);
-  const { system: effectiveSystemPrompt, messages: effectiveMessages, requestContext, currentTurn, toolsEnabled, scratchpadEnabled } =
+  const { system: effectiveSystemPrompt, messages: effectiveMessages, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled } =
     await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
   const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled);
+  const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0);
+  const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
 
   logger.info({
     userId: req.user.userId,
@@ -881,21 +916,23 @@ router.post('/', asyncHandler(async (req, res) => {
     projectContext: Boolean(requestContext?.text),
     toolsEnabled,
     scratchpadEnabled,
+    webSearchMode,
   }, 'Chat request');
 
   let result;
-  if (advertisedTools.length > 0) {
+  if (advertisedTools.length > 0 || webSearchMode !== 'none') {
     // Tool loop (prefill intentionally dropped — decision 5). Runs whenever any
-    // tools are advertised (file tools and/or scratchpad). Abort on client
-    // disconnect so no tool executes for an abandoned request.
+    // tools or web search are active. Abort on client disconnect so no tool
+    // executes for an abandoned request.
     const abortController = new AbortController();
     req.on('close', () => abortController.abort());
 
     const { params: loopParams, toolContext } = buildToolLoopInvocation(req, containers, {
       model, messages: effectiveMessages, systemPrompt: effectiveSystemPrompt, modelParams, attachments,
       tools: advertisedTools,
+      webSearch: nativeWebSearch,
     }, currentTurn);
-    const { result: loopResult, toolEvents, aborted } = await runToolLoop({
+    const { result: loopResult, toolEvents, sources, aborted } = await runToolLoop({
       providerModule,
       provider,
       apiKey,
@@ -907,7 +944,7 @@ router.post('/', asyncHandler(async (req, res) => {
       res.end();
       return;
     }
-    result = { ...loopResult, toolEvents };
+    result = { ...loopResult, toolEvents, ...(sources ? { sources } : {}) };
   } else {
     // Call provider's chat method
     result = await providerModule.chat(apiKey, {
@@ -953,9 +990,11 @@ router.post('/stream', asyncHandler(async (req, res) => {
   // Assemble the request (FC-03a KB relocation + FC-03b active-file injection).
   // Resolved before any SSE headers are sent so the warning header is valid.
   const containers = resolveRequestContainers(req);
-  const { system: effectiveSystemPrompt, messages: effectiveMessages, requestContext, currentTurn, toolsEnabled, scratchpadEnabled } =
+  const { system: effectiveSystemPrompt, messages: effectiveMessages, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled } =
     await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
   const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled);
+  const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0);
+  const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
 
   if (requestContext?.warning) {
     res.setHeader('X-Project-Context-Warning', encodeURIComponent(requestContext.warning));
@@ -969,6 +1008,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
     projectContext: Boolean(requestContext?.text),
     toolsEnabled,
     scratchpadEnabled,
+    webSearchMode,
   }, 'Stream request');
 
   // Set up abort handling for client disconnect
@@ -979,17 +1019,10 @@ router.post('/stream', asyncHandler(async (req, res) => {
     abortController.abort();
   });
 
-  if (advertisedTools.length > 0) {
-    // Tools-on turns (file tools and/or scratchpad) run the tool loop and
-    // deliver everything over this same channel: tool-activity events as tools
-    // run, and the model's text as it is produced.
-    //
-    // Providers implementing `streamRaw` (Anthropic) stream EVERY round, so the
-    // narration before a tool call is visible too. Providers that don't fall
-    // back to the original behaviour — the loop runs non-streaming and the
-    // final answer is emitted as ONE provider-native-shaped chunk (decision 3),
-    // which the same client accumulator renders. Either way a done event
-    // carries the full tool-event list (P2-05b).
+  if (advertisedTools.length > 0 || webSearchMode !== 'none') {
+    // Tools-on and/or web-search-on turns run the tool loop and deliver
+    // everything over this same channel: tool-start / tool-activity events as
+    // tools or searches run, sources before done, and text as it is produced.
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
@@ -1005,8 +1038,9 @@ router.post('/stream', asyncHandler(async (req, res) => {
       const { params: loopParams, toolContext } = buildToolLoopInvocation(req, containers, {
         model, messages: effectiveMessages, systemPrompt: effectiveSystemPrompt, modelParams, attachments,
         tools: advertisedTools,
+        webSearch: nativeWebSearch,
       }, currentTurn);
-      const { result, toolEvents, aborted, streamed } = await runToolLoop({
+      const { result, toolEvents, sources, aborted, streamed } = await runToolLoop({
         providerModule,
         provider,
         apiKey,
@@ -1028,7 +1062,10 @@ router.post('/stream', asyncHandler(async (req, res) => {
           const finalEvent = providerModule.formatFinalSseEvent(result);
           writeEvent(finalEvent.event, finalEvent.data);
         }
-        writeEvent('done', { type: 'tool_loop_done', toolEvents });
+        if (sources) {
+          writeEvent('sources', { type: 'sources', ...sources });
+        }
+        writeEvent('done', { type: 'tool_loop_done', toolEvents, ...(sources ? { sources } : {}) });
       }
     } catch (err) {
       // SSE headers are already sent, so the HTTP error path can't run.
@@ -1160,7 +1197,9 @@ router.post('/preview', asyncHandler(async (req, res) => {
     systemPrompt, messages, expressionNames, model, presetOverride,
   });
   const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled);
-  const anyTools = advertisedTools.length > 0;
+  const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0);
+  const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
+  const anyTools = advertisedTools.length > 0 || webSearchMode !== 'none';
 
   const body = providerModule.buildRequestBody({
     model,
@@ -1169,7 +1208,8 @@ router.post('/preview', asyncHandler(async (req, res) => {
     modelParams,
     prefill: anyTools ? undefined : prefill,
     attachments,
-    ...(anyTools ? { tools: advertisedTools } : {}),
+    ...(advertisedTools.length > 0 ? { tools: advertisedTools } : {}),
+    ...(nativeWebSearch ? { webSearch: true } : {}),
     stream: false,
   });
 

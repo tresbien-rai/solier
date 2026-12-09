@@ -8,6 +8,7 @@
 const AppError = require('../utils/AppError');
 const { logger } = require('../utils/logger');
 const { anthropicUsageWatcher } = require('./usageWatcher');
+const { sanitizeWebSources } = require('../utils/webSources');
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_MODELS_URL = 'https://api.anthropic.com/v1/models';
@@ -151,7 +152,7 @@ function buildHeaders(apiKey) {
  * @returns {Object} Request body
  */
 function buildRequestBody(params) {
-  const { model, messages, systemPrompt, modelParams, prefill, tools, stream = false } = params;
+  const { model, messages, systemPrompt, modelParams, prefill, tools, webSearch = false, stream = false } = params;
   const current = isCurrentGenerationModel(model);
 
   // Build messages array, handling attachments in the content.
@@ -186,10 +187,17 @@ function buildRequestBody(params) {
     body.system = [{ type: 'text', text: systemPrompt, cache_control: { ...CACHE_CONTROL } }];
   }
 
-  // Advertise tools (Track A). `tools` arrives in the provider-neutral shape
-  // from tools/definitions.js — for Anthropic that IS the native shape.
+  // Advertise custom tools (Track A) and/or Anthropic's native server-side
+  // web_search tool (WS-02). Anthropic mixes both cleanly in one `tools` array.
+  const toolList = [];
   if (Array.isArray(tools) && tools.length > 0) {
-    body.tools = formatTools(tools);
+    toolList.push(...formatTools(tools));
+  }
+  if (webSearch) {
+    toolList.push({ type: 'web_search_20250305', name: 'web_search', max_uses: 5 });
+  }
+  if (toolList.length > 0) {
+    body.tools = toolList;
   }
 
   // Add stream flag
@@ -461,6 +469,9 @@ function mapApiError(response, errorData) {
 function extractUsage(data) {
   const u = data?.usage;
   if (!u) return null;
+  const webSearchRequests = Number.isInteger(u.server_tool_use?.web_search_requests)
+    ? u.server_tool_use.web_search_requests
+    : 0;
   return {
     // Already the UNCACHED remainder: the full prompt is input + cache_read +
     // cache_write. Gemini's normaliser subtracts to match this meaning.
@@ -469,8 +480,80 @@ function extractUsage(data) {
     cacheRead: u.cache_read_input_tokens || 0,
     cacheWrite: u.cache_creation_input_tokens || 0,
     thinkingTokens: null,
+    ...(webSearchRequests > 0 ? { webSearchRequests } : {}),
     raw: u,
   };
+}
+
+/**
+ * Extract sanitised web search queries and clickable sources from an Anthropic
+ * Messages API response (both non-streaming and reassembled streaming shapes).
+ * Collects queries from `server_tool_use` (`web_search`), results from
+ * `web_search_tool_result`, and `web_search_result_location` citations on text blocks.
+ * @param {Object} data
+ * @returns {{ queries: string[], sources: Array<{ title: string, url: string }>, searchEntryPointHtml: string|null }|null}
+ */
+function extractWebSources(data) {
+  const blocks = Array.isArray(data?.content) ? data.content : [];
+  const queries = [];
+  const sources = [];
+
+  for (const b of blocks) {
+    if (!b || typeof b !== 'object') continue;
+    if (b.type === 'server_tool_use' && b.name === 'web_search' && typeof b.input?.query === 'string') {
+      queries.push(b.input.query);
+    } else if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) {
+      for (const item of b.content) {
+        if (item && item.type === 'web_search_result' && typeof item.url === 'string') {
+          sources.push({ title: item.title || '', url: item.url });
+        }
+      }
+    } else if (b.type === 'text' && Array.isArray(b.citations)) {
+      for (const c of b.citations) {
+        if (c && typeof c.url === 'string') {
+          sources.push({ title: c.title || '', url: c.url });
+        }
+      }
+    }
+  }
+
+  return sanitizeWebSources({ queries, sources, searchEntryPointHtml: null });
+}
+
+/**
+ * Extract completed server-side tool events (e.g., Anthropic native web_search)
+ * from a non-streaming response so non-streaming turns populate toolEvents
+ * identically to streaming turns.
+ * @param {Object} data
+ * @returns {Array<Object>}
+ */
+function extractServerToolEvents(data) {
+  const blocks = Array.isArray(data?.content) ? data.content : [];
+  const queriesById = new Map();
+  const events = [];
+
+  for (const b of blocks) {
+    if (!b || typeof b !== 'object') continue;
+    if (b.type === 'server_tool_use' && b.name === 'web_search' && b.id) {
+      queriesById.set(b.id, typeof b.input?.query === 'string' ? b.input.query : '');
+    } else if (b.type === 'web_search_tool_result') {
+      const callId = b.tool_use_id || `ws_${events.length}`;
+      const query = queriesById.get(callId) || '';
+      const isErr = !Array.isArray(b.content) && b.content?.type === 'web_search_tool_result_error';
+      const resultCount = Array.isArray(b.content)
+        ? b.content.filter((r) => r && r.type === 'web_search_result').length
+        : 0;
+      events.push({
+        callId,
+        tool: 'web_search',
+        ...(query ? { query } : {}),
+        ok: !isErr,
+        ...(resultCount > 0 ? { resultCount } : {}),
+      });
+    }
+  }
+
+  return events;
 }
 
 /**
@@ -527,7 +610,7 @@ async function chatRaw(apiKey, params, signal) {
  * @param {AbortSignal} [signal]
  * @returns {Promise<Object>} Messages API response shape (content/model/usage/stop_reason)
  */
-async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
+async function streamRaw(apiKey, params, { onDelta, onToolStart, onServerToolEvent } = {}, signal) {
   const headers = buildHeaders(apiKey);
   const body = buildRequestBody({ ...params, stream: true });
 
@@ -546,7 +629,8 @@ async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
   }
 
   const blocks = [];        // reassembled content blocks, by stream index
-  const jsonParts = [];     // tool_use input fragments, by stream index
+  const jsonParts = [];     // tool_use / server_tool_use input fragments, by stream index
+  const serverQueries = new Map(); // server_tool_use id -> parsed query
   const message = { content: blocks, model: body.model, usage: undefined, stop_reason: undefined };
 
   const handleEvent = (payload) => {
@@ -561,8 +645,34 @@ async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
         const block = { ...(payload.content_block || {}) };
         if (block.type === 'text' && block.text === undefined) block.text = '';
         if (block.type === 'thinking' && block.thinking === undefined) block.thinking = '';
-        if (block.type === 'tool_use') jsonParts[payload.index] = '';
+        if (block.type === 'tool_use' || block.type === 'server_tool_use') jsonParts[payload.index] = '';
         blocks[payload.index] = block;
+
+        if (block.type === 'server_tool_use' && block.name === 'web_search') {
+          const initialQuery = typeof block.input?.query === 'string' ? block.input.query : '';
+          if (block.id && initialQuery) serverQueries.set(block.id, initialQuery);
+          if (onToolStart) {
+            onToolStart({
+              callId: block.id || `ws_${payload.index}`,
+              tool: 'web_search',
+              ...(initialQuery ? { query: initialQuery } : {}),
+            });
+          }
+        } else if (block.type === 'web_search_tool_result' && onServerToolEvent) {
+          const callId = block.tool_use_id || `ws_${payload.index}`;
+          const query = serverQueries.get(callId) || '';
+          const isErr = !Array.isArray(block.content) && block.content?.type === 'web_search_tool_result_error';
+          const resultCount = Array.isArray(block.content)
+            ? block.content.filter((r) => r && r.type === 'web_search_result').length
+            : 0;
+          onServerToolEvent({
+            callId,
+            tool: 'web_search',
+            ...(query ? { query } : {}),
+            ok: !isErr,
+            ...(resultCount > 0 ? { resultCount } : {}),
+          });
+        }
         break;
       }
       case 'content_block_delta': {
@@ -578,6 +688,9 @@ async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
           block.signature = (block.signature || '') + delta.signature;
         } else if (delta.type === 'input_json_delta') {
           jsonParts[payload.index] = (jsonParts[payload.index] || '') + delta.partial_json;
+        } else if (delta.type === 'citations_delta' && delta.citation) {
+          if (!Array.isArray(block.citations)) block.citations = [];
+          block.citations.push(delta.citation);
         }
         break;
       }
@@ -594,6 +707,22 @@ async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
               `Anthropic sent an unparsable tool input for ${block.name}`,
               { provider: 'anthropic' }
             );
+          }
+        } else if (block && block.type === 'server_tool_use') {
+          const raw = jsonParts[payload.index] || '';
+          if (raw.trim() !== '') {
+            try {
+              block.input = JSON.parse(raw);
+            } catch {
+              // Server tool already executed on Anthropic's side; ignore malformed fragment
+            }
+          }
+          if (block.name === 'web_search' && typeof block.input?.query === 'string' && block.input.query) {
+            const callId = block.id || `ws_${payload.index}`;
+            serverQueries.set(callId, block.input.query);
+            if (onToolStart) {
+              onToolStart({ callId, tool: 'web_search', query: block.input.query });
+            }
           }
         }
         break;
@@ -817,4 +946,7 @@ module.exports = {
   extractToolCalls,
   buildToolResultMessage,
   formatFinalSseEvent,
+  // Web Search (WS-02)
+  extractWebSources,
+  extractServerToolEvents,
 };

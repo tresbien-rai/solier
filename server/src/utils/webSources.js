@@ -93,7 +93,30 @@ function sanitizeWebSources(raw) {
   return { queries, sources, searchEntryPointHtml };
 }
 
+/**
+ * Merge multiple web-sources payloads across rounds of a turn, deduplicating
+ * queries and URLs and keeping the latest non-empty searchEntryPointHtml.
+ * @param {Array<Object|null|undefined>} items
+ * @returns {{ queries: string[], sources: Array<{ title: string, url: string }>, searchEntryPointHtml: string|null }|null}
+ */
+function mergeWebSources(items) {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  const queries = [];
+  const sources = [];
+  let searchEntryPointHtml = null;
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    if (Array.isArray(item.queries)) queries.push(...item.queries);
+    if (Array.isArray(item.sources)) sources.push(...item.sources);
+    if (typeof item.searchEntryPointHtml === 'string' && item.searchEntryPointHtml.trim()) {
+      searchEntryPointHtml = item.searchEntryPointHtml;
+    }
+  }
+  return sanitizeWebSources({ queries, sources, searchEntryPointHtml });
+}
+
 module.exports = {
   sanitizeHttpUrl,
   sanitizeWebSources,
+  mergeWebSources,
 };
