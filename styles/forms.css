@@ -2560,13 +2560,17 @@
     }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 600px) {
     .composer-controls .model-badge {
-        max-width: 110px;
+        max-width: 120px;
+    }
+
+    .tools-toggle {
+        padding: 5px 9px;
     }
 
     .tools-toggle span {
-        display: none; /* icon-only pill on small phones */
+        display: none; /* icon-only sibling pills on narrow screens */
     }
 }
 
@@ -2839,7 +2843,8 @@
 }
 
 .usage-cache,
-.usage-thinking { color: var(--text-secondary); }
+.usage-thinking,
+.usage-searches { color: var(--text-secondary); }
 
 .usage-turn-list {
     list-style: none;

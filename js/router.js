@@ -99,6 +99,57 @@ export function syncToolsToggle() {
     btn.title = `File tools ${on ? 'on' : 'off'} (${source}) — click to turn ${on ? 'off' : 'on'}`;
 }
 
+/**
+ * The persona's base web-search setting (its default for new chats). Stored in
+ * the persona's model_config JSON; absent = off (WS-04).
+ * @param {Object} persona
+ * @returns {boolean}
+ */
+export function personaWebSearchBase(persona) {
+    return persona?.modelConfig?.webSearchEnabled === true;
+}
+
+/**
+ * The active chat's per-conversation web-search override: the saved
+ * conversation value, or the pending choice for a fresh unsaved chat.
+ */
+export function getWebSearchOverride() {
+    const convo = getActiveConversation();
+    return convo ? convo.webSearchEnabled : state.pendingWebSearchOverride;
+}
+
+/**
+ * The EFFECTIVE web-search state for the active chat: conversation override
+ * wins, else persona base, else off. Mirrors server resolveWebSearchEnabled.
+ * @returns {boolean}
+ */
+export function effectiveWebSearchEnabled() {
+    const override = getWebSearchOverride();
+    if (override === true) return true;
+    if (override === false) return false;
+    return personaWebSearchBase(getActivePersona());
+}
+
+/** Whether the effective web-search state comes from a per-chat override. */
+export function webSearchOverrideActive() {
+    const override = getWebSearchOverride();
+    return override === true || override === false;
+}
+
+/**
+ * Reflect the effective web-search state on the composer sibling pill (WS-04).
+ */
+export function syncWebSearchToggle() {
+    const btn = elements.webSearchToggleBtn;
+    if (!btn) return;
+    const on = effectiveWebSearchEnabled();
+    const overridden = webSearchOverrideActive();
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    const source = overridden ? 'this chat' : 'persona default';
+    btn.title = `Web search ${on ? 'on' : 'off'} (${source}) — click to turn ${on ? 'off' : 'on'}`;
+}
+
 /** Keep the persona editor's page title in sync with the active persona's name. */
 export function syncPersonaEditTitle() {
     const title = document.getElementById('personaEditTitle');
@@ -134,8 +185,11 @@ export function syncChatChrome() {
     if (elements.floatingAvatar) {
         elements.floatingAvatar.classList.toggle('hidden', !inChat || !state.settings.showAvatar);
     }
-    // Reflect this chat's effective file-tools state on the composer toggle.
-    if (inChat) syncToolsToggle();
+    // Reflect this chat's effective file-tools & web-search state on the composer toggles.
+    if (inChat) {
+        syncToolsToggle();
+        syncWebSearchToggle();
+    }
     // The files explorer needs a saved conversation to list files for; a fresh
     // unsaved chat has no id yet (CF-01b).
     if (elements.filesExplorerBtn) {

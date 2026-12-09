@@ -1,6 +1,6 @@
 # Web Search — Design & Implementation Plan
 
-> **Status (2026-12-08):** In progress — Stage 1 updated to include OpenAI Responses API native `web_search` (`WS-02b`) alongside Anthropic (`WS-02`) and Gemini + Search Bridge (`WS-03`), plus locked UI (`UIP-10` A+C Hybrid, `S2` Sources list, `C1` Composer sibling pill). `WS-01` shipping now.
+> **Status (2026-12-08):** Stage 1 shipped (`WS-01`…`WS-04`, PRs #276–#280): core plumbing + migration `021_web_search`, Anthropic native `web_search`, OpenAI Responses API native `web_search`, Gemini native `google_search` + automatic Search Bridge, and frontend Persona/Composer C1 toggles + live `UIP-10` progress + persisted Variant S2 `Sources` strip + `<tool_trail>` + Usage count. Live real-key checks owed (see `docs/PROJECT.md` §8). Stage 2 (`WS-05`…`WS-06`: external search key + `fetch_url`) remains planned for later.
 
 Arising from: the 2026-12-01 / 2026-12-05 roadmap & design session.
 

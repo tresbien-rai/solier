@@ -85,6 +85,9 @@ function modelRow(m) {
     const thinking = m.thinkingTokens != null
         ? `<span class="usage-thinking">${formatNumber(m.thinkingTokens)} thinking</span>`
         : '';
+    const searches = m.webSearchRequests > 0
+        ? `<span class="usage-searches">${formatNumber(m.webSearchRequests)} web search${m.webSearchRequests === 1 ? '' : 'es'}</span>`
+        : '';
     // Escaped because the model id is free text from the add-model modal, not
     // a validated identifier. Exploitability is low — a usage row only exists
     // after a provider call succeeded — but escaping is the house convention,
@@ -98,6 +101,7 @@ function modelRow(m) {
                 <span>${count(m.outputTokens, m.outputPartial)} out</span>
                 ${thinking}
                 ${cache}
+                ${searches}
             </div>
         </div>`;
 }
