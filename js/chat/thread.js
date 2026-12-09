@@ -31,6 +31,7 @@ import { showToast } from '../components/toast.js';
 import { ImageStore } from '../util/image-store.js';
 import { FilePanel } from '../file-panel/index.js';
 import { stripExpressionTag, stripPrefillText, splitLeadingExpressionTag } from './expressions.js';
+import { buildToolRunDisclosure } from './tool-progress.js';
 
 /**
  * Generate a title from the first user message
@@ -131,8 +132,15 @@ export function renderStreamingContent() {
     // Dots whenever the LIVE segment is still empty — which is the start of the
     // turn, and equally the wait after each tool card while the model resumes
     // writing (including while a leading or post-tool `[expression:...` tag is
-    // buffered). Already-visible text stays steady if a literal `[` opens mid-reply.
+    // buffered). Suppress dots while a tool step is actively running, since its
+    // live spinner already shows work in progress (UIP-10).
     if (!tail) {
+        const hasRunningTool = (state.streamingToolEvents || []).some(ev => ev && ev.status === 'running');
+        if (hasRunningTool) {
+            bubble.classList.remove('awaiting-first-token');
+            contentDiv.innerHTML = '';
+            return;
+        }
         bubble.classList.add('awaiting-first-token');
         contentDiv.innerHTML = '<div class="typing-indicator"><span></span><span></span><span></span></div>';
         return;
@@ -216,7 +224,7 @@ export function paintStreamingBubble() {
     renderMessageBody(messageDiv, display, (state.streamingToolEvents || []).map(ev => toolEventToAttachment({
         ...ev,
         textOffset: Number.isInteger(ev.rawOffset) ? displayOffsetFor(ev.rawOffset) : undefined,
-    })));
+    })), { isStreaming: true });
     elements.messagesContainer.appendChild(messageDiv);
 
     renderStreamingContent();
@@ -288,7 +296,7 @@ export function renderChatThread() {
  * @param {Array} attachments
  * @returns {HTMLElement} the LAST `.message-content` — what a live stream writes into
  */
-export function renderMessageBody(messageDiv, displayText, attachments) {
+export function renderMessageBody(messageDiv, displayText, attachments, { isStreaming = false } = {}) {
     const list = Array.isArray(attachments) ? attachments : [];
     const text = displayText || '';
     const at = (a) => Math.max(0, Math.min(text.length, a.textOffset));
@@ -301,7 +309,7 @@ export function renderMessageBody(messageDiv, displayText, attachments) {
     if (above.length > 0) {
         const attachDiv = document.createElement('div');
         attachDiv.className = 'message-attachments';
-        renderMessageAttachments(above, attachDiv);
+        renderMessageAttachments(above, attachDiv, { openToolRuns: isStreaming });
         messageDiv.appendChild(attachDiv);
     }
 
@@ -331,7 +339,8 @@ export function renderMessageBody(messageDiv, displayText, attachments) {
 
         const attachDiv = document.createElement('div');
         attachDiv.className = 'message-attachments inline';
-        renderMessageAttachments(group, attachDiv);
+        if (isStreaming) attachDiv.dataset.liveOffset = String(offset);
+        renderMessageAttachments(group, attachDiv, { openToolRuns: isStreaming });
         messageDiv.appendChild(attachDiv);
     }
 
@@ -523,11 +532,17 @@ export function toolEventToAttachment(ev) {
     // move_file's target scope, read by the history trail (TT-01). A successful
     // move returns a download url, so it lands in the card branch below.
     const dest = typeof ev.destination === 'string' ? { destination: ev.destination } : {};
+    const extras = {
+        ...(typeof ev.query === 'string' && ev.query ? { query: ev.query } : {}),
+        ...(typeof ev.meta === 'string' && ev.meta ? { meta: ev.meta } : {}),
+        ...(Number.isInteger(ev.resultCount) ? { resultCount: ev.resultCount } : {}),
+        ...(ev.status === 'running' ? { status: 'running' } : {}),
+    };
 
     // A download url on a successful event IS the "produced a file" signal —
     // read/list tools never carry one, and any future file-producing tool
     // gets a card without touching this list. The tool name is only a label.
-    if (ev.ok === true && ev.url) {
+    if (ev.status !== 'running' && ev.ok === true && ev.url) {
         return {
             type: 'created_file',
             tool: ev.tool,
@@ -537,10 +552,11 @@ export function toolEventToAttachment(ev) {
             sizeBytes: ev.sizeBytes || 0,
             overwritten: !!ev.overwritten,
             ...dest,
+            ...extras,
             ...pos,
         };
     }
-    return { type: 'tool_event', tool: ev.tool, filename: ev.filename || null, ok: ev.ok !== false, ...dest, ...pos };
+    return { type: 'tool_event', tool: ev.tool, filename: ev.filename || null, ok: ev.ok !== false, ...dest, ...extras, ...pos };
 }
 
 /**
@@ -624,20 +640,36 @@ export function buildToolChip(att) {
     return chip;
 }
 
-export function renderMessageAttachments(attachments, containerDiv) {
+export function renderMessageAttachments(attachments, containerDiv, { openToolRuns = false } = {}) {
     if (!attachments || attachments.length === 0) return;
 
-    attachments.forEach(att => {
-        // Track A tool artifacts: a created-file download card or an action chip.
+    // Group tool steps (`tool_event` + `created_file`) into one quiet A+C
+    // disclosure (UIP-10), while keeping clickable created-file cards visible
+    // directly beneath the disclosure so files are never hidden when collapsed.
+    const toolSteps = [];
+    const createdFiles = [];
+    const others = [];
+    for (const att of attachments) {
+        if (!att) continue;
         if (att.type === 'created_file') {
-            containerDiv.appendChild(buildCreatedFileCard(att));
-            return;
+            toolSteps.push(att);
+            createdFiles.push(att);
+        } else if (att.type === 'tool_event') {
+            toolSteps.push(att);
+        } else {
+            others.push(att);
         }
-        if (att.type === 'tool_event') {
-            containerDiv.appendChild(buildToolChip(att));
-            return;
-        }
+    }
 
+    if (toolSteps.length > 0) {
+        const shouldOpen = openToolRuns || toolSteps.some(s => s.status === 'running');
+        containerDiv.appendChild(buildToolRunDisclosure(toolSteps, { open: shouldOpen }));
+    }
+    for (const att of createdFiles) {
+        containerDiv.appendChild(buildCreatedFileCard(att));
+    }
+
+    others.forEach(att => {
         const attEl = document.createElement('div');
         attEl.className = 'message-attachment';
 

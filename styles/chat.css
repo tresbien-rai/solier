@@ -1095,6 +1095,7 @@
 
    align-items: flex-start so each card is as wide as it needs to be rather
    than stretching to the message width. */
+.message-attachments:has(> .tool-run),
 .message-attachments.inline {
     flex-direction: column;
     align-items: flex-start;
@@ -1232,8 +1233,231 @@
     cursor: pointer;
 }
 
-/* Track A: compact chip for a tool action (read/list, or a failure). Rendered
-   in the message-attachments row alongside any created-file cards. */
+/* ===== Live Tool-Run Progress Disclosure (UIP-10 — A+C Hybrid) =====
+   Quiet borderless inline <details> with a left hairline when expanded, live
+   spinner + step counter while running, and compact icon category badges (or
+   exact single-step verb + target) when auto-collapsed. */
+.tool-run {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    margin: 2px 0;
+}
+
+.tool-run-summary {
+    list-style: none;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px 3px 2px;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+    max-width: 100%;
+    transition: color 0.15s, background-color 0.15s;
+}
+
+.tool-run-summary::-webkit-details-marker {
+    display: none;
+}
+
+.tool-run-summary:hover {
+    color: var(--text-primary);
+    background: var(--surface-tint);
+}
+
+.tool-run-chev {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+    color: var(--text-muted);
+    transition: transform 0.18s ease;
+}
+
+.tool-run[open] > .tool-run-summary .tool-run-chev {
+    transform: rotate(90deg);
+}
+
+.tool-run-spinner {
+    width: 12px;
+    height: 12px;
+    border: 1.8px solid color-mix(in srgb, var(--accent) 26%, transparent);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    flex-shrink: 0;
+    animation: toolRunSpin 0.75s linear infinite;
+}
+
+@keyframes toolRunSpin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tool-run-spinner {
+        animation: none;
+        border-color: var(--accent);
+    }
+}
+
+.tool-run-live-label {
+    color: var(--text-primary);
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: min(460px, calc(100vw - 110px));
+}
+
+.tool-run-live-count {
+    font-family: var(--font-mono);
+    font-size-adjust: none;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--accent);
+    flex-shrink: 0;
+}
+
+.tool-run-cat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.tool-run-cat-chip > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tool-run-cat-chip > svg {
+    flex-shrink: 0;
+    color: var(--text-muted);
+}
+
+.tool-run-summary:hover .tool-run-cat-chip {
+    color: var(--text-primary);
+}
+
+.tool-run-cat-chip.is-error {
+    color: var(--error);
+}
+
+.tool-run-cat-sep {
+    color: var(--border-color);
+    flex-shrink: 0;
+}
+
+/* Smooth disclosure expansion using native ::details-content (modern-web-guidance `accordion`) */
+.tool-run::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+}
+
+.tool-run:not([open])::details-content {
+    block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .tool-run::details-content {
+        transition: block-size 0.2s ease, content-visibility 0.2s ease allow-discrete;
+    }
+}
+
+.tool-run-body {
+    margin: 5px 0 4px 6px;
+    padding: 2px 6px 2px 12px;
+    border-left: 1.5px solid var(--border-color);
+    max-height: 220px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.tool-run-body::-webkit-scrollbar {
+    width: 6px;
+}
+
+.tool-run-body::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.tool-run-body::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: var(--radius-full);
+}
+
+.tool-run-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    min-width: 0;
+}
+
+.tool-run-icon {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.tool-run-icon.ok {
+    color: var(--success);
+}
+
+.tool-run-icon.err {
+    color: var(--error);
+}
+
+.tool-run-verb {
+    color: var(--text-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.tool-run-target {
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.tool-run-target.mono {
+    font-family: var(--font-mono);
+    font-size-adjust: none;
+    font-size: 11.5px;
+}
+
+.tool-run-meta {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.tool-run-meta.err {
+    color: var(--error);
+}
+
+/* Legacy Track A chip style kept for any standalone buildToolChip callers */
 .tool-chip {
     flex-shrink: 0;
     display: inline-flex;

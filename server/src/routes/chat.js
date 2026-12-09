@@ -617,8 +617,11 @@ function resolveAdvertisedTools(toolsEnabled, scratchpadEnabled) {
  *   (NO prefill — skipped when tools are on, decision 5)
  * @param {Object} opts.toolContext - { userId, workspace, project, conversationId }
  * @param {AbortSignal} [opts.signal]
+ * @param {(event: Object) => void} [opts.onToolStart] - Called right before each
+ *   tool executes, with { callId, tool, filename?, destination?, query? } so the
+ *   client can display live running progress (UIP-10).
  * @param {(event: Object) => void} [opts.onEvent] - Called after each tool
- *   executes, with { tool, filename?, ok } (compact — no file contents)
+ *   executes, with { callId, tool, filename?, ok } (compact — no file contents)
  * @param {(payload: Object) => void} [opts.onDelta] - When given AND the
  *   provider implements `streamRaw`, every round streams: text deltas are
  *   forwarded in the provider's own SSE shape as the model produces them,
@@ -628,7 +631,7 @@ function resolveAdvertisedTools(toolsEnabled, scratchpadEnabled) {
  *   streamed?: boolean }>} `streamed` tells the caller the text has already
  *   gone to the client, so it must not be sent again as a final chunk.
  */
-async function runToolLoop({ providerModule, provider, apiKey, params, toolContext, signal, onEvent = () => {}, onDelta = null }) {
+async function runToolLoop({ providerModule, provider, apiKey, params, toolContext, signal, onToolStart = () => {}, onEvent = () => {}, onDelta = null }) {
   const messages = [...params.messages];
   const toolEvents = [];
   const streaming = Boolean(onDelta && typeof providerModule.streamRaw === 'function');
@@ -738,6 +741,18 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
 
     const results = [];
     for (const call of extraction.calls) {
+      const callId = (typeof call.id === 'string' && call.id) ? call.id : `call_${iteration}_${results.length}`;
+      const callMeta = {
+        callId,
+        tool: call.name,
+        ...(typeof call.input?.filename === 'string' ? { filename: call.input.filename } : {}),
+        // move_file's target scope, so the history trail can say where the
+        // file went (TT-01, docs/design/TOOL_TRAIL_DESIGN.md).
+        ...(typeof call.input?.destination === 'string' ? { destination: call.input.destination } : {}),
+        ...(typeof call.input?.query === 'string' ? { query: call.input.query } : {}),
+      };
+      onToolStart(callMeta);
+
       let result;
       try {
         result = await executeToolCall(call, toolContext);
@@ -750,11 +765,7 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
       results.push(result);
 
       const event = {
-        tool: call.name,
-        ...(typeof call.input?.filename === 'string' ? { filename: call.input.filename } : {}),
-        // move_file's target scope, so the history trail can say where the
-        // file went (TT-01, docs/design/TOOL_TRAIL_DESIGN.md).
-        ...(typeof call.input?.destination === 'string' ? { destination: call.input.destination } : {}),
+        ...callMeta,
         ok: !result.isError,
         // Executors may attach display extras (e.g. a download URL, P2-03).
         ...(result.display || {}),
@@ -961,6 +972,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
         params: loopParams,
         toolContext,
         signal: abortController.signal,
+        onToolStart: (ev) => writeEvent('tool-start', { type: 'tool_start', ...ev }),
         onEvent: (ev) => writeEvent('tool-activity', { type: 'tool_activity', ...ev }),
         // Text deltas ride the same channel in the provider's own SSE shape,
         // so the client parses them exactly as it does a plain streamed turn.

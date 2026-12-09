@@ -36,10 +36,12 @@ import { displayError } from '../components/errors.js';
 import {
     appendMessage, persistMessage, showTypingIndicator, hideTypingIndicator,
     toolEventToAttachment, truncateMessagesFrom,
-    renderMessageAttachments, streamingBubble, paintStreamingBubble,
+    renderMessageAttachments, buildCreatedFileCard, displayOffsetFor,
+    streamingBubble, paintStreamingBubble,
     renderStreamingContent, threadIsVisible, renderChatThread, streamingDisplayText,
     renderMessageBody,
 } from './thread.js';
+import { buildToolRunDisclosure, updateToolRunDisclosure } from './tool-progress.js';
 import {
     detectDeclaredExpression, setExpression, settleGeneratingExpression,
     stripExpressionTag, stripPrefillText, } from './expressions.js';
@@ -272,36 +274,75 @@ export async function sendMessageFromText(text, attachments = []) {
 }
 
 /**
- * Append a live tool-activity chip/card to the in-progress streaming message
- * (converted to the same attachment shape used at reload, so live and reload
- * render identically). `convoId` is the conversation the stream was started
- * in, so the file panel ignores events from a chat the user has left.
+ * Update (or create once) the live A+C Hybrid tool-run disclosure for the
+ * cluster of tool events sharing `rawOffset`, mutating DOM rows in place so
+ * streaming progress never flickers or bounces scrollbars (UIP-10).
+ */
+function syncLiveToolCluster(rawOffset, createdFileAtt = null) {
+    const bubble = streamingBubble();
+    if (!bubble) return;
+
+    const dispOffset = displayOffsetFor(rawOffset);
+    const clusterKey = String(dispOffset);
+    const clusterSteps = (state.streamingToolEvents || [])
+        .filter(ev => displayOffsetFor(ev.rawOffset || 0) === dispOffset)
+        .map(ev => toolEventToAttachment(ev));
+    if (clusterSteps.length === 0) return;
+
+    let area = bubble.querySelector(`.message-attachments.inline[data-live-offset="${clusterKey}"]`);
+    if (area) {
+        const details = area.querySelector(':scope > details.tool-run');
+        if (details) {
+            updateToolRunDisclosure(details, clusterSteps);
+        } else {
+            area.prepend(buildToolRunDisclosure(clusterSteps, { open: true }));
+        }
+    } else {
+        area = document.createElement('div');
+        area.className = 'message-attachments inline';
+        area.dataset.liveOffset = clusterKey;
+        area.appendChild(buildToolRunDisclosure(clusterSteps, { open: true }));
+
+        const segments = bubble.querySelectorAll('.message-content');
+        const lastSeg = segments[segments.length - 1];
+        const lastHasText = lastSeg && !lastSeg.querySelector('.typing-indicator') && lastSeg.textContent.trim().length > 0;
+        if (lastSeg && !lastHasText) {
+            bubble.insertBefore(area, lastSeg);
+        } else {
+            bubble.appendChild(area);
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'message-content';
+            bubble.appendChild(contentDiv);
+        }
+    }
+
+    if (createdFileAtt) {
+        area.appendChild(buildCreatedFileCard(createdFileAtt));
+    }
+    renderStreamingContent();
+    scrollToBottomIfPinned();
+}
+
+/**
+ * Record an in-flight tool call (`tool_start`) and paint it live inside the
+ * streaming bubble's `.tool-run` disclosure (UIP-10).
+ */
+export function renderLiveToolStart(payload) {
+    syncLiveToolCluster(payload.rawOffset || 0, null);
+}
+
+/**
+ * Update a live tool-activity entry on completion (or append one when no prior
+ * `tool_start` fired), attaching any clickable file card outside the disclosure
+ * and notifying the File Panel. `convoId` is pinned to the stream's conversation.
  */
 export function renderLiveToolActivity(payload, convoId) {
-    const bubble = streamingBubble();
     const att = toolEventToAttachment(payload);
-    if (bubble) {
-        // Close the current text segment and open a fresh one below the card, so
-        // the reply keeps growing UNDER the tool it just ran rather than the card
-        // sitting above everything. `payload.textOffset` was recorded when the
-        // event arrived, so a reload renders the same order (renderMessageBody).
-        const area = document.createElement('div');
-        area.className = 'message-attachments inline';
-        renderMessageAttachments([att], area);
-        bubble.appendChild(area);
-
-        const contentDiv = document.createElement('div');
-        contentDiv.className = 'message-content';
-        bubble.appendChild(contentDiv);
-        // The fresh segment is empty, so the turn is "waiting" again: let
-        // renderStreamingContent put the dots back until the model resumes.
-        renderStreamingContent();
-    }
+    syncLiveToolCluster(payload.rawOffset || 0, att.type === 'created_file' ? att : null);
     FilePanel.notifyActivity(att, convoId);
-    // Scratchpad writes carry a `scratchpad` marker (no url → a plain chip):
+    // Scratchpad writes carry a `scratchpad` marker (no url → a plain step):
     // refresh the pad if it's open so the user sees the model's edit live.
     if (payload && payload.scratchpad) FilePanel.refreshScratchpadFromActivity(convoId);
-    scrollToBottomIfPinned();
 }
 
 // ===== API Communication =====
@@ -608,21 +649,52 @@ export async function callAPIStreaming(userMessage, attachments = []) {
         let payload;
         try { payload = JSON.parse(ev.data); } catch { return; }
 
-        // Track A tool loop (tools-on turns run non-streaming server-side and
-        // deliver activity as synthetic events, then the final answer as one
-        // provider-native chunk handled below): render a chip per tool as it
-        // runs; the done event's list is authoritative but matches what we
-        // already collected, so finalize persists state.streamingToolEvents.
+        // Live tool-start signal (UIP-10): render an active spinning step right
+        // before the tool executes so the user sees what is happening in real time.
+        if (payload.type === 'tool_start') {
+            const rawOffset = (state.streamingAccumulator || '').length;
+            const entry = { ...payload, status: 'running', rawOffset };
+            const existingIdx = payload.callId
+                ? state.streamingToolEvents.findIndex(e => e.callId === payload.callId)
+                : -1;
+            if (existingIdx !== -1) {
+                state.streamingToolEvents[existingIdx] = {
+                    ...state.streamingToolEvents[existingIdx],
+                    ...entry,
+                    rawOffset: state.streamingToolEvents[existingIdx].rawOffset,
+                };
+                renderLiveToolStart(state.streamingToolEvents[existingIdx]);
+            } else {
+                state.streamingToolEvents.push(entry);
+                renderLiveToolStart(entry);
+            }
+            return;
+        }
+
+        // Track A tool loop completion: update the matching running step in place
+        // (preserving its original rawOffset) or append if no tool_start preceded it.
         if (payload.type === 'tool_activity') {
-            // Stamp WHERE in the reply this tool ran. Capturing it live is the
-            // only chance — nothing about the finished text says when a tool
-            // fired. Recorded against the RAW accumulator, which is unambiguous;
-            // the live view and the stored message clean that text differently
-            // (a leading tag vs all tags plus a trim), so each converts this one
-            // offset into its own coordinates rather than sharing a guess.
-            payload.rawOffset = (state.streamingAccumulator || '').length;
-            state.streamingToolEvents.push(payload);
-            renderLiveToolActivity(payload, convoId);
+            const matchIdx = payload.callId
+                ? state.streamingToolEvents.findIndex(e => e.callId === payload.callId)
+                : state.streamingToolEvents.findIndex(e => e.status === 'running' && e.tool === payload.tool);
+            let completed;
+            if (matchIdx !== -1) {
+                completed = {
+                    ...state.streamingToolEvents[matchIdx],
+                    ...payload,
+                    status: 'done',
+                    rawOffset: state.streamingToolEvents[matchIdx].rawOffset,
+                };
+                state.streamingToolEvents[matchIdx] = completed;
+            } else {
+                completed = {
+                    ...payload,
+                    status: 'done',
+                    rawOffset: (state.streamingAccumulator || '').length,
+                };
+                state.streamingToolEvents.push(completed);
+            }
+            renderLiveToolActivity(completed, convoId);
             return;
         }
         if (payload.type === 'tool_loop_done') {
@@ -791,10 +863,12 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
     // created-file cards) first, then any Gemini-generated images. Tool events
     // become persistable entries so they survive a reload — carrying their
     // position, which is what makes a reload reproduce the live order.
-    const toolAttachments = (state.streamingToolEvents || []).map(ev => toolEventToAttachment({
-        ...ev,
-        textOffset: Number.isInteger(ev.rawOffset) ? storedOffsetFor(ev.rawOffset) : undefined,
-    }));
+    const toolAttachments = (state.streamingToolEvents || [])
+        .filter(ev => ev && ev.status !== 'running')
+        .map(ev => toolEventToAttachment({
+            ...ev,
+            textOffset: Number.isInteger(ev.rawOffset) ? storedOffsetFor(ev.rawOffset) : undefined,
+        }));
     const imageAttachments = await storeGeneratedImages(generatedImages);
     const attachments = [...toolAttachments, ...imageAttachments];
 

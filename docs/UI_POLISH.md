@@ -336,9 +336,11 @@ Redesigned `#settingsView` across all four tabs (`Appearance`, `Files`, `Advance
 
 ## UIP-10 — Live activity chips & tool-run progress polish
 
-**Status:** open (raised 2026-12-05).
+**Status:** shipped (2026-12-08; A+C Hybrid Quiet Disclosure Thread with Category Badges locked from interactive prototype). Raised 2026-12-05.
 
-While a model is running tools (file reads/edits, scratchpad updates, and upcoming web searches or sub-agent consults), the current activity chips are minimal and easy to miss. Refine and polish the live tool-run UI — mirroring what modern AI dev harnesses show while waiting on a response — so the user gets clear, calm, step-by-step feedback on what is happening in real time (active step spinner/pulse, clear tool labels & targets, collapsible completed steps, and clean phone-width wrapping). Prototype before building (per `CLAUDE.md`).
+Replaced the flat per-tool completion chips with a calm, borderless `<details class="tool-run">` disclosure (`js/chat/tool-progress.js`, `js/chat/thread.js`, `js/chat/send.js`, `styles/chat.css`, `server/src/routes/chat.js`):
+- **Real-time `tool_start` + `tool_activity` events:** `runToolLoop` emits `tool_start` right before each tool executes (with matching `callId`, `tool`, `filename`/`destination`/`query`) and updates the disclosure **in place** when `tool_activity` completes — zero DOM rebuild flicker and suppressed bottom typing dots while a tool spinner is active.
+- **A+C Hybrid auto-collapse summary:** Stays open with a delicate left hairline while running (scrollable with themed slim scrollbars above `220px` for long chains) and auto-collapses when finished into an exact single-step action (`Read notes.md`, `Listed files`, `Searched "…"`) or compact icon-prefixed category counts (`2 searches · 4 file ops · Scratchpad`, plus error counts). Clickable created-file cards remain visible directly beneath the disclosure so files are never hidden.
 
 ---
 
