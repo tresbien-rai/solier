@@ -136,12 +136,16 @@ export const state = {
     // seen so far, which finalizeStreamingMessage turns into the message's
     // persisted chip/card attachments.
     streamingToolEvents: [],
+    // Grounded web search sources for the in-flight turn (WS-04).
+    streamingSources: null,
     // Attachment state
     pendingAttachments: [], // Array of { id, file, previewUrl, type, mimeType, fileName, fileSize }
     // The per-chat file-tools choice made on a chat that does not exist yet
     // (the composer toggle flipped before the first send). createConversation
     // applies and clears it. undefined = no pending choice; true/false = forced.
     pendingToolsOverride: undefined,
+    // Same idea for per-chat Web Search (WS-04).
+    pendingWebSearchOverride: undefined,
     // Same idea for the prompt preset (AP-04): a preset id, the 'none'
     // sentinel, or null chosen before the chat existed. undefined = no choice.
     pendingPresetId: undefined

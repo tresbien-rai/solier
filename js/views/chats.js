@@ -57,6 +57,7 @@ export async function createConversation(title = 'New Chat', container = null) {
         projectId: created.projectId,
         workspaceId: created.workspaceId,
         toolsEnabled: created.toolsEnabled ?? null,
+        webSearchEnabled: created.webSearchEnabled ?? null,
         scratchpadEnabled: created.scratchpadEnabled ?? null,
         presetId: created.presetId ?? null,
         createdAt: created.createdAt,
@@ -81,6 +82,18 @@ export async function createConversation(title = 'New Chat', container = null) {
             await API.conversations.update(created.id, { toolsEnabled: override });
         } catch (err) {
             console.error('Failed to persist pending tools override:', err);
+        }
+    }
+
+    // Same for per-chat Web Search chosen before the chat existed (WS-04).
+    if (state.pendingWebSearchOverride != null) {
+        const override = state.pendingWebSearchOverride;
+        state.pendingWebSearchOverride = undefined;
+        state.conversations[created.id].webSearchEnabled = override;
+        try {
+            await API.conversations.update(created.id, { webSearchEnabled: override });
+        } catch (err) {
+            console.error('Failed to persist pending web-search override:', err);
         }
     }
 

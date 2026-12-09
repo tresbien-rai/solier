@@ -99,9 +99,15 @@ How we work (branches, verification, merging, wrap-up) lives in
 > `Reset defaults` / `Use this model` pill consistency, and accessible `popover="hint"` +
 > `interestfor` toggletips on `Main`/`Aux` role chips), Profile `Basic details` follow-up
 > (`#273`: optional `Full name`, split `Location` + IANA `Time zone` dropdown with `Use device`
-> and server-side IANA validation, and privacy-first copy), and designed **Time & Location
+> and server-side IANA validation, and privacy-first copy), designed **Time & Location
 > Awareness** (`docs/design/TIME_LOCATION_AWARENESS_DESIGN.md`, `TL-01`…`TL-04`) alongside
-> expanded **Multilingual UI (i18n)** horizon notes.
+> expanded **Multilingual UI (i18n)** horizon notes (`#274`), shipped **`UIP-10`** (`#275`:
+> A+C Hybrid Quiet Disclosure Thread live tool-run progress + `tool-start` SSE streaming),
+> and shipped **Web Search Stage 1** (`WS-01`…`WS-04`, `#276–#280`: migration `021_web_search`,
+> Anthropic native `web_search`, OpenAI Responses API native `web_search`, Gemini native
+> `google_search` + automatic Search Bridge alongside custom tools, Persona + Composer C1
+> sibling pill toggles, Variant S2 collapsible `Sources` strip + sandboxed Gemini
+> `searchEntryPoint`, `<tool_trail>` web search entries, and Usage Breakdown search counts).
 
 ---
 
@@ -354,7 +360,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Defaults v2 (Soli starter, unset model, v2 prompt & Workbench editor) | 🟡 (live send check owed) | DF-01…04, #246–#249 | `DEFAULTS_V2_DESIGN.md` |
 | Persona traits (ready-made, combinable, customisable) | ✅ (PT-06/07 later) | PT-01…05, #222–#226, #251 | `PERSONA_TRAITS_DESIGN.md`, `PERSONA_TRAITS_LIBRARY.md` |
 | Persona Profile section (optional appearance/age/gender/language) | ✅ | migration 018, #252 | — |
-| Web search (Stage 1 native + Gemini bridge; Stage 2 external key) | 📐 | WS-01…06 | `WEB_SEARCH_DESIGN.md` |
+| Web search (Stage 1 native Anthropic/OpenAI/Gemini + Gemini Search Bridge; Stage 2 external key planned) | 🟡 (Stage 1 shipped, live checks owed; Stage 2 📐) | WS-01…04 (#276–#280); WS-05…06 later | `WEB_SEARCH_DESIGN.md` |
 | Multimodal capabilities (PDFs, video/YT, image gen + vision QC, audio/TTS) | 📐 | MM-01…06 | `MULTIMODAL_DESIGN.md` |
 | Persona-powered sub-agents (opt-in helpers, parallel consults, `@mention`) | 📐 | SA-01…05 | `SUBAGENTS_DESIGN.md` |
 | OpenAI provider (Responses API, full parity + model controls) | ✅ live-verified | OA-01…04, #261–#265 | `OPENAI_PROVIDER_DESIGN.md` |
@@ -377,17 +383,11 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
    and Defaults v2 / expression streaming (`#243`, `#246–#249`) on a real phone
    and with real provider keys (checklist in §8). PT-06 (bundles) and PT-07
    (user-saved traits) stay parked unless living with traits asks for them.
-3. **Web search** (`docs/design/WEB_SEARCH_DESIGN.md`, `WS-01`…`WS-06`):
-   two-stage BYOK approach matching Solier's customisability.
-   - *Stage 1 (`WS-01`…`WS-04`):* Provider-native search first (Anthropic `web_search`
-     alongside custom tools; Gemini `google_search` directly when custom tools are off,
-     and automatic Search Bridge via an inner Gemini call when File Tools/Scratchpad are
-     on), `chat → persona → off` toggle, collapsible `Sources (N)` strip, `<tool_trail>`
-     logging, and search count tracking.
-   - *Stage 2 (`WS-05`…`WS-06`):* Optional external search key (Brave/Tavily) + `fetch_url`
-     for users who prefer it or for providers/local LLMs without native search.
-   *(Pairs nicely with `UIP-10` in `docs/UI_POLISH.md`: refining live activity chips /
-   tool-run progress UI to mirror modern AI dev harnesses while waiting on a response.)*
+3. **Web search — Stage 2** (`docs/design/WEB_SEARCH_DESIGN.md`, `WS-05`…`WS-06`):
+   Stage 1 (`WS-01`…`WS-04`, provider-native Anthropic + OpenAI + Gemini/Search Bridge,
+   C1 composer pill, S2 collapsible sources strip, `<tool_trail>`, and Usage search counts)
+   is shipped alongside `UIP-10`. Stage 2 adds an optional external search key (Brave/Tavily)
+   + `fetch_url` for users who prefer it or for providers/local LLMs without native search.
 4. **Multimodal capabilities (model-capability-aware)** (`docs/design/MULTIMODAL_DESIGN.md`,
    `MM-01`…`MM-06`): tag models in the catalog with supported capabilities (`MM-01`), then:
    - `MM-02`: Native **PDFs** (chat attachments + working files on Claude & Gemini — subsumes `CF-02b`).
@@ -451,6 +451,11 @@ server log and against Drive, not just from the model's reply:
 - [ ] **Gemini 3.5+ trimmed body** (#217): one real send on `gemini-3.8-flash` (and `gemini-4-argon` if keyed) with tools off and thinking on Model default, then on Level; expect a normal reply. The body only lost fields, so low risk.
 - [ ] **UI polish visual pass on a real phone** (UIP-03…09, #233–#235, #237–#239, #245): rail drawer & `Recent` chats list, contextual chat top bar + composer `Usage:` footer, Persona Editor 3-tab strip + Phone Strip A + Fixed-model picker, Persona card `Chat`/`Edit` actions + Workspace/Project auto-save, the 8 colour themes (`Parchment` default + tactile shadows), the all-chats home-grouped Chats page, and the redesigned Settings menu + font-switching stability. Verified in headless Chromium at `1280×900` and `390×844` so far.
 - [ ] **Defaults v2 & expression streaming live send check** (#243, #246–#249): real-key multi-round tool turn exercising the DF-02 XML prompt skeleton, `<capabilities>` tool/scratchpad gating, `<current_context>` prepending, friendly tool chips, and zero mid-stream `[expression: ...]` leakage; plus opt-in aux-model expressions (Option B) confirming Prompt Preview excludes `Avatar Expressions`, `generating` holds until the aux pick lands, and aux usage records cleanly.
+- [ ] **Web Search Stage 1 real-key live checks** (`WS-01`…`WS-04`, #276–#280):
+  1. Anthropic with Web Search ON + File Tools ON (live `UIP-10` search step + file tool in same turn, S2 `Sources` persisted across reload, `webSearchRequests` in Usage modal).
+  2. OpenAI Responses API with Web Search ON (live `web_search_call` progress, `action.sources` + `url_citation` in S2 `Sources`, `webSearchRequests` count).
+  3. Gemini with Web Search ON + File Tools OFF (native `google_search`, S2 `Sources` + sandboxed Google `searchEntryPoint` chip) and with File Tools ON (automatic Search Bridge alongside custom tools).
+  4. Multi-turn follow-up verifying `<tool_trail>` prevents redundant re-searches.
 
 ### Deferred on purpose
 - **CF-02b** — PDFs as working files.

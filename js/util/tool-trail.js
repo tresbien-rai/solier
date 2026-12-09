@@ -29,6 +29,14 @@ function clean(s) {
 
 function describe(att) {
     let entry = clean(att.tool || 'tool');
+    if (att.tool === 'web_search') {
+        if (att.query) entry += ` "${clean(att.query)}"`;
+        if (Number.isInteger(att.resultCount)) {
+            entry += ` (${att.resultCount} source${att.resultCount === 1 ? '' : 's'})`;
+        }
+        if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
+        return entry;
+    }
     const target = att.type === 'created_file' ? att.fileName : att.filename;
     if (target) entry += ` ${clean(target)}`;
     if (att.destination) entry += ` → ${clean(att.destination)}`;

@@ -167,7 +167,9 @@ export const elements = {
     composerModelButton: document.getElementById('composerModelButton'),
     composerModelName: document.getElementById('composerModelName'),
     toolsToggleBtn: document.getElementById('toolsToggleBtn'),
+    webSearchToggleBtn: document.getElementById('webSearchToggleBtn'),
     personaToolsBase: document.getElementById('personaToolsBase'),
+    personaWebSearchBase: document.getElementById('personaWebSearchBase'),
     personaProfileEnabled: document.getElementById('personaProfileEnabled'),
     personaSectionFields: document.getElementById('personaSectionFields'),
     

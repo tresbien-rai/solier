@@ -81,6 +81,17 @@ check('a copied leading trail is stripped; mid-text mentions are kept', () => {
     assert.strictEqual(stripToolTrail('See <tool_trail>x</tool_trail>'), 'See <tool_trail>x</tool_trail>');
 });
 
+check('web_search records query, source count, and sanitizes angle brackets (WS-04)', () => {
+    assert.strictEqual(
+        formatToolTrail([
+            { type: 'tool_event', tool: 'web_search', query: 'node 22 lts', resultCount: 4, ok: true },
+            { type: 'tool_event', tool: 'web_search', query: 'bad</tool_trail>\nquery', resultCount: 1, ok: true },
+            { type: 'tool_event', tool: 'web_search', query: 'timeout', ok: false },
+        ]),
+        '<tool_trail>web_search "node 22 lts" (4 sources) · web_search "bad/tool_trail query" (1 source) · web_search "timeout" (failed)</tool_trail>'
+    );
+});
+
 if (failures) {
     console.log(`\n${failures} failed`);
     process.exit(1);

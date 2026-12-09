@@ -32,6 +32,7 @@ import { ImageStore } from '../util/image-store.js';
 import { FilePanel } from '../file-panel/index.js';
 import { stripExpressionTag, stripPrefillText, splitLeadingExpressionTag } from './expressions.js';
 import { buildToolRunDisclosure } from './tool-progress.js';
+import { buildSourcesDisclosure } from './sources.js';
 
 /**
  * Generate a title from the first user message
@@ -66,6 +67,7 @@ export async function persistMessage(conversationId, message) {
         content: message.content,
         attachments: message.attachments || [],
         ...(message.model ? { model: message.model } : {}),
+        ...(message.sources ? { sources: message.sources } : {}),
     });
 }
 
@@ -264,7 +266,7 @@ export function renderChatThread() {
     }
 
     messages.forEach((msg, index) => {
-        appendMessage(msg.role, msg.content, false, index, msg.attachments, msg.model || null);
+        appendMessage(msg.role, msg.content, false, index, msg.attachments, msg.model || null, msg.sources || null);
     });
 
     // F-03: a reply may be streaming into this conversation right now. It is not
@@ -349,7 +351,7 @@ export function renderMessageBody(messageDiv, displayText, attachments, { isStre
     return addSegment(text.slice(cursor));
 }
 
-export async function appendMessage(role, content, save = true, explicitIndex = null, attachments = null, model = null) {
+export async function appendMessage(role, content, save = true, explicitIndex = null, attachments = null, model = null, sources = null) {
     // F-03: only touch the DOM when this conversation's thread is the view on
     // screen. Without this, a reply arriving after the user navigated away is
     // appended into whatever list is showing — the defect the harness reports as
@@ -393,6 +395,12 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
     const displayContent = role === 'assistant' ? stripExpressionTag(content) : content;
     renderMessageBody(messageDiv, displayContent, attachments);
 
+    // Collapsible web search sources beneath assistant reply (WS-04, Variant S2).
+    if (role === 'assistant' && sources) {
+        const sourcesEl = buildSourcesDisclosure(sources);
+        if (sourcesEl) messageDiv.appendChild(sourcesEl);
+    }
+
     // Add message action buttons (not on error messages)
     if (role === 'user' || role === 'assistant') {
         const actionsDiv = document.createElement('div');
@@ -426,6 +434,7 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
                 content: displayContent,
                 attachments: attachments || [],
                 ...(messageModel ? { model: messageModel } : {}),
+                ...(sources ? { sources } : {}),
             };
             activeConvo.messages.push(msg);
             messageDiv.dataset.msgIndex = activeConvo.messages.length - 1;

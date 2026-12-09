@@ -42,6 +42,7 @@ import {
     renderMessageBody,
 } from './thread.js';
 import { buildToolRunDisclosure, updateToolRunDisclosure } from './tool-progress.js';
+import { buildSourcesDisclosure } from './sources.js';
 import {
     detectDeclaredExpression, setExpression, settleGeneratingExpression,
     stripExpressionTag, stripPrefillText, } from './expressions.js';
@@ -233,7 +234,7 @@ export async function sendMessageFromText(text, attachments = []) {
                 // including on abort, since API.chat.stream swallows
                 // AbortError and lets us finalize with the accumulator-so-far.
                 response = await callAPIStreaming(text, attachments);
-                await finalizeStreamingMessage(response.text || '', response.generatedImages || [], targetConvoId);
+                await finalizeStreamingMessage(response.text || '', response.generatedImages || [], targetConvoId, response.sources || null);
             } catch (error) {
                 // Real error (network / 4xx / 5xx) — abort is no longer
                 // surfaced here because API.chat.stream returns normally on
@@ -259,7 +260,7 @@ export async function sendMessageFromText(text, attachments = []) {
                 state.currentPrefill = '';
             }
 
-            await appendMessage('assistant', responseText, true, null, responseAttachments.length > 0 ? responseAttachments : null);
+            await appendMessage('assistant', responseText, true, null, responseAttachments.length > 0 ? responseAttachments : null, null, response.sources || null);
             await applyReplyExpression(responseText, state.activeConversationId);
         }
     } catch (error) {
@@ -443,7 +444,7 @@ export async function sendMessage() {
             // — including on abort (api-client swallows AbortError and we
             // finalize with the accumulator-so-far).
             const result = await callAPIStreaming(userMessage, inlineMeta);
-            await finalizeStreamingMessage(result.text || '', result.generatedImages || [], targetConvoId);
+            await finalizeStreamingMessage(result.text || '', result.generatedImages || [], targetConvoId, result.sources || null);
         } catch (error) {
             // Real error path; abort flows through normally now.
             const abortedBubble = streamingBubble();
@@ -481,7 +482,7 @@ export async function sendMessage() {
             }
 
             // Strip expression tag and display (with any generated attachments)
-            await appendMessage('assistant', responseText, true, null, responseAttachments.length > 0 ? responseAttachments : null);
+            await appendMessage('assistant', responseText, true, null, responseAttachments.length > 0 ? responseAttachments : null, null, response.sources || null);
             await applyReplyExpression(responseText, state.activeConversationId);
 
         } catch (error) {
@@ -602,7 +603,11 @@ export async function callAPI(userMessage, attachments = []) {
     const generatedAttachments = res.generatedImages
         ? await storeGeneratedImages(res.generatedImages)
         : [];
-    return { text: res.text || '', attachments: [...toolAttachments, ...generatedAttachments] };
+    return {
+        text: res.text || '',
+        attachments: [...toolAttachments, ...generatedAttachments],
+        sources: res.sources || null,
+    };
 }
 
 /**
@@ -633,6 +638,7 @@ export async function callAPIStreaming(userMessage, attachments = []) {
     state.streamingAccumulator = '';
     state.streamingGeneratedImages = [];
     state.streamingToolEvents = [];
+    state.streamingSources = null;
 
     // Pinned for the file panel: tool events arriving after the user switches
     // chats mid-stream must not open the panel in the wrong conversation.
@@ -697,7 +703,18 @@ export async function callAPIStreaming(userMessage, attachments = []) {
             renderLiveToolActivity(completed, convoId);
             return;
         }
+        if (payload.type === 'sources') {
+            state.streamingSources = {
+                queries: Array.isArray(payload.queries) ? payload.queries : [],
+                sources: Array.isArray(payload.sources) ? payload.sources : [],
+                searchEntryPointHtml: payload.searchEntryPointHtml || null,
+            };
+            return;
+        }
         if (payload.type === 'tool_loop_done') {
+            if (payload.sources && !state.streamingSources) {
+                state.streamingSources = payload.sources;
+            }
             return;
         }
 
@@ -755,6 +772,7 @@ export async function callAPIStreaming(userMessage, attachments = []) {
         text: state.streamingAccumulator,
         generatedImages: state.streamingGeneratedImages,
         toolEvents: state.streamingToolEvents,
+        sources: state.streamingSources,
     };
 }
 
@@ -803,6 +821,7 @@ export function startStreamingMessage() {
     state.streamingAccumulator = '';
     state.streamingGeneratedImages = [];
     state.streamingToolEvents = [];
+    state.streamingSources = null;
 
     paintStreamingBubble();
 }
@@ -832,7 +851,7 @@ export function appendStreamChunk(text) {
  *   assistant reply to be written to the wrong conversation server-side.
  *   Falls back to active for callers that don't pass it.
  */
-export async function finalizeStreamingMessage(fullText, generatedImages = [], targetConvoId = null) {
+export async function finalizeStreamingMessage(fullText, generatedImages = [], targetConvoId = null, sources = null) {
     // F-03: `bubble` may be null because the user navigated away mid-response.
     // That must NOT stop the reply being assembled, persisted and pushed into
     // state — only the DOM work below is skipped, and renderChatThread() paints
@@ -871,16 +890,18 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
         }));
     const imageAttachments = await storeGeneratedImages(generatedImages);
     const attachments = [...toolAttachments, ...imageAttachments];
+    const msgSources = sources || state.streamingSources || null;
 
     // Bail-out for empty results (e.g., user clicked Stop before any chunk
     // arrived). Persisting an empty assistant turn would pollute the
     // conversation context on the next send. Remove the empty bubble too.
-    if (!cleanText.trim() && attachments.length === 0) {
+    if (!cleanText.trim() && attachments.length === 0 && !msgSources) {
         if (bubble) bubble.remove();
         state.streamingConversationId = null;
         state.streamingAccumulator = '';
         state.streamingGeneratedImages = [];
         state.streamingToolEvents = [];
+        state.streamingSources = null;
         settleGeneratingExpression();
         return;
     }
@@ -893,11 +914,15 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
     // moment in between, and when the thread is not on screen there is simply
     // no bubble to touch.)
     if (bubble) {
-        bubble.querySelectorAll('.message-attachments, .message-content').forEach(el => el.remove());
+        bubble.querySelectorAll('.message-attachments, .message-content, .message-sources').forEach(el => el.remove());
         if (!cleanText && imageAttachments.length > 0) {
             renderMessageBody(bubble, '', attachments).innerHTML = '<em>Generated image(s)</em>';
         } else {
             renderMessageBody(bubble, cleanText, attachments);
+        }
+        if (msgSources) {
+            const sourcesEl = buildSourcesDisclosure(msgSources);
+            if (sourcesEl) bubble.appendChild(sourcesEl);
         }
 
         const actionsDiv = document.createElement('div');
@@ -915,7 +940,12 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
         ? state.conversations[targetConvoId]
         : getActiveConversation();
     if (targetConvo) {
-        const msg = { role: 'assistant', content: cleanText, attachments };
+        const msg = {
+            role: 'assistant',
+            content: cleanText,
+            attachments,
+            ...(msgSources ? { sources: msgSources } : {}),
+        };
         targetConvo.messages.push(msg);
         if (bubble) bubble.dataset.msgIndex = targetConvo.messages.length - 1;
         targetConvo.updatedAt = Date.now();
@@ -964,6 +994,7 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
     state.streamingAccumulator = '';
     state.streamingGeneratedImages = [];
     state.streamingToolEvents = [];
+    state.streamingSources = null;
 
     // F-03: if this conversation is on screen, repaint from state so the
     // finished message is rendered exactly as a reload would render it. This is

@@ -68,7 +68,8 @@ import {
     } from './chat/composer.js';
 import {
     effectiveToolsEnabled, syncToolsToggle,
-    syncPersonaEditTitle, personaToolsBase,
+    effectiveWebSearchEnabled, syncWebSearchToggle,
+    syncPersonaEditTitle, personaToolsBase, personaWebSearchBase,
 } from './router.js';
 import {
     applyPersonaModelSettings, hydratePersonas, } from './persona-helpers.js';
@@ -148,9 +149,47 @@ function syncPersonaToolsBaseControl() {
     if (elements.personaToolsBase) {
         elements.personaToolsBase.checked = personaToolsBase(getActivePersona());
     }
+    if (elements.personaWebSearchBase) {
+        elements.personaWebSearchBase.checked = personaWebSearchBase(getActivePersona());
+    }
     if (elements.personaProfileEnabled) {
         elements.personaProfileEnabled.checked = personaProfileEnabled(getActivePersona());
     }
+}
+
+/**
+ * Composer Web Search pill click (WS-04): flip the effective state and pin it
+ * as a per-chat override (or stash as pending for an unsaved chat).
+ */
+async function toggleChatWebSearch() {
+    const next = !effectiveWebSearchEnabled();
+    const convo = getActiveConversation();
+    if (convo) {
+        convo.webSearchEnabled = next;
+        syncWebSearchToggle();
+        try {
+            await API.conversations.update(convo.id, { webSearchEnabled: next });
+        } catch (err) {
+            console.error('Failed to save web-search override:', err);
+        }
+    } else {
+        state.pendingWebSearchOverride = next;
+        syncWebSearchToggle();
+    }
+}
+
+/**
+ * Persona editor checkbox: set the active persona's base web-search default.
+ */
+function setPersonaWebSearchBase(on) {
+    const persona = getActivePersona();
+    if (!persona) return;
+    persona.modelConfig = { ...persona.modelConfig };
+    if (on) persona.modelConfig.webSearchEnabled = true;
+    else delete persona.modelConfig.webSearchEnabled;
+    persona.updatedAt = Date.now();
+    savePersonas();
+    syncWebSearchToggle();
 }
 
 /**
@@ -445,6 +484,8 @@ function hydrateConversations(conversations) {
             // Track A per-chat file-tools override: null = inherit persona base,
             // true/false = forced. Preserved so the composer toggle reflects it.
             toolsEnabled: c.toolsEnabled ?? null,
+            // Web search per-chat override (WS-04): null = inherit persona base.
+            webSearchEnabled: c.webSearchEnabled ?? null,
             presetId: c.presetId ?? null,
             // Scratchpad per-chat override (SP-03a): null = inherit persona base
             // + auto-arm, true/false = forced. Drives the panel's Active toggle.
@@ -717,6 +758,7 @@ async function updateUI() {
     // (effective state depends on both persona base and per-chat override).
     syncPersonaToolsBaseControl();
     syncToolsToggle();
+    syncWebSearchToggle();
     // Reflect the persona's prompt preset choice (inherits account default when unset).
     syncPersonaPresetControl();
 
@@ -1550,12 +1592,18 @@ function setupEventListeners() {
         btn.addEventListener('click', () => setPersonaModelMode(btn.dataset.modelMode));
     });
 
-    // File-tools: composer per-chat toggle + persona base default (Track A).
+    // File-tools & Web Search: composer per-chat toggles + persona base defaults.
     if (elements.toolsToggleBtn) {
         elements.toolsToggleBtn.addEventListener('click', toggleChatTools);
     }
+    if (elements.webSearchToggleBtn) {
+        elements.webSearchToggleBtn.addEventListener('click', toggleChatWebSearch);
+    }
     if (elements.personaToolsBase) {
         elements.personaToolsBase.addEventListener('change', () => setPersonaToolsBase(elements.personaToolsBase.checked));
+    }
+    if (elements.personaWebSearchBase) {
+        elements.personaWebSearchBase.addEventListener('change', () => setPersonaWebSearchBase(elements.personaWebSearchBase.checked));
     }
     if (elements.personaProfileEnabled) {
         elements.personaProfileEnabled.addEventListener('change',
