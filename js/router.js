@@ -43,6 +43,7 @@ import { renderRailRecent } from './rail-recent.js';
 import { CONFIG } from './config.js';
 import { UiPrefs } from './ui-prefs.js';
 import { personaAvatarHTML } from './persona-helpers.js';
+import { getSessionLocationState } from './location-store.js';
 
 /**
  * The persona's base file-tools setting (its default for new chats). Stored in
@@ -150,6 +151,68 @@ export function syncWebSearchToggle() {
     btn.title = `Web search ${on ? 'on' : 'off'} (${source}) — click to turn ${on ? 'off' : 'on'}`;
 }
 
+/**
+ * Whether this persona is opted into Location Awareness (TL-03). Off by
+ * default; mirrors server `resolveLocationAwarenessEnabled`.
+ * @param {Object|null} persona
+ * @returns {boolean}
+ */
+export function personaLocationAwarenessEnabled(persona) {
+    return persona?.modelConfig?.locationAwarenessEnabled === true;
+}
+
+/**
+ * Keep the contextual top-bar location trigger + popover in sync with the
+ * active view, active persona's capability toggle, and transient session
+ * location state. Hidden completely outside chats or when the persona has
+ * Location Awareness off.
+ */
+export function syncLocationIndicator() {
+    const btn = elements.locationToggleBtn;
+    if (!btn) return;
+    const inChat = (state.ui.mainView || {}).type === 'chat';
+    const enabled = inChat && personaLocationAwarenessEnabled(getActivePersona());
+    btn.hidden = !enabled;
+
+    if (!enabled) {
+        if (elements.locationPopover && elements.locationPopover.matches(':popover-open')) {
+            try { elements.locationPopover.hidePopover(); } catch { /* ignore */ }
+        }
+        return;
+    }
+
+    const loc = getSessionLocationState();
+    const active = loc.mode !== 'off' && Boolean(loc.label);
+    btn.classList.toggle('active', active);
+    if (elements.locationActiveDot) elements.locationActiveDot.hidden = !active;
+
+    if (active) {
+        const kind = loc.source === 'device' ? 'approximate' : 'manual';
+        btn.title = `Sharing location: ${loc.label} (${kind}) — click to change`;
+    } else {
+        btn.title = 'Location awareness enabled (off for this session) — click to share';
+    }
+
+    if (elements.locationStatusBadge) {
+        elements.locationStatusBadge.textContent = !active
+            ? 'Off'
+            : (loc.source === 'device' ? 'Approximate' : 'Manual');
+        elements.locationStatusBadge.classList.toggle('active', active);
+    }
+    if (elements.locationCurrentReadout) {
+        elements.locationCurrentReadout.textContent = active
+            ? `Sharing: ${loc.label}`
+            : 'Not shared in this session.';
+    }
+    if (elements.locationUseDeviceBtn) {
+        const lbl = elements.locationUseDeviceBtn.querySelector('.ui-btn-label');
+        if (lbl) lbl.textContent = loc.mode === 'device' ? 'Refresh device location' : 'Use device location';
+    }
+    if (elements.locationPauseBtn) {
+        elements.locationPauseBtn.hidden = !active;
+    }
+}
+
 /** Keep the persona editor's page title in sync with the active persona's name. */
 export function syncPersonaEditTitle() {
     const title = document.getElementById('personaEditTitle');
@@ -190,6 +253,8 @@ export function syncChatChrome() {
         syncToolsToggle();
         syncWebSearchToggle();
     }
+    // Contextual top-bar location trigger (shown only in chats whose persona enabled it).
+    syncLocationIndicator();
     // The files explorer needs a saved conversation to list files for; a fresh
     // unsaved chat has no id yet (CF-01b).
     if (elements.filesExplorerBtn) {

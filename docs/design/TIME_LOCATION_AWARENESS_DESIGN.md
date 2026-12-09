@@ -1,6 +1,6 @@
 # Time & Location Awareness — Design & Implementation Plan
 
-> **Status (2026-12-09):** Stage 1 (`TL-01` + `TL-02`, Time Awareness) shipped (PRs #281–#282; live real-key check owed in `docs/PROJECT.md` §8). Stage 2 (`TL-03`, Opt-in Location Awareness) scheduled for a dedicated design session next.
+> **Status (2026-12-09):** Stage 1 (`TL-01` + `TL-02`, Time Awareness, PRs #281–#282) and Stage 2 (`TL-03`, Opt-in Location Awareness, PRs #283–#284) shipped; live real-key checks owed in `docs/PROJECT.md` §8. Future Stage 2b (`TL-03b`: external geocoding / Google Maps API & Gemini Maps grounding) and `TL-04` (triggers) remain planned on the horizon.
 
 Arising from: the 2026-12-08 Profile polish pass (separating **Location** and IANA **Time zone** dropdown in `Basic details` alongside optional **Full name**) and the 2026-12-09 `/grill-me` design review.
 
@@ -70,7 +70,7 @@ Today, personas have no awareness of wall-clock time or where the user is right 
 |---|---|---|
 | **TL-01 + TL-02 (PR 1 — Backend)** | Migration `022_message_timezone.js`, `utils/timeAwareness.js`, DAL + conversations `timezone` validation, `## Time Awareness` in `tessera.js`, `<current_time>` + immutable user-turn timestamps in `chat.js`, unit & cache-prefix tests | Shipped (#281) |
 | **TL-01 + TL-02 (PR 2 — Frontend)** | Persona Editor `Enable time awareness` toggle, `clientTimeZone` on message save + chat/preview requests, assistant echo strip guard, subtle muted message-header timestamps in `thread.js` + `styles/chat.css`, desktop + 390px verification | Shipped (#282; live check owed) |
-| **TL-03 (PR 1 — Backend)** | Offline nearest-city resolver (`city-timezones`), `POST /api/location/resolve`, `## Location Awareness` in `<capabilities>`, transient `<current_location>` in `<current_context>`, unit & cache-prefix tests | In progress |
-| **TL-03 (PR 2 — Frontend)** | Persona Editor `Enable location awareness` toggle, contextual chat top-bar `📍` popover (device GPS + TTL cache + manual city override + pause), ephemeral `clientLocation` on `/api/chat*` & preview, desktop + 390px verification | Next |
+| **TL-03 (PR 1 — Backend)** | Offline nearest-city resolver (`city-timezones`), `POST /api/location/resolve`, `## Location Awareness` in `<capabilities>`, transient `<current_location>` in `<current_context>`, unit & cache-prefix tests | Shipped (#283) |
+| **TL-03 (PR 2 — Frontend)** | Persona Editor `Enable location awareness` toggle, contextual chat top-bar `📍` popover (device GPS + TTL cache + manual city override + pause), ephemeral `clientLocation` on `/api/chat*` & preview, desktop + 390px verification | Shipped (#284; live check owed) |
 | **TL-03b (Horizon)** | External reverse geocoding & Google Maps API / Gemini Maps grounding (routes, nearby recommendations, opt-in finer precision) | Planned horizon |
 | **TL-04** | Time & location triggers / scheduled check-ins | Horizon |

@@ -69,8 +69,12 @@ import {
 import {
     effectiveToolsEnabled, syncToolsToggle,
     effectiveWebSearchEnabled, syncWebSearchToggle,
+    personaLocationAwarenessEnabled, syncLocationIndicator,
     syncPersonaEditTitle, personaToolsBase, personaWebSearchBase,
 } from './router.js';
+import {
+    requestDeviceLocation, setManualLocation, pauseLocation,
+} from './location-store.js';
 import {
     applyPersonaModelSettings, hydratePersonas, } from './persona-helpers.js';
 import {
@@ -155,9 +159,27 @@ function syncPersonaToolsBaseControl() {
     if (elements.personaTimeAwarenessBase) {
         elements.personaTimeAwarenessBase.checked = personaTimeAwarenessEnabled(getActivePersona());
     }
+    if (elements.personaLocationAwarenessBase) {
+        elements.personaLocationAwarenessBase.checked = personaLocationAwarenessEnabled(getActivePersona());
+    }
     if (elements.personaProfileEnabled) {
         elements.personaProfileEnabled.checked = personaProfileEnabled(getActivePersona());
     }
+}
+
+/**
+ * Persona editor checkbox: enable/disable Location Awareness for this persona (TL-03).
+ * Stores only `true` so untouched personas remain clean.
+ */
+function setPersonaLocationAwarenessEnabled(on) {
+    const persona = getActivePersona();
+    if (!persona) return;
+    persona.modelConfig = { ...persona.modelConfig };
+    if (on) persona.modelConfig.locationAwarenessEnabled = true;
+    else delete persona.modelConfig.locationAwarenessEnabled;
+    persona.updatedAt = Date.now();
+    savePersonas();
+    syncLocationIndicator();
 }
 
 /**
@@ -784,6 +806,7 @@ async function updateUI() {
     syncPersonaToolsBaseControl();
     syncToolsToggle();
     syncWebSearchToggle();
+    syncLocationIndicator();
     // Reflect the persona's prompt preset choice (inherits account default when unset).
     syncPersonaPresetControl();
 
@@ -1632,6 +1655,57 @@ function setupEventListeners() {
     }
     if (elements.personaTimeAwarenessBase) {
         elements.personaTimeAwarenessBase.addEventListener('change', () => setPersonaTimeAwarenessEnabled(elements.personaTimeAwarenessBase.checked));
+    }
+    if (elements.personaLocationAwarenessBase) {
+        elements.personaLocationAwarenessBase.addEventListener('change', () => setPersonaLocationAwarenessEnabled(elements.personaLocationAwarenessBase.checked));
+    }
+
+    // Contextual session location popover controls (TL-03)
+    const setLocationError = (msg) => {
+        if (!elements.locationErrorNote) return;
+        elements.locationErrorNote.textContent = msg || '';
+        elements.locationErrorNote.hidden = !msg;
+    };
+    if (elements.locationUseDeviceBtn) {
+        elements.locationUseDeviceBtn.addEventListener('click', async () => {
+            setLocationError('');
+            const btn = elements.locationUseDeviceBtn;
+            const lbl = btn.querySelector('.ui-btn-label');
+            const prevLabel = lbl ? lbl.textContent : '';
+            btn.disabled = true;
+            if (lbl) lbl.textContent = 'Locating…';
+            try {
+                const res = await requestDeviceLocation((lat, lon) => API.location.resolve(lat, lon));
+                if (!res.ok) {
+                    setLocationError(res.error || 'Could not resolve device location.');
+                }
+            } finally {
+                btn.disabled = false;
+                if (lbl && prevLabel) lbl.textContent = prevLabel;
+                syncLocationIndicator();
+            }
+        });
+    }
+    if (elements.locationPauseBtn) {
+        elements.locationPauseBtn.addEventListener('click', () => {
+            setLocationError('');
+            pauseLocation();
+            syncLocationIndicator();
+        });
+    }
+    if (elements.locationManualForm) {
+        elements.locationManualForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            setLocationError('');
+            const raw = elements.locationManualInput ? elements.locationManualInput.value : '';
+            const saved = setManualLocation(raw);
+            if (!saved) {
+                setLocationError('Enter a city or neighborhood name first.');
+                return;
+            }
+            if (elements.locationManualInput) elements.locationManualInput.value = '';
+            syncLocationIndicator();
+        });
     }
     if (elements.personaProfileEnabled) {
         elements.personaProfileEnabled.addEventListener('change',
