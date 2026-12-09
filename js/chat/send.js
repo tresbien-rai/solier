@@ -31,6 +31,7 @@ import { renderMarkdown, messageActionsHTML } from '../util/markdown.js';
 import { FilePanel } from '../file-panel/index.js';
 import { ImageStore } from '../util/image-store.js';
 import { withToolTrail } from '../util/tool-trail.js';
+import { getClientTimeZone } from '../util/time.js';
 import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
 import {
@@ -534,10 +535,15 @@ export function buildChatRequest() {
     // TT-02: a past reply carries a one-line trail of the tools it ran, built
     // from its saved attachments, so the model has a record behind its own
     // "Created… moved…" (docs/design/TOOL_TRAIL_DESIGN.md).
+    // TL-02: pass persisted `id` so the server matches immutable `created_at`
+    // and `timezone` rows when Time Awareness is enabled.
     const messages = conversationMessages.map(msg => ({
+        ...(msg.id ? { id: msg.id } : {}),
         role: msg.role,
         content: msg.role === 'assistant' ? withToolTrail(msg.content, msg.attachments) : msg.content,
     }));
+
+    const clientTimeZone = getClientTimeZone();
 
     return {
         provider: modelConfig.provider,
@@ -550,6 +556,7 @@ export function buildChatRequest() {
         // rather than a list frozen into the prompt text at creation.
         expressionNames: Object.keys(persona ? persona.expressions || {} : {}),
         modelParams: modelConfig.modelParams,
+        ...(clientTimeZone ? { clientTimeZone } : {}),
         ...(prefillText ? { prefill: prefillText } : {}),
         // Lets the server resolve this conversation's project and inject its
         // instructions + file context (P1-05). Harmless when there's no project.
@@ -940,11 +947,14 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
         ? state.conversations[targetConvoId]
         : getActiveConversation();
     if (targetConvo) {
+        const msgTimezone = getClientTimeZone();
         const msg = {
             role: 'assistant',
             content: cleanText,
             attachments,
             ...(msgSources ? { sources: msgSources } : {}),
+            ...(msgTimezone ? { timezone: msgTimezone } : {}),
+            createdAt: Date.now(),
         };
         targetConvo.messages.push(msg);
         if (bubble) bubble.dataset.msgIndex = targetConvo.messages.length - 1;
@@ -953,7 +963,11 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
         renderRail();
         try {
             const saved = await persistMessage(targetConvo.id, msg);
-            if (saved && saved.id) msg.id = saved.id;
+            if (saved) {
+                if (saved.id) msg.id = saved.id;
+                if (saved.createdAt) msg.createdAt = saved.createdAt;
+                if (saved.timezone !== undefined) msg.timezone = saved.timezone;
+            }
         } catch (err) {
             console.error('Failed to persist assistant message:', err);
         }

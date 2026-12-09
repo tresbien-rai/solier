@@ -7,6 +7,7 @@
  */
 
 import { stripToolTrail } from './tool-trail.js';
+import { stripLeadingTimestamp } from './time.js';
 
 export const TAG_OPEN = '[expression:';
 export const MAX_TAG_NAME_LENGTH = 40;
@@ -63,7 +64,8 @@ export function findDeclaredExpression(text, expressionsMap, reservedName = 'gen
  */
 export function stripExpressionTag(text) {
     if (!text) return '';
-    return stripToolTrail(String(text).replace(EXPRESSION_TAG_STRIP_RE, '')).trim();
+    const noExpr = String(text).replace(EXPRESSION_TAG_STRIP_RE, '');
+    return stripLeadingTimestamp(stripToolTrail(noExpr)).trim();
 }
 
 /**
@@ -84,7 +86,7 @@ export function filterStreamingExpressionTags(text) {
         }
         return '';
     });
-    clean = stripToolTrail(clean);
+    clean = stripLeadingTimestamp(stripToolTrail(clean));
 
     let pending = false;
     const lastOpen = clean.lastIndexOf('[');
