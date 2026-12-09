@@ -18,7 +18,7 @@ const dal = require('../db/dal');
 const { assembleProjectContext, assembleWorkspaceContext } = require('../utils/projectContext');
 const { resolveActiveFileBlock, prependToLastUserMessage, appendToLastUserMessage } = require('../utils/activeFiles');
 const { resolveScratchpadBlock } = require('../utils/scratchpadContext');
-const { TOOL_DEFINITIONS, SCRATCHPAD_TOOL_DEFINITIONS } = require('../tools/definitions');
+const { TOOL_DEFINITIONS, SCRATCHPAD_TOOL_DEFINITIONS, WEB_SEARCH_TOOL_DEFINITION } = require('../tools/definitions');
 const config = require('../config');
 const {
   buildSystemPrompt, buildContextAck, composeSystemPrompt, describeContextAck,
@@ -636,6 +636,20 @@ function resolveAdvertisedTools(toolsEnabled, scratchpadEnabled) {
 }
 
 /**
+ * Effective custom tool definitions for the request: appends the Gemini Search
+ * Bridge `web_search` declaration ONLY when `webSearchMode === 'gemini_bridge'`.
+ * @param {Array} advertisedTools
+ * @param {string} webSearchMode
+ * @returns {Array}
+ */
+function resolveLoopTools(advertisedTools, webSearchMode) {
+  if (webSearchMode === 'gemini_bridge') {
+    return [...advertisedTools, WEB_SEARCH_TOOL_DEFINITION];
+  }
+  return advertisedTools;
+}
+
+/**
  * The Track A tool loop (decision 3 in docs/design/PHASE2_TASKS.md): repeatedly call
  * the provider NON-streaming; when the model requests tools, execute them and
  * continue with the raw assistant message + a tool-result message appended
@@ -828,7 +842,7 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
 
       let result;
       try {
-        result = await executeToolCall(call, toolContext);
+        result = await executeToolCall(call, { ...toolContext, round: iteration, signal });
       } catch (err) {
         // Executor failures feed back to the model as an error result — a
         // broken tool must never break the conversation.
@@ -906,6 +920,7 @@ router.post('/', asyncHandler(async (req, res) => {
     await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
   const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0);
+  const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
 
   logger.info({
@@ -920,7 +935,7 @@ router.post('/', asyncHandler(async (req, res) => {
   }, 'Chat request');
 
   let result;
-  if (advertisedTools.length > 0 || webSearchMode !== 'none') {
+  if (loopTools.length > 0 || webSearchMode !== 'none') {
     // Tool loop (prefill intentionally dropped — decision 5). Runs whenever any
     // tools or web search are active. Abort on client disconnect so no tool
     // executes for an abandoned request.
@@ -929,9 +944,13 @@ router.post('/', asyncHandler(async (req, res) => {
 
     const { params: loopParams, toolContext } = buildToolLoopInvocation(req, containers, {
       model, messages: effectiveMessages, systemPrompt: effectiveSystemPrompt, modelParams, attachments,
-      tools: advertisedTools,
+      tools: loopTools,
       webSearch: nativeWebSearch,
     }, currentTurn);
+    if (webSearchMode === 'gemini_bridge') {
+      toolContext.apiKey = apiKey;
+      toolContext.bridgeModel = model;
+    }
     const { result: loopResult, toolEvents, sources, aborted } = await runToolLoop({
       providerModule,
       provider,
@@ -994,6 +1013,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
     await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
   const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0);
+  const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
 
   if (requestContext?.warning) {
@@ -1019,7 +1039,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
     abortController.abort();
   });
 
-  if (advertisedTools.length > 0 || webSearchMode !== 'none') {
+  if (loopTools.length > 0 || webSearchMode !== 'none') {
     // Tools-on and/or web-search-on turns run the tool loop and deliver
     // everything over this same channel: tool-start / tool-activity events as
     // tools or searches run, sources before done, and text as it is produced.
@@ -1037,9 +1057,13 @@ router.post('/stream', asyncHandler(async (req, res) => {
     try {
       const { params: loopParams, toolContext } = buildToolLoopInvocation(req, containers, {
         model, messages: effectiveMessages, systemPrompt: effectiveSystemPrompt, modelParams, attachments,
-        tools: advertisedTools,
+        tools: loopTools,
         webSearch: nativeWebSearch,
       }, currentTurn);
+      if (webSearchMode === 'gemini_bridge') {
+        toolContext.apiKey = apiKey;
+        toolContext.bridgeModel = model;
+      }
       const { result, toolEvents, sources, aborted, streamed } = await runToolLoop({
         providerModule,
         provider,
@@ -1198,8 +1222,9 @@ router.post('/preview', asyncHandler(async (req, res) => {
   });
   const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0);
+  const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
-  const anyTools = advertisedTools.length > 0 || webSearchMode !== 'none';
+  const anyTools = loopTools.length > 0 || webSearchMode !== 'none';
 
   const body = providerModule.buildRequestBody({
     model,
@@ -1208,7 +1233,7 @@ router.post('/preview', asyncHandler(async (req, res) => {
     modelParams,
     prefill: anyTools ? undefined : prefill,
     attachments,
-    ...(advertisedTools.length > 0 ? { tools: advertisedTools } : {}),
+    ...(loopTools.length > 0 ? { tools: loopTools } : {}),
     ...(nativeWebSearch ? { webSearch: true } : {}),
     stream: false,
   });
@@ -1311,5 +1336,6 @@ module.exports = {
   // AP-01: also used by the presets API (AP-02) to preview a resolution.
   resolvePromptPreset,
   resolveAdvertisedTools,
+  resolveLoopTools,
   runToolLoop,
 };

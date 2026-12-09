@@ -8,6 +8,7 @@
 const AppError = require('../utils/AppError');
 const { logger } = require('../utils/logger');
 const { geminiUsageWatcher } = require('./usageWatcher');
+const { sanitizeWebSources } = require('../utils/webSources');
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -49,7 +50,7 @@ function isCurrentGenerationModel(model) {
  * @returns {Object} Request body
  */
 function buildRequestBody(params) {
-  const { model, messages, systemPrompt, modelParams, prefill, tools } = params;
+  const { model, messages, systemPrompt, modelParams, prefill, tools, webSearch } = params;
 
   // Convert messages to Google format: 'assistant' -> 'model', 'user' -> 'user'
   const contents = messages.map(msg => {
@@ -183,10 +184,14 @@ function buildRequestBody(params) {
     };
   }
 
-  // Advertise tools (Track A). `tools` arrives in the provider-neutral shape
-  // from tools/definitions.js and is translated to functionDeclarations.
+  // Advertise tools (Track A) or native Google Search grounding (WS-03).
+  // Gemini rejects combining `functionDeclarations` and `google_search` in the
+  // same `tools` array; chat.js routes custom-tools-on Gemini chats through the
+  // automatic Search Bridge (`web_search` function declaration, webSearch=false).
   if (Array.isArray(tools) && tools.length > 0) {
     body.tools = formatTools(tools);
+  } else if (webSearch === true) {
+    body.tools = [{ google_search: {} }];
   }
 
   // Add safety settings if configured
@@ -462,6 +467,12 @@ function extractUsage(data) {
   if (!u) return null;
   const thoughts = u.thoughtsTokenCount || 0;
   const cached = u.cachedContentTokenCount || 0;
+  const gm = data?.candidates?.[0]?.groundingMetadata;
+  const wsQueries = Array.isArray(gm?.webSearchQueries)
+    ? gm.webSearchQueries.filter(q => typeof q === 'string' && q.trim()).length
+    : 0;
+  const wsChunks = Array.isArray(gm?.groundingChunks) ? gm.groundingChunks.length : 0;
+  const webSearchRequests = wsQueries > 0 ? wsQueries : (wsChunks > 0 ? 1 : 0);
   return {
     // THE SAME TRAP ON THE INPUT SIDE. Anthropic's `input_tokens` is the
     // UNCACHED remainder — the full prompt is input + cache_read + cache_write
@@ -480,8 +491,100 @@ function extractUsage(data) {
     cacheRead: cached,
     cacheWrite: 0,                       // Gemini has no cache-write equivalent
     thinkingTokens: thoughts,
+    ...(webSearchRequests > 0 ? { webSearchRequests } : {}),
     raw: u,
   };
+}
+
+/**
+ * Merge a streaming chunk's `groundingMetadata` into an accumulated object so
+ * queries, chunks, and Google's searchEntryPoint survive across split SSE frames.
+ */
+function mergeGroundingMetadata(target, incoming) {
+  if (!incoming || typeof incoming !== 'object') return target;
+  const acc = target || { webSearchQueries: [], groundingChunks: [], searchEntryPoint: null };
+  if (Array.isArray(incoming.webSearchQueries)) {
+    const seen = new Set(acc.webSearchQueries);
+    for (const q of incoming.webSearchQueries) {
+      if (typeof q === 'string' && q.trim() && !seen.has(q)) {
+        seen.add(q);
+        acc.webSearchQueries.push(q);
+      }
+    }
+  }
+  if (Array.isArray(incoming.groundingChunks)) {
+    for (const chunk of incoming.groundingChunks) {
+      if (chunk && typeof chunk === 'object') acc.groundingChunks.push(chunk);
+    }
+  }
+  if (incoming.searchEntryPoint && typeof incoming.searchEntryPoint.renderedContent === 'string' && incoming.searchEntryPoint.renderedContent.trim()) {
+    acc.searchEntryPoint = incoming.searchEntryPoint;
+  }
+  return acc;
+}
+
+/**
+ * Extract sanitized web sources + Google's searchEntryPoint HTML from a Gemini
+ * generateContent response (`candidates[0].groundingMetadata`). (WS-03)
+ *
+ * @param {Object} data - Raw generateContent response
+ * @returns {Object|null} Sanitized { queries, sources, searchEntryPointHtml? } or null
+ */
+function extractWebSources(data) {
+  const gm = data?.candidates?.[0]?.groundingMetadata;
+  if (!gm || typeof gm !== 'object') return null;
+
+  const queries = Array.isArray(gm.webSearchQueries) ? gm.webSearchQueries : [];
+  const sources = (Array.isArray(gm.groundingChunks) ? gm.groundingChunks : [])
+    .map(c => ({
+      title: c?.web?.title || '',
+      url: c?.web?.uri || '',
+    }))
+    .filter(s => s.url);
+  const searchEntryPointHtml = typeof gm.searchEntryPoint?.renderedContent === 'string'
+    ? gm.searchEntryPoint.renderedContent
+    : null;
+
+  return sanitizeWebSources({ queries, sources, searchEntryPointHtml });
+}
+
+/**
+ * Extract compact `web_search` tool-activity events from Gemini's native
+ * `groundingMetadata` (WS-03). Consumed by `runToolLoop` at round end so the
+ * live progress thread and persisted `<tool_trail>` record Gemini searches in
+ * the same shape as Anthropic and OpenAI.
+ *
+ * @param {Object} data - Raw generateContent response
+ * @returns {Array<Object>}
+ */
+function extractServerToolEvents(data) {
+  const gm = data?.candidates?.[0]?.groundingMetadata;
+  if (!gm || typeof gm !== 'object') return [];
+
+  const queries = (Array.isArray(gm.webSearchQueries) ? gm.webSearchQueries : [])
+    .map(q => (typeof q === 'string' ? q.trim() : ''))
+    .filter(Boolean);
+  const parsed = extractWebSources(data);
+  const resultCount = parsed?.sources?.length || 0;
+
+  if (queries.length > 0) {
+    return queries.map((query, i) => ({
+      callId: `gemini_ws_${i}`,
+      tool: 'web_search',
+      query,
+      ok: true,
+      ...(i === queries.length - 1 && resultCount > 0 ? { resultCount } : {}),
+    }));
+  }
+  if (resultCount > 0) {
+    return [{
+      callId: 'gemini_ws_0',
+      tool: 'web_search',
+      ok: true,
+      resultCount,
+    }];
+  }
+  return [];
 }
 
 /**
@@ -607,6 +710,7 @@ async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
   const parts = [];
   let finishReason;
   let usageMetadata;
+  let groundingMetadata = null;
 
   /** A part that is ONLY text can be merged with the previous one; anything else cannot. */
   const isPlainText = (p) => p && typeof p.text === 'string' && Object.keys(p).length === 1;
@@ -622,6 +726,9 @@ async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
     if (payload.usageMetadata) usageMetadata = payload.usageMetadata;
     if (!candidate) return;
     if (candidate.finishReason) finishReason = candidate.finishReason;
+    if (candidate.groundingMetadata) {
+      groundingMetadata = mergeGroundingMetadata(groundingMetadata, candidate.groundingMetadata);
+    }
 
     const incoming = candidate.content?.parts || [];
     let renderable = false;
@@ -673,7 +780,11 @@ async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
   }
 
   return {
-    candidates: [{ content: { parts, role: 'model' }, ...(finishReason ? { finishReason } : {}) }],
+    candidates: [{
+      content: { parts, role: 'model' },
+      ...(finishReason ? { finishReason } : {}),
+      ...(groundingMetadata ? { groundingMetadata } : {}),
+    }],
     ...(usageMetadata ? { usageMetadata } : {}),
   };
   } catch (err) {
@@ -822,4 +933,7 @@ module.exports = {
   extractToolCalls,
   buildToolResultMessage,
   formatFinalSseEvent,
+  // Web Search grounding (WS-03)
+  extractWebSources,
+  extractServerToolEvents,
 };
