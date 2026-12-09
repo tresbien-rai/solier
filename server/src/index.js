@@ -29,6 +29,7 @@ const settingsRoutes = require('./routes/settings');
 const profileRoutes = require('./routes/profile');
 const presetsRoutes = require('./routes/presets');
 const filesRoutes = require('./routes/files');
+const locationRoutes = require('./routes/location');
 const legalRoutes = require('./routes/legal');
 const { chatRouter, modelsRouter } = require('./routes/chat');
 const { personaAvatarRouter, avatarServingRouter } = require('./routes/avatars');
@@ -111,6 +112,9 @@ app.use('/api/presets', presetsRoutes);
 
 // User (Downloads) files — tool-created files from unfiled chats (Track A)
 app.use('/api/files', authenticate, filesRoutes);
+
+// Coarse offline location resolution (TL-03 — never logs or persists coordinates)
+app.use('/api/location', locationRoutes);
 
 // Avatar upload/delete (on persona routes) and serving
 app.use('/api/personas', personaAvatarRouter);

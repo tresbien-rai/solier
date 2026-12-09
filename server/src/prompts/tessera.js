@@ -112,6 +112,9 @@ You can search the web for current information, documentation, or verifiable fac
 const CAPABILITY_TIME_AWARENESS = `## Time Awareness
 User messages are prefixed with the timestamp when they were sent (\`[Day YYYY-MM-DD HH:MM TZ]\`), and \`<current_time>\` inside \`<current_context>\` gives the current clock. Use time awareness naturally when relevant — such as time-of-day context, schedules, or long gaps between messages — without announcing the time unnecessarily or writing timestamp prefixes in your own replies.`;
 
+const CAPABILITY_LOCATION_AWARENESS = `## Location Awareness
+When the user shares their current location for a session, \`<current_location>\` inside \`<current_context>\` gives their approximate city/region (or a location they set manually). Use it naturally when relevant — such as local recommendations, weather, or travel context — without assuming street-level precision or announcing their location unnecessarily.`;
+
 const EXPRESSION_SECTION = `## Avatar Expressions
 Associated commands: \`[expression: name]\`
 List of available avatar expressions: {{expressions}}
@@ -182,6 +185,12 @@ const CAPABILITY_SECTIONS = [
     text: CAPABILITY_TIME_AWARENESS,
   },
   {
+    id: 'location_awareness',
+    title: 'Location Awareness',
+    condition: 'Active when Location Awareness is enabled for this persona',
+    text: CAPABILITY_LOCATION_AWARENESS,
+  },
+  {
     id: 'expressions',
     title: 'Avatar Expressions',
     condition: 'Active when the persona has expressions and Aux Expressions is off',
@@ -209,6 +218,7 @@ function buildCapabilitiesBlock(expressionNames, options = {}, macros = null) {
   if (options.scratchpad) sections.push(SCRATCHPAD_SECTION);
   if (options.webSearchEnabled) sections.push(CAPABILITY_WEB_SEARCH);
   if (options.timeAwarenessEnabled) sections.push(CAPABILITY_TIME_AWARENESS);
+  if (options.locationAwarenessEnabled) sections.push(CAPABILITY_LOCATION_AWARENESS);
   if (names.length > 0 && !options.auxExpressions) {
     sections.push(expandMacros(EXPRESSION_SECTION, resolvedMacros).trim());
   }
@@ -578,6 +588,8 @@ function describeSessionState(options = {}) {
   if (sText) parts.push(sText);
   const tText = typeof options.currentTime === 'string' ? options.currentTime.trim() : '';
   if (tText) parts.push(tText);
+  const lText = typeof options.currentLocation === 'string' ? options.currentLocation.trim() : '';
+  if (lText) parts.push(lText);
   const text = parts.join('\n\n');
   if (!text) {
     return {
@@ -612,6 +624,7 @@ module.exports = {
   CAPABILITY_FILE_TOOLS,
   CAPABILITY_WEB_SEARCH,
   CAPABILITY_TIME_AWARENESS,
+  CAPABILITY_LOCATION_AWARENESS,
   CAPABILITY_SECTIONS,
   EXPRESSION_SECTION,
   PROFILE_SECTION,

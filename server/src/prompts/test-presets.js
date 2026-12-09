@@ -672,10 +672,10 @@ check('state.position defaults to before, accepts after, and rejects invalid val
   assert.strictEqual(includedAfter.position, 'after');
 });
 
-check('CAPABILITY_SECTIONS exposes all 6 server-managed sub-sections for the workbench UI', () => {
+check('CAPABILITY_SECTIONS exposes all 7 server-managed sub-sections for the workbench UI', () => {
   assert.deepStrictEqual(
     CAPABILITY_SECTIONS.map(s => s.id),
-    ['workspace', 'file_tools', 'scratchpad', 'web_search', 'time_awareness', 'expressions']
+    ['workspace', 'file_tools', 'scratchpad', 'web_search', 'time_awareness', 'location_awareness', 'expressions']
   );
   assert.ok(CAPABILITY_SECTIONS.every(s => s.title && s.condition && s.text));
 });
