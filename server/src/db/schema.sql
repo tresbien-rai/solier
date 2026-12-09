@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS conversations (
     title           TEXT DEFAULT 'New Chat',
     tools_enabled   INTEGER,        -- Track A composer override: NULL = inherit persona, 1 = on, 0 = off (migration 004 backfills old DBs)
     scratchpad_enabled INTEGER,     -- Scratchpad override (SP-02): NULL = inherit persona base, then auto-arm on non-empty content; 1 = on, 0 = off (migration 009)
+    web_search_enabled INTEGER,     -- Web search override (WS-01): NULL = inherit persona default (off), 1 = on, 0 = off (migration 021)
     preset_id       TEXT,           -- Prompt preset override (AP-01): NULL = inherit persona default, then the user default, then built-in (migration 011)
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
@@ -95,6 +96,7 @@ CREATE TABLE IF NOT EXISTS messages (
     content         TEXT DEFAULT '',
     attachments     TEXT DEFAULT '[]',  -- JSON array of attachment metadata
     model           TEXT,               -- model id that generated an assistant message (WR-14); NULL for user/legacy rows
+    sources         TEXT DEFAULT NULL,  -- JSON web search sources { queries, sources, searchEntryPointHtml } (WS-01, migration 021)
     created_at      INTEGER NOT NULL
 );
 
@@ -409,6 +411,7 @@ CREATE TABLE IF NOT EXISTS usage_events (
     cache_read       INTEGER DEFAULT 0,
     cache_write      INTEGER DEFAULT 0,
     thinking_tokens  INTEGER,            -- NULL when the provider does not report it apart
+    web_search_requests INTEGER DEFAULT 0, -- Web search requests billed/executed in this round (WS-01, migration 021)
     aborted          INTEGER DEFAULT 0,  -- the turn this round belongs to was stopped
     output_partial   INTEGER DEFAULT 0,  -- output_tokens is a floor, not a total
     raw              TEXT,               -- the provider's own usage object, verbatim

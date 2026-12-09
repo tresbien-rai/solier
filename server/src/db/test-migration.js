@@ -83,6 +83,16 @@ try {
       sections TEXT DEFAULT '[]',
       updated_at INTEGER NOT NULL
     );
+    -- Legacy usage_events shape (before 021: no web_search_requests column).
+    CREATE TABLE usage_events (
+      id TEXT PRIMARY KEY, conversation_id TEXT, message_id TEXT,
+      turn INTEGER, round INTEGER NOT NULL, provider TEXT NOT NULL,
+      model TEXT NOT NULL, input_tokens INTEGER DEFAULT 0,
+      output_tokens INTEGER DEFAULT 0, cache_read INTEGER DEFAULT 0,
+      cache_write INTEGER DEFAULT 0, thinking_tokens INTEGER,
+      aborted INTEGER DEFAULT 0, output_partial INTEGER DEFAULT 0,
+      raw TEXT, created_at INTEGER NOT NULL
+    );
   `);
 
   // --- Seed legacy data -----------------------------------------------------
@@ -174,6 +184,11 @@ try {
   check('020_user_profile_details applied', applied.includes('020_user_profile_details'));
   const upCols = db.prepare('PRAGMA table_info(user_profile)').all().map(c => c.name);
   check('user_profile.details column added', upCols.includes('details'));
+  check('021_web_search applied', applied.includes('021_web_search'));
+  const usageCols = db.prepare('PRAGMA table_info(usage_events)').all().map(c => c.name);
+  check('conversations.web_search_enabled column added', convCols.includes('web_search_enabled'));
+  check('messages.sources column added', messageCols.includes('sources'));
+  check('usage_events.web_search_requests column added', usageCols.includes('web_search_requests'));
   check('an existing persona keeps its prompt and sections', legacyRow.system_prompt === 'You are helpful.' && legacyRow.sections === '{}');
   check('existing chats default to NULL (inherit)',
     db.prepare('SELECT tools_enabled FROM conversations WHERE id = ?').get(cP1).tools_enabled === null);

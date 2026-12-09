@@ -1,6 +1,6 @@
 # Web Search — Design & Implementation Plan
 
-> **Status (2026-12-05):** Designed, not built — Stage 1 (provider-native search + Gemini search bridge, `WS-01`…`WS-04`) and Stage 2 (optional external search provider + `fetch_url`, `WS-05`…`WS-06`) planned.
+> **Status (2026-12-08):** In progress — Stage 1 updated to include OpenAI Responses API native `web_search` (`WS-02b`) alongside Anthropic (`WS-02`) and Gemini + Search Bridge (`WS-03`), plus locked UI (`UIP-10` A+C Hybrid, `S2` Sources list, `C1` Composer sibling pill). `WS-01` shipping now.
 
 Arising from: the 2026-12-01 / 2026-12-05 roadmap & design session.
 
@@ -22,13 +22,13 @@ Solier personas can read and edit Drive files, collaborate on a live scratchpad,
 
 Researching the current Anthropic Messages API and Google Gemini API surfaces one load-bearing asymmetry that shapes the architecture:
 
-| Capability | Anthropic Messages API | Google Gemini API |
-|---|---|---|
-| Native search tool | Server-managed tool in `tools` (`web_search_20250305` / latest version, optional `max_uses`) | Grounding tool in `tools` (`{ google_search: {} }`) |
-| Mixes with custom function tools in one call? | **Yes** — server tools and custom `tools` coexist in the same request | **No** — `google_search` and `function_declarations` are mutually exclusive in a single request |
-| Streaming signals | Streams `server_tool_use` + `web_search_tool_result` + `text` blocks with `citations` | Streams text deltas; `groundingMetadata` (`webSearchQueries`, `groundingChunks`, `groundingSupports`, `searchEntryPoint`) arrives on candidate chunks |
-| Usage reporting | `usage.server_tool_use.web_search_requests` (billed separately per search) | Grounding query count via `groundingMetadata.webSearchQueries.length` |
-| Display / ToS requirement | Standard citation attribution | If `groundingMetadata.searchEntryPoint.renderedContent` is present, Google's ToS requires rendering it visibly in the UI |
+| Capability | Anthropic Messages API | OpenAI Responses API | Google Gemini API |
+|---|---|---|---|
+| Native search tool | Server-managed tool in `tools` (`web_search_20250305` / latest version, optional `max_uses`) | Native tool in `tools` (`{ type: "web_search" }`) | Grounding tool in `tools` (`{ google_search: {} }`) |
+| Mixes with custom function tools in one call? | **Yes** — server tools and custom `tools` coexist in the same request | **Yes** — native `web_search` and custom `function` tools coexist in `tools` | **No** — `google_search` and `function_declarations` are mutually exclusive in a single request |
+| Streaming signals | Streams `server_tool_use` + `web_search_tool_result` + `text` blocks with `citations` | Streams `response.web_search_call.*` progress events + `url_citation` annotations in output message | Streams text deltas; `groundingMetadata` (`webSearchQueries`, `groundingChunks`, `groundingSupports`, `searchEntryPoint`) arrives on candidate chunks |
+| Usage reporting | `usage.server_tool_use.web_search_requests` (billed separately per search) | Count of completed `web_search_call` items on the response | Grounding query count via `groundingMetadata.webSearchQueries.length` |
+| Display / ToS requirement | Standard citation attribution | Standard citation attribution | If `groundingMetadata.searchEntryPoint.renderedContent` is present, Google's ToS requires rendering it visibly in the UI |
 
 ---
 
@@ -112,10 +112,11 @@ Researching the current Anthropic Messages API and Google Gemini API surfaces on
 ### Stage 1 — Provider-Native Web Search (zero extra keys)
 | Slice | Scope | Key Files |
 |---|---|---|
-| **WS-01** | Schema, DAL, inheritance & `<capabilities>` wiring | Migration (`conversations.web_search_enabled`, `messages.sources`, `usage_events.web_search_requests`), `dal.js`, `routes/conversations.js`, `routes/chat.js` (`resolveWebSearchEnabled`), `prompts/tessera.js` (`## Web Search`), cache & migration tests |
+| **WS-01** | Schema, DAL, inheritance & `<capabilities>` wiring | Migration `021_web_search.js` (`conversations.web_search_enabled`, `messages.sources`, `usage_events.web_search_requests`), `utils/webSources.js`, `dal.js`, `routes/conversations.js`, `routes/chat.js` (`resolveWebSearchEnabled` / `resolveWebSearchMode`), `prompts/tessera.js` (`## Web Search`), cache & migration tests |
 | **WS-02** | Anthropic native `web_search` streaming, citations & usage | `providers/anthropic.js` (server tool payload, SSE parsing for `server_tool_use` / `web_search_tool_result` / `citations`, `usage.server_tool_use.web_search_requests`), fixture tests from real wire bytes |
+| **WS-02b** | OpenAI native `web_search` (Responses API) streaming, citations & usage | `providers/openai.js` (`{ type: 'web_search' }` in `tools`, `response.web_search_call.*` progress, `url_citation` extraction, completed search count), fixture tests from real wire bytes |
 | **WS-03** | Gemini native `google_search` + Search Bridge fallback | `providers/gemini.js` (`google_search` grounding + `groundingMetadata` parsing), `tools/webSearchBridge.js` (inner Gemini `google_search` execution when File Tools/Scratchpad are active), fixture tests from real wire bytes |
-| **WS-04** | Frontend toggles, streaming chip & collapsible `Sources` strip | `views/personas.js` (Defaults & Capabilities toggle), chat top-bar/composer toggle, `js/chat/send.js` & `js/chat/thread.js` (activity chip + persisted collapsible `Sources (N)` strip + safe `searchEntryPoint` rendering), `views/usage-panel.js` (search request count), `styles/chat.css` |
+| **WS-04** | Frontend toggles, live search steps & S2 collapsible `Sources` strip | `views/personas.js` (Defaults & Capabilities toggle), composer sibling pill toggle (`C1`, collapses to icon on phone), `js/chat/send.js` & `js/chat/thread.js` (live `UIP-10` search steps + persisted `S2` collapsible `N sources` list + safe `searchEntryPoint` rendering), `views/usage-panel.js` (search request count), `styles/chat.css` |
 
 ### Stage 2 — External Search Provider & `fetch_url` (optional, later)
 | Slice | Scope | Key Files |

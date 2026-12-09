@@ -7,6 +7,7 @@
 
 const { getDb, generateId, now } = require('./connection');
 const { normalizeProfile } = require('../utils/userProfile');
+const { sanitizeWebSources } = require('../utils/webSources');
 
 // =============================================================================
 // USERS
@@ -506,6 +507,12 @@ function updateConversation(conversationId, userId, data) {
     updates.push('scratchpad_enabled = ?');
     values.push(data.scratchpadEnabled === null ? null : (data.scratchpadEnabled ? 1 : 0));
   }
+  if (data.webSearchEnabled !== undefined) {
+    // Tri-state web search override (WS-01): true/false → 1/0, null = clear back
+    // to inheriting the persona default (off).
+    updates.push('web_search_enabled = ?');
+    values.push(data.webSearchEnabled === null ? null : (data.webSearchEnabled ? 1 : 0));
+  }
   if (data.presetId !== undefined) {
     // Prompt preset override (AP-01): an id, or null to clear back to inheriting
     // the persona default and then the user default.
@@ -586,17 +593,27 @@ function getMessagesByConversation(conversationId, userId) {
  * @param {Object} data - Message data
  * @returns {Object} The created message record
  */
-function createMessage(conversationId, { role, content, attachments, model }) {
+function createMessage(conversationId, { role, content, attachments, model, sources }) {
   const db = getDb();
   const id = generateId();
   const timestamp = now();
+  const cleanSources = sanitizeWebSources(sources);
 
   const stmt = db.prepare(`
-    INSERT INTO messages (id, conversation_id, role, content, attachments, model, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO messages (id, conversation_id, role, content, attachments, model, sources, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  stmt.run(id, conversationId, role, content || '', JSON.stringify(attachments || []), model || null, timestamp);
+  stmt.run(
+    id,
+    conversationId,
+    role,
+    content || '',
+    JSON.stringify(attachments || []),
+    model || null,
+    cleanSources ? JSON.stringify(cleanSources) : null,
+    timestamp
+  );
 
   // Touch the conversation's updated_at
   touchConversation(conversationId);
@@ -650,9 +667,18 @@ function deleteMessage(messageId) {
  * Parse JSON fields in a message record
  */
 function parseMessageJson(message) {
+  let parsedSources = null;
+  if (typeof message.sources === 'string' && message.sources) {
+    try {
+      parsedSources = sanitizeWebSources(JSON.parse(message.sources));
+    } catch {
+      parsedSources = null;
+    }
+  }
   return {
     ...message,
     attachments: JSON.parse(message.attachments || '[]'),
+    sources: parsedSources,
   };
 }
 
@@ -2069,18 +2095,19 @@ function listFileRevisions(scope, fileId) {
 function addUsageEvent({
   conversationId, messageId, turn, round, provider, model,
   inputTokens, outputTokens, cacheRead, cacheWrite, thinkingTokens,
-  outputPartial, raw,
+  webSearchRequests, outputPartial, raw,
 }) {
   const db = getDb();
   const id = generateId();
   const timestamp = now();
+  const searches = Number.isInteger(webSearchRequests) && webSearchRequests > 0 ? webSearchRequests : 0;
 
   db.prepare(`
     INSERT INTO usage_events
       (id, conversation_id, message_id, turn, round, provider, model,
        input_tokens, output_tokens, cache_read, cache_write, thinking_tokens,
-       aborted, output_partial, raw, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+       web_search_requests, aborted, output_partial, raw, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
   `).run(
     id, conversationId || null, messageId || null,
     turn == null ? null : turn, round, provider, model,
@@ -2088,6 +2115,7 @@ function addUsageEvent({
     // null and 0 are DIFFERENT claims: null is "the provider does not report
     // thinking separately", 0 is "it does, and there was none".
     thinkingTokens == null ? null : thinkingTokens,
+    searches,
     outputPartial ? 1 : 0,
     raw === undefined ? null : JSON.stringify(raw),
     timestamp
@@ -2153,12 +2181,13 @@ function listUsageEvents(conversationId) {
 function summariseUsage(conversationId) {
   const rows = listUsageEvents(conversationId);
 
-  const blank = () => ({ inputTokens: 0, outputTokens: 0, cacheRead: 0, cacheWrite: 0, thinkingTokens: null });
+  const blank = () => ({ inputTokens: 0, outputTokens: 0, cacheRead: 0, cacheWrite: 0, thinkingTokens: null, webSearchRequests: 0 });
   const add = (acc, r) => {
     acc.inputTokens += r.input_tokens || 0;
     acc.outputTokens += r.output_tokens || 0;
     acc.cacheRead += r.cache_read || 0;
     acc.cacheWrite += r.cache_write || 0;
+    acc.webSearchRequests += r.web_search_requests || 0;
     // null + number must not become the number's own value: a provider that
     // never reports thinking apart should not read as "0 thinking tokens"
     // just because another one in the same conversation does.
@@ -2243,6 +2272,7 @@ function summariseUsage(conversationId) {
       cacheRead: r.cache_read,
       cacheWrite: r.cache_write,
       thinkingTokens: r.thinking_tokens,
+      webSearchRequests: r.web_search_requests || 0,
       aborted: r.aborted === 1,
       outputPartial: r.output_partial === 1,
       createdAt: r.created_at,
