@@ -152,9 +152,34 @@ function syncPersonaToolsBaseControl() {
     if (elements.personaWebSearchBase) {
         elements.personaWebSearchBase.checked = personaWebSearchBase(getActivePersona());
     }
+    if (elements.personaTimeAwarenessBase) {
+        elements.personaTimeAwarenessBase.checked = personaTimeAwarenessEnabled(getActivePersona());
+    }
     if (elements.personaProfileEnabled) {
         elements.personaProfileEnabled.checked = personaProfileEnabled(getActivePersona());
     }
+}
+
+/**
+ * Whether this persona is opted into Time Awareness (TL-01). Off by default;
+ * mirrors server `resolveTimeAwarenessEnabled`.
+ */
+function personaTimeAwarenessEnabled(persona) {
+    return persona?.modelConfig?.timeAwarenessEnabled === true;
+}
+
+/**
+ * Persona editor checkbox: enable/disable Time Awareness for this persona.
+ * Stores only `true` so untouched personas remain clean.
+ */
+function setPersonaTimeAwarenessEnabled(on) {
+    const persona = getActivePersona();
+    if (!persona) return;
+    persona.modelConfig = { ...persona.modelConfig };
+    if (on) persona.modelConfig.timeAwarenessEnabled = true;
+    else delete persona.modelConfig.timeAwarenessEnabled;
+    persona.updatedAt = Date.now();
+    savePersonas();
 }
 
 /**
@@ -1604,6 +1629,9 @@ function setupEventListeners() {
     }
     if (elements.personaWebSearchBase) {
         elements.personaWebSearchBase.addEventListener('change', () => setPersonaWebSearchBase(elements.personaWebSearchBase.checked));
+    }
+    if (elements.personaTimeAwarenessBase) {
+        elements.personaTimeAwarenessBase.addEventListener('change', () => setPersonaTimeAwarenessEnabled(elements.personaTimeAwarenessBase.checked));
     }
     if (elements.personaProfileEnabled) {
         elements.personaProfileEnabled.addEventListener('change',

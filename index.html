@@ -419,6 +419,13 @@
                     </label>
                     <p class="help-text">Lets this persona search the web for current information and cite sources. You can override it per conversation with the toggle next to the composer.</p>
 
+                    <!-- Time awareness (TL-01/TL-02). Persona-only opt-in, off by default. -->
+                    <label class="checkbox-row" for="personaTimeAwarenessBase" style="margin-top: 12px;">
+                        <input type="checkbox" id="personaTimeAwarenessBase">
+                        <span>Enable time awareness</span>
+                    </label>
+                    <p class="help-text">Lets this persona see the current clock and timestamps on your messages, so it understands time of day and gaps between chats. Off by default.</p>
+
                     <!-- Profile visibility (UP-03, D6). ON unless switched off:
                          the profile exists to be seen, so defaulting it off
                          would mean filling in the page and nothing happening.

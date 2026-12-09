@@ -108,6 +108,13 @@ How we work (branches, verification, merging, wrap-up) lives in
 > `google_search` + automatic Search Bridge alongside custom tools, Persona + Composer C1
 > sibling pill toggles, Variant S2 collapsible `Sources` strip + sandboxed Gemini
 > `searchEntryPoint`, `<tool_trail>` web search entries, and Usage Breakdown search counts).
+> 2026-12-09: shipped **Time Awareness Stage 1** (`TL-01` + `TL-02`, `#281–#282`):
+> migration `022_message_timezone`, opt-in Persona Editor toggle (`Enable time awareness`,
+> off by default), automatic `clientTimeZone` + per-message `messages.timezone` recording,
+> protected `## Time Awareness` capability note, frozen `<current_time>` inside
+> `<current_context>` (clean bare-chat emission + Profile privacy boundary for Home TZ),
+> cache-safe immutable `[Day YYYY-MM-DD HH:MM TZ]` prefixes on user turns, assistant
+> timestamp-echo strip guard, and subtle muted message-header timestamps across chats.
 
 ---
 
@@ -365,7 +372,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Persona-powered sub-agents (opt-in helpers, parallel consults, `@mention`) | 📐 | SA-01…05 | `SUBAGENTS_DESIGN.md` |
 | OpenAI provider (Responses API, full parity + model controls) | ✅ live-verified | OA-01…04, #261–#265 | `OPENAI_PROVIDER_DESIGN.md` |
 | OpenAI-compatible gateways (OpenRouter, Ollama, LM Studio, custom URL) | 📐 | GW-01…04 | `OPENAI_COMPAT_GATEWAY_DESIGN.md` |
-| Time & location awareness (opt-in persona clock, immutable message timestamps, future coarse location & triggers) | 📐 | TL-01…04 | `TIME_LOCATION_AWARENESS_DESIGN.md` |
+| Time & location awareness (Stage 1 opt-in persona clock + immutable user timestamps + subtle UI timestamps; Stage 2 coarse location & triggers planned) | 🟡 (Stage 1 shipped, live check owed; Stage 2 📐) | TL-01…02 (#281–#282); TL-03…04 later | `TIME_LOCATION_AWARENESS_DESIGN.md` |
 | App UI localisation / multilingual UI (i18n) | ⏸ horizon | — | — |
 | Docs consolidation + session workflow | ✅ | DOC-01…03, #204–#206 | `PROJECT.md`, `CLAUDE.md` |
 
@@ -456,6 +463,7 @@ server log and against Drive, not just from the model's reply:
   2. OpenAI Responses API with Web Search ON (live `web_search_call` progress, `action.sources` + `url_citation` in S2 `Sources`, `webSearchRequests` count).
   3. Gemini with Web Search ON + File Tools OFF (native `google_search`, S2 `Sources` + sandboxed Google `searchEntryPoint` chip) and with File Tools ON (automatic Search Bridge alongside custom tools).
   4. Multi-turn follow-up verifying `<tool_trail>` prevents redundant re-searches.
+- [ ] **Time Awareness Stage 1 real-key live check** (`TL-01` + `TL-02`, #281–#282): enable `Time awareness` on a persona, send a multi-turn conversation (checking View Request / Prompt Preview for `## Time Awareness`, `<current_time>`, and immutable `[Day YYYY-MM-DD HH:MM TZ]` user-turn prefixes), confirm the persona uses time naturally without echoing timestamps, and confirm a non-time-aware persona receives zero timestamps or `<current_time>`.
 
 ### Deferred on purpose
 - **CF-02b** — PDFs as working files.

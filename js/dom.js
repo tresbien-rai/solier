@@ -170,6 +170,7 @@ export const elements = {
     webSearchToggleBtn: document.getElementById('webSearchToggleBtn'),
     personaToolsBase: document.getElementById('personaToolsBase'),
     personaWebSearchBase: document.getElementById('personaWebSearchBase'),
+    personaTimeAwarenessBase: document.getElementById('personaTimeAwarenessBase'),
     personaProfileEnabled: document.getElementById('personaProfileEnabled'),
     personaSectionFields: document.getElementById('personaSectionFields'),
     

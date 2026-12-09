@@ -27,6 +27,7 @@ import { saveConversations, createConversation } from '../views/chats.js';
 import { updateStatusBar } from '../status-bar.js';
 import { renderMarkdown, messageActionsHTML } from '../util/markdown.js';
 import { escapeHtml, getFileIcon, getFileTypeLabel } from '../util/format.js';
+import { getClientTimeZone, formatMessageTimeDisplay } from '../util/time.js';
 import { showToast } from '../components/toast.js';
 import { ImageStore } from '../util/image-store.js';
 import { FilePanel } from '../file-panel/index.js';
@@ -62,12 +63,14 @@ import { buildSourcesDisclosure } from './sources.js';
  * Throws on failure — the caller can decide whether to surface the error.
  */
 export async function persistMessage(conversationId, message) {
+    const timezone = message.timezone || getClientTimeZone();
     return await API.messages.create(conversationId, {
         role: message.role,
         content: message.content,
         attachments: message.attachments || [],
         ...(message.model ? { model: message.model } : {}),
         ...(message.sources ? { sources: message.sources } : {}),
+        ...(timezone ? { timezone } : {}),
     });
 }
 
@@ -266,7 +269,10 @@ export function renderChatThread() {
     }
 
     messages.forEach((msg, index) => {
-        appendMessage(msg.role, msg.content, false, index, msg.attachments, msg.model || null, msg.sources || null);
+        appendMessage(msg.role, msg.content, false, index, msg.attachments, msg.model || null, msg.sources || null, {
+            createdAt: msg.createdAt,
+            timezone: msg.timezone || null,
+        });
     });
 
     // F-03: a reply may be streaming into this conversation right now. It is not
@@ -351,7 +357,7 @@ export function renderMessageBody(messageDiv, displayText, attachments, { isStre
     return addSegment(text.slice(cursor));
 }
 
-export async function appendMessage(role, content, save = true, explicitIndex = null, attachments = null, model = null, sources = null) {
+export async function appendMessage(role, content, save = true, explicitIndex = null, attachments = null, model = null, sources = null, meta = null) {
     // F-03: only touch the DOM when this conversation's thread is the view on
     // screen. Without this, a reply arriving after the user navigated away is
     // appended into whatever list is showing — the defect the harness reports as
@@ -370,23 +376,41 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
         ? (model || (save ? state.lastRequestModel : null))
         : null;
 
+    const msgCreatedAt = Number.isFinite(meta?.createdAt) ? meta.createdAt : (save ? Date.now() : null);
+    const msgTimezone = meta?.timezone || (save ? getClientTimeZone() : null);
+
     const messageDiv = document.createElement('div');
     messageDiv.className = `message ${role}`;
 
-    // Add speaker label
+    // Add speaker label + subtle muted timestamp (TL-01/TL-02)
     const labelDiv = document.createElement('div');
     labelDiv.className = 'message-label';
     if (role === 'user') {
-        labelDiv.textContent = 'You';
+        const who = document.createElement('span');
+        who.textContent = 'You';
+        labelDiv.appendChild(who);
     } else if (role === 'assistant') {
         const persona = getActivePersona();
-        labelDiv.textContent = persona ? persona.name : CONFIG.defaults.assistantName;
+        const who = document.createElement('span');
+        who.textContent = persona ? persona.name : CONFIG.defaults.assistantName;
+        labelDiv.appendChild(who);
         if (messageModel) {
             const tag = document.createElement('span');
             tag.className = 'message-model-tag';
             tag.textContent = modelTagLabel(messageModel);
             tag.title = messageModel; // full model id on hover
             labelDiv.appendChild(tag);
+        }
+    }
+    if ((role === 'user' || role === 'assistant') && msgCreatedAt) {
+        const fmt = formatMessageTimeDisplay(msgCreatedAt, { messageTimeZone: msgTimezone });
+        if (fmt) {
+            const timeEl = document.createElement('time');
+            timeEl.className = 'message-time';
+            timeEl.dateTime = fmt.iso;
+            timeEl.title = fmt.full;
+            timeEl.textContent = fmt.label;
+            labelDiv.appendChild(timeEl);
         }
     }
     messageDiv.appendChild(labelDiv);
@@ -435,6 +459,8 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
                 attachments: attachments || [],
                 ...(messageModel ? { model: messageModel } : {}),
                 ...(sources ? { sources } : {}),
+                ...(msgTimezone ? { timezone: msgTimezone } : {}),
+                ...(msgCreatedAt ? { createdAt: msgCreatedAt } : {}),
             };
             activeConvo.messages.push(msg);
             messageDiv.dataset.msgIndex = activeConvo.messages.length - 1;
@@ -453,7 +479,11 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
             // server-side, leaving zombie messages on reload.
             try {
                 const saved = await persistMessage(activeConvo.id, msg);
-                if (saved && saved.id) msg.id = saved.id;
+                if (saved) {
+                    if (saved.id) msg.id = saved.id;
+                    if (saved.createdAt) msg.createdAt = saved.createdAt;
+                    if (saved.timezone !== undefined) msg.timezone = saved.timezone;
+                }
             } catch (err) {
                 console.error('Failed to persist message:', err);
             }
