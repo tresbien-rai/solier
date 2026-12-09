@@ -10,6 +10,7 @@
 const AppError = require('../utils/AppError');
 const { logger } = require('../utils/logger');
 const { openaiUsageWatcher } = require('./usageWatcher');
+const { sanitizeWebSources } = require('../utils/webSources');
 
 const OPENAI_API_URL = 'https://api.openai.com/v1/responses';
 const OPENAI_MODELS_URL = 'https://api.openai.com/v1/models';
@@ -218,7 +219,7 @@ function buildInputItems(messages) {
  * @returns {Object} Request body
  */
 function buildRequestBody(params) {
-  const { model, messages, systemPrompt, modelParams, tools, stream = false } = params;
+  const { model, messages, systemPrompt, modelParams, tools, webSearch = false, stream = false } = params;
 
   const body = {
     model,
@@ -276,13 +277,25 @@ function buildRequestBody(params) {
     body.prompt_cache_retention = o.promptCacheRetention;
   }
 
+  const toolList = [];
+  const includeList = [];
   if (Array.isArray(tools) && tools.length > 0) {
-    body.tools = formatTools(tools);
+    toolList.push(...formatTools(tools));
     // With `store: false`, requesting encrypted_content lets the tool loop
     // replay reasoning items statelessly on continuation rounds.
     if (isReasoningModel(model)) {
-      body.include = ['reasoning.encrypted_content'];
+      includeList.push('reasoning.encrypted_content');
     }
+  }
+  if (webSearch) {
+    toolList.push({ type: 'web_search' });
+    includeList.push('web_search_call.action.sources');
+  }
+  if (toolList.length > 0) {
+    body.tools = toolList;
+  }
+  if (includeList.length > 0) {
+    body.include = includeList;
   }
 
   if (stream) {
@@ -489,14 +502,90 @@ function extractUsage(data) {
   if (!u) return null;
   const cached = u.input_tokens_details?.cached_tokens || 0;
   const reasoning = u.output_tokens_details?.reasoning_tokens || 0;
+  const webSearchRequests = Array.isArray(data?.output)
+    ? data.output.filter((i) => i && i.type === 'web_search_call' && i.status !== 'failed').length
+    : 0;
   return {
     inputTokens: Math.max(0, (u.input_tokens || 0) - cached),
     outputTokens: u.output_tokens || 0,
     cacheRead: cached,
     cacheWrite: 0,
     thinkingTokens: reasoning,
+    ...(webSearchRequests > 0 ? { webSearchRequests } : {}),
     raw: u,
   };
+}
+
+/**
+ * Extract sanitised web search queries and clickable sources from a Responses
+ * API payload (`web_search_call.action` + `url_citation` annotations on text).
+ * @param {Object} data
+ * @returns {{ queries: string[], sources: Array<{ title: string, url: string }>, searchEntryPointHtml: string|null }|null}
+ */
+function extractWebSources(data) {
+  const output = Array.isArray(data?.output) ? data.output : [];
+  const queries = [];
+  const sources = [];
+
+  for (const item of output) {
+    if (!item || typeof item !== 'object') continue;
+    if (item.type === 'web_search_call') {
+      const action = item.action || {};
+      if (typeof action.query === 'string' && action.query.trim()) {
+        queries.push(action.query);
+      }
+      if (Array.isArray(action.queries)) {
+        for (const q of action.queries) {
+          if (typeof q === 'string' && q.trim()) queries.push(q);
+        }
+      }
+      if (Array.isArray(action.sources)) {
+        for (const s of action.sources) {
+          if (s && typeof s.url === 'string') {
+            sources.push({ title: s.title || '', url: s.url });
+          }
+        }
+      }
+    } else if (item.type === 'message' && Array.isArray(item.content)) {
+      for (const part of item.content) {
+        if (!part || !Array.isArray(part.annotations)) continue;
+        for (const ann of part.annotations) {
+          if (ann && ann.type === 'url_citation' && typeof ann.url === 'string') {
+            sources.push({ title: ann.title || '', url: ann.url });
+          }
+        }
+      }
+    }
+  }
+
+  return sanitizeWebSources({ queries, sources, searchEntryPointHtml: null });
+}
+
+/**
+ * Extract completed `web_search_call` items as Solier server tool events
+ * (used on the non-streaming path).
+ * @param {Object} data
+ * @returns {Array<Object>}
+ */
+function extractServerToolEvents(data) {
+  const output = Array.isArray(data?.output) ? data.output : [];
+  const events = [];
+  for (const item of output) {
+    if (!item || item.type !== 'web_search_call') continue;
+    const action = item.action || {};
+    const query = typeof action.query === 'string'
+      ? action.query
+      : (Array.isArray(action.queries) && typeof action.queries[0] === 'string' ? action.queries[0] : '');
+    const resultCount = Array.isArray(action.sources) ? action.sources.length : 0;
+    events.push({
+      callId: item.id || `ws_${events.length}`,
+      tool: 'web_search',
+      ...(query ? { query } : {}),
+      ok: item.status !== 'failed',
+      ...(resultCount > 0 ? { resultCount } : {}),
+    });
+  }
+  return events;
 }
 
 /**
@@ -592,7 +681,7 @@ async function chat(apiKey, params, signal) {
  * @param {AbortSignal} [signal]
  * @returns {Promise<Object>} Responses API response shape (output/model/usage/status)
  */
-async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
+async function streamRaw(apiKey, params, { onDelta, onToolStart, onServerToolEvent } = {}, signal) {
   const headers = buildHeaders(apiKey);
   const body = buildRequestBody({ ...params, stream: true });
 
@@ -611,11 +700,24 @@ async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
   }
 
   const outputItems = [];
+  const startedSearches = new Set();
+  const completedSearches = new Set();
   const assembled = {
     model: body.model,
     status: undefined,
     output: outputItems,
     usage: undefined,
+  };
+
+  const emitSearchStart = (callId, query) => {
+    if (!onToolStart || !callId) return;
+    if (startedSearches.has(callId) && !query) return;
+    startedSearches.add(callId);
+    onToolStart({
+      callId,
+      tool: 'web_search',
+      ...(query ? { query } : {}),
+    });
   };
 
   const handleEvent = (payload) => {
@@ -629,12 +731,45 @@ async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
           onDelta(payload);
         }
         break;
+      case 'response.output_item.added': {
+        const item = payload.item;
+        if (item?.type === 'web_search_call') {
+          const callId = item.id || `ws_${payload.output_index ?? startedSearches.size}`;
+          const query = typeof item.action?.query === 'string' ? item.action.query : '';
+          emitSearchStart(callId, query);
+        }
+        break;
+      }
+      case 'response.web_search_call.in_progress':
+      case 'response.web_search_call.searching': {
+        const callId = payload.item_id || `ws_${payload.output_index ?? startedSearches.size}`;
+        emitSearchStart(callId, '');
+        break;
+      }
       case 'response.output_item.done':
         if (payload.item) {
           if (typeof payload.output_index === 'number') {
             outputItems[payload.output_index] = payload.item;
           } else {
             outputItems.push(payload.item);
+          }
+          if (payload.item.type === 'web_search_call' && onServerToolEvent) {
+            const callId = payload.item.id || `ws_${payload.output_index ?? completedSearches.size}`;
+            if (!completedSearches.has(callId)) {
+              completedSearches.add(callId);
+              const action = payload.item.action || {};
+              const query = typeof action.query === 'string'
+                ? action.query
+                : (Array.isArray(action.queries) && typeof action.queries[0] === 'string' ? action.queries[0] : '');
+              const resultCount = Array.isArray(action.sources) ? action.sources.length : 0;
+              onServerToolEvent({
+                callId,
+                tool: 'web_search',
+                ...(query ? { query } : {}),
+                ok: payload.item.status !== 'failed',
+                ...(resultCount > 0 ? { resultCount } : {}),
+              });
+            }
           }
         }
         break;
@@ -891,6 +1026,9 @@ module.exports = {
   extractToolCalls,
   buildToolResultMessage,
   formatFinalSseEvent,
+  // Web Search (WS-02b)
+  extractWebSources,
+  extractServerToolEvents,
   // Model classification rules (mirrored in js/util/model-rules.js)
   isReasoningModel,
   isGpt5PlusModel,
