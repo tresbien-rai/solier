@@ -924,6 +924,24 @@ const API = (function () {
         return `/api/avatars/${encodeURIComponent(personaId)}/expressions/${encodeURIComponent(expressionName)}`;
       },
     },
+
+    // -------------------------------------------------------------------------
+    // LOCATION (TL-03 — offline coarse city resolution on the Solier server)
+    // -------------------------------------------------------------------------
+    location: {
+      /**
+       * Resolve WGS-84 coordinates into a coarse city/region/country label.
+       * Coordinates never leave the Solier server and are never persisted.
+       * @param {number} latitude
+       * @param {number} longitude
+       * @returns {Promise<{ resolved: boolean, location: { label: string, city: string, region: string, country: string, countryCode: string, source: 'device' } | null }>}
+       */
+      resolve(latitude, longitude) {
+        return request('POST', '/api/location/resolve', {
+          body: { latitude, longitude },
+        });
+      },
+    },
   };
 
   // Still mirrored on `window` — not because anything imports it that way

@@ -32,6 +32,8 @@ import { FilePanel } from '../file-panel/index.js';
 import { ImageStore } from '../util/image-store.js';
 import { withToolTrail } from '../util/tool-trail.js';
 import { getClientTimeZone } from '../util/time.js';
+import { personaLocationAwarenessEnabled, syncLocationIndicator } from '../router.js';
+import { getActiveClientLocation, maybeRefreshStaleDeviceLocation } from '../location-store.js';
 import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
 import {
@@ -544,6 +546,14 @@ export function buildChatRequest() {
     }));
 
     const clientTimeZone = getClientTimeZone();
+    let clientLocation = null;
+    if (personaLocationAwarenessEnabled(persona)) {
+        clientLocation = getActiveClientLocation();
+        maybeRefreshStaleDeviceLocation(
+            (lat, lon) => API.location.resolve(lat, lon),
+            () => syncLocationIndicator()
+        );
+    }
 
     return {
         provider: modelConfig.provider,
@@ -557,6 +567,7 @@ export function buildChatRequest() {
         expressionNames: Object.keys(persona ? persona.expressions || {} : {}),
         modelParams: modelConfig.modelParams,
         ...(clientTimeZone ? { clientTimeZone } : {}),
+        ...(clientLocation ? { clientLocation } : {}),
         ...(prefillText ? { prefill: prefillText } : {}),
         // Lets the server resolve this conversation's project and inject its
         // instructions + file context (P1-05). Harmless when there's no project.

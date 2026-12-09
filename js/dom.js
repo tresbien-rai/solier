@@ -171,6 +171,7 @@ export const elements = {
     personaToolsBase: document.getElementById('personaToolsBase'),
     personaWebSearchBase: document.getElementById('personaWebSearchBase'),
     personaTimeAwarenessBase: document.getElementById('personaTimeAwarenessBase'),
+    personaLocationAwarenessBase: document.getElementById('personaLocationAwarenessBase'),
     personaProfileEnabled: document.getElementById('personaProfileEnabled'),
     personaSectionFields: document.getElementById('personaSectionFields'),
     
@@ -185,6 +186,17 @@ export const elements = {
     statusTokens: document.getElementById('statusTokens'),
     statusTokensBtn: document.getElementById('statusTokensBtn'),
     avatarToggleBtn: document.getElementById('avatarToggleBtn'),
+    // Contextual location awareness top-bar popover (TL-03)
+    locationToggleBtn: document.getElementById('locationToggleBtn'),
+    locationActiveDot: document.getElementById('locationActiveDot'),
+    locationPopover: document.getElementById('locationPopover'),
+    locationStatusBadge: document.getElementById('locationStatusBadge'),
+    locationCurrentReadout: document.getElementById('locationCurrentReadout'),
+    locationErrorNote: document.getElementById('locationErrorNote'),
+    locationUseDeviceBtn: document.getElementById('locationUseDeviceBtn'),
+    locationPauseBtn: document.getElementById('locationPauseBtn'),
+    locationManualForm: document.getElementById('locationManualForm'),
+    locationManualInput: document.getElementById('locationManualInput'),
     
     // Floating avatar
     floatingAvatar: document.getElementById('floatingAvatar'),

@@ -426,6 +426,13 @@
                     </label>
                     <p class="help-text">Lets this persona see the current clock and timestamps on your messages, so it understands time of day and gaps between chats. Off by default.</p>
 
+                    <!-- Location awareness (TL-03). Persona-only opt-in, off by default. -->
+                    <label class="checkbox-row" for="personaLocationAwarenessBase" style="margin-top: 12px;">
+                        <input type="checkbox" id="personaLocationAwarenessBase">
+                        <span>Enable location awareness</span>
+                    </label>
+                    <p class="help-text">Lets this persona see your approximate current city when you share it for a session via the chat top bar. Never saved to chat history. Off by default.</p>
+
                     <!-- Profile visibility (UP-03, D6). ON unless switched off:
                          the profile exists to be seen, so defaulting it off
                          would mean filling in the page and nothing happening.
@@ -708,6 +715,32 @@
                             <polyline points="8 6 2 12 8 18"></polyline>
                         </svg>
                     </button>
+                    <!-- Contextual session location popover trigger (TL-03).
+                         Visible ONLY in chats whose persona has Location Awareness ON. -->
+                    <button class="avatar-toggle-btn location-toggle-btn" id="locationToggleBtn" type="button" popovertarget="locationPopover" title="Location awareness" aria-label="Current location" hidden>
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
+                            <circle cx="12" cy="10" r="3"></circle>
+                        </svg>
+                        <span class="location-active-dot" id="locationActiveDot" hidden></span>
+                    </button>
+                    <div id="locationPopover" popover="auto" class="location-popover">
+                        <div class="location-popover-head">
+                            <span class="location-popover-title">Current location</span>
+                            <span class="location-status-badge" id="locationStatusBadge">Off</span>
+                        </div>
+                        <p class="location-readout" id="locationCurrentReadout">Not shared in this session.</p>
+                        <p class="location-error-note" id="locationErrorNote" hidden></p>
+                        <div class="location-actions">
+                            <button type="button" class="btn btn-primary btn-pill btn-sm" id="locationUseDeviceBtn"><span class="ui-btn-label">Use device location</span></button>
+                            <button type="button" class="btn btn-secondary btn-pill btn-sm" id="locationPauseBtn" hidden><span class="ui-btn-label">Pause</span></button>
+                        </div>
+                        <form class="location-manual-form" id="locationManualForm">
+                            <input type="text" id="locationManualInput" maxlength="120" placeholder="Or type a city (e.g., Shinjuku, Tokyo)" aria-label="Manual current location">
+                            <button type="submit" class="btn btn-secondary btn-pill btn-sm"><span class="ui-btn-label">Set</span></button>
+                        </form>
+                        <p class="location-privacy-note">Approximate city only — transient for this session and never saved to chat history.</p>
+                    </div>
                     <button class="avatar-toggle-btn" id="avatarToggleBtn" type="button" title="Avatar PIP options" aria-label="Avatar PIP options" aria-haspopup="true">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M13.5 3.2H6.7A3.5 3.5 0 0 0 3.2 6.7v10.6a3.5 3.5 0 0 0 3.5 3.5h10.6a3.5 3.5 0 0 0 3.5-3.5V10.5"></path>
