@@ -29,6 +29,7 @@ import { renderMarkdown, messageActionsHTML } from '../util/markdown.js';
 import { escapeHtml, getFileIcon, getFileTypeLabel } from '../util/format.js';
 import { getClientTimeZone, formatMessageTimeDisplay } from '../util/time.js';
 import { showToast } from '../components/toast.js';
+import { openImageLightbox } from '../components/lightbox.js';
 import { ImageStore } from '../util/image-store.js';
 import { FilePanel } from '../file-panel/index.js';
 import { stripExpressionTag, stripPrefillText, splitLeadingExpressionTag } from './expressions.js';
@@ -712,7 +713,12 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
         const attEl = document.createElement('div');
         attEl.className = 'message-attachment';
 
-        const isImage = (att.type === 'image' || att.type === 'generated') && att.imageStoreKey;
+        const inlineUrl = att.url
+            ? (att.url.includes('?') ? `${att.url}&inline=1` : `${att.url}?inline=1`)
+            : null;
+        const isImage = (att.type === 'image' || att.type === 'generated') && (inlineUrl || att.imageStoreKey);
+        const isVideo = att.type === 'video' && inlineUrl;
+        const isAudio = att.type === 'audio' && inlineUrl;
 
         if (isImage) {
             if (att.type === 'generated') {
@@ -731,8 +737,22 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
             const img = document.createElement('img');
             img.alt = att.fileName || (att.type === 'generated' ? 'Generated image' : 'Attached image');
             img.loading = 'lazy';
-            ImageStore.get(att.imageStoreKey).then(url => {
-                if (url) img.src = url;
+            img.classList.add('is-clickable');
+            if (inlineUrl) {
+                img.src = inlineUrl;
+            } else if (att.imageStoreKey) {
+                ImageStore.get(att.imageStoreKey).then(url => {
+                    if (url) img.src = url;
+                });
+            }
+            img.addEventListener('click', () => {
+                if (img.src) {
+                    openImageLightbox(img.src, {
+                        alt: img.alt,
+                        filename: att.fileName || 'image.png',
+                        downloadUrl: att.url || img.src,
+                    });
+                }
             });
             imgWrapper.appendChild(img);
 
@@ -751,7 +771,7 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
 
             attEl.appendChild(imgWrapper);
 
-            // Filename caption for uploaded images (generated ones have no real name).
+            // Filename caption for uploaded images (and Drive-named generated images).
             if (att.fileName && att.type !== 'generated') {
                 const nameDiv = document.createElement('div');
                 nameDiv.className = 'att-name';
@@ -759,10 +779,50 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
                 nameDiv.title = att.fileName;
                 attEl.appendChild(nameDiv);
             }
+        } else if (isVideo) {
+            attEl.classList.add('message-attachment--video');
+            const video = document.createElement('video');
+            video.controls = true;
+            video.preload = 'metadata';
+            video.src = inlineUrl;
+            attEl.appendChild(video);
+            if (att.fileName) {
+                const nameDiv = document.createElement('div');
+                nameDiv.className = 'att-name';
+                nameDiv.textContent = att.fileName;
+                nameDiv.title = att.fileName;
+                attEl.appendChild(nameDiv);
+            }
+        } else if (isAudio) {
+            attEl.classList.add('message-attachment--audio');
+            const audio = document.createElement('audio');
+            audio.controls = true;
+            audio.preload = 'metadata';
+            audio.src = inlineUrl;
+            attEl.appendChild(audio);
+            if (att.fileName) {
+                const nameDiv = document.createElement('div');
+                nameDiv.className = 'att-name';
+                nameDiv.textContent = att.fileName;
+                nameDiv.title = att.fileName;
+                attEl.appendChild(nameDiv);
+            }
         } else {
-            // Non-image file → compact card (type badge + icon + filename), no preview.
+            // Non-image file → compact card (type badge + icon + filename).
             attEl.classList.add('message-attachment--file');
             appendFileCardParts(attEl, att.fileName, att.mimeType);
+            if (att.url) {
+                attEl.classList.add('is-clickable');
+                attEl.title = `Download ${att.fileName || 'file'}`;
+                attEl.addEventListener('click', () => {
+                    const a = document.createElement('a');
+                    a.href = att.url;
+                    a.download = att.fileName || 'file';
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                });
+            }
         }
 
         containerDiv.appendChild(attEl);
@@ -770,10 +830,20 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
 }
 
 /**
- * Download a generated image from IndexedDB
+ * Download a generated image (Drive-backed URL or legacy IndexedDB blob).
  * @param {Object} attachment - The attachment metadata
  */
 export async function downloadGeneratedImage(attachment) {
+    if (attachment.url) {
+        const a = document.createElement('a');
+        a.href = attachment.url;
+        a.download = attachment.fileName || 'generated-image.png';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        return;
+    }
+
     const blob = await ImageStore.getBlob(attachment.imageStoreKey);
     if (!blob) {
         console.error('Image not found for download');

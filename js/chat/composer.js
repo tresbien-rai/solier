@@ -211,6 +211,67 @@ export function removeAttachment(id) {
     updateSendButtonState();
 }
 
+/**
+ * Upload binary chat media attachments (images, PDFs, video, audio) directly
+ * to Google Drive via multipart upload (MM-02). On success each attachment
+ * becomes a cross-device Drive-backed media artifact (`fileId` + `url`); on
+ * failure (e.g. dev login with no Drive token, transient error) it is returned
+ * in `failed` so the caller can fall back to IndexedDB — nothing silently drops.
+ * @returns {Promise<{ uploaded: Array, failed: Array }>}
+ */
+export async function uploadMediaAttachmentsToDrive(conversationId, uploads) {
+    const uploaded = [];
+    const failed = [];
+    for (const att of uploads) {
+        try {
+            const rec = await API.conversations.files.upload(conversationId, att.file, att.fileName);
+            if (att.previewUrl) URL.revokeObjectURL(att.previewUrl);
+            const url = rec.url || API.conversations.files.contentUrl(conversationId, rec.id);
+            const mediaKind = rec.mediaKind || att.mediaKind || getAttachmentMediaKind(rec.filename, rec.mimeType || att.mimeType);
+            uploaded.push({
+                id: att.id,
+                type: att.type,
+                mediaKind,
+                fileId: rec.id,
+                url,
+                fileName: rec.filename || att.fileName,
+                mimeType: rec.mimeType || att.mimeType || 'application/octet-stream',
+                fileSize: rec.sizeBytes || att.fileSize || 0,
+                source: 'user',
+            });
+        } catch (err) {
+            console.warn('Drive media upload unavailable; falling back to local storage:', err?.message || err);
+            failed.push(att);
+        }
+    }
+    return { uploaded, failed };
+}
+
+/**
+ * Convert a user message's Drive-backed media attachments into lightweight
+ * `{ type: 'drive_media', ... }` content blocks ahead of its text (MM-02).
+ * Returns the plain string unchanged when the message has no Drive media.
+ */
+export function buildDriveMediaMessageContent(textContent, attachments) {
+    if (!Array.isArray(attachments) || attachments.length === 0) return textContent;
+    const driveMedia = attachments.filter(
+        a => a && a.fileId && a.type !== 'created_file' && a.type !== 'tool_event'
+    );
+    if (driveMedia.length === 0) return textContent;
+
+    const parts = driveMedia.map(att => ({
+        type: 'drive_media',
+        fileId: att.fileId,
+        filename: att.fileName,
+        mimeType: att.mimeType,
+        mediaKind: att.mediaKind || getAttachmentMediaKind(att.fileName, att.mimeType),
+    }));
+    if (textContent) {
+        parts.push({ type: 'text', text: textContent });
+    }
+    return parts;
+}
+
 export async function storeAttachmentsToIndexedDB(pendingAttachments) {
     const metadata = [];
 
@@ -256,10 +317,44 @@ export async function storeAttachmentsToIndexedDB(pendingAttachments) {
  *   so we skip them for that provider. The block shape itself is
  *   Anthropic-flavored; the server-side Gemini provider translates it.
  */
-export async function buildAttachmentContentBlocks(textContent, attachments, provider) {
+export async function buildAttachmentContentBlocks(existingContent, attachments, provider) {
+    // Preserve any `drive_media` blocks already placed on `existingContent`
+    // (MM-02) while encoding local/IndexedDB fallback attachments as base64.
     const contentParts = [];
+    let textContent = '';
+    if (Array.isArray(existingContent)) {
+        for (const part of existingContent) {
+            if (part && part.type === 'text') {
+                textContent = textContent ? `${textContent}\n${part.text}` : (part.text || '');
+            } else if (part) {
+                contentParts.push(part);
+            }
+        }
+    } else if (typeof existingContent === 'string') {
+        textContent = existingContent;
+    }
+
+    const seenDriveIds = new Set(
+        contentParts.filter(p => p && p.type === 'drive_media' && p.fileId).map(p => p.fileId)
+    );
 
     for (const att of attachments) {
+        // Drive-backed media (MM-02): emit lightweight reference; server loads bytes.
+        if (att.fileId && att.type !== 'created_file' && att.type !== 'tool_event') {
+            if (!seenDriveIds.has(att.fileId)) {
+                seenDriveIds.add(att.fileId);
+                contentParts.push({
+                    type: 'drive_media',
+                    fileId: att.fileId,
+                    filename: att.fileName,
+                    mimeType: att.mimeType,
+                    mediaKind: att.mediaKind || getAttachmentMediaKind(att.fileName, att.mimeType),
+                });
+            }
+            continue;
+        }
+
+        if (!att.imageStoreKey) continue;
         const blob = await ImageStore.getBlob(att.imageStoreKey);
         if (!blob) continue;
 
@@ -273,8 +368,17 @@ export async function buildAttachmentContentBlocks(textContent, attachments, pro
             const base64 = await blobToBase64(blob);
             contentParts.push({
                 type: 'document',
+                filename: att.fileName,
                 source: { type: 'base64', media_type: att.mimeType, data: base64 }
             });
+        } else if (att.type === 'video') {
+            if (provider === 'google') {
+                const base64 = await blobToBase64(blob);
+                contentParts.push({
+                    type: 'video',
+                    source: { type: 'base64', media_type: att.mimeType, data: base64 }
+                });
+            }
         } else if (att.type === 'audio') {
             // Anthropic doesn't accept audio content blocks at all — skip.
             // Gemini does, via inline_data; the server-side Gemini provider

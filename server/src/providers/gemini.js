@@ -88,9 +88,34 @@ function buildRequestBody(params) {
         } else if (item.type === 'audio') {
           // Gemini supports audio via inline_data; Anthropic doesn't, so this
           // block only reaches here when the frontend emits it for Gemini.
+          if (item.fileUri) {
+            return {
+              file_data: {
+                file_uri: item.fileUri,
+                ...(item.mimeType ? { mime_type: item.mimeType } : {}),
+              },
+            };
+          }
           return {
             inline_data: {
               mime_type: item.source?.media_type || 'audio/wav',
+              data: item.source?.data || '',
+            },
+          };
+        } else if (item.type === 'video') {
+          // Gemini supports video via inline_data (small clips) or file_data
+          // (YouTube URLs & Gemini Files API URIs — MM-02 / MM-04).
+          if (item.fileUri) {
+            return {
+              file_data: {
+                file_uri: item.fileUri,
+                ...(item.mimeType ? { mime_type: item.mimeType } : {}),
+              },
+            };
+          }
+          return {
+            inline_data: {
+              mime_type: item.source?.media_type || 'video/mp4',
               data: item.source?.data || '',
             },
           };

@@ -150,6 +150,16 @@ const config = {
     revisionSnapshotKeep: parseInt(process.env.SCRATCHPAD_SNAPSHOT_KEEP, 10) || 10,
   },
 
+  // Chat media uploads (MM-02): Drive-backed binary chat attachments (images,
+  // PDFs, audio, video). Stored under `Tessera/Chats/<conversationId>/` and
+  // resolved server-side when calling providers so large media syncs across
+  // devices without stuffing base64 blobs into SQLite or chat JSON bodies.
+  chatMedia: {
+    maxFileBytes: parseInt(process.env.CHAT_MEDIA_MAX_BYTES, 10) || 25 * 1024 * 1024, // 25MB
+    maxRequestMediaBytes: parseInt(process.env.CHAT_MEDIA_REQUEST_MAX_BYTES, 10) || 25 * 1024 * 1024, // 25MB total inline per request
+    maxInlineVideoBytes: parseInt(process.env.CHAT_MEDIA_INLINE_VIDEO_MAX_BYTES, 10) || 4 * 1024 * 1024, // 4MB inline; >4MB uses Gemini Files API (MM-04)
+  },
+
   // Static files (frontend) - relative to server/src/, so ../../ goes to project root
   staticPath: process.env.STATIC_PATH || '../../',
 };

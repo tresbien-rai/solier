@@ -32,6 +32,7 @@ const { executeToolCall } = require('../tools');
 const { mergeWebSources } = require('../utils/webSources');
 const { normalizeTimeZone, buildCurrentTimeBlock, stampUserMessages } = require('../utils/timeAwareness');
 const { buildCurrentLocationBlock } = require('../utils/locationAwareness');
+const { resolveDriveMediaInMessages, summarizeDriveMediaForPreview } = require('../utils/chatMedia');
 const AppError = require('../utils/AppError');
 const { logger } = require('../utils/logger');
 
@@ -1017,8 +1018,17 @@ router.post('/', asyncHandler(async (req, res) => {
 
   // Assemble the request (FC-03a KB relocation + FC-03b active-file injection).
   const containers = resolveRequestContainers(req);
-  const { system: effectiveSystemPrompt, messages: effectiveMessages, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled } =
-    await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
+  const assembled = await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
+  const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled } = assembled;
+  // MM-02: resolve Drive-backed `drive_media` blocks into provider-ready blocks.
+  const mediaResolved = await resolveDriveMediaInMessages(assembled.messages, {
+    userId: req.user.userId,
+    conversationId: containers.conversation?.id || null,
+    provider,
+    model,
+  });
+  const effectiveMessages = mediaResolved.messages;
+  const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings].filter(Boolean).join(' ') || null;
   const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
@@ -1077,9 +1087,9 @@ router.post('/', asyncHandler(async (req, res) => {
     });
   }
 
-  if (requestContext?.warning) {
-    result.contextWarning = requestContext.warning;
-    res.setHeader('X-Project-Context-Warning', encodeURIComponent(requestContext.warning));
+  if (combinedWarning) {
+    result.contextWarning = combinedWarning;
+    res.setHeader('X-Project-Context-Warning', encodeURIComponent(combinedWarning));
   }
 
   res.json(result);
@@ -1110,15 +1120,23 @@ router.post('/stream', asyncHandler(async (req, res) => {
   // Assemble the request (FC-03a KB relocation + FC-03b active-file injection).
   // Resolved before any SSE headers are sent so the warning header is valid.
   const containers = resolveRequestContainers(req);
-  const { system: effectiveSystemPrompt, messages: effectiveMessages, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled } =
-    await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
+  const assembled = await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
+  const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled } = assembled;
+  const mediaResolved = await resolveDriveMediaInMessages(assembled.messages, {
+    userId: req.user.userId,
+    conversationId: containers.conversation?.id || null,
+    provider,
+    model,
+  });
+  const effectiveMessages = mediaResolved.messages;
+  const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings].filter(Boolean).join(' ') || null;
   const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
 
-  if (requestContext?.warning) {
-    res.setHeader('X-Project-Context-Warning', encodeURIComponent(requestContext.warning));
+  if (combinedWarning) {
+    res.setHeader('X-Project-Context-Warning', encodeURIComponent(combinedWarning));
   }
 
   logger.info({
@@ -1335,7 +1353,7 @@ router.post('/preview', asyncHandler(async (req, res) => {
 
   const body = providerModule.buildRequestBody({
     model,
-    messages: effectiveMessages,
+    messages: summarizeDriveMediaForPreview(effectiveMessages),
     systemPrompt: effectiveSystemPrompt,
     modelParams,
     prefill: anyTools ? undefined : prefill,

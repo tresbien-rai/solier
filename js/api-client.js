@@ -397,9 +397,28 @@ const API = (function () {
         create(conversationId, data) {
           return request('POST', `/api/conversations/${encodeURIComponent(conversationId)}/files`, { body: data });
         },
+        /**
+         * Upload a binary chat media attachment (image, PDF, video, audio) via
+         * multipart/form-data to Google Drive under `Tessera/Chats/<id>/` (MM-02).
+         * @param {string} conversationId
+         * @param {File|Blob} file
+         * @param {string} [filename]
+         */
+        upload(conversationId, file, filename) {
+          const fd = new FormData();
+          if (filename) fd.append('file', file, filename);
+          else fd.append('file', file);
+          return request('POST', `/api/conversations/${encodeURIComponent(conversationId)}/files/upload`, {
+            body: fd,
+          });
+        },
         /** Same-origin download URL (cookie-authed <a href download>). */
         contentUrl(conversationId, fileId) {
           return `/api/conversations/${encodeURIComponent(conversationId)}/files/${encodeURIComponent(fileId)}/content`;
+        },
+        /** Same-origin inline media URL for `<img>`/`<video>`/`<iframe>` (MM-02). */
+        inlineContentUrl(conversationId, fileId) {
+          return `/api/conversations/${encodeURIComponent(conversationId)}/files/${encodeURIComponent(fileId)}/content?inline=1`;
         },
         /**
          * Set a chat working file's inject mode (CT-04).
