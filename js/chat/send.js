@@ -967,7 +967,7 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
             ...ev,
             textOffset: Number.isInteger(ev.rawOffset) ? storedOffsetFor(ev.rawOffset) : undefined,
         }));
-    const imageAttachments = await storeGeneratedImages(generatedImages, finishedIn);
+    const imageAttachments = await storeGeneratedImages(generatedImages, targetConvoId);
     const attachments = [...toolAttachments, ...imageAttachments];
     const msgSources = sources || state.streamingSources || null;
 
