@@ -60,6 +60,7 @@ export function restoreDraft(conversationId) {
     }
     state.pendingAttachments = draft.attachments;
     dismissedYouTubeIds.clear();
+    lastAutoAttachedYouTube = null;
     renderAttachmentPreviews();
     syncYouTubeDetectBar();
     updateSendButtonState();
@@ -67,18 +68,97 @@ export function restoreDraft(conversationId) {
 
 // YouTube video IDs dismissed in the current draft (MM-04).
 const dismissedYouTubeIds = new Set();
+// Tracks the most recent auto-attached YouTube video so we can offer a quiet
+// "Keep as text" undo pill right above the composer.
+let lastAutoAttachedYouTube = null;
+
+/** Strip a matched URL string cleanly from the composer textarea. */
+function stripUrlFromComposer(rawUrl) {
+    if (!elements.messageInput || !rawUrl) return;
+    const cleaned = elements.messageInput.value
+        .replace(rawUrl, '')
+        .replace(/[ \t]{2,}/g, ' ')
+        .replace(/^\s*\n/gm, (m, offset, str) => (offset === 0 || str.slice(0, offset).trim() === '' ? '' : m))
+        .trim();
+    elements.messageInput.value = cleaned;
+    autoResizeTextarea(elements.messageInput);
+}
+
+/** Attach one normalized YouTube descriptor as a pending video card and strip its raw URL. */
+function attachYouTubeDescriptor(yt) {
+    const id = crypto.randomUUID();
+    state.pendingAttachments.push({
+        id,
+        type: 'youtube',
+        mediaKind: 'video',
+        url: yt.url,
+        videoId: yt.videoId,
+        thumbnailUrl: yt.thumbnailUrl,
+        fileName: `YouTube · ${yt.videoId}`,
+        mimeType: 'video/mp4',
+        source: 'user',
+    });
+    stripUrlFromComposer(yt.raw);
+    return id;
+}
 
 /**
- * Show a quiet "Attach as video" chip above the composer whenever the active
- * model supports video (Gemini) and the draft contains a YouTube URL not yet
- * attached or dismissed (MM-04).
+ * When a user pastes a YouTube link into the composer on a video-capable model
+ * (Gemini), automatically convert it into a YT attachment card and strip the
+ * raw URL from the text field, leaving a quiet "Keep as text" undo chip.
+ */
+export function autoAttachPastedYouTubeUrls() {
+    const caps = getActiveModelCapabilities();
+    const text = elements.messageInput ? elements.messageInput.value : '';
+    if (!caps?.video || !text) {
+        syncYouTubeDetectBar();
+        return;
+    }
+
+    const attachedIds = new Set(
+        (state.pendingAttachments || [])
+            .filter(a => a && a.type === 'youtube' && a.videoId)
+            .map(a => a.videoId)
+    );
+    const candidates = extractYouTubeUrls(text).filter(
+        yt => !attachedIds.has(yt.videoId) && !dismissedYouTubeIds.has(yt.videoId)
+    );
+    if (candidates.length === 0) {
+        syncYouTubeDetectBar();
+        return;
+    }
+
+    let last = null;
+    for (const yt of candidates) {
+        const id = attachYouTubeDescriptor(yt);
+        last = { id, videoId: yt.videoId, raw: yt.raw || yt.url };
+    }
+    lastAutoAttachedYouTube = last;
+    renderAttachmentPreviews();
+    syncYouTubeDetectBar();
+    updateSendButtonState();
+}
+
+/**
+ * Show a quiet chip aligned directly above the composer whenever:
+ * - A pasted YouTube link was just auto-converted (offers "Keep as text" undo), OR
+ * - A typed YouTube URL is detected on a video-capable model (offers "Attach as video").
  */
 export function syncYouTubeDetectBar() {
     const bar = elements.youtubeDetectBar;
     if (!bar) return;
     const caps = getActiveModelCapabilities();
     const text = elements.messageInput ? elements.messageInput.value : '';
-    if (!caps?.video || !text) {
+
+    // Clear stale auto-attach undo state if the attachment was removed/sent.
+    if (lastAutoAttachedYouTube) {
+        const stillAttached = (state.pendingAttachments || []).some(a => a && a.id === lastAutoAttachedYouTube.id);
+        if (!stillAttached || !caps?.video) {
+            lastAutoAttachedYouTube = null;
+        }
+    }
+
+    if (!caps?.video) {
         bar.hidden = true;
         bar.innerHTML = '';
         return;
@@ -89,67 +169,91 @@ export function syncYouTubeDetectBar() {
             .filter(a => a && a.type === 'youtube' && a.videoId)
             .map(a => a.videoId)
     );
-    const detected = extractYouTubeUrls(text).find(
-        yt => !attachedIds.has(yt.videoId) && !dismissedYouTubeIds.has(yt.videoId)
-    );
+    const detected = text
+        ? extractYouTubeUrls(text).find(yt => !attachedIds.has(yt.videoId) && !dismissedYouTubeIds.has(yt.videoId))
+        : null;
 
-    if (!detected) {
-        bar.hidden = true;
+    if (detected) {
+        bar.hidden = false;
         bar.innerHTML = '';
+
+        const label = document.createElement('span');
+        label.className = 'youtube-detect-label';
+        label.textContent = `YouTube link detected (${detected.videoId})`;
+
+        const attachBtn = document.createElement('button');
+        attachBtn.type = 'button';
+        attachBtn.className = 'youtube-detect-btn primary';
+        attachBtn.textContent = 'Attach as video';
+        attachBtn.addEventListener('click', () => {
+            attachYouTubeDescriptor(detected);
+            lastAutoAttachedYouTube = null;
+            renderAttachmentPreviews();
+            syncYouTubeDetectBar();
+            updateSendButtonState();
+        });
+
+        const dismissBtn = document.createElement('button');
+        dismissBtn.type = 'button';
+        dismissBtn.className = 'youtube-detect-btn';
+        dismissBtn.textContent = 'Keep as text';
+        dismissBtn.addEventListener('click', () => {
+            dismissedYouTubeIds.add(detected.videoId);
+            syncYouTubeDetectBar();
+        });
+
+        bar.appendChild(label);
+        bar.appendChild(attachBtn);
+        bar.appendChild(dismissBtn);
         return;
     }
 
-    bar.hidden = false;
-    bar.innerHTML = '';
+    if (lastAutoAttachedYouTube) {
+        const info = lastAutoAttachedYouTube;
+        bar.hidden = false;
+        bar.innerHTML = '';
 
-    const label = document.createElement('span');
-    label.className = 'youtube-detect-label';
-    label.textContent = `YouTube link detected (${detected.videoId})`;
+        const label = document.createElement('span');
+        label.className = 'youtube-detect-label';
+        label.textContent = `Attached YouTube video (${info.videoId})`;
 
-    const attachBtn = document.createElement('button');
-    attachBtn.type = 'button';
-    attachBtn.className = 'youtube-detect-btn primary';
-    attachBtn.textContent = 'Attach as video';
-    attachBtn.addEventListener('click', () => {
-        state.pendingAttachments.push({
-            id: crypto.randomUUID(),
-            type: 'youtube',
-            mediaKind: 'video',
-            url: detected.url,
-            videoId: detected.videoId,
-            thumbnailUrl: detected.thumbnailUrl,
-            fileName: `YouTube · ${detected.videoId}`,
-            mimeType: 'video/mp4',
-            source: 'user',
+        const undoBtn = document.createElement('button');
+        undoBtn.type = 'button';
+        undoBtn.className = 'youtube-detect-btn';
+        undoBtn.textContent = 'Keep as text';
+        undoBtn.addEventListener('click', () => {
+            dismissedYouTubeIds.add(info.videoId);
+            lastAutoAttachedYouTube = null;
+            state.pendingAttachments = state.pendingAttachments.filter(a => a && a.id !== info.id);
+            if (elements.messageInput) {
+                const cur = elements.messageInput.value;
+                elements.messageInput.value = cur ? `${cur} ${info.raw}` : info.raw;
+                autoResizeTextarea(elements.messageInput);
+            }
+            renderAttachmentPreviews();
+            syncYouTubeDetectBar();
+            updateSendButtonState();
         });
-        // Auto-strip the pasted URL from the composer so the user doesn't have
-        // to delete it manually once it converts into an attachment chip.
-        if (elements.messageInput && detected.raw) {
-            const cleaned = elements.messageInput.value
-                .replace(detected.raw, '')
-                .replace(/[ \t]{2,}/g, ' ')
-                .replace(/^\s*\n/gm, (m, offset, str) => (offset === 0 || str.slice(0, offset).trim() === '' ? '' : m))
-                .trim();
-            elements.messageInput.value = cleaned;
-            autoResizeTextarea();
-        }
-        renderAttachmentPreviews();
-        syncYouTubeDetectBar();
-        updateSendButtonState();
-    });
 
-    const dismissBtn = document.createElement('button');
-    dismissBtn.type = 'button';
-    dismissBtn.className = 'youtube-detect-btn';
-    dismissBtn.textContent = 'Keep as text';
-    dismissBtn.addEventListener('click', () => {
-        dismissedYouTubeIds.add(detected.videoId);
-        syncYouTubeDetectBar();
-    });
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'youtube-detect-btn';
+        closeBtn.textContent = '×';
+        closeBtn.title = 'Dismiss';
+        closeBtn.setAttribute('aria-label', 'Dismiss notice');
+        closeBtn.addEventListener('click', () => {
+            lastAutoAttachedYouTube = null;
+            syncYouTubeDetectBar();
+        });
 
-    bar.appendChild(label);
-    bar.appendChild(attachBtn);
-    bar.appendChild(dismissBtn);
+        bar.appendChild(label);
+        bar.appendChild(undoBtn);
+        bar.appendChild(closeBtn);
+        return;
+    }
+
+    bar.hidden = true;
+    bar.innerHTML = '';
 }
 
 /**
@@ -522,7 +626,8 @@ export async function buildAttachmentContentBlocks(existingContent, attachments,
 }
 
 // ===== Utility Functions =====
-export function autoResizeTextarea(textarea) {
+export function autoResizeTextarea(textarea = elements.messageInput) {
+    if (!textarea) return;
     // A textarea with no layout box (any ancestor display:none — the composer is
     // [hidden] on every non-chat view) reports scrollHeight 0. That is a failed
     // measurement, not a height: writing it back pinned the composer to 0px and

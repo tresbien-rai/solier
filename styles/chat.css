@@ -1899,16 +1899,21 @@
     display: none;
 }
 
+/* Centers composer-top bars (e.g. YouTube detect/undo chip) to the exact
+   width & left edge of `.composer-field`. */
+.composer-bar-wrap {
+    max-width: var(--chat-max-width);
+    margin-inline: auto;
+}
+
 .attachment-preview-area {
     display: flex;
     align-items: flex-start;
     gap: 8px;
-    padding: 8px 10px;
-    margin-bottom: 8px; /* separate the tray from the input field */
+    padding: 10px 12px 8px;
     overflow-x: auto;
-    border: 1px solid var(--border-color);
-    background: var(--bg-secondary);
-    border-radius: var(--radius-md);
+    border-bottom: 1px solid var(--border-color);
+    background: color-mix(in srgb, var(--bg-secondary) 55%, var(--bg-tertiary));
 }
 
 /* Compact fixed-width preview card so the composer tray stays tidy. */
