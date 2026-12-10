@@ -54,6 +54,40 @@ const TEXT_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const TEXT_CACHE_MAX_ENTRIES = 100;
 const textCache = new Map(); // driveFileId -> { text, expires }
 
+// Bounded binary cache for native PDF bytes (MM-03) so repeated turns in a
+// conversation don't re-download a project/workspace PDF from Drive every turn.
+const PDF_BYTES_CACHE_MAX_ENTRIES = 10;
+const pdfBytesCache = new Map(); // driveFileId -> { bytes: Buffer, expires }
+
+function pdfCacheGet(key) {
+  const hit = pdfBytesCache.get(key);
+  if (!hit) return undefined;
+  if (Date.now() > hit.expires) {
+    pdfBytesCache.delete(key);
+    return undefined;
+  }
+  return hit.bytes;
+}
+
+function pdfCacheSet(key, bytes) {
+  if (pdfBytesCache.size >= PDF_BYTES_CACHE_MAX_ENTRIES) {
+    const oldest = pdfBytesCache.keys().next().value;
+    if (oldest !== undefined) pdfBytesCache.delete(oldest);
+  }
+  pdfBytesCache.set(key, { bytes, expires: Date.now() + TEXT_CACHE_TTL_MS });
+}
+
+async function downloadPdfBytes(auth, file) {
+  const key = file.drive_file_id;
+  if (key) {
+    const cached = pdfCacheGet(key);
+    if (cached !== undefined) return cached;
+  }
+  const bytes = await drive.downloadFileBytes(auth, file.drive_file_id);
+  if (key) pdfCacheSet(key, bytes);
+  return bytes;
+}
+
 function cacheGet(key) {
   const hit = textCache.get(key);
   if (!hit) return undefined;
@@ -117,10 +151,12 @@ async function extractFileText(auth, file) {
  * @param {number} budgetRemaining - chars still available
  * @returns {Promise<{ sections: string[], usedChars: number, skipped: string[], driveFailed: boolean }>}
  */
-async function gatherFileTexts(userId, container, files, budgetRemaining, provenance = new Map()) {
+async function gatherFileTexts(userId, container, files, budgetRemaining, provenance = new Map(), opts = {}) {
   const sections = [];
+  const nativeDocuments = [];
   const skipped = [];
   let used = 0;
+  const nativePdf = opts.nativePdf || null;
 
   let auth;
   try {
@@ -130,7 +166,7 @@ async function gatherFileTexts(userId, container, files, budgetRemaining, proven
       { userId, containerId: container.id, code: err.code },
       'Drive unavailable while assembling context; including instructions only'
     );
-    return { sections, usedChars: 0, skipped: files.map(f => f.filename), driveFailed: true };
+    return { sections, nativeDocuments, usedChars: 0, skipped: files.map(f => f.filename), driveFailed: true };
   }
 
   for (const file of files) {
@@ -138,6 +174,60 @@ async function gatherFileTexts(userId, container, files, budgetRemaining, proven
     if (remaining <= 0) {
       skipped.push(file.filename);
       continue;
+    }
+
+    const header = `### File: ${file.filename}${suffixFor(provenance, file.id)}\n`;
+
+    // MM-03 (CF-02b): pass enabled PDFs natively to pdf-capable models (Anthropic,
+    // Gemini, OpenAI) within per-file and per-request byte caps, falling back to
+    // pdf-parse extracted text when oversized or on non-PDF models.
+    if (isPdf(file) && nativePdf && nativePdf.enabled) {
+      const maxFile = nativePdf.maxFileBytes ?? config.projectFiles.nativePdfMaxFileBytes;
+      const knownSize = Number(file.size_bytes) || 0;
+      const fitsMetadata = knownSize <= maxFile && knownSize <= nativePdf.remainingBytes;
+
+      if (fitsMetadata) {
+        if (nativePdf.previewOnly) {
+          const sizeNote = knownSize > 0 ? ` (${(knownSize / (1024 * 1024)).toFixed(2)} MB)` : '';
+          nativePdf.remainingBytes = Math.max(0, nativePdf.remainingBytes - knownSize);
+          nativeDocuments.push({
+            type: 'text',
+            text: `[Native PDF document: ${file.filename}${sizeNote}]`,
+          });
+          const ref = `${header}[Attached natively as a PDF document above — charts, tables, and visual layout are visible directly.]`;
+          sections.push(ref);
+          used += ref.length;
+          continue;
+        }
+
+        try {
+          const bytes = await downloadPdfBytes(auth, file);
+          if (bytes.length <= maxFile && bytes.length <= nativePdf.remainingBytes) {
+            nativePdf.remainingBytes -= bytes.length;
+            nativeDocuments.push({
+              type: 'document',
+              filename: file.filename,
+              source: {
+                type: 'base64',
+                media_type: 'application/pdf',
+                data: bytes.toString('base64'),
+              },
+            });
+            const ref = `${header}[Attached natively as a PDF document above — charts, tables, and visual layout are visible directly.]`;
+            sections.push(ref);
+            used += ref.length;
+            continue;
+          }
+          // Downloaded bytes exceeded cap → fall through to pdf-parse text fallback below.
+        } catch (err) {
+          logger.warn(
+            { userId, containerId: container.id, fileId: file.id, code: err.code, msg: err.message },
+            'Failed to load native PDF; skipping'
+          );
+          skipped.push(file.filename);
+          continue;
+        }
+      }
     }
 
     let fileText;
@@ -155,8 +245,10 @@ async function gatherFileTexts(userId, container, files, budgetRemaining, proven
     // Provenance rides on the header, where it is adjacent to the content it
     // describes. Included BEFORE the truncation maths below so a long suffix
     // can never push the body past the budget.
-    const header = `### File: ${file.filename}${suffixFor(provenance, file.id)}\n`;
     let body = fileText;
+    if (isPdf(file) && nativePdf && nativePdf.enabled) {
+      body = `[Note: PDF exceeded the native visual size limit; extracted text shown.]\n${body}`;
+    }
     if (header.length + body.length > remaining) {
       body = body.slice(0, Math.max(0, remaining - header.length));
       skipped.push(`${file.filename} (truncated)`);
@@ -167,7 +259,7 @@ async function gatherFileTexts(userId, container, files, budgetRemaining, proven
     used += section.length;
   }
 
-  return { sections, usedChars: used, skipped, driveFailed: false };
+  return { sections, nativeDocuments, usedChars: used, skipped, driveFailed: false };
 }
 
 // The blocks sit at the START of the conversation but carry each file's CURRENT
@@ -268,7 +360,7 @@ function buildAvailableFilesSection(container, notLoaded, nounLower, provenance 
 async function assembleContextBlock(
   userId,
   container,
-  { listFiles, heading, wrap, noun, scope, conversationId = null, toolsEnabled = false }
+  { listFiles, heading, wrap, noun, scope, conversationId = null, toolsEnabled = false, nativePdf = null }
 ) {
   const allFiles = listFiles(container.id);
   const instructions = (container.instructions || '').trim();
@@ -307,11 +399,13 @@ async function assembleContextBlock(
   }
 
   let skipped = [];
+  let nativeDocuments = [];
   let driveFailed = false;
 
   if (loaded.length > 0) {
-    const result = await gatherFileTexts(userId, container, loaded, budget - used, provenance);
+    const result = await gatherFileTexts(userId, container, loaded, budget - used, provenance, { nativePdf });
     sections.push(...result.sections);
+    nativeDocuments = result.nativeDocuments || [];
     used += result.usedChars;
     skipped = result.skipped;
     driveFailed = result.driveFailed;
@@ -331,17 +425,15 @@ async function assembleContextBlock(
     warning = `${noun} context exceeded the size budget; some files were truncated or omitted: ${skipped.join(', ')}.`;
   }
 
-  return { text, warning };
+  return { text, nativeDocuments, warning };
 }
 
 /**
  * Assemble the full project-context block (instructions + project files).
  * @param {string} userId
  * @param {Object} project - projects row (must include id, name, instructions)
- * @param {{conversationId?: string|null, toolsEnabled?: boolean}} [opts] - context
- *   toggle inputs (CT-02); omitted means "no chat, no manifest" — every file
- *   resolves to its container default.
- * @returns {Promise<{ text: string, warning: string|null }|null>}
+ * @param {{conversationId?: string|null, toolsEnabled?: boolean, nativePdf?: Object|null}} [opts]
+ * @returns {Promise<{ text: string, nativeDocuments: Array, warning: string|null }|null>}
  */
 function assembleProjectContext(userId, project, opts = {}) {
   return assembleContextBlock(userId, project, {
@@ -352,6 +444,7 @@ function assembleProjectContext(userId, project, opts = {}) {
     scope: 'project',
     conversationId: opts.conversationId ?? null,
     toolsEnabled: opts.toolsEnabled === true,
+    nativePdf: opts.nativePdf || null,
   });
 }
 
@@ -360,9 +453,8 @@ function assembleProjectContext(userId, project, opts = {}) {
  * Layered BEFORE the project block and the persona prompt.
  * @param {string} userId
  * @param {Object} workspace - workspaces row (must include id, name, instructions)
- * @param {{conversationId?: string|null, toolsEnabled?: boolean}} [opts] - see
- *   assembleProjectContext
- * @returns {Promise<{ text: string, warning: string|null }|null>}
+ * @param {{conversationId?: string|null, toolsEnabled?: boolean, nativePdf?: Object|null}} [opts]
+ * @returns {Promise<{ text: string, nativeDocuments: Array, warning: string|null }|null>}
  */
 function assembleWorkspaceContext(userId, workspace, opts = {}) {
   return assembleContextBlock(userId, workspace, {
@@ -373,6 +465,7 @@ function assembleWorkspaceContext(userId, workspace, opts = {}) {
     scope: 'workspace',
     conversationId: opts.conversationId ?? null,
     toolsEnabled: opts.toolsEnabled === true,
+    nativePdf: opts.nativePdf || null,
   });
 }
 
@@ -385,6 +478,7 @@ module.exports = {
   // exported for tests
   _isPdf: isPdf,
   _textCache: textCache,
+  _pdfBytesCache: pdfBytesCache,
   _buildAvailableFilesSection: buildAvailableFilesSection,
   _gatherFileTexts: gatherFileTexts,
   _MANIFEST_MAX_NAMES: MANIFEST_MAX_NAMES,

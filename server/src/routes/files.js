@@ -22,6 +22,7 @@ const AppError = require('../utils/AppError');
 const { resolveFileStore } = require('../tools/fileStore');
 const { saveTextOverFile, restoreFileRevision } = require('../tools/storeWriter');
 const { formatFileRevision } = require('../utils/format');
+const { isSafeInlineMime } = require('../utils/mediaUploads');
 
 const router = express.Router();
 
@@ -63,8 +64,12 @@ router.get('/:id/content', asyncHandler(async (req, res) => {
   const auth = drive.getAuthForUser(req.user.userId);
   const bytes = await drive.downloadFileBytes(auth, file.drive_file_id);
 
-  res.setHeader('Content-Type', file.mime_type || 'application/octet-stream');
-  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`);
+  const mimeType = file.mime_type || 'application/octet-stream';
+  const wantInline = req.query.inline === '1' && isSafeInlineMime(mimeType);
+  res.setHeader('Content-Type', mimeType);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Disposition', `${wantInline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.filename)}`);
+  if (wantInline) res.setHeader('Cache-Control', 'private, max-age=86400');
   res.send(bytes);
 }));
 

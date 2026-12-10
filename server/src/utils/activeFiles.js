@@ -116,8 +116,9 @@ function describeInjectedFile(rev, currentTurn, pinned) {
  * @param {number} activeFileTurns - the user's setting (0 disables injection)
  * @returns {Promise<string|null>}
  */
-async function resolveActiveFileBlock(userId, conversationId, currentTurn, activeFileTurns) {
+async function resolveActiveFileBlock(userId, conversationId, currentTurn, activeFileTurns, opts = {}) {
   if (!conversationId || !(currentTurn > 0)) return null;
+  const excludeFileIds = opts.excludeFileIds instanceof Set ? opts.excludeFileIds : null;
 
   // Inject modes first (CT-02): pinned files bypass the recency window entirely,
   // muted files are excluded from it. Note this means a pinned file still
@@ -161,6 +162,8 @@ async function resolveActiveFileBlock(userId, conversationId, currentTurn, activ
     // MM-02: binary media (images, video, audio) live in conversation_files for
     // cross-device Drive persistence, not as UTF-8 text documents.
     if (isBinaryMediaFile(file.filename, file.mime_type)) continue;
+    // MM-03: skip PDFs already injected natively in the conversation messages.
+    if (excludeFileIds && excludeFileIds.has(file.id)) continue;
 
     let content;
     try {

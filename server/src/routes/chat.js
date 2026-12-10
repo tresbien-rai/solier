@@ -45,7 +45,7 @@ const modelsRouter = express.Router();
 
 // Provider dispatch map — shared with the other dispatchers (AX-01).
 const { providers } = require('../providers/registry');
-const { isPureImageModel } = require('../providers/capabilities');
+const { isPureImageModel, getModelCapabilities } = require('../providers/capabilities');
 
 // Valid provider names
 const VALID_PROVIDERS = ['anthropic', 'google', 'openai'];
@@ -195,28 +195,46 @@ function resolveRequestContainers(req) {
  * @returns {Promise<{ text: string, warning: string|null }|null>} null when
  *   there is nothing to inject
  */
-async function resolveRequestContext(req, containers = null, toolsEnabled = false) {
+async function resolveRequestContext(req, containers = null, toolsEnabled = false, opts = {}) {
   const userId = req.user.userId;
   const resolved = containers || resolveRequestContainers(req);
   const { workspace, project } = resolved;
-  const toggleOpts = { conversationId: resolved.conversation?.id || null, toolsEnabled };
+  const provider = opts.provider || req.body?.provider || '';
+  const model = opts.model || req.body?.model || '';
+  const pdfSupported = Boolean(provider && model && getModelCapabilities(provider, model).pdf);
+  const nativePdf = pdfSupported
+    ? {
+        enabled: true,
+        previewOnly: opts.previewOnly === true,
+        maxFileBytes: config.projectFiles.nativePdfMaxFileBytes,
+        remainingBytes: config.projectFiles.nativePdfMaxTotalBytes,
+      }
+    : null;
+  const toggleOpts = { conversationId: resolved.conversation?.id || null, toolsEnabled, nativePdf };
 
   const blocks = [];
+  const nativeDocuments = [];
   const warnings = [];
 
   if (workspace) {
     const wc = await assembleWorkspaceContext(userId, workspace, toggleOpts);
     if (wc?.text) blocks.push(wc.text);
+    if (Array.isArray(wc?.nativeDocuments)) nativeDocuments.push(...wc.nativeDocuments);
     if (wc?.warning) warnings.push(wc.warning);
   }
   if (project) {
     const pc = await assembleProjectContext(userId, project, toggleOpts);
     if (pc?.text) blocks.push(pc.text);
+    if (Array.isArray(pc?.nativeDocuments)) nativeDocuments.push(...pc.nativeDocuments);
     if (pc?.warning) warnings.push(pc.warning);
   }
 
-  if (blocks.length === 0) return null;
-  return { text: blocks.join('\n\n'), warning: warnings.length > 0 ? warnings.join(' ') : null };
+  if (blocks.length === 0 && nativeDocuments.length === 0) return null;
+  return {
+    text: blocks.join('\n\n'),
+    nativeDocuments,
+    warning: warnings.length > 0 ? warnings.join(' ') : null,
+  };
 }
 
 // The synthetic assistant turn that follows the injected knowledge base (so the
@@ -246,11 +264,23 @@ function assembleProviderInput(requestContext, systemPrompt, messages = [], expr
   const leading = composeMessageLeadingBlocks(systemPrompt, { ...promptOptions, expressionNames });
   const leadingParts = [...leading.texts];
   if (requestContext?.text) leadingParts.push(requestContext.text);
+  const nativeDocs = Array.isArray(requestContext?.nativeDocuments) ? requestContext.nativeDocuments : [];
 
   const ack = buildContextAck(promptOptions);
-  const contextMessages = leadingParts.length > 0
+  const hasLeading = leadingParts.length > 0 || nativeDocs.length > 0;
+  // MM-03: when native PDF documents are attached from workspace/project KB,
+  // place them inside the leading cached user turn ahead of the text block so
+  // prompt caching covers them across turns. Keep plain string when no docs.
+  const leadingContent = nativeDocs.length > 0
     ? [
-        { role: 'user', content: leadingParts.join('\n\n') },
+        ...nativeDocs,
+        ...(leadingParts.length > 0 ? [{ type: 'text', text: leadingParts.join('\n\n') }] : []),
+      ]
+    : leadingParts.join('\n\n');
+
+  const contextMessages = hasLeading
+    ? [
+        { role: 'user', content: leadingContent },
         // A preset can disable the ack block; then the leading context turn stands alone.
         ...(ack ? [{ role: 'assistant', content: ack }] : []),
       ]
@@ -284,11 +314,15 @@ function countUserTurns(messages) {
  *
  * @returns {Promise<{ system: string|undefined, messages: Array, requestContext: object|null, currentTurn: number, toolsEnabled: boolean, scratchpadEnabled: boolean }>}
  */
-async function assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model, presetOverride, nowMs }) {
+async function assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, provider, model, presetOverride, nowMs, previewOnly = false }) {
   const userId = req.user.userId;
   const toolsEnabled = resolveToolsEnabled(userId, containers.conversation);
   const promptOptions = resolvePromptOptions(req, containers, model, presetOverride);
-  const requestContext = await resolveRequestContext(req, containers, toolsEnabled);
+  const requestContext = await resolveRequestContext(req, containers, toolsEnabled, {
+    provider: provider || req.body?.provider,
+    model,
+    previewOnly,
+  });
 
   const currentTurn = countUserTurns(messages);
   const conversationId = containers.conversation?.id || null;
@@ -400,7 +434,18 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
       contextParts.push(currentLocationBlock);
     }
     if (includeCurrentContext) {
-      const activeBlock = await resolveActiveFileBlock(userId, conversationId, currentTurn, activeFileTurns);
+      // Collect conversation file ids already sent natively via drive_media so
+      // activeFiles doesn't duplicate a chat PDF as extracted text (MM-03).
+      const presentMediaIds = new Set();
+      for (const m of messages) {
+        if (!Array.isArray(m?.content)) continue;
+        for (const b of m.content) {
+          if (b && b.type === 'drive_media' && b.fileId) presentMediaIds.add(b.fileId);
+        }
+      }
+      const activeBlock = await resolveActiveFileBlock(userId, conversationId, currentTurn, activeFileTurns, {
+        excludeFileIds: presentMediaIds,
+      });
       if (activeBlock) contextParts.push(activeBlock);
 
       if (scratchpadEnabled) {
@@ -1343,7 +1388,7 @@ router.post('/preview', asyncHandler(async (req, res) => {
     system: effectiveSystemPrompt, messages: effectiveMessages, requestContext,
     toolsEnabled, scratchpadEnabled, webSearchEnabled, timeAwarenessEnabled, locationAwarenessEnabled, promptOptions,
   } = await assembleChatRequest(req, containers, {
-    systemPrompt, messages, expressionNames, model, presetOverride,
+    systemPrompt, messages, expressionNames, provider, model, presetOverride, previewOnly: true,
   });
   const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0);

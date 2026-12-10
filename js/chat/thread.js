@@ -812,9 +812,23 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
             attEl.classList.add('message-attachment--file');
             appendFileCardParts(attEl, att.fileName, att.mimeType);
             if (att.url) {
+                const isPdfAtt = att.mediaKind === 'pdf'
+                    || (att.mimeType || '').toLowerCase() === 'application/pdf'
+                    || /\.pdf$/i.test(att.fileName || '');
                 attEl.classList.add('is-clickable');
-                attEl.title = `Download ${att.fileName || 'file'}`;
+                attEl.title = isPdfAtt
+                    ? `Preview ${att.fileName || 'PDF'}`
+                    : `Download ${att.fileName || 'file'}`;
                 attEl.addEventListener('click', () => {
+                    if (isPdfAtt) {
+                        FilePanel.open({
+                            fileName: att.fileName,
+                            url: att.url,
+                            mimeType: att.mimeType || 'application/pdf',
+                            sizeBytes: att.fileSize || att.sizeBytes || 0,
+                        });
+                        return;
+                    }
                     const a = document.createElement('a');
                     a.href = att.url;
                     a.download = att.fileName || 'file';
