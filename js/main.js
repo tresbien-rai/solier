@@ -65,7 +65,7 @@ import {
 } from './chat/send.js';
 import { setupMessageActions } from './chat/message-actions.js';
 import {
-    autoResizeTextarea, renderAttachmentPreviews,
+    autoResizeTextarea, renderAttachmentPreviews, syncYouTubeDetectBar,
     } from './chat/composer.js';
 import {
     effectiveToolsEnabled, syncToolsToggle,
@@ -777,6 +777,7 @@ async function updateUI() {
     // model (fall back if the active one was removed from its provider).
     ensureActiveModelValid();
     syncComposerCapabilities();
+    syncYouTubeDetectBar();
     if (state.pendingAttachments.length > 0) renderAttachmentPreviews();
     elements.assistantName.value = persona ? persona.name : CONFIG.defaults.assistantName;
     elements.personaTagline.value = persona ? (persona.tagline || '') : '';
@@ -1831,6 +1832,7 @@ function setupEventListeners() {
     elements.messageInput.addEventListener('input', () => {
         updateSendButtonState();
         autoResizeTextarea(elements.messageInput);
+        syncYouTubeDetectBar();
     });
 
     elements.messageInput.addEventListener('keydown', (e) => {

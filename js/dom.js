@@ -164,6 +164,7 @@ export const elements = {
     attachButton: document.getElementById('attachButton'),
     fileAttachInput: document.getElementById('fileAttachInput'),
     attachmentPreviewArea: document.getElementById('attachmentPreviewArea'),
+    youtubeDetectBar: document.getElementById('youtubeDetectBar'),
     composerModelButton: document.getElementById('composerModelButton'),
     composerModelName: document.getElementById('composerModelName'),
     toolsToggleBtn: document.getElementById('toolsToggleBtn'),

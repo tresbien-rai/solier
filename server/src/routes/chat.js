@@ -1065,12 +1065,14 @@ router.post('/', asyncHandler(async (req, res) => {
   const containers = resolveRequestContainers(req);
   const assembled = await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
   const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled } = assembled;
-  // MM-02: resolve Drive-backed `drive_media` blocks into provider-ready blocks.
+  // MM-02 / MM-04: resolve Drive-backed `drive_media` & `youtube_video` blocks
+  // into provider-ready blocks (staging large Gemini video/audio via Files API).
   const mediaResolved = await resolveDriveMediaInMessages(assembled.messages, {
     userId: req.user.userId,
     conversationId: containers.conversation?.id || null,
     provider,
     model,
+    apiKey,
   });
   const effectiveMessages = mediaResolved.messages;
   const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings].filter(Boolean).join(' ') || null;
@@ -1172,6 +1174,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
     conversationId: containers.conversation?.id || null,
     provider,
     model,
+    apiKey,
   });
   const effectiveMessages = mediaResolved.messages;
   const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings].filter(Boolean).join(' ') || null;
