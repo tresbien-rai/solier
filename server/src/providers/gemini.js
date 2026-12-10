@@ -882,7 +882,25 @@ async function stream(apiKey, params, res, signal) {
 }
 
 /**
- * Fetch available models from Google
+ * Whether a raw Google `/v1beta/models` entry should be exposed in Solier's
+ * model picker: chat models (`generateContent`) and pure Imagen models
+ * (`imagen-*` with `predict` or `generateImages`).
+ * @param {Object} m
+ * @returns {boolean}
+ */
+function isSelectableModel(m) {
+  if (!m || typeof m.name !== 'string') return false;
+  const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+  if (methods.includes('generateContent')) return true;
+  const id = m.name.replace(/^models\//, '');
+  if (/^imagen(?:-|$)/i.test(id) && (methods.includes('predict') || methods.includes('generateImages'))) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Fetch available models from Google (chat + Imagen image-generation models)
  * @param {string} apiKey - User's Google API key
  * @returns {Promise<Array>} List of available models
  */
@@ -901,17 +919,22 @@ async function listModels(apiKey) {
 
   const data = await response.json();
 
-  // Filter to models that support generateContent and transform to consistent format
+  // Include generateContent models (chat + native image-output Gemini) and
+  // pure Imagen image-generation models (MM-01).
   const models = (data.models || [])
-    .filter(m => m.supportedGenerationMethods?.includes('generateContent'))
-    .map(m => ({
-      id: m.name.replace('models/', ''),
-      name: m.displayName || m.name.replace('models/', ''),
-      description: m.description,
-      inputTokenLimit: m.inputTokenLimit,
-      outputTokenLimit: m.outputTokenLimit,
-      supportedGenerationMethods: m.supportedGenerationMethods,
-    }));
+    .filter(isSelectableModel)
+    .map(m => {
+      const id = m.name.replace(/^models\//, '');
+      return {
+        id,
+        name: m.displayName || id,
+        role: /^imagen(?:-|$)/i.test(id) ? 'image' : 'chat',
+        description: m.description,
+        inputTokenLimit: m.inputTokenLimit,
+        outputTokenLimit: m.outputTokenLimit,
+        supportedGenerationMethods: m.supportedGenerationMethods,
+      };
+    });
 
   return models;
 }
@@ -924,6 +947,7 @@ module.exports = {
   formatChatResult,
   stream,
   listModels,
+  isSelectableModel,
   // Exposed for the request inspector (P2-U4): builds the exact provider body
   // without sending it. The API key is never part of the body (it's a header).
   buildRequestBody,

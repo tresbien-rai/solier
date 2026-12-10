@@ -18,6 +18,7 @@ const assert = require('node:assert');
 const anthropic = require('./anthropic');
 const gemini = require('./gemini');
 const openai = require('./openai');
+const capabilities = require('./capabilities');
 
 let failures = 0;
 
@@ -297,6 +298,9 @@ const IDS = ['claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude
   'gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini', 'chatgpt-4o-latest',
   'o1', 'o1-pro', 'o3', 'o3-mini', 'o4-mini',
   'gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-5-chat-latest', 'gpt-5.1', 'gpt-5.2', 'gpt-6', 'gpt-6.2-sol', 'gpt-6-luna',
+  'gemini-2.5-flash-image', 'gemini-3.1-flash-image-preview', 'nano-banana-3',
+  'imagen-3.0-generate-002', 'imagen-4.0-generate-001',
+  'gpt-image-1', 'gpt-image-1.5', 'gpt-image-1-mini', 'dall-e-3',
   'my-custom-model', '', undefined];
 
 (async () => {
@@ -411,6 +415,87 @@ const IDS = ['claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude
         );
       }
     }
+  });
+
+  // MM-01: Model capabilities & role parity (client js/util/model-rules.js === server capabilities.js)
+  check('Model capabilities & roles: client === server for every provider & id', () => {
+    for (const provider of ['anthropic', 'google', 'openai', 'other', '']) {
+      for (const id of IDS) {
+        assert.deepStrictEqual(
+          client.getModelCapabilities(provider, id),
+          capabilities.getModelCapabilities(provider, id),
+          `caps:${provider}:${id}`
+        );
+        assert.strictEqual(
+          client.isPureImageModel(provider, id),
+          capabilities.isPureImageModel(provider, id),
+          `pureImg:${provider}:${id}`
+        );
+        assert.strictEqual(
+          client.isNativeImageChatModel(provider, id),
+          capabilities.isNativeImageChatModel(provider, id),
+          `nativeImg:${provider}:${id}`
+        );
+        assert.strictEqual(
+          client.isImageCapableModel(provider, id),
+          capabilities.isImageCapableModel(provider, id),
+          `imgCapable:${provider}:${id}`
+        );
+      }
+    }
+  });
+
+  check('Model capabilities: expected provider & role classification (MM-01)', () => {
+    assert.deepStrictEqual(capabilities.getModelCapabilities('anthropic', 'claude-opus-5-5'), {
+      role: 'chat', vision: true, pdf: true, audio: false, video: false, imageGen: false, referenceImage: false,
+    });
+    assert.deepStrictEqual(capabilities.getModelCapabilities('google', 'gemini-4-argon'), {
+      role: 'chat', vision: true, pdf: true, audio: true, video: true, imageGen: false, referenceImage: false,
+    });
+    assert.deepStrictEqual(capabilities.getModelCapabilities('google', 'gemini-3.1-flash-image-preview'), {
+      role: 'chat', vision: true, pdf: true, audio: true, video: true, imageGen: true, referenceImage: true,
+    });
+    assert.deepStrictEqual(capabilities.getModelCapabilities('google', 'imagen-4.0-generate-001'), {
+      role: 'image', vision: false, pdf: false, audio: false, video: false, imageGen: true, referenceImage: false,
+    });
+    assert.deepStrictEqual(capabilities.getModelCapabilities('openai', 'gpt-6.2-sol'), {
+      role: 'chat', vision: true, pdf: true, audio: false, video: false, imageGen: false, referenceImage: false,
+    });
+    assert.deepStrictEqual(capabilities.getModelCapabilities('openai', 'gpt-image-1.5'), {
+      role: 'image', vision: false, pdf: false, audio: false, video: false, imageGen: true, referenceImage: true,
+    });
+    assert.deepStrictEqual(capabilities.getModelCapabilities('openai', 'dall-e-3'), {
+      role: 'image', vision: false, pdf: false, audio: false, video: false, imageGen: true, referenceImage: false,
+    });
+  });
+
+  check('checkAttachmentSupport gates unsupported media clearly (MM-01)', () => {
+    const claude = client.getModelCapabilities('anthropic', 'claude-opus-5-5');
+    const gem = client.getModelCapabilities('google', 'gemini-4-argon');
+    const oai = client.getModelCapabilities('openai', 'gpt-6.2-sol');
+    assert.strictEqual(client.checkAttachmentSupport(claude, 'image').supported, true);
+    assert.strictEqual(client.checkAttachmentSupport(claude, 'pdf').supported, true);
+    assert.strictEqual(client.checkAttachmentSupport(claude, 'video').supported, false);
+    assert.strictEqual(client.checkAttachmentSupport(claude, 'audio').supported, false);
+    assert.strictEqual(client.checkAttachmentSupport(claude, 'code').supported, true);
+    assert.strictEqual(client.checkAttachmentSupport(gem, 'video').supported, true);
+    assert.strictEqual(client.checkAttachmentSupport(gem, 'audio').supported, true);
+    assert.strictEqual(client.checkAttachmentSupport(oai, 'pdf').supported, true);
+    assert.strictEqual(client.checkAttachmentSupport(oai, 'video').supported, false);
+  });
+
+  check('Provider discovery includes pure image models with role=image (MM-01)', () => {
+    assert.strictEqual(openai.isImageModelId('gpt-image-1'), true);
+    assert.strictEqual(openai.isImageModelId('gpt-image-1.5'), true);
+    assert.strictEqual(openai.isImageModelId('dall-e-3'), true);
+    assert.strictEqual(openai.isImageModelId('gpt-6.2-sol'), false);
+    assert.strictEqual(openai.isImageModelId('ft:gpt-image-1:org'), false);
+    assert.strictEqual(openai.formatModelDisplayName('gpt-image-1.5'), 'GPT Image 1.5');
+    assert.strictEqual(openai.formatModelDisplayName('gpt-image-1-mini'), 'GPT Image 1 Mini');
+    assert.strictEqual(openai.formatModelDisplayName('dall-e-3'), 'DALL-E 3');
+    assert.strictEqual(gemini.isSelectableModel({ name: 'models/gemini-4-argon', supportedGenerationMethods: ['generateContent'] }), true);
+    assert.strictEqual(gemini.isSelectableModel({ name: 'models/imagen-4.0-generate-001', supportedGenerationMethods: ['predict'] }), true);
+    assert.strictEqual(gemini.isSelectableModel({ name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] }), false);
   });
 
   console.log('');

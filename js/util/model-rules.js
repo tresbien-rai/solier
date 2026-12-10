@@ -175,3 +175,155 @@ export function openaiSupportsCacheRetention(model) {
     const id = String(model || '');
     return OPENAI_GPT41_ID.test(id) || OPENAI_GPT5_PLUS_ID.test(id);
 }
+
+// ---------------------------------------------------------------------------
+// Multimodal capabilities & roles (MM-01 — mirrors server/src/providers/capabilities.js)
+// ---------------------------------------------------------------------------
+
+const GOOGLE_IMAGEN_ID = /^imagen(?:-|$)/i;
+const GOOGLE_NATIVE_IMAGE_CHAT_ID = /(?:^|-)image(?:-|$)|nano-banana/i;
+const OPENAI_IMAGE_ID = /^(?:gpt-image|dall-e)(?:-|$)/i;
+const OPENAI_GPT_IMAGE_ID = /^gpt-image(?:-|$)/i;
+
+/**
+ * Derive a model's multimodal capability profile and role from its provider + id.
+ * Mirrors `server/src/providers/capabilities.js`; `test-modelparams.js` checks
+ * both copies stay identical.
+ *
+ * @param {string} provider
+ * @param {string} modelId
+ * @returns {{
+ *   role: 'chat' | 'image',
+ *   vision: boolean,
+ *   pdf: boolean,
+ *   audio: boolean,
+ *   video: boolean,
+ *   imageGen: boolean,
+ *   referenceImage: boolean,
+ * }}
+ */
+export function getModelCapabilities(provider, modelId) {
+    const p = String(provider || '').toLowerCase();
+    const id = String(modelId || '').trim();
+
+    if (p === 'anthropic') {
+        return {
+            role: 'chat',
+            vision: true,
+            pdf: true,
+            audio: false,
+            video: false,
+            imageGen: false,
+            referenceImage: false,
+        };
+    }
+
+    if (p === 'google') {
+        if (GOOGLE_IMAGEN_ID.test(id)) {
+            return {
+                role: 'image',
+                vision: false,
+                pdf: false,
+                audio: false,
+                video: false,
+                imageGen: true,
+                referenceImage: false,
+            };
+        }
+        const nativeImg = GOOGLE_NATIVE_IMAGE_CHAT_ID.test(id);
+        return {
+            role: 'chat',
+            vision: true,
+            pdf: true,
+            audio: true,
+            video: true,
+            imageGen: nativeImg,
+            referenceImage: nativeImg,
+        };
+    }
+
+    if (p === 'openai') {
+        if (OPENAI_IMAGE_ID.test(id)) {
+            return {
+                role: 'image',
+                vision: false,
+                pdf: false,
+                audio: false,
+                video: false,
+                imageGen: true,
+                referenceImage: OPENAI_GPT_IMAGE_ID.test(id),
+            };
+        }
+        return {
+            role: 'chat',
+            vision: true,
+            pdf: true,
+            audio: false,
+            video: false,
+            imageGen: false,
+            referenceImage: false,
+        };
+    }
+
+    return {
+        role: 'chat',
+        vision: true,
+        pdf: false,
+        audio: false,
+        video: false,
+        imageGen: false,
+        referenceImage: false,
+    };
+}
+
+/** True when a model is a pure image generator (never usable as a chat LLM). */
+export function isPureImageModel(provider, modelId) {
+    return getModelCapabilities(provider, modelId).role === 'image';
+}
+
+/** True when a chat model natively outputs images inline (e.g. gemini-*-image*). */
+export function isNativeImageChatModel(provider, modelId) {
+    const caps = getModelCapabilities(provider, modelId);
+    return caps.role === 'chat' && caps.imageGen;
+}
+
+/** True when a model can generate images (either pure image or native chat image). */
+export function isImageCapableModel(provider, modelId) {
+    return getModelCapabilities(provider, modelId).imageGen;
+}
+
+/**
+ * Check whether an attachment of `mediaKind` ('image'|'pdf'|'audio'|'video'|'code'|'document')
+ * is supported by a model's capabilities.
+ *
+ * @param {ReturnType<typeof getModelCapabilities>} caps
+ * @param {string} mediaKind
+ * @param {string} [modelLabel]
+ * @returns {{ supported: boolean, reason?: string }}
+ */
+export function checkAttachmentSupport(caps, mediaKind, modelLabel = 'the current model') {
+    if (!caps || mediaKind === 'code' || mediaKind === 'document') {
+        return { supported: true };
+    }
+    if (mediaKind === 'image') {
+        return caps.vision
+            ? { supported: true }
+            : { supported: false, reason: `Images aren't supported by ${modelLabel}.` };
+    }
+    if (mediaKind === 'pdf') {
+        return caps.pdf
+            ? { supported: true }
+            : { supported: false, reason: `PDF files aren't supported natively by ${modelLabel}.` };
+    }
+    if (mediaKind === 'video') {
+        return caps.video
+            ? { supported: true }
+            : { supported: false, reason: `Video attachments aren't supported by ${modelLabel}. Switch to a Gemini model to attach video.` };
+    }
+    if (mediaKind === 'audio') {
+        return caps.audio
+            ? { supported: true }
+            : { supported: false, reason: `Audio attachments aren't supported by ${modelLabel}. Switch to a Gemini model to attach audio.` };
+    }
+    return { supported: true };
+}

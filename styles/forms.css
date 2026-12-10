@@ -2362,6 +2362,10 @@
 }
 
 .available-model-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
     font-size: var(--text-sm);
     font-weight: 500;
     color: var(--text-primary);

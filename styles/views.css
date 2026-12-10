@@ -559,6 +559,17 @@ button.role-badge:is(:interest-source, .interest-source) {
     background: var(--bg-tertiary);
 }
 
+.role-badge.image-only {
+    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--accent) 10%, var(--bg-tertiary));
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.role-badge.image-output {
+    color: var(--accent);
+    background: var(--accent-subtle);
+}
+
 /* Accessible hint tooltips / toggletips (`popover="hint"` + `interestfor`) */
 @supports not selector(:popover-open) {
     [popover]:not(.\:popover-open) {

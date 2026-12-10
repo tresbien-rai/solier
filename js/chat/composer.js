@@ -15,9 +15,12 @@ import { state } from '../state.js';
 import { elements } from '../dom.js';
 import { API } from '../api-client.js';
 import { ImageStore } from '../util/image-store.js';
-import { getFileIcon, getFileTypeLabel } from '../util/format.js';
+import { getFileIcon, getFileTypeLabel, getAttachmentMediaKind } from '../util/format.js';
 import { blobToBase64 } from '../util/blob.js';
-import { updateSendButtonState } from '../model-layer.js';
+import {
+    updateSendButtonState, getActiveModelConfig, getActiveModelCapabilities, getModelDisplayName,
+} from '../model-layer.js';
+import { checkAttachmentSupport } from '../util/model-rules.js';
 
 /**
  * Per-conversation composer drafts (F-04).
@@ -116,6 +119,24 @@ export async function createWorkingFilesFromUploads(conversationId, uploads) {
     return { created, failed };
 }
 
+/**
+ * Return the first pending attachment unsupported by the currently active
+ * model, or null if every pending attachment is supported (MM-01).
+ * @returns {{ att: Object, reason: string } | null}
+ */
+export function findUnsupportedPendingAttachment() {
+    const caps = getActiveModelCapabilities();
+    if (!caps) return null;
+    const modelCfg = getActiveModelConfig();
+    const modelLabel = getModelDisplayName(modelCfg.model) || 'the current model';
+    for (const att of state.pendingAttachments || []) {
+        const kind = att.mediaKind || getAttachmentMediaKind(att.fileName, att.mimeType);
+        const res = checkAttachmentSupport(caps, kind, modelLabel);
+        if (!res.supported) return { att, reason: res.reason };
+    }
+    return null;
+}
+
 export function renderAttachmentPreviews() {
     const area = elements.attachmentPreviewArea;
     if (!area) return;
@@ -128,14 +149,23 @@ export function renderAttachmentPreviews() {
     }
 
     area.style.display = 'flex';
+    const caps = getActiveModelCapabilities();
+    const modelCfg = getActiveModelConfig();
+    const modelLabel = getModelDisplayName(modelCfg.model) || 'the current model';
 
     state.pendingAttachments.forEach(att => {
+        const kind = att.mediaKind || getAttachmentMediaKind(att.fileName, att.mimeType);
+        const support = caps ? checkAttachmentSupport(caps, kind, modelLabel) : { supported: true };
+
         const item = document.createElement('div');
-        item.className = 'attachment-preview-item';
+        item.className = `attachment-preview-item${support.supported ? '' : ' is-unsupported'}`;
+        if (!support.supported && support.reason) {
+            item.title = support.reason;
+        }
 
         const badge = document.createElement('span');
         badge.className = 'att-badge';
-        badge.textContent = getFileTypeLabel(att.fileName, att.mimeType);
+        badge.textContent = support.supported ? getFileTypeLabel(att.fileName, att.mimeType) : '!';
         item.appendChild(badge);
 
         if (att.type === 'image' && att.previewUrl) {

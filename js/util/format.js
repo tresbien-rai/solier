@@ -72,16 +72,37 @@ export function escapeHtml(str) {
 export function getFileCategory(mimeType) {
     if (!mimeType) return 'document';
     if (mimeType.startsWith('image/')) return 'image';
+    if (mimeType.startsWith('video/')) return 'video';
     if (mimeType.startsWith('audio/')) return 'audio';
     if (mimeType === 'application/pdf' || mimeType === 'text/plain' || mimeType === 'text/csv' || mimeType === 'text/markdown') return 'document';
     if (mimeType.startsWith('text/') || mimeType === 'application/json' || mimeType === 'application/xml') return 'code';
     return 'document';
 }
 
+/**
+ * Fine-grained media kind used for capability gating (MM-01) and rendering (MM-02+).
+ * Separates `'pdf'` from plain text `'document'` and handles missing MIME types
+ * via common file extensions.
+ * @param {string} [fileName]
+ * @param {string} [mimeType]
+ * @returns {'image' | 'pdf' | 'video' | 'audio' | 'code' | 'document'}
+ */
+export function getAttachmentMediaKind(fileName = '', mimeType = '') {
+    const mime = String(mimeType || '').toLowerCase();
+    const name = String(fileName || '').toLowerCase();
+    if (mime.startsWith('image/') || /\.(?:png|jpe?g|gif|webp|bmp|avif|heic|heif)$/i.test(name)) return 'image';
+    if (mime === 'application/pdf' || /\.pdf$/i.test(name)) return 'pdf';
+    if (mime.startsWith('video/') || /\.(?:mp4|mov|webm|mkv|avi|m4v|mpeg|mpg|3gp)$/i.test(name)) return 'video';
+    if (mime.startsWith('audio/') || /\.(?:mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(name)) return 'audio';
+    const cat = getFileCategory(mime);
+    return cat === 'code' ? 'code' : 'document';
+}
+
 export function getFileIcon(mimeType) {
     const category = getFileCategory(mimeType);
     switch (category) {
         case 'image': return '\u{1F5BC}';
+        case 'video': return '\u{1F3AC}';
         case 'audio': return '\u{1F3B5}';
         case 'code': return '\u{1F4BB}';
         case 'document': return '\u{1F4C4}';
@@ -90,7 +111,7 @@ export function getFileIcon(mimeType) {
 }
 
 // Short uppercase label for an attachment's type badge — the file extension
-// when it's a sane length, else a category fallback (IMG/AUDIO/CODE/DOC).
+// when it's a sane length, else a category fallback (IMG/VIDEO/AUDIO/CODE/DOC).
 export function getFileTypeLabel(fileName, mimeType) {
     if (fileName && fileName.includes('.')) {
         const ext = fileName.split('.').pop();
@@ -98,5 +119,5 @@ export function getFileTypeLabel(fileName, mimeType) {
             return ext.toUpperCase();
         }
     }
-    return ({ image: 'IMG', audio: 'AUDIO', code: 'CODE', document: 'DOC' })[getFileCategory(mimeType)] || 'FILE';
+    return ({ image: 'IMG', video: 'VIDEO', audio: 'AUDIO', code: 'CODE', document: 'DOC' })[getFileCategory(mimeType)] || 'FILE';
 }
