@@ -118,6 +118,12 @@ How we work (branches, verification, merging, wrap-up) lives in
 > contextual chat top-bar `📍` popover with device GPS TTL cache, manual city override,
 > and session pause, `## Location Awareness`, and transient `<current_location>`; future
 > `TL-03b` external geocoding & Google Maps / Gemini Maps grounding noted on the horizon).
+> 2026-12-10: shipped **Multimodal Capabilities (`MM-01`…`MM-05`, `#286`–`#291`)**:
+> `MM-01` (`#287`, client/server model capability metadata + pure image model discovery for `imagen-*`/`gpt-image-*`/`dall-e-*` + chat/aux guards + composer attachment guards),
+> `MM-02` (`#288`, cross-device Google Drive chat media upload & server-side Drive byte resolution + safe `?inline=1` serving + click-to-zoom lightbox + IndexedDB fallback),
+> `MM-03` (`#289`, native visual PDFs across Anthropic/Gemini/OpenAI with bounded cache + `pdf-parse` fallback, subsuming `CF-02b`, plus inline PDF/image/video/audio File Panel preview),
+> `MM-04` (`#290`, Gemini native YouTube URL chip & Gemini Files API staging for >4 MB Drive video/audio clips), and
+> `MM-05` (`#291`, migration `023_image_generation`, Dedicated Image Model role, cross-provider `imageGen` dispatcher for Imagen/Gemini Image/GPT Image, `generate_image` tool with optional `reference_image` Drive editing, 2/turn spend guardrail, Drive save, and native vision-QC tool results across Anthropic/Gemini/OpenAI, plus direct Gemini multimodal image persistence to Drive). Live localhost checks owed (§8); `MM-06` Audio/TTS parked for dedicated design.
 
 ---
 
@@ -371,7 +377,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Persona traits (ready-made, combinable, customisable) | ✅ (PT-06/07 later) | PT-01…05, #222–#226, #251 | `PERSONA_TRAITS_DESIGN.md`, `PERSONA_TRAITS_LIBRARY.md` |
 | Persona Profile section (optional appearance/age/gender/language) | ✅ | migration 018, #252 | — |
 | Web search (Stage 1 native Anthropic/OpenAI/Gemini + Gemini Search Bridge; Stage 2 external key planned) | 🟡 (Stage 1 shipped, live checks owed; Stage 2 📐) | WS-01…04 (#276–#280); WS-05…06 later | `WEB_SEARCH_DESIGN.md` |
-| Multimodal capabilities (capabilities + Drive chat media, native PDFs, video/YT, image gen + vision QC; Audio/TTS later) | 📐 (in progress) | MM-01…05 (MM-06 Audio/TTS later) | `MULTIMODAL_DESIGN.md` |
+| Multimodal capabilities (capabilities + Drive chat media, native PDFs, video/YT, image gen + vision QC; Audio/TTS later) | 🟡 (MM-01…05 shipped, live checks owed; MM-06 Audio/TTS 📐) | MM-01…05 (#286–#291); MM-06 Audio/TTS later | `MULTIMODAL_DESIGN.md` |
 | Solier Studio (dedicated image/video/creative workspace alongside study) | ⏸ horizon | ST-* | (in `MULTIMODAL_DESIGN.md` D6) |
 | Persona-powered sub-agents (opt-in helpers, parallel consults, `@mention`) | 📐 | SA-01…05 | `SUBAGENTS_DESIGN.md` |
 | OpenAI provider (Responses API, full parity + model controls) | ✅ live-verified | OA-01…04, #261–#265 | `OPENAI_PROVIDER_DESIGN.md` |
@@ -385,13 +391,13 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 ## 7. Current focus and next targets
 
 **Next up (unless the user redirects):**
-1. **Multimodal capabilities (`MM-01`…`MM-05`, active build pass)** (`docs/design/MULTIMODAL_DESIGN.md`):
-   Building the full visual/document/video/image pipeline before live localhost testing with the test Google account & real provider keys:
-   - `MM-01`: Model capability metadata (`vision`, `pdf`, `audio`, `video`, `imageGen`, `role: 'chat' | 'image'`) across Anthropic, Gemini & OpenAI, exposing pure image models (`gpt-image-*`, `imagen-*`) with an `Image` role + composer guards.
-   - `MM-02`: Cross-device **Drive-backed chat media** foundation (multipart upload to `conversation_files`, unified media artifact contract, HTTP caching + lightbox, server-side Drive byte resolution).
-   - `MM-03`: Native **PDFs** as working files across Anthropic, Gemini & OpenAI (`CF-02b`) + File Panel preview.
-   - `MM-04`: **Video & YouTube input** on Gemini (native YouTube `fileUri` chip + Gemini Files API staging for Drive-backed video clips).
-   - `MM-05`: **Image generation** via Dedicated Image Model (Gemini Imagen/Image + OpenAI `gpt-image-*`) + `generate_image` tool (optional `reference_image`, Drive save, resized `tool_result` preview for native vision QC, 1-retry guardrail, `<tool_trail>`) + direct native multimodal Gemini image persistence.
+1. **Multimodal capabilities (`MM-01`…`MM-05` shipped `#287`–`#291`; live localhost checks owed)** (`docs/design/MULTIMODAL_DESIGN.md`):
+   All five slices are built and merged to `main`, ready for live localhost verification with the test Google account & real API keys (checklist in §8):
+   - `MM-01` (`#287`): Model capability metadata, pure image model discovery (`imagen-*`, `gpt-image-*`, `dall-e-*`) & composer guards.
+   - `MM-02` (`#288`): Cross-device **Drive-backed chat media** (multipart upload, server-side resolution, `?inline=1` caching, lightbox).
+   - `MM-03` (`#289`): Native **PDFs** across Anthropic, Gemini & OpenAI (`CF-02b` subsumed) + File Panel inline media/PDF preview.
+   - `MM-04` (`#290`): **Video & YouTube input** on Gemini (`fileUri` YouTube chip + Gemini Files API staging for >4 MB Drive clips).
+   - `MM-05` (`#291`): **Image generation** via Dedicated Image Model + `generate_image` tool (optional `reference_image`, Drive save, vision QC across Anthropic/Gemini/OpenAI, 2/turn cap, `<tool_trail>`) + direct native Gemini multimodal image Drive persistence.
    - `MM-06` *(parked for its own planning pass)*: **Audio input & on-demand TTS**.
 2. **UP-05 / UP-06 — persona notes.** A per-persona store distilled from that
    persona's own conversations, written *between* conversations by the aux
@@ -477,9 +483,15 @@ server log and against Drive, not just from the model's reply:
   4. Multi-turn follow-up verifying `<tool_trail>` prevents redundant re-searches.
 - [ ] **Time Awareness Stage 1 real-key live check** (`TL-01` + `TL-02`, #281–#282): enable `Time awareness` on a persona, send a multi-turn conversation (checking View Request / Prompt Preview for `## Time Awareness`, `<current_time>`, and immutable `[Day YYYY-MM-DD HH:MM TZ]` user-turn prefixes), confirm the persona uses time naturally without echoing timestamps, and confirm a non-time-aware persona receives zero timestamps or `<current_time>`.
 - [ ] **Location Awareness Stage 2 real-key & real-browser GPS check** (`TL-03`, #283–#284): enable `Location awareness` on a persona, test both `Use device location` (real browser geolocation → offline `/api/location/resolve`) and manual city override via the top-bar `📍` popover, confirm `<current_location>` appears in View Request / live replies (and pairs cleanly with Web Search for local queries), and confirm pausing or switching to a non-location-aware persona hides the pin and sends zero location context.
+- [ ] **Multimodal Capabilities (`MM-01`…`MM-05`, #287–#291) real Drive + real API-key live checks** (test account on localhost `port 3457`):
+  1. **`MM-01` Models & guards:** Fetch Google & OpenAI models in Add Model modal; confirm `imagen-*` / `gpt-image-*` show `Image only`, appear in Models catalog with `Use as image model`, and are excluded from the chat switcher / Aux / fixed-persona pickers; confirm attaching a video on Claude/OpenAI shows the clear unsupported-media guard.
+  2. **`MM-02` Cross-device Drive chat media:** Upload an image in chat, confirm it lands in `Tessera/Chats/<conversationId>/` on Google Drive, reloads intact across a fresh browser/incognito session, opens in the click-to-zoom lightbox, and stays visible to the model on a follow-up turn.
+  3. **`MM-03` Native visual PDFs:** Upload a visual/chart PDF to a project or chat, confirm Claude, Gemini, and OpenAI describe visual elements (not just extracted text), and confirm clicking the PDF opens the inline File Panel preview.
+  4. **`MM-04` Gemini video & YouTube:** On a Gemini chat model, paste a YouTube URL → click *"Attach as video"* chip and verify Gemini summarizes video content; upload a short video clip (incl. >4 MB if handy) and verify Gemini Files API staging + inline `<video controls>` playback.
+  5. **`MM-05` Image generation & vision QC:** Designate a Dedicated Image Model (e.g., `gpt-image-1.5`, `gemini-3.1-flash-image-preview`, or `imagen-4.0-generate-001`), enable `Image gen` on a Claude/OpenAI/Gemini chat, ask for an image → confirm live progress, live inline image card, Drive persistence, and that the persona accurately describes/critiques what it generated (vision QC); test a follow-up edit using `reference_image` (on Gemini Image or GPT Image); and test chatting directly with a native `gemini-*-image*` model to confirm direct Drive persistence.
 
 ### Deferred on purpose
-- **CF-02b** — PDFs as working files.
+- ~~**CF-02b** — PDFs as working files~~ *(subsumed & shipped in `MM-03`, #289)*.
 - **Depth-positioned injections** (Author's Note / post-history) and **output
   regex rules** for presets. The block schema leaves room for both.
 - **Search tools** for files.
