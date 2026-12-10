@@ -40,6 +40,8 @@ export const state = {
         // naming chats today, file digests later — or null for "none". Every
         // consumer must work without one; the Models catalog is the only writer.
         auxModel: null,
+        // Dedicated Image model (MM-05): {provider, model} for generate_image, or null.
+        imageModel: null,
         // Name a new chat from its first exchange (AX-02). On by default; the
         // server is the authority, this mirrors it for the Settings checkbox.
         autoTitle: true,
@@ -146,6 +148,7 @@ export const state = {
     pendingToolsOverride: undefined,
     // Same idea for per-chat Web Search (WS-04).
     pendingWebSearchOverride: undefined,
+    pendingImageGenOverride: undefined,
     // Same idea for the prompt preset (AP-04): a preset id, the 'none'
     // sentinel, or null chosen before the chat existed. undefined = no choice.
     pendingPresetId: undefined

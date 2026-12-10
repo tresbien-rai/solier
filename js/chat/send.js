@@ -323,7 +323,13 @@ function syncLiveToolCluster(rawOffset, createdFileAtt = null) {
     }
 
     if (createdFileAtt) {
-        area.appendChild(buildCreatedFileCard(createdFileAtt));
+        if (createdFileAtt.type === 'generated') {
+            // Render the freshly generated image card live beneath the disclosure
+            // without duplicating the tool-run header (MM-05).
+            renderMessageAttachments([{ ...createdFileAtt, tool: undefined }], area);
+        } else {
+            area.appendChild(buildCreatedFileCard(createdFileAtt));
+        }
     }
     renderStreamingContent();
     scrollToBottomIfPinned();
@@ -344,7 +350,8 @@ export function renderLiveToolStart(payload) {
  */
 export function renderLiveToolActivity(payload, convoId) {
     const att = toolEventToAttachment(payload);
-    syncLiveToolCluster(payload.rawOffset || 0, att.type === 'created_file' ? att : null);
+    const liveCard = (att.type === 'created_file' || (att.type === 'generated' && att.url)) ? att : null;
+    syncLiveToolCluster(payload.rawOffset || 0, liveCard);
     FilePanel.notifyActivity(att, convoId);
     // Scratchpad writes carry a `scratchpad` marker (no url → a plain step):
     // refresh the pad if it's open so the user sees the model's edit live.
@@ -648,7 +655,7 @@ export async function callAPI(userMessage, attachments = []) {
     // If the model wrote to the scratchpad, refresh it if it's open (SP-03a).
     if ((res.toolEvents || []).some(ev => ev && ev.scratchpad)) FilePanel.refreshScratchpadFromActivity(convoId);
     const generatedAttachments = res.generatedImages
-        ? await storeGeneratedImages(res.generatedImages)
+        ? await storeGeneratedImages(res.generatedImages, convoId)
         : [];
     return {
         text: res.text || '',
@@ -828,12 +835,13 @@ export async function callAPIStreaming(userMessage, attachments = []) {
  * @param {Array} generatedImages - Array of { mimeType, base64Data }
  * @returns {Promise<Array>} - Array of attachment metadata
  */
-export async function storeGeneratedImages(generatedImages) {
+export async function storeGeneratedImages(generatedImages, conversationId = null) {
     const attachments = [];
+    const targetConvoId = conversationId || state.activeConversationId;
 
     for (const img of generatedImages) {
-        const key = `gen_${crypto.randomUUID()}`;
-        const extension = img.mimeType.split('/')[1] || 'png';
+        const mimeType = img.mimeType || 'image/png';
+        const extension = mimeType.split('/')[1] || 'png';
         const fileName = `generated_${Date.now()}.${extension}`;
 
         // Convert base64 to blob
@@ -842,15 +850,39 @@ export async function storeGeneratedImages(generatedImages) {
         for (let i = 0; i < byteCharacters.length; i++) {
             byteArray[i] = byteCharacters.charCodeAt(i);
         }
-        const blob = new Blob([byteArray], { type: img.mimeType });
+        const blob = new Blob([byteArray], { type: mimeType });
 
+        // MM-05: persist direct multimodal generated images to Google Drive
+        // so they sync cross-device just like tool-backed generated images.
+        if (targetConvoId) {
+            try {
+                const rec = await API.conversations.files.upload(targetConvoId, blob, fileName);
+                const url = rec.url || API.conversations.files.contentUrl(targetConvoId, rec.id);
+                attachments.push({
+                    id: crypto.randomUUID(),
+                    type: 'generated',
+                    mediaKind: 'image',
+                    fileId: rec.id,
+                    url,
+                    mimeType: rec.mimeType || mimeType,
+                    fileName: rec.filename || fileName,
+                    fileSize: rec.sizeBytes || blob.size,
+                    source: 'model',
+                });
+                continue;
+            } catch (err) {
+                console.warn('Could not persist direct generated image to Drive; falling back to IndexedDB:', err?.message || err);
+            }
+        }
+
+        const key = `gen_${crypto.randomUUID()}`;
         await ImageStore.store(key, blob);
 
         attachments.push({
             id: crypto.randomUUID(),
             type: 'generated',
-            mimeType: img.mimeType,
-            fileName: fileName,
+            mimeType,
+            fileName,
             fileSize: blob.size,
             imageStoreKey: key
         });
@@ -935,7 +967,7 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
             ...ev,
             textOffset: Number.isInteger(ev.rawOffset) ? storedOffsetFor(ev.rawOffset) : undefined,
         }));
-    const imageAttachments = await storeGeneratedImages(generatedImages);
+    const imageAttachments = await storeGeneratedImages(generatedImages, finishedIn);
     const attachments = [...toolAttachments, ...imageAttachments];
     const msgSources = sources || state.streamingSources || null;
 

@@ -419,6 +419,14 @@
                     </label>
                     <p class="help-text">Lets this persona search the web for current information and cite sources. You can override it per conversation with the toggle next to the composer.</p>
 
+                    <!-- Image generation base default (MM-05). Off by default; requires
+                         a Dedicated Image Model configured in Models. -->
+                    <label class="checkbox-row" for="personaImageGenBase" style="margin-top: 12px;">
+                        <input type="checkbox" id="personaImageGenBase">
+                        <span>Enable image generation by default</span>
+                    </label>
+                    <p class="help-text">Lets this persona call <code>generate_image</code> using your dedicated Image model (with visual inspection and Drive storage). Override per chat from the composer.</p>
+
                     <!-- Time awareness (TL-01/TL-02). Persona-only opt-in, off by default. -->
                     <label class="checkbox-row" for="personaTimeAwarenessBase" style="margin-top: 12px;">
                         <input type="checkbox" id="personaTimeAwarenessBase">
@@ -860,6 +868,16 @@
                                 <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
                             </svg>
                             <span>Web search</span>
+                        </button>
+                        <!-- Image generation toggle (MM-05, C1 sibling pill). Shown when a
+                             Dedicated Image Model is configured. -->
+                        <button class="tools-toggle" id="imageGenToggleBtn" type="button" hidden aria-pressed="false" title="Image generation" aria-label="Toggle image generation">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                                <path d="m21 15-5-5L5 21"></path>
+                            </svg>
+                            <span>Image gen</span>
                         </button>
                         <button class="model-button composer-model-button" id="composerModelButton" aria-haspopup="true" title="Switch model" aria-label="Switch model">
                             <span class="model-badge" id="composerModelName">No model set</span>

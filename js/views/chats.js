@@ -58,6 +58,7 @@ export async function createConversation(title = 'New Chat', container = null) {
         workspaceId: created.workspaceId,
         toolsEnabled: created.toolsEnabled ?? null,
         webSearchEnabled: created.webSearchEnabled ?? null,
+        imageGenEnabled: created.imageGenEnabled ?? null,
         scratchpadEnabled: created.scratchpadEnabled ?? null,
         presetId: created.presetId ?? null,
         createdAt: created.createdAt,
@@ -94,6 +95,18 @@ export async function createConversation(title = 'New Chat', container = null) {
             await API.conversations.update(created.id, { webSearchEnabled: override });
         } catch (err) {
             console.error('Failed to persist pending web-search override:', err);
+        }
+    }
+
+    // Same for per-chat Image Generation chosen before the chat existed (MM-05).
+    if (state.pendingImageGenOverride != null) {
+        const override = state.pendingImageGenOverride;
+        state.pendingImageGenOverride = undefined;
+        state.conversations[created.id].imageGenEnabled = override;
+        try {
+            await API.conversations.update(created.id, { imageGenEnabled: override });
+        } catch (err) {
+            console.error('Failed to persist pending image-gen override:', err);
         }
     }
 

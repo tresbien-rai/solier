@@ -191,6 +191,9 @@ try {
   check('usage_events.web_search_requests column added', usageCols.includes('web_search_requests'));
   check('022_message_timezone applied', applied.includes('022_message_timezone'));
   check('messages.timezone column added', messageCols.includes('timezone'));
+  check('023_image_generation applied', applied.includes('023_image_generation'));
+  check('settings.image_model column added', settingsCols.includes('image_model'));
+  check('conversations.image_gen_enabled column added', convCols.includes('image_gen_enabled'));
   check('an existing persona keeps its prompt and sections', legacyRow.system_prompt === 'You are helpful.' && legacyRow.sections === '{}');
   check('existing chats default to NULL (inherit)',
     db.prepare('SELECT tools_enabled FROM conversations WHERE id = ?').get(cP1).tools_enabled === null);

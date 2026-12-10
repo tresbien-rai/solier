@@ -14,7 +14,7 @@ const { authenticate } = require('../middleware/authenticate');
 const { asyncHandler } = require('../middleware/errorHandler');
 const AppError = require('../utils/AppError');
 const { IMPLEMENTED_PROVIDER_IDS } = require('../providers/registry');
-const { isPureImageModel } = require('../providers/capabilities');
+const { isPureImageModel, isImageCapableModel } = require('../providers/capabilities');
 
 const router = express.Router();
 
@@ -97,8 +97,20 @@ function isValidAuxModel(v) {
   return !isPureImageModel(v.provider, v.model);
 }
 
+// imageModel (MM-05): {provider, model} naming the Dedicated Image Model used
+// by `generate_image`, or null for "none". Accepts both pure image models
+// (imagen-*, gpt-image-*, dall-e-*) and native multimodal image models.
+function isValidImageModel(v) {
+  if (v === null) return true;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  if (typeof v.provider !== 'string' || typeof v.model !== 'string') return false;
+  if (!v.model.trim()) return false;
+  if (!IMPLEMENTED_PROVIDER_IDS.includes(v.provider)) return false;
+  return isImageCapableModel(v.provider, v.model);
+}
+
 router.put('/', asyncHandler(async (req, res) => {
-  const { avatarSize, avatarPosition, showAvatar, customModels, currentModelConfig, activeFileTurns, catalogProviders, defaultPresetId, auxModel, autoTitle, auxExpressions } = req.body;
+  const { avatarSize, avatarPosition, showAvatar, customModels, currentModelConfig, activeFileTurns, catalogProviders, defaultPresetId, auxModel, imageModel, autoTitle, auxExpressions } = req.body;
 
   // Validate avatarSize if provided (preset name or numeric px string)
   if (avatarSize !== undefined && !isValidAvatarSize(avatarSize)) {
@@ -165,6 +177,10 @@ router.put('/', asyncHandler(async (req, res) => {
     );
   }
 
+  if (imageModel !== undefined && !isValidImageModel(imageModel)) {
+    throw AppError.validation('imageModel must be null or {provider, model} for an image-capable model');
+  }
+
   if (auxExpressions !== undefined && typeof auxExpressions !== 'boolean') {
     throw AppError.validation('auxExpressions must be a boolean');
   }
@@ -180,6 +196,7 @@ router.put('/', asyncHandler(async (req, res) => {
   if (catalogProviders !== undefined) updateData.catalogProviders = catalogProviders;
   if (defaultPresetId !== undefined) updateData.defaultPresetId = defaultPresetId;
   if (auxModel !== undefined) updateData.auxModel = auxModel;
+  if (imageModel !== undefined) updateData.imageModel = imageModel;
   if (autoTitle !== undefined) updateData.autoTitle = Boolean(autoTitle);
   if (auxExpressions !== undefined) updateData.auxExpressions = auxExpressions;
 

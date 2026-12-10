@@ -559,6 +559,12 @@ button.role-badge:is(:interest-source, .interest-source) {
     background: var(--bg-tertiary);
 }
 
+.role-badge.image {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg-secondary));
+    border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
 .role-badge.image-only {
     color: var(--text-secondary);
     background: color-mix(in srgb, var(--accent) 10%, var(--bg-tertiary));

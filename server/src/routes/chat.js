@@ -18,7 +18,7 @@ const dal = require('../db/dal');
 const { assembleProjectContext, assembleWorkspaceContext } = require('../utils/projectContext');
 const { resolveActiveFileBlock, prependToLastUserMessage, appendToLastUserMessage } = require('../utils/activeFiles');
 const { resolveScratchpadBlock } = require('../utils/scratchpadContext');
-const { TOOL_DEFINITIONS, SCRATCHPAD_TOOL_DEFINITIONS, WEB_SEARCH_TOOL_DEFINITION } = require('../tools/definitions');
+const { TOOL_DEFINITIONS, SCRATCHPAD_TOOL_DEFINITIONS, WEB_SEARCH_TOOL_DEFINITION, IMAGE_GEN_TOOL_DEFINITION } = require('../tools/definitions');
 const config = require('../config');
 const {
   buildSystemPrompt, buildContextAck, composeSystemPrompt, describeContextAck,
@@ -45,7 +45,7 @@ const modelsRouter = express.Router();
 
 // Provider dispatch map — shared with the other dispatchers (AX-01).
 const { providers } = require('../providers/registry');
-const { isPureImageModel, getModelCapabilities } = require('../providers/capabilities');
+const { isPureImageModel, getModelCapabilities, isImageCapableModel } = require('../providers/capabilities');
 
 // Valid provider names
 const VALID_PROVIDERS = ['anthropic', 'google', 'openai'];
@@ -335,6 +335,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
 
   const scratchpadEnabled = resolveScratchpadEnabled(userId, containers.conversation);
   const webSearchEnabled = resolveWebSearchEnabled(userId, containers.conversation);
+  const { enabled: imageGenEnabled, imageModel } = resolveImageGenConfig(userId, containers.conversation);
   const timeAwarenessEnabled = resolveTimeAwarenessEnabled(userId, containers.conversation);
   const locationAwarenessEnabled = resolveLocationAwarenessEnabled(userId, containers.conversation);
   const hasContainer = Boolean(containers.workspace || containers.project);
@@ -410,6 +411,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
     expressionNames,
     toolsEnabled,
     webSearchEnabled,
+    imageGenEnabled,
     timeAwarenessEnabled,
     locationAwarenessEnabled,
     hasContainer,
@@ -471,7 +473,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
   const { system, messages: assembled } =
     assembleProviderInput(requestContext, systemPrompt, trailingMessages, expressionNames, scratchpadEnabled, withState);
   return {
-    system, messages: assembled, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled, timeAwarenessEnabled, locationAwarenessEnabled,
+    system, messages: assembled, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled, imageGenEnabled, imageModel, timeAwarenessEnabled, locationAwarenessEnabled,
     // AP-05: the inspector re-describes the SAME inputs rather than guessing.
     promptOptions: withState,
   };
@@ -499,7 +501,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
  * @param {Object} chatParams - { model, messages, systemPrompt, modelParams, attachments }
  * @returns {{ params: Object, toolContext: Object }}
  */
-function buildToolLoopInvocation(req, containers, chatParams, turnOrdinal = null) {
+function buildToolLoopInvocation(req, containers, chatParams, turnOrdinal = null, extras = {}) {
   return {
     params: chatParams,
     toolContext: {
@@ -511,6 +513,9 @@ function buildToolLoopInvocation(req, containers, chatParams, turnOrdinal = null
       // THIS request, so the file is live on the next turn. Computed from the
       // raw messages (before the KB synthetic turn is prepended).
       turnOrdinal,
+      // MM-05: Dedicated Image Model & per-turn spend guardrail counter.
+      imageModel: extras.imageModel || null,
+      turnImageGenCount: 0,
     },
   };
 }
@@ -541,6 +546,44 @@ function resolveWebSearchEnabled(userId, conversation) {
   if (!conversation.persona_id) return false;
   const persona = dal.getPersonaById(conversation.persona_id, userId);
   return persona?.modelConfig?.webSearchEnabled === true;
+}
+
+/**
+ * Resolve whether tool-backed Image Generation (`generate_image`) is active for
+ * this request (MM-05). Precedence mirrors Web Search:
+ *   conversation override (image_gen_enabled 1/0) → persona default
+ *   (model_config.imageGenEnabled) → false.
+ * Additionally requires a configured Dedicated Image Model (`settings.imageModel`)
+ * with an active API key so Solier never advertises a dead tool.
+ *
+ * @param {string} userId
+ * @param {Object|null} conversation
+ * @returns {{ enabled: boolean, imageModel: { provider: string, model: string } | null }}
+ */
+function resolveImageGenConfig(userId, conversation) {
+  if (!conversation) return { enabled: false, imageModel: null };
+  let optedIn = false;
+  if (conversation.image_gen_enabled === 0) {
+    optedIn = false;
+  } else if (conversation.image_gen_enabled === 1) {
+    optedIn = true;
+  } else if (conversation.persona_id) {
+    const persona = dal.getPersonaById(conversation.persona_id, userId);
+    optedIn = persona?.modelConfig?.imageGenEnabled === true;
+  }
+  if (!optedIn) return { enabled: false, imageModel: null };
+
+  try {
+    const settings = dal.getSettingsByUser(userId);
+    const img = settings?.imageModel;
+    if (!img || !img.provider || !img.model) return { enabled: false, imageModel: null };
+    if (!isImageCapableModel(img.provider, img.model)) return { enabled: false, imageModel: null };
+    if (!dal.getApiKey(userId, img.provider)) return { enabled: false, imageModel: null };
+    return { enabled: true, imageModel: img };
+  } catch (err) {
+    logger.warn({ userId, msg: err.message }, 'Could not resolve imageModel; disabling generate_image');
+    return { enabled: false, imageModel: null };
+  }
 }
 
 /**
@@ -775,10 +818,11 @@ function resolveScratchpadEnabled(userId, conversation) {
  * @param {boolean} scratchpadEnabled
  * @returns {Array}
  */
-function resolveAdvertisedTools(toolsEnabled, scratchpadEnabled) {
+function resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled = false) {
   return [
     ...(toolsEnabled ? TOOL_DEFINITIONS : []),
     ...(scratchpadEnabled ? SCRATCHPAD_TOOL_DEFINITIONS : []),
+    ...(imageGenEnabled ? [IMAGE_GEN_TOOL_DEFINITION] : []),
   ];
 }
 
@@ -1064,7 +1108,7 @@ router.post('/', asyncHandler(async (req, res) => {
   // Assemble the request (FC-03a KB relocation + FC-03b active-file injection).
   const containers = resolveRequestContainers(req);
   const assembled = await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
-  const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled } = assembled;
+  const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled, imageGenEnabled, imageModel } = assembled;
   // MM-02 / MM-04: resolve Drive-backed `drive_media` & `youtube_video` blocks
   // into provider-ready blocks (staging large Gemini video/audio via Files API).
   const mediaResolved = await resolveDriveMediaInMessages(assembled.messages, {
@@ -1076,7 +1120,7 @@ router.post('/', asyncHandler(async (req, res) => {
   });
   const effectiveMessages = mediaResolved.messages;
   const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings].filter(Boolean).join(' ') || null;
-  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled);
+  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
@@ -1104,7 +1148,7 @@ router.post('/', asyncHandler(async (req, res) => {
       model, messages: effectiveMessages, systemPrompt: effectiveSystemPrompt, modelParams, attachments,
       tools: loopTools,
       webSearch: nativeWebSearch,
-    }, currentTurn);
+    }, currentTurn, { imageModel });
     if (webSearchMode === 'gemini_bridge') {
       toolContext.apiKey = apiKey;
       toolContext.bridgeModel = model;
@@ -1168,7 +1212,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
   // Resolved before any SSE headers are sent so the warning header is valid.
   const containers = resolveRequestContainers(req);
   const assembled = await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
-  const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled } = assembled;
+  const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, webSearchEnabled, imageGenEnabled, imageModel } = assembled;
   const mediaResolved = await resolveDriveMediaInMessages(assembled.messages, {
     userId: req.user.userId,
     conversationId: containers.conversation?.id || null,
@@ -1178,7 +1222,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
   });
   const effectiveMessages = mediaResolved.messages;
   const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings].filter(Boolean).join(' ') || null;
-  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled);
+  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
@@ -1226,7 +1270,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
         model, messages: effectiveMessages, systemPrompt: effectiveSystemPrompt, modelParams, attachments,
         tools: loopTools,
         webSearch: nativeWebSearch,
-      }, currentTurn);
+      }, currentTurn, { imageModel });
       if (webSearchMode === 'gemini_bridge') {
         toolContext.apiKey = apiKey;
         toolContext.bridgeModel = model;
@@ -1389,11 +1433,11 @@ router.post('/preview', asyncHandler(async (req, res) => {
 
   const {
     system: effectiveSystemPrompt, messages: effectiveMessages, requestContext,
-    toolsEnabled, scratchpadEnabled, webSearchEnabled, timeAwarenessEnabled, locationAwarenessEnabled, promptOptions,
+    toolsEnabled, scratchpadEnabled, webSearchEnabled, imageGenEnabled, timeAwarenessEnabled, locationAwarenessEnabled, promptOptions,
   } = await assembleChatRequest(req, containers, {
     systemPrompt, messages, expressionNames, provider, model, presetOverride, previewOnly: true,
   });
-  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled);
+  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
@@ -1442,6 +1486,7 @@ router.post('/preview', asyncHandler(async (req, res) => {
     toolsEnabled,
     scratchpadEnabled,
     webSearchEnabled,
+    imageGenEnabled,
     timeAwarenessEnabled,
     locationAwarenessEnabled,
     promptBlocks,
@@ -1501,6 +1546,7 @@ module.exports = {
   resolveRequestContainers,
   resolveToolsEnabled,
   resolveWebSearchEnabled,
+  resolveImageGenConfig,
   resolveWebSearchMode,
   resolveTimeAwarenessEnabled,
   resolveLocationAwarenessEnabled,

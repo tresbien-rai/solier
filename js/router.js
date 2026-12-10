@@ -151,6 +151,51 @@ export function syncWebSearchToggle() {
     btn.title = `Web search ${on ? 'on' : 'off'} (${source}) — click to turn ${on ? 'off' : 'on'}`;
 }
 
+/** Persona's base image-generation setting (MM-05). Absent = off. */
+export function personaImageGenBase(persona) {
+    return persona?.modelConfig?.imageGenEnabled === true;
+}
+
+/** Active chat's per-conversation image-generation override. */
+export function getImageGenOverride() {
+    const convo = getActiveConversation();
+    return convo ? convo.imageGenEnabled : state.pendingImageGenOverride;
+}
+
+/** Effective image-generation state for the active chat (MM-05). */
+export function effectiveImageGenEnabled() {
+    const override = getImageGenOverride();
+    if (override === true) return true;
+    if (override === false) return false;
+    return personaImageGenBase(getActivePersona());
+}
+
+export function imageGenOverrideActive() {
+    const override = getImageGenOverride();
+    return override === true || override === false;
+}
+
+/** True when a Dedicated Image Model is configured and has a saved API key. */
+export function hasConfiguredImageModel() {
+    const img = state.settings.imageModel;
+    return Boolean(img && img.provider && img.model && state.apiKeyStatus[img.provider]?.hasKey);
+}
+
+/** Reflect effective image-generation state on the composer sibling pill (MM-05). */
+export function syncImageGenToggle() {
+    const btn = elements.imageGenToggleBtn;
+    if (!btn) return;
+    const ready = hasConfiguredImageModel();
+    btn.hidden = !ready;
+    if (!ready) return;
+    const on = effectiveImageGenEnabled();
+    const overridden = imageGenOverrideActive();
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    const source = overridden ? 'this chat' : 'persona default';
+    btn.title = `Image generation ${on ? 'on' : 'off'} (${source}) — click to turn ${on ? 'off' : 'on'}`;
+}
+
 /**
  * Whether this persona is opted into Location Awareness (TL-03). Off by
  * default; mirrors server `resolveLocationAwarenessEnabled`.
@@ -252,6 +297,7 @@ export function syncChatChrome() {
     if (inChat) {
         syncToolsToggle();
         syncWebSearchToggle();
+        syncImageGenToggle();
     }
     // Contextual top-bar location trigger (shown only in chats whose persona enabled it).
     syncLocationIndicator();

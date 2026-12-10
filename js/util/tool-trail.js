@@ -17,6 +17,15 @@ export const TOOL_TRAIL_MAX = 12;
 
 const TRAIL_TYPES = new Set(['tool_event', 'created_file']);
 
+function isTrailAttachment(a) {
+    if (!a) return false;
+    if (TRAIL_TYPES.has(a.type)) return true;
+    // MM-05: tool-backed generated images carry `tool: 'generate_image'` so
+    // later turns remember the image filename without re-sending image bytes.
+    // Legacy direct generated images have no `tool` property and stay skipped.
+    return a.type === 'generated' && a.tool === 'generate_image';
+}
+
 // A leading trail, possibly after whitespace. Used to keep a model that copies
 // the line into its own reply from turning it into "evidence" next turn.
 const LEADING_TRAILS = /^(?:\s*<tool_trail>[\s\S]*?<\/tool_trail>)+\s*/;
@@ -37,7 +46,7 @@ function describe(att) {
         if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
         return entry;
     }
-    const target = att.type === 'created_file' ? att.fileName : att.filename;
+    const target = (att.type === 'created_file' || att.type === 'generated') ? att.fileName : att.filename;
     if (target) entry += ` ${clean(target)}`;
     if (att.destination) entry += ` → ${clean(att.destination)}`;
     if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
@@ -51,7 +60,7 @@ function describe(att) {
  */
 export function formatToolTrail(attachments) {
     if (!Array.isArray(attachments)) return '';
-    const entries = attachments.filter(a => a && TRAIL_TYPES.has(a.type)).map(describe);
+    const entries = attachments.filter(isTrailAttachment).map(describe);
     if (entries.length === 0) return '';
     const shown = entries.slice(0, TOOL_TRAIL_MAX);
     if (entries.length > TOOL_TRAIL_MAX) shown.push(`+${entries.length - TOOL_TRAIL_MAX} more`);

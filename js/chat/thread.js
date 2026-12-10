@@ -579,6 +579,24 @@ export function toolEventToAttachment(ev) {
         ...(ev.status === 'running' ? { status: 'running' } : {}),
     };
 
+    // MM-05: tool-backed generated images carry `kind: 'generated_image'` + Drive url
+    // so they render directly as full-res inline image cards AND appear in tool runs + <tool_trail>.
+    if (ev.status !== 'running' && ev.ok === true && ev.kind === 'generated_image' && ev.url) {
+        return {
+            type: 'generated',
+            tool: ev.tool || 'generate_image',
+            fileId: ev.fileId,
+            fileName: ev.filename,
+            url: ev.url,
+            mimeType: ev.mimeType || 'image/png',
+            sizeBytes: ev.sizeBytes || 0,
+            model: ev.model,
+            ok: true,
+            source: 'tool',
+            ...pos,
+        };
+    }
+
     // A download url on a successful event IS the "produced a file" signal —
     // read/list tools never carry one, and any future file-producing tool
     // gets a card without touching this list. The tool name is only a label.
@@ -694,6 +712,9 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
         if (att.type === 'created_file') {
             toolSteps.push(att);
             createdFiles.push(att);
+        } else if (att.type === 'generated' && att.tool === 'generate_image') {
+            toolSteps.push(att);
+            others.push(att);
         } else if (att.type === 'tool_event') {
             toolSteps.push(att);
         } else {

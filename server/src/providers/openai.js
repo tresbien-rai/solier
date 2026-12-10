@@ -406,11 +406,25 @@ function buildToolResultMessage(calls, results) {
   }
   return {
     role: 'user',
-    _openaiItems: calls.map((call, i) => ({
-      type: 'function_call_output',
-      call_id: call.id,
-      output: String(results[i]?.content ?? ''),
-    })),
+    _openaiItems: calls.map((call, i) => {
+      const res = results[i];
+      // MM-05: OpenAI Responses API accepts multimodal [input_text, input_image]
+      // arrays inside function_call_output.output for native vision QC.
+      const output = res?.image?.base64Data
+        ? [
+            { type: 'input_text', text: String(res.content ?? '') },
+            {
+              type: 'input_image',
+              image_url: `data:${res.image.mimeType || 'image/png'};base64,${res.image.base64Data}`,
+            },
+          ]
+        : String(res?.content ?? '');
+      return {
+        type: 'function_call_output',
+        call_id: call.id,
+        output,
+      };
+    }),
   };
 }
 
