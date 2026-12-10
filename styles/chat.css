@@ -1951,6 +1951,117 @@
     background: color-mix(in srgb, var(--error) 80%, transparent);
 }
 
+/* Inline Drive media cards & image lightbox (MM-02) */
+.attachment-image-wrapper img.is-clickable,
+.message-attachment--file.is-clickable {
+    cursor: pointer;
+}
+
+.message-attachment--video {
+    max-width: 320px;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+}
+
+.message-attachment--video video {
+    display: block;
+    width: 100%;
+    max-height: 220px;
+    background: #000;
+}
+
+.message-attachment--audio {
+    width: min(300px, 100%);
+    padding: 8px 10px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+}
+
+.message-attachment--audio audio {
+    width: 100%;
+    height: 36px;
+}
+
+.media-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background: rgba(0, 0, 0, 0.86);
+    display: flex;
+    flex-direction: column;
+}
+
+.media-lightbox-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.media-lightbox-title {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.media-lightbox-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.media-lightbox-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 12px;
+    border-radius: var(--radius-full);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font-size: var(--text-xs);
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.media-lightbox-btn:hover {
+    background: rgba(255, 255, 255, 0.22);
+}
+
+.media-lightbox-close {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    font-size: 18px;
+    line-height: 1;
+}
+
+.media-lightbox-stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.media-lightbox-img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: var(--radius-sm);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
 /* Drag and drop overlay */
 .drag-overlay {
     display: none;

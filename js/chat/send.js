@@ -52,7 +52,7 @@ import {
 import {
     buildAttachmentContentBlocks, storeAttachmentsToIndexedDB, renderAttachmentPreviews,
     isTextWorkingFileUpload, createWorkingFilesFromUploads, clearDraft,
-    findUnsupportedPendingAttachment,
+    findUnsupportedPendingAttachment, uploadMediaAttachmentsToDrive, buildDriveMediaMessageContent,
 } from './composer.js';
 import { updateStatusBar } from '../status-bar.js';
 import { loadUsage } from '../views/usage-panel.js';
@@ -394,13 +394,13 @@ export async function sendMessage() {
     state.pendingAttachments = [];
     renderAttachmentPreviews();
 
-    // Working files need a saved conversation; create one first if this is the
-    // opening message of a fresh chat.
-    if (textUploads.length > 0 && !state.activeConversationId) {
+    // Working files AND Drive-backed chat media (MM-02) need a saved
+    // conversation; create one first if this is the opening message.
+    if ((textUploads.length > 0 || inlineUploads.length > 0) && !state.activeConversationId) {
         try {
             await createConversation('New Chat');
         } catch (err) {
-            console.error('Could not create conversation for working files:', err);
+            console.error('Could not create conversation for attachments:', err);
         }
     }
 
@@ -414,18 +414,31 @@ export async function sendMessage() {
         inlineFallback = textUploads; // no conversation → fall back to inline
     }
 
-    // Inline attachments (images/audio/PDF + any working-file creation failures)
-    // still go through IndexedDB.
+    // MM-02: upload binary media (images, PDF, video, audio) directly to Drive
+    // for cross-device persistence. Anything that fails (e.g. dev login without
+    // Drive) falls back cleanly to IndexedDB so nothing silently vanishes.
+    let driveMediaAtts = [];
+    let mediaFallback = [];
+    if (inlineUploads.length > 0 && state.activeConversationId) {
+        const result = await uploadMediaAttachmentsToDrive(state.activeConversationId, inlineUploads);
+        driveMediaAtts = result.uploaded;
+        mediaFallback = result.failed;
+    } else {
+        mediaFallback = inlineUploads;
+    }
+
+    // Local fallback (IndexedDB) for Drive-less sessions or failed uploads.
     let inlineMeta = [];
-    const toInline = [...inlineUploads, ...inlineFallback];
+    const toInline = [...mediaFallback, ...inlineFallback];
     if (toInline.length > 0) {
         inlineMeta = await storeAttachmentsToIndexedDB(toInline);
     }
 
-    // The message records both: working files as file cards, inline ones as
-    // their usual attachment metadata. Only inlineMeta is inlined into the
-    // request content below.
-    const messageAtts = [...workingFileAtts, ...inlineMeta];
+    // The message records working files, Drive-backed media, and any local
+    // fallbacks. Drive media is referenced via lightweight `drive_media` blocks
+    // in buildChatRequest(); only local fallbacks need client-side base64.
+    const messageAtts = [...workingFileAtts, ...driveMediaAtts, ...inlineMeta];
+    const requestAtts = [...driveMediaAtts, ...inlineMeta];
 
     // Surface the newest working file in the panel/explorer, matching how a
     // model-created file behaves (auto-open or edge dot per filePanelMode).
@@ -455,7 +468,7 @@ export async function sendMessage() {
             // callAPIStreaming always returns { text, generatedImages }
             // — including on abort (api-client swallows AbortError and we
             // finalize with the accumulator-so-far).
-            const result = await callAPIStreaming(userMessage, inlineMeta);
+            const result = await callAPIStreaming(userMessage, requestAtts);
             await finalizeStreamingMessage(result.text || '', result.generatedImages || [], targetConvoId, result.sources || null);
         } catch (error) {
             // Real error path; abort flows through normally now.
@@ -478,7 +491,7 @@ export async function sendMessage() {
         setExpression(CONFIG.generatingExpression); // restored from the response below
 
         try {
-            const response = await callAPI(userMessage, inlineMeta);
+            const response = await callAPI(userMessage, requestAtts);
 
             hideTypingIndicator();
 
@@ -548,10 +561,14 @@ export function buildChatRequest() {
     // "Created… moved…" (docs/design/TOOL_TRAIL_DESIGN.md).
     // TL-02: pass persisted `id` so the server matches immutable `created_at`
     // and `timezone` rows when Time Awareness is enabled.
+    // MM-02: user messages with Drive-backed media attachments carry lightweight
+    // `drive_media` references that the server resolves from Drive across devices.
     const messages = conversationMessages.map(msg => ({
         ...(msg.id ? { id: msg.id } : {}),
         role: msg.role,
-        content: msg.role === 'assistant' ? withToolTrail(msg.content, msg.attachments) : msg.content,
+        content: msg.role === 'assistant'
+            ? withToolTrail(msg.content, msg.attachments)
+            : buildDriveMediaMessageContent(msg.content, msg.attachments),
     }));
 
     const clientTimeZone = getClientTimeZone();

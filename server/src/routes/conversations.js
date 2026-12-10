@@ -41,6 +41,17 @@ const { buildExpressionRequest, parseExpressionReply } = require('../prompts/exp
 const { logger } = require('../utils/logger');
 const { formatFileRevision } = require('../utils/format');
 const { trashConversationFiles } = require('../tools/conversationCleanup');
+const { fixUploadedFilename } = require('../utils/fileUploads');
+const {
+  classifyMediaKind,
+  isBinaryMediaFile,
+  isSafeInlineMime,
+  resolveMediaMime,
+  sanitizeMediaFilename,
+  uniqueConversationFilename,
+  mediaUpload,
+  handleMediaUploadError,
+} = require('../utils/mediaUploads');
 const {
   resolveKnowledgeFiles,
   resolveInjectMode,
@@ -795,9 +806,73 @@ router.post('/:id/files', asyncHandler(async (req, res) => {
 }));
 
 /**
+ * POST /api/conversations/:id/files/upload
+ * Upload a binary chat media attachment (image, PDF, video, audio) via
+ * multipart/form-data directly to Google Drive under
+ * `Tessera/Chats/<conversationId>/` (MM-02). Auto-disambiguates duplicate
+ * filenames so attaching two `image.png` screenshots preserves both in Drive.
+ */
+router.post(
+  '/:id/files/upload',
+  mediaUpload.single('file'),
+  fixUploadedFilename,
+  handleMediaUploadError,
+  asyncHandler(async (req, res) => {
+    const userId = req.user.userId;
+    const conversation = dal.getConversationMeta(req.params.id, userId);
+    if (!conversation) {
+      throw AppError.notFound('Conversation');
+    }
+    if (!req.file || !Buffer.isBuffer(req.file.buffer)) {
+      throw AppError.validation('A file is required.');
+    }
+
+    const { auth, unavailable } = resolveToolDriveAuth(userId);
+    if (unavailable) {
+      throw AppError.validation(unavailable);
+    }
+
+    const mimeType = resolveMediaMime(req.file.originalname, req.file.mimetype);
+    const mediaKind = classifyMediaKind(req.file.originalname, mimeType);
+    const safeName = sanitizeMediaFilename(req.file.originalname, mimeType);
+    const existing = dal.listConversationFiles(req.params.id);
+    const filename = uniqueConversationFilename(existing.map((f) => f.filename), safeName);
+
+    const store = resolveFileStore({ userId, conversationId: req.params.id });
+    const folderId = await store.ensureFolder(auth);
+    const uploaded = await drive.uploadFile(auth, {
+      name: filename,
+      mimeType,
+      parentId: folderId,
+      data: req.file.buffer,
+    });
+
+    const record = store.add({
+      filename,
+      mimeType,
+      sizeBytes: req.file.buffer.length,
+      driveFileId: uploaded.id,
+    });
+
+    // Opaque binary media (images/video/audio) are muted from `<active_files>`
+    // text injection; PDFs stay in default `'auto'` mode (MM-03).
+    if (isBinaryMediaFile(filename, mimeType)) {
+      dal.setConversationFileInjectMode(record.id, req.params.id, 'mute');
+    }
+
+    res.status(201).json({
+      ...formatConversationFile(record),
+      mediaKind,
+      url: `/api/conversations/${encodeURIComponent(req.params.id)}/files/${encodeURIComponent(record.id)}/content`,
+    });
+  })
+);
+
+/**
  * GET /api/conversations/:id/files/:fileId/content
- * Stream a chat file's bytes with a download disposition (so the URL works as
- * an <a href download> and as the file panel's fetch source).
+ * Stream a chat file's bytes. Defaults to download disposition; pass `?inline=1`
+ * for safe media types (images excluding SVG, video, audio, PDF) to render
+ * directly in `<img>`/`<video>`/`<iframe>` with browser caching (MM-02).
  */
 router.get('/:id/files/:fileId/content', asyncHandler(async (req, res) => {
   const file = requireConversationFile(req.user.userId, req.params.id, req.params.fileId);
@@ -805,8 +880,16 @@ router.get('/:id/files/:fileId/content', asyncHandler(async (req, res) => {
   const auth = drive.getAuthForUser(req.user.userId);
   const bytes = await drive.downloadFileBytes(auth, file.drive_file_id);
 
-  res.setHeader('Content-Type', file.mime_type || 'application/octet-stream');
-  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`);
+  const mimeType = file.mime_type || 'application/octet-stream';
+  const wantInline = req.query.inline === '1' && isSafeInlineMime(mimeType);
+  const disposition = wantInline ? 'inline' : 'attachment';
+
+  res.setHeader('Content-Type', mimeType);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Disposition', `${disposition}; filename*=UTF-8''${encodeURIComponent(file.filename)}`);
+  if (wantInline) {
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+  }
   res.send(bytes);
 }));
 

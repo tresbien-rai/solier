@@ -36,6 +36,7 @@ const dal = require('../db/dal');
 const drive = require('./drive');
 const { extractFileText } = require('./projectContext');
 const { resolveInjectMode } = require('./contextState');
+const { isBinaryMediaFile } = require('./mediaUploads');
 const { logger } = require('./logger');
 
 // Cap how many active files and how much of each we inject, so a burst of edits
@@ -157,6 +158,9 @@ async function resolveActiveFileBlock(userId, conversationId, currentTurn, activ
   for (const entry of entries) {
     const file = entry.file || dal.getConversationFile(entry.fileId, conversationId);
     if (!file || !file.drive_file_id) continue; // deleted/replaced since — skip
+    // MM-02: binary media (images, video, audio) live in conversation_files for
+    // cross-device Drive persistence, not as UTF-8 text documents.
+    if (isBinaryMediaFile(file.filename, file.mime_type)) continue;
 
     let content;
     try {
