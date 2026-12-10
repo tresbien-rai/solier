@@ -1,6 +1,6 @@
 # Multimodal Capabilities — Design & Implementation Plan
 
-> **Status (2026-12-09):** In progress — design refined for first-class OpenAI support, cross-device Google Drive chat media persistence, pure Image model role, and reference-image generation (`MM-01`…`MM-05` build pass before live localhost test; `MM-06` Audio/TTS deferred for dedicated planning; Solier Studio logged as a future horizon track).
+> **Status (2026-12-10):** `MM-01`…`MM-05` shipped (`#287`–`#291`, live localhost verification with real Google Drive & provider keys owed); `MM-06` Audio/TTS deferred for dedicated planning; Solier Studio (`ST-*`) logged as a future horizon track.
 
 Arising from: the 2026-12-01 / 2026-12-05 roadmap & design session, refined on 2026-12-09 after OpenAI Responses API (`OA-01`…`OA-04`), live tool progress (`UIP-10`), and Web Search Stage 1 (`WS-01`…`WS-04`) shipped. Subsumes deferred `CF-02b` (PDFs as working files).
 
