@@ -194,6 +194,8 @@ try {
   check('023_image_generation applied', applied.includes('023_image_generation'));
   check('settings.image_model column added', settingsCols.includes('image_model'));
   check('conversations.image_gen_enabled column added', convCols.includes('image_gen_enabled'));
+  check('024_active_media_turns applied', applied.includes('024_active_media_turns'));
+  check('settings.active_media_turns column added', settingsCols.includes('active_media_turns'));
   check('an existing persona keeps its prompt and sections', legacyRow.system_prompt === 'You are helpful.' && legacyRow.sections === '{}');
   check('existing chats default to NULL (inherit)',
     db.prepare('SELECT tools_enabled FROM conversations WHERE id = ?').get(cP1).tools_enabled === null);

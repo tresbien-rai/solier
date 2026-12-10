@@ -32,7 +32,12 @@ const { executeToolCall } = require('../tools');
 const { mergeWebSources } = require('../utils/webSources');
 const { normalizeTimeZone, buildCurrentTimeBlock, stampUserMessages } = require('../utils/timeAwareness');
 const { buildCurrentLocationBlock } = require('../utils/locationAwareness');
-const { resolveDriveMediaInMessages, summarizeDriveMediaForPreview } = require('../utils/chatMedia');
+const {
+  resolveDriveMediaInMessages,
+  summarizeDriveMediaForPreview,
+  collectRecentGeneratedMedia,
+  attachBlocksToLastUserMessage,
+} = require('../utils/chatMedia');
 const AppError = require('../utils/AppError');
 const { logger } = require('../utils/logger');
 
@@ -327,10 +332,13 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
   const currentTurn = countUserTurns(messages);
   const conversationId = containers.conversation?.id || null;
   let activeFileTurns = 1;
+  let activeMediaTurns = 2;
   try {
-    activeFileTurns = dal.getSettingsByUser(userId).activeFileTurns;
+    const userSettings = dal.getSettingsByUser(userId);
+    activeFileTurns = userSettings.activeFileTurns;
+    if (userSettings.activeMediaTurns !== undefined) activeMediaTurns = userSettings.activeMediaTurns;
   } catch (err) {
-    logger.warn({ userId, msg: err.message }, 'Could not load activeFileTurns; using default');
+    logger.warn({ userId, msg: err.message }, 'Could not load activeFileTurns/activeMediaTurns; using defaults');
   }
 
   const scratchpadEnabled = resolveScratchpadEnabled(userId, containers.conversation);
@@ -468,6 +476,23 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
     trailingMessages = resolveStatePosition(withState) === 'after'
       ? appendToLastUserMessage(stampedMessages, tailPayload)
       : prependToLastUserMessage(stampedMessages, tailPayload);
+  }
+
+  // MM Pass 1: re-attach recent generated images onto the trailing user turn
+  // for `activeMediaTurns` turns so follow-up questions see the image visually
+  // without altering earlier cached history turns.
+  if (conversationId && activeMediaTurns > 0) {
+    const existingIds = new Set();
+    for (const m of trailingMessages) {
+      if (!Array.isArray(m?.content)) continue;
+      for (const b of m.content) {
+        if (b && b.type === 'drive_media' && b.fileId) existingIds.add(b.fileId);
+      }
+    }
+    const recentMedia = collectRecentGeneratedMedia(userId, conversationId, activeMediaTurns, existingIds);
+    if (recentMedia.length > 0) {
+      trailingMessages = attachBlocksToLastUserMessage(trailingMessages, recentMedia);
+    }
   }
 
   const { system, messages: assembled } =

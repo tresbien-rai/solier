@@ -519,6 +519,7 @@ function hydrateSettings(settings) {
     state.settings.avatarPosition = settings.avatarPosition || CONFIG.defaults.avatarPosition;
     state.settings.showAvatar = settings.showAvatar !== undefined ? settings.showAvatar : CONFIG.defaults.showAvatar;
     state.settings.activeFileTurns = settings.activeFileTurns !== undefined ? settings.activeFileTurns : CONFIG.defaults.activeFileTurns;
+    state.settings.activeMediaTurns = settings.activeMediaTurns !== undefined ? settings.activeMediaTurns : CONFIG.defaults.activeMediaTurns;
     // customModels arrives as an object keyed by provider (parsed JSON from
     // the server). Default empty arrays per provider if absent.
     const cm = settings.customModels || {};
@@ -777,6 +778,22 @@ function syncActiveFileTurnsStepper(raw) {
     return v;
 }
 
+function syncActiveMediaTurnsStepper(raw) {
+    const input = elements.activeMediaTurns;
+    if (!input) return 2;
+    let v = parseInt(raw, 10);
+    if (!Number.isFinite(v)) v = CONFIG.defaults.activeMediaTurns;
+    v = Math.max(0, Math.min(10, v));
+    input.value = v;
+    const dec = document.getElementById('activeMediaTurnsDec');
+    const inc = document.getElementById('activeMediaTurnsInc');
+    const unit = document.getElementById('activeMediaTurnsUnit');
+    if (dec) dec.disabled = v <= 0;
+    if (inc) inc.disabled = v >= 10;
+    if (unit) unit.textContent = v === 0 ? 'Off' : (v === 1 ? '1 turn' : `${v} turns`);
+    return v;
+}
+
 function updateSettingsUI() {
     // Which naming path is in use can change from the MODELS view (designating
     // an aux model), which repaints the settings surface rather than the whole
@@ -829,6 +846,7 @@ async function updateUI() {
     syncPersonaSectionFields(persona);
     elements.showAvatar.checked = state.settings.showAvatar;
     if (elements.activeFileTurns) syncActiveFileTurnsStepper(state.settings.activeFileTurns);
+    if (elements.activeMediaTurns) syncActiveMediaTurnsStepper(state.settings.activeMediaTurns);
     if (elements.autoTitleToggle) elements.autoTitleToggle.checked = state.settings.autoTitle !== false;
     syncAutoTitleSource();
     if (elements.auxExpressionsToggle) elements.auxExpressionsToggle.checked = Boolean(state.settings.auxExpressions);
@@ -1593,6 +1611,21 @@ function setupEventListeners() {
         if (dec) dec.addEventListener('click', () => applyTurns(parseInt(elements.activeFileTurns.value, 10) - 1));
         if (inc) inc.addEventListener('click', () => applyTurns(parseInt(elements.activeFileTurns.value, 10) + 1));
         syncActiveFileTurnsStepper(elements.activeFileTurns.value);
+    }
+
+    // Generated images in context: separate turn window from edited text files (MM Pass 1).
+    if (elements.activeMediaTurns) {
+        const applyMediaTurns = (next) => {
+            const v = syncActiveMediaTurnsStepper(next);
+            state.settings.activeMediaTurns = v;
+            autoSaveSettings();
+        };
+        elements.activeMediaTurns.addEventListener('change', () => applyMediaTurns(elements.activeMediaTurns.value));
+        const dec = document.getElementById('activeMediaTurnsDec');
+        const inc = document.getElementById('activeMediaTurnsInc');
+        if (dec) dec.addEventListener('click', () => applyMediaTurns(parseInt(elements.activeMediaTurns.value, 10) - 1));
+        if (inc) inc.addEventListener('click', () => applyMediaTurns(parseInt(elements.activeMediaTurns.value, 10) + 1));
+        syncActiveMediaTurnsStepper(elements.activeMediaTurns.value);
     }
 
     // AX-02: server-backed, so it rides the settings auto-save like the field

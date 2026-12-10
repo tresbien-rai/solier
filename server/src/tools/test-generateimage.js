@@ -31,6 +31,9 @@ const anthropic = require('../providers/anthropic');
 const gemini = require('../providers/gemini');
 const openai = require('../providers/openai');
 const { resolveImageGenConfig, resolveAdvertisedTools } = require('../routes/chat');
+const { buildSessionState } = require('../prompts/sessionState');
+const { collectRecentGeneratedMedia } = require('../utils/chatMedia');
+const { executeReadFile } = require('./readFiles');
 
 let failures = 0;
 async function check(label, fn) {
@@ -401,6 +404,56 @@ async function withStubbedFetch(handler, fn) {
       const onNames = resolveAdvertisedTools(false, false, true).map((t) => t.name);
       assert.ok(!offNames.includes('generate_image'));
       assert.ok(onNames.includes('generate_image'));
+    });
+
+    console.log('\n5. MM Pass 1: session_state media listing, activeMediaTurns & visual read_file...');
+
+    await check('buildSessionState lists chat media filenames when conversation has images', () => {
+      const ss = buildSessionState({ conversationId: conv.id });
+      assert.match(ss, /Media in this chat:.*teacup\.png/);
+      assert.match(ss, /teacup-steam\.png/);
+    });
+
+    await check('collectRecentGeneratedMedia respects activeMediaTurns window & 0 disables', () => {
+      const files = dal.listConversationFiles(conv.id);
+      const f1 = files.find((f) => f.filename === 'teacup.png');
+      const f2 = files.find((f) => f.filename === 'teacup-steam.png');
+      dal.createMessage(conv.id, { role: 'user', content: 'draw 1' });
+      dal.createMessage(conv.id, {
+        role: 'assistant',
+        content: 'here is 1',
+        attachments: [{ type: 'generated', fileId: f1.id, fileName: f1.filename, mimeType: 'image/png' }],
+      });
+      dal.createMessage(conv.id, { role: 'user', content: 'draw 2' });
+      dal.createMessage(conv.id, {
+        role: 'assistant',
+        content: 'here is 2',
+        attachments: [{ type: 'generated', fileId: f2.id, fileName: f2.filename, mimeType: 'image/png' }],
+      });
+      dal.createMessage(conv.id, { role: 'user', content: 'chat' });
+      dal.createMessage(conv.id, { role: 'assistant', content: 'no image here' });
+
+      assert.equal(collectRecentGeneratedMedia(userId, conv.id, 0).length, 0);
+      assert.equal(collectRecentGeneratedMedia(userId, conv.id, 1).length, 0);
+      const win2 = collectRecentGeneratedMedia(userId, conv.id, 2);
+      assert.equal(win2.length, 1);
+      assert.equal(win2[0].filename, 'teacup-steam.png');
+      const win3 = collectRecentGeneratedMedia(userId, conv.id, 3);
+      assert.equal(win3.length, 2);
+      assert.deepEqual(win3.map((b) => b.filename), ['teacup.png', 'teacup-steam.png']);
+    });
+
+    await check('executeReadFile returns inline vision image block for image files', async () => {
+      drive.getAuthForUser = () => ({ mock: true });
+      drive.downloadFileBytes = async () => PNG_BYTES;
+      const res = await executeReadFile({ filename: 'teacup.png' }, {
+        userId,
+        workspace: null,
+        project: null,
+        conversationId: conv.id,
+      });
+      assert.ok(!res.isError, res.content);
+      assert.ok(res.image && res.image.mimeType === 'image/png' && res.image.base64Data === PNG_B64);
     });
 
   } finally {

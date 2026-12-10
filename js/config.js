@@ -29,7 +29,8 @@ export const CONFIG = {
         avatarSize: 'medium',
         avatarPosition: 'top-right',
         showAvatar: true,
-        activeFileTurns: 1
+        activeFileTurns: 1,
+        activeMediaTurns: 2
     },
     // `keywords` is gone — expressions are declared by the model, never inferred
     // from the text. `generating` is the one reserved slot: it's the UI's own

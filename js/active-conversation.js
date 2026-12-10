@@ -30,6 +30,7 @@
 import { state } from './state.js';
 import { stashDraft, restoreDraft, clearDraft } from './chat/composer.js';
 import { clearUsage } from './views/usage-panel.js';
+import { updateStatusBar } from './status-bar.js';
 
 /**
  * Point the app at a different conversation, moving the composer with it.
@@ -63,6 +64,7 @@ export function setActiveConversation(nextId, { outgoing = 'stash' } = {}) {
         // nothing would ever have replaced it.
         clearUsage();
         state.estimatedTokens = 0;
+        updateStatusBar();
     }
 
     state.activeConversationId = nextId;

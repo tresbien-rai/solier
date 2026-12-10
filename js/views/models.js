@@ -159,8 +159,8 @@ export function renderParamControl(d, params) {
     return '';
 }
 
-/** Render compact capability pills for a model on its detail view (MM-01). */
-function renderCapabilitiesStrip(provider, modelId) {
+/** Render compact capability pills for a model (detail view + catalog cards, MM-01). */
+function renderCapabilitiesStrip(provider, modelId, { compact = false } = {}) {
     const caps = getModelCapabilities(provider, modelId);
     const pills = [];
     if (caps.role === 'image') {
@@ -174,7 +174,7 @@ function renderCapabilitiesStrip(provider, modelId) {
         if (caps.imageGen) pills.push({ label: 'Image output', active: true });
     }
     if (pills.length === 0) return '';
-    return `<div class="model-caps-strip" aria-label="Model capabilities">${pills.map(p =>
+    return `<div class="model-caps-strip${compact ? ' is-compact' : ''}" aria-label="Model capabilities">${pills.map(p =>
         `<span class="model-cap-pill">${escapeHtml(p.label)}</span>`
     ).join('')}</div>`;
 }
@@ -862,6 +862,7 @@ export function renderModelsCatalog() {
                         <div class="model-card-info">
                             <span class="model-card-name">${escapeHtml(m.name)}${badges}</span>
                             <span class="model-card-sub">${escapeHtml(m.id)}</span>
+                            ${renderCapabilitiesStrip(provider, m.id, { compact: true })}
                         </div>
                     </div>
                     <button type="button" class="project-menu-btn model-card-menu" data-model-menu="${escapeHtml(m.id)}" data-provider="${provider}" title="Options" aria-label="Model options">⋯</button>

@@ -24,6 +24,7 @@
 
 const dal = require('../db/dal');
 const { logger } = require('../utils/logger');
+const { classifyMediaKind, resolveMediaMime } = require('../utils/mediaUploads');
 
 /** Digit grouping so counts read cleanly: 1240 -> "1,240". */
 function group(n) {
@@ -97,6 +98,37 @@ function scratchpadLine(conversationId, scratchpadEnabled) {
 }
 
 /**
+ * List conversation media filenames (images, video, audio) so the model can
+ * reference them directly (e.g., `generate_image.reference_image` or `read_file`)
+ * without burning a `list_files` round-trip first. Returns null when the chat
+ * has no media files so text-only `<session_state>` output stays unchanged.
+ */
+function chatMediaLine(conversationId) {
+  if (!conversationId) return null;
+  let rows;
+  try {
+    rows = dal.listConversationFiles(conversationId);
+  } catch (err) {
+    logger.warn({ msg: err.message }, 'session_state media listing failed');
+    return null;
+  }
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  const mediaNames = [];
+  for (const r of rows) {
+    const mime = resolveMediaMime(r.filename, r.mime_type);
+    const kind = classifyMediaKind(r.filename, mime);
+    if (kind === 'image' || kind === 'video' || kind === 'audio') {
+      mediaNames.push(r.filename);
+    }
+  }
+  if (mediaNames.length === 0) return null;
+  const MAX_LISTED = 12;
+  const shown = mediaNames.slice(-MAX_LISTED);
+  const extra = mediaNames.length > MAX_LISTED ? ` (+${mediaNames.length - MAX_LISTED} more)` : '';
+  return `Media in this chat: ${shown.join(', ')}${extra}`;
+}
+
+/**
  * Build the `<session_state>` block.
  *
  * Ordered outermost-first (workspace, project, then what lives inside this
@@ -111,12 +143,14 @@ function scratchpadLine(conversationId, scratchpadEnabled) {
  */
 function buildSessionState({ workspace = null, project = null, conversationId = null, scratchpadEnabled = false } = {}) {
   const counts = countFiles(conversationId, workspace, project);
+  const media = chatMediaLine(conversationId);
   return [
     '<session_state>',
     containerLine('Workspace', workspace),
     containerLine('Project', project),
     scratchpadLine(conversationId, scratchpadEnabled),
     filesLine(counts),
+    ...(media ? [media] : []),
     '</session_state>',
   ].join('\n');
 }

@@ -69,7 +69,7 @@ export function extractYouTubeUrls(text) {
         const yt = normalizeYouTubeUrl(token);
         if (yt && !seen.has(yt.videoId)) {
             seen.add(yt.videoId);
-            out.push(yt);
+            out.push({ ...yt, raw: token });
         }
     }
     return out;

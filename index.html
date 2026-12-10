@@ -299,6 +299,22 @@
                                 </div>
                             </div>
                         </div>
+                        <div class="setting-row">
+                            <div class="setting-copy">
+                                <label class="setting-label" for="activeMediaTurns">Keep generated images in context</label>
+                                <span class="setting-desc">How many turns a generated image stays visually in context for follow-up questions before the assistant needs to re-inspect it. Set to 0 to disable. Default: 2.</span>
+                            </div>
+                            <div class="setting-control">
+                                <div class="stepper-wrap">
+                                    <div class="stepper" role="group" aria-label="Turns to keep generated images in context">
+                                        <button type="button" class="stepper-btn" id="activeMediaTurnsDec" aria-label="Decrease turns">−</button>
+                                        <input type="number" id="activeMediaTurns" min="0" max="10" step="1" value="2" inputmode="numeric">
+                                        <button type="button" class="stepper-btn" id="activeMediaTurnsInc" aria-label="Increase turns">+</button>
+                                    </div>
+                                    <span class="stepper-unit" id="activeMediaTurnsUnit">2 turns</span>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

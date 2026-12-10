@@ -16,12 +16,17 @@
 
 const config = require('../config');
 const dal = require('../db/dal');
+const drive = require('../utils/drive');
 const { extractFileText } = require('../utils/projectContext');
 const { formatFileSize } = require('../utils/format');
 const { describeProvenance } = require('../utils/provenance');
 const { resolveKnowledgeFiles, resolveInjectMode, isKnowledgeScope } = require('../utils/contextState');
 const { resolveReadStores, findAcrossStores, resolveToolDriveAuth } = require('./fileStore');
+const { classifyMediaKind, resolveMediaMime } = require('../utils/mediaUploads');
 const { logger } = require('../utils/logger');
+
+// Match generateImage.js QC cap so Anthropic's 5 MB base64 block limit is respected.
+const MAX_READ_IMAGE_BYTES = 3.5 * 1024 * 1024;
 
 /**
  * Annotate one store's files with their context state (CT-02), resolved for the
@@ -81,6 +86,37 @@ async function executeReadFile(input, ctx) {
   // Drive-less users (e.g. dev login) get a readable failure, not a crash.
   const { auth, unavailable } = resolveToolDriveAuth(ctx.userId);
   if (unavailable) return { content: `Cannot read the file: ${unavailable}`, isError: true };
+
+  // MM Pass 1: if the target is an image file, return it as a vision block so
+  // vision-capable models can inspect earlier generated or project/workspace images on demand.
+  const resolvedMime = resolveMediaMime(hit.file.filename, hit.file.mime_type);
+  if (classifyMediaKind(hit.file.filename, resolvedMime) === 'image') {
+    let bytes;
+    try {
+      bytes = await drive.downloadFileBytes(auth, hit.file.drive_file_id);
+    } catch (err) {
+      logger.warn({ userId: ctx.userId, fileId: hit.file.id, msg: err.message }, 'read_file image download failed');
+      return { content: `Could not read image "${filename}": ${err.message}`, isError: true };
+    }
+    const shadowNote = hit.shadowedKinds.length > 0
+      ? ` (note: read the ${hit.store.kind} copy; a different file with this name also exists in the ${hit.shadowedKinds.join(' and ')})`
+      : '';
+    if (bytes.length > MAX_READ_IMAGE_BYTES) {
+      return {
+        content: `Image "${filename}"${shadowNote} (${formatFileSize(bytes.length)}) is too large to attach inline for visual inspection (limit: ${formatFileSize(MAX_READ_IMAGE_BYTES)}).`,
+        display: { source: hit.store.kind },
+      };
+    }
+    logger.info(
+      { userId: ctx.userId, source: hit.store.kind, fileId: hit.file.id, bytes: bytes.length },
+      'read_file image executed'
+    );
+    return {
+      content: `Image "${filename}"${shadowNote} (${formatFileSize(bytes.length)}) attached for visual inspection.`,
+      image: { mimeType: resolvedMime || 'image/png', base64Data: bytes.toString('base64') },
+      display: { source: hit.store.kind, ...(hit.shadowedKinds.length ? { shadowedBy: hit.shadowedKinds } : {}) },
+    };
+  }
 
   let text;
   try {
