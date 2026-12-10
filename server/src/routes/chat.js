@@ -44,6 +44,7 @@ const modelsRouter = express.Router();
 
 // Provider dispatch map — shared with the other dispatchers (AX-01).
 const { providers } = require('../providers/registry');
+const { isPureImageModel } = require('../providers/capabilities');
 
 // Valid provider names
 const VALID_PROVIDERS = ['anthropic', 'google', 'openai'];
@@ -76,6 +77,12 @@ function validateChatRequest(body) {
 
   if (!model || typeof model !== 'string') {
     throw AppError.validation('Model is required');
+  }
+
+  if (isPureImageModel(provider, model)) {
+    throw AppError.validation(
+      `Model "${model}" is an image-generation model and cannot be used as a chat model.`
+    );
   }
 
   if (!messages || !Array.isArray(messages)) {
@@ -1274,6 +1281,12 @@ router.post('/preview', asyncHandler(async (req, res) => {
   validateProvider(provider);
   if (!model || typeof model !== 'string') {
     throw AppError.validation('Model is required');
+  }
+
+  if (isPureImageModel(provider, model)) {
+    throw AppError.validation(
+      `Model "${model}" is an image-generation model and cannot be used as a chat model.`
+    );
   }
   if (!Array.isArray(messages)) {
     throw AppError.validation('Messages must be an array');

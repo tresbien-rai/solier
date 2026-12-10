@@ -28,6 +28,7 @@ import { navigate, updateUI, updateSettingsUI, mobileMenuButtonHTML, registerShe
 import { loadModelProfileIntoLayer } from '../model-layer.js';
 import { updateFixedPersonaPin } from '../settings-store.js';
 import { escapeHtml } from '../util/format.js';
+import { getModelCapabilities, isPureImageModel, isNativeImageChatModel } from '../util/model-rules.js';
 import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
 import { positionPopover, attachPopoverOutsideClose } from '../components/menus.js';
@@ -158,6 +159,26 @@ export function renderParamControl(d, params) {
     return '';
 }
 
+/** Render compact capability pills for a model on its detail view (MM-01). */
+function renderCapabilitiesStrip(provider, modelId) {
+    const caps = getModelCapabilities(provider, modelId);
+    const pills = [];
+    if (caps.role === 'image') {
+        pills.push({ label: 'Image generation', active: true });
+        if (caps.referenceImage) pills.push({ label: 'Reference editing', active: true });
+    } else {
+        if (caps.vision) pills.push({ label: 'Vision', active: true });
+        if (caps.pdf) pills.push({ label: 'Native PDF', active: true });
+        if (caps.video) pills.push({ label: 'Video & YouTube', active: true });
+        if (caps.audio) pills.push({ label: 'Audio', active: true });
+        if (caps.imageGen) pills.push({ label: 'Image output', active: true });
+    }
+    if (pills.length === 0) return '';
+    return `<div class="model-caps-strip" aria-label="Model capabilities">${pills.map(p =>
+        `<span class="model-cap-pill">${escapeHtml(p.label)}</span>`
+    ).join('')}</div>`;
+}
+
 /**
  * Render the per-model detail view into #modelDetailPanel (UIP-11 Option A):
  * header (back, Reset defaults, name, badges, Use button, id · provider), then
@@ -170,9 +191,31 @@ export function renderModelDetail(provider, modelId) {
     const meta = PROVIDERS[provider];
     const entry = getCatalogEntry(provider, modelId);
     if (!meta || !entry) { navigate({ type: 'models' }); return; }
+    const pureImage = isPureImageModel(provider, modelId);
     const layer = getActiveModelConfig();
-    const isActive = layer.provider === provider && layer.model === modelId;
+    const isActive = !pureImage && layer.provider === provider && layer.model === modelId;
     const params = getModelParamsForEdit(provider, modelId);
+
+    if (pureImage) {
+        panel.innerHTML = `
+            <div class="model-detail-head">
+                <div class="model-detail-crumb-row">
+                    <div class="settings-view-crumb">${mobileMenuButtonHTML()}<button class="back-link" id="modelDetailBack" type="button">‹ Models</button></div>
+                </div>
+                <div class="model-detail-title">
+                    <span class="model-detail-name">${escapeHtml(entry.name)}</span>
+                    <span class="role-badge image-only">Image only</span>
+                </div>
+                <p class="model-detail-sub"><span class="model-detail-id">${escapeHtml(entry.id)}</span><span>·</span><span>${escapeHtml(meta.label)}</span></p>
+                ${renderCapabilitiesStrip(provider, modelId)}
+            </div>
+            <div class="param-group-title">Role</div>
+            <div class="setting-card model-setting-card">
+                <div class="model-info-row">${INFO_ICON_SVG}<span>This is a dedicated image-generation model rather than a chat LLM. It cannot be selected as your Main chat model or Aux model — designate it as your Dedicated Image Model to let any persona generate images with it.</span></div>
+            </div>`;
+        document.getElementById('modelDetailBack').addEventListener('click', () => navigate({ type: 'models' }));
+        return;
+    }
 
     // Adapt the provider's params to this model (modelParamRules): what it
     // doesn't take is hidden — with a note in its place when one of those
@@ -196,6 +239,7 @@ export function renderModelDetail(provider, modelId) {
                 ${isActive ? '' : '<button class="btn btn-primary btn-pill btn-sm" id="modelDetailUse" type="button"><span class="ui-btn-label">Use this model</span></button>'}
             </div>
             <p class="model-detail-sub"><span class="model-detail-id">${escapeHtml(entry.id)}</span><span>·</span><span>${escapeHtml(meta.label)}</span></p>
+            ${renderCapabilitiesStrip(provider, modelId)}
         </div>`;
 
     const groups = [
@@ -382,17 +426,20 @@ export function removeCustomModel(id, provider) {
     }
 
     // If the removed model was the layer's selected one, fall back to another
-    // model in the same provider, else another provider's first model, else unset (DF-01).
+    // chat-capable model in the same provider, else another provider's first chat
+    // model, else unset (DF-01, MM-01). Never fall back to a pure image model.
     if (modelConfig.provider === provider && modelConfig.model === id) {
-        if (providerModels.length > 0) {
-            modelConfig.model = providerModels[0].id;
+        const remainingChat = providerModels.filter(m => !isPureImageModel(provider, m.id));
+        if (remainingChat.length > 0) {
+            modelConfig.model = remainingChat[0].id;
         } else {
             let fallbackProvider = null;
             let fallbackModel = null;
             for (const [p, list] of Object.entries(state.settings.customModels)) {
-                if (Array.isArray(list) && list.length > 0) {
+                const firstChat = Array.isArray(list) ? list.find(m => !isPureImageModel(p, m.id)) : null;
+                if (firstChat) {
                     fallbackProvider = p;
-                    fallbackModel = list[0].id;
+                    fallbackModel = firstChat.id;
                     break;
                 }
             }
@@ -780,16 +827,17 @@ export function renderModelsCatalog() {
             continue;
         }
         models.forEach(m => {
-            const active = provider === layer.provider && m.id === layer.model;
+            const pureImage = isPureImageModel(provider, m.id);
+            const active = !pureImage && provider === layer.provider && m.id === layer.model;
             // A model can be both: the active chat model AND the aux delegate.
-            const aux = isAuxModel(provider, m.id);
-            // The badge carries the explanation on hover now that the prose is
-            // gone — the honest trade for not making everyone read it. (Touch
-            // users get the roles panel above.)
-            const badges = roleBadgesHTML(active, aux);
+            const aux = !pureImage && isAuxModel(provider, m.id);
+            const kindBadge = pureImage
+                ? '<span class="role-badge image-only">Image only</span>'
+                : (isNativeImageChatModel(provider, m.id) ? '<span class="role-badge image-output">Image output</span>' : '');
+            const badges = roleBadgesHTML(active, aux) + kindBadge;
             html += `
                 <div class="model-card${active ? ' active' : ''}">
-                    <div class="model-card-open" data-model-select="${escapeHtml(m.id)}" data-provider="${provider}" role="button" tabindex="0">
+                    <div class="model-card-open" data-model-select="${escapeHtml(m.id)}" data-provider="${provider}" data-pure-image="${pureImage ? '1' : ''}" role="button" tabindex="0">
                         <div class="model-card-info">
                             <span class="model-card-name">${escapeHtml(m.name)}${badges}</span>
                             <span class="model-card-sub">${escapeHtml(m.id)}</span>
@@ -803,6 +851,10 @@ export function renderModelsCatalog() {
 
     c.querySelectorAll('[data-model-select]').forEach(el => {
         const activate = () => {
+            if (el.dataset.pureImage === '1') {
+                navigate({ type: 'models', detail: { provider: el.dataset.provider, model: el.dataset.modelSelect } });
+                return;
+            }
             selectModel(el.dataset.modelSelect, el.dataset.provider);
             renderModelsCatalog(); // refresh the Active badge
         };
@@ -929,12 +981,13 @@ export function showModelCardMenu(anchorEl, modelId, provider) {
     const existing = document.querySelector('.context-menu');
     if (existing) existing.remove();
 
-    const isAux = isAuxModel(provider, modelId);
+    const pureImage = isPureImageModel(provider, modelId);
+    const isAux = !pureImage && isAuxModel(provider, modelId);
     const menu = document.createElement('div');
     menu.className = 'context-menu';
     menu.innerHTML = `
-        <button class="context-menu-item" data-action="edit">Edit settings</button>
-        <button class="context-menu-item" data-action="aux">${isAux ? 'Stop using as aux model' : 'Use as aux model'}</button>
+        <button class="context-menu-item" data-action="edit">${pureImage ? 'View details' : 'Edit settings'}</button>
+        ${pureImage ? '' : `<button class="context-menu-item" data-action="aux">${isAux ? 'Stop using as aux model' : 'Use as aux model'}</button>`}
         <button class="context-menu-item danger" data-action="remove">Remove</button>`;
     positionPopover(menu, anchorEl, 'right');
 
@@ -942,11 +995,14 @@ export function showModelCardMenu(anchorEl, modelId, provider) {
         menu.remove();
         navigate({ type: 'models', detail: { provider, model: modelId } });
     });
-    menu.querySelector('[data-action="aux"]').addEventListener('click', () => {
-        menu.remove();
-        setAuxModel(isAux ? null : { provider, model: modelId });
-        renderModelsCatalog();
-    });
+    const auxBtn = menu.querySelector('[data-action="aux"]');
+    if (auxBtn) {
+        auxBtn.addEventListener('click', () => {
+            menu.remove();
+            setAuxModel(isAux ? null : { provider, model: modelId });
+            renderModelsCatalog();
+        });
+    }
     menu.querySelector('[data-action="remove"]').addEventListener('click', () => {
         menu.remove();
         removeCustomModel(modelId, provider);
@@ -1012,9 +1068,9 @@ export function addCustomModel(id, name, provider) {
     if (exists) return false;
 
     providerModels.push({ id, name });
-    // DF-01: when no model is set yet, auto-activate the first model the user adds
-    // so setup takes one step instead of two.
-    if (!hasActiveModel()) {
+    // DF-01: when no model is set yet, auto-activate the first chat model the user
+    // adds so setup takes one step instead of two. Never auto-activate a pure image model (MM-01).
+    if (!hasActiveModel() && !isPureImageModel(provider, id)) {
         applyModelToLayer(provider, id);
         updateFixedPersonaPin();
         persistSettings();
@@ -1043,10 +1099,11 @@ function isDatedSnapshot(id) {
     return /(?:-\d{4}-\d{2}-\d{2}|-\d{8}|-(?:preview|exp)-\d{2}-\d{2}|-\d{3})$/i.test(s);
 }
 
-/** Derive a clean family heading for sticky group headers in the Add Model modal (UIP-12). */
+/** Derive a clean family heading for sticky group headers in the Add Model modal (UIP-12, MM-01). */
 function getModelFamily(id, provider) {
     const s = String(id || '').toLowerCase();
     if (provider === 'openai') {
+        if (/^(?:gpt-image|dall-e)(?:-|$)/.test(s)) return 'Image Generation';
         const gpt = /^(?:chatgpt-)?gpt-(\d+)/.exec(s);
         if (gpt) return `GPT-${gpt[1]}`;
         if (/^o[134](?:-|$)/.test(s)) return 'o-Series';
@@ -1058,6 +1115,7 @@ function getModelFamily(id, provider) {
         return 'Other';
     }
     if (provider === 'google') {
+        if (/^imagen(?:-|$)/.test(s)) return 'Imagen';
         const m = /^gemini-(\d+(?:\.\d+)?)/.exec(s);
         if (m) {
             const major = m[1].split('.')[0];
@@ -1068,9 +1126,10 @@ function getModelFamily(id, provider) {
     return 'Models';
 }
 
-/** Sort family headings newest-generation first, with 'Other' always last. */
+/** Sort family headings newest-generation first, image families next, 'Other' last. */
 function familySortKey(family) {
     if (family === 'Other' || family === 'Models') return [99, 0, family];
+    if (family === 'Imagen' || family === 'Image Generation') return [40, 0, family];
     if (family === 'o-Series') return [2, 0, family];
     const ver = /(\d+(?:\.\d+)?)/.exec(family);
     if (ver) return [1, -parseFloat(ver[1]), family];
@@ -1156,11 +1215,16 @@ export function renderAvailableModelsGrid(models, provider) {
 
         for (const model of items) {
             const alreadyAdded = providerModels.some(m => m.id === model.id);
+            const pureImg = isPureImageModel(provider, model.id);
+            const nativeImg = !pureImg && isNativeImageChatModel(provider, model.id);
+            const kindTag = pureImg
+                ? '<span class="role-badge image-only">Image only</span>'
+                : (nativeImg ? '<span class="role-badge image-output">Image output</span>' : '');
             const row = document.createElement('div');
             row.className = `available-model-row${alreadyAdded ? ' already-added' : ''}`;
             row.innerHTML = `
                 <div class="available-model-copy">
-                    <span class="available-model-name">${escapeHtml(model.display_name)}</span>
+                    <span class="available-model-name">${escapeHtml(model.display_name)}${kindTag}</span>
                     <span class="available-model-id">${escapeHtml(model.id)}</span>
                 </div>
                 <button type="button" class="add-available-model-btn" data-model-id="${escapeHtml(model.id)}" data-model-name="${escapeHtml(model.display_name)}" ${alreadyAdded ? 'disabled' : ''}>
@@ -1340,9 +1404,9 @@ export function showModelMenu(anchorEl, { showAll = false } = {}) {
     const selected = state.settings.catalogProviders;
     const noFilter = showAll || !Array.isArray(selected) || selected.length === 0;
 
-    // Providers worth listing at all: an empty provider has nothing to switch to.
+    // Providers worth listing at all: need at least one chat-capable model (MM-01).
     const stocked = Object.keys(PROVIDERS)
-        .filter(p => (state.settings.customModels[p] || []).length > 0);
+        .filter(p => (state.settings.customModels[p] || []).some(m => !isPureImageModel(p, m.id)));
     // Never hide the provider you're currently using.
     const visible = stocked.filter(p =>
         noFilter || selected.includes(p) || p === modelConfig.provider);
@@ -1355,11 +1419,14 @@ export function showModelMenu(anchorEl, { showAll = false } = {}) {
     for (const provider of visible) {
         const { label } = PROVIDERS[provider];
         const hasKey = !!state.apiKeyStatus[provider]?.hasKey;
+        const chatModels = (state.settings.customModels[provider] || [])
+            .filter(m => !isPureImageModel(provider, m.id));
+        if (chatModels.length === 0) continue;
         groups += `<div class="context-menu-label">
             ${providerIconHtml(provider)}<span class="model-menu-provider">${escapeHtml(label)}</span>
             ${hasKey ? '' : '<span class="model-menu-nokey">no key</span>'}
         </div>`;
-        for (const m of state.settings.customModels[provider]) {
+        for (const m of chatModels) {
             const active = provider === modelConfig.provider && m.id === modelConfig.model;
             const aux = isAuxModel(provider, m.id);
             // Role markers, and a ⋯ to change either without leaving the

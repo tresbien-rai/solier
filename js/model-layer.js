@@ -30,6 +30,7 @@ import {
     isCurrentClaude, claudeAcceptsPrefill, claudeSupportsEffort, claudeSupportsMaxEffort, isCurrentGemini,
     isOpenAIReasoningModel, isOpenAIGpt5Plus, isOpenAIGpt6Plus, openaiSupportsNoneEffort,
     openaiSupportsSampling, openaiSupportsCacheRetention,
+    getModelCapabilities, isPureImageModel,
 } from './util/model-rules.js';
 
 /**
@@ -88,15 +89,45 @@ export function loadModelProfileIntoLayer() {
  */
 export function applyModelToLayer(provider, modelId) {
     const layer = getActiveModelConfig();
+    if (provider && modelId && isPureImageModel(provider, modelId)) return false;
     if (layer.provider === provider && layer.model === modelId) return false;
     mirrorLayerToModelProfile();
     layer.provider = provider || null;
     layer.model = modelId || null;
     loadModelProfileIntoLayer();
-    // Always refresh the send button — transitioning model null ↔ id within
-    // the same provider (or across providers) changes send readiness (DF-01).
+    // Always refresh the send button and composer attachment picker — transitioning
+    // model null ↔ id or across providers changes readiness & supported media (DF-01, MM-01).
+    syncComposerCapabilities();
     updateSendButtonState();
     return true;
+}
+
+/**
+ * Capability profile for the active chat model, or null when no model is set (MM-01).
+ */
+export function getActiveModelCapabilities() {
+    const layer = getActiveModelConfig();
+    if (!hasActiveModel(layer)) return null;
+    return getModelCapabilities(layer.provider, layer.model);
+}
+
+const BASE_TEXT_ACCEPT = '.txt,.csv,.md,.json,.js,.py,.html,.css,.ts,.xml,.yaml,.yml';
+
+/**
+ * Keep the composer's hidden file input `accept` attribute aligned with the
+ * active model's supported media types (MM-01). Text/code files are always
+ * accepted; image/PDF/video/audio are added per capability flags.
+ */
+export function syncComposerCapabilities() {
+    const input = elements.fileAttachInput;
+    if (!input) return;
+    const caps = getActiveModelCapabilities();
+    const parts = [BASE_TEXT_ACCEPT];
+    if (!caps || caps.vision) parts.unshift('image/*');
+    if (!caps || caps.pdf) parts.push('.pdf');
+    if (caps?.video) parts.push('video/*,.mp4,.mov,.webm');
+    if (caps?.audio) parts.push('audio/*,.mp3,.wav,.ogg,.m4a');
+    input.setAttribute('accept', parts.join(','));
 }
 
 /** Find which provider a catalog model id belongs to, or null if not saved. */
@@ -371,13 +402,25 @@ export function setModelIndicator(name) {
  */
 export function ensureActiveModelValid() {
     const modelConfig = getActiveModelConfig();
-    if (!modelConfig.provider || !modelConfig.model) return;
-    const providerModels = state.settings.customModels[modelConfig.provider] || [];
-    if (providerModels.length === 0) return;
+    if (!modelConfig.provider || !modelConfig.model) {
+        syncComposerCapabilities();
+        return;
+    }
+    const providerModels = (state.settings.customModels[modelConfig.provider] || [])
+        .filter(m => !isPureImageModel(modelConfig.provider, m.id));
+    if (providerModels.length === 0) {
+        if (isPureImageModel(modelConfig.provider, modelConfig.model)) {
+            modelConfig.provider = null;
+            modelConfig.model = null;
+        }
+        syncComposerCapabilities();
+        return;
+    }
     if (!providerModels.some(m => m.id === modelConfig.model)) {
         modelConfig.model = providerModels[0].id;
         loadModelProfileIntoLayer();
     }
+    syncComposerCapabilities();
 }
 
 export function updateSendButtonState() {

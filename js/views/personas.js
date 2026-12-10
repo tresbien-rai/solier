@@ -18,6 +18,7 @@ import { getActivePersona } from '../state.js';
 import {
     PROVIDERS, providerIconHtml, personaModelMode, getActiveModelConfig, getCatalogEntry,
 } from '../model-layer.js';
+import { isPureImageModel } from '../util/model-rules.js';
 import {
     personaAvatarHTML, createPersona, applyPersonaModelSettings, hydratePersonas,
 } from '../persona-helpers.js';
@@ -1044,7 +1045,7 @@ export function showPersonaFixedModelMenu(anchorEl, { showAll = false, toggle = 
     const selected = state.settings.catalogProviders;
     const noFilter = showAll || !Array.isArray(selected) || selected.length === 0;
     const stocked = Object.keys(PROVIDERS)
-        .filter((p) => (state.settings.customModels[p] || []).length > 0);
+        .filter((p) => (state.settings.customModels[p] || []).some(m => !isPureImageModel(p, m.id)));
     const visible = stocked.filter((p) => noFilter || selected.includes(p) || p === pinnedProvider);
     const hiddenCount = stocked.length - visible.length;
 
@@ -1057,11 +1058,14 @@ export function showPersonaFixedModelMenu(anchorEl, { showAll = false, toggle = 
     for (const provider of visible) {
         const { label } = PROVIDERS[provider];
         const hasKey = !!state.apiKeyStatus[provider]?.hasKey;
+        const chatModels = (state.settings.customModels[provider] || [])
+            .filter(m => !isPureImageModel(provider, m.id));
+        if (chatModels.length === 0) continue;
         groups += `<div class="context-menu-label">
             ${providerIconHtml(provider)}<span class="model-menu-provider">${escapeHtml(label)}</span>
             ${hasKey ? '' : '<span class="model-menu-nokey">no key</span>'}
         </div>`;
-        for (const m of state.settings.customModels[provider]) {
+        for (const m of chatModels) {
             const active = provider === pinnedProvider && m.id === pinnedModel;
             groups += `<button type="button" class="context-menu-item${active ? ' active' : ''}" role="menuitemradio" aria-checked="${active}" data-model-id="${escapeHtml(m.id)}" data-provider="${escapeHtml(provider)}">
                 <span class="model-menu-name">${escapeHtml(m.name)}</span>

@@ -14,6 +14,7 @@ const { authenticate } = require('../middleware/authenticate');
 const { asyncHandler } = require('../middleware/errorHandler');
 const AppError = require('../utils/AppError');
 const { IMPLEMENTED_PROVIDER_IDS } = require('../providers/registry');
+const { isPureImageModel } = require('../providers/capabilities');
 
 const router = express.Router();
 
@@ -92,7 +93,8 @@ function isValidAuxModel(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
   if (typeof v.provider !== 'string' || typeof v.model !== 'string') return false;
   if (!v.model.trim()) return false;
-  return IMPLEMENTED_PROVIDER_IDS.includes(v.provider);
+  if (!IMPLEMENTED_PROVIDER_IDS.includes(v.provider)) return false;
+  return !isPureImageModel(v.provider, v.model);
 }
 
 router.put('/', asyncHandler(async (req, res) => {

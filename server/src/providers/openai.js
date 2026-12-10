@@ -918,10 +918,11 @@ async function stream(apiKey, params, res, signal) {
 // Non-chat / non-Responses model families to filter out of GET /v1/models.
 const CHAT_MODEL_PREFIX = /^(?:gpt-|o[134](?:-|$)|chatgpt-)/i;
 const EXCLUDED_MODEL_PATTERN = /(?:realtime|audio|transcribe|tts|instruct|image|search|deep-research|sora|whisper|embedding|moderation|dall-e|babbage|davinci)/i;
+const IMAGE_MODEL_PATTERN = /^(?:gpt-image|dall-e)(?:-|$)/i;
 
 /**
  * Whether an OpenAI model id from `/v1/models` is a chat/reasoning model
- * suitable for Solier's model picker.
+ * suitable for Solier's chat model picker.
  * @param {string} id
  * @returns {boolean}
  */
@@ -934,9 +935,22 @@ function isChatModelId(id) {
 }
 
 /**
+ * Whether an OpenAI model id from `/v1/models` is a pure image-generation model
+ * (`gpt-image-*`, `dall-e-*`) eligible for Solier's Dedicated Image Model slot (MM-01).
+ * @param {string} id
+ * @returns {boolean}
+ */
+function isImageModelId(id) {
+  if (!id || typeof id !== 'string') return false;
+  if (id.startsWith('ft:')) return false;
+  return IMAGE_MODEL_PATTERN.test(id);
+}
+
+/**
  * Format an OpenAI model id into a readable display name matching Anthropic
  * and Gemini's catalog polish (OpenAI's `/v1/models` omits display names).
  * Examples: `gpt-6.2-sol` → `GPT-6.2 Sol`, `gpt-5.1-mini` → `GPT-5.1 Mini`,
+ * `gpt-image-1.5` → `GPT Image 1.5`, `dall-e-3` → `DALL-E 3`,
  * `o4-mini-2025-04-16` → `o4 Mini (2025-04-16)`.
  * @param {string} id
  * @returns {string}
@@ -954,12 +968,20 @@ function formatModelDisplayName(id) {
   let head = '';
   let tail = rest;
   const chatGptMatch = /^chatgpt-([0-9][^-]*)(?:-(.*))?$/i.exec(rest);
+  const gptImageMatch = /^gpt-image(?:-(.*))?$/i.exec(rest);
+  const dalleMatch = /^dall-e(?:-(.*))?$/i.exec(rest);
   const gptMatch = /^gpt-([0-9][^-]*)(?:-(.*))?$/i.exec(rest);
   const oMatch = /^(o[134])(?:-(.*))?$/i.exec(rest);
 
   if (chatGptMatch) {
     head = `ChatGPT-${chatGptMatch[1]}`;
     tail = chatGptMatch[2] || '';
+  } else if (gptImageMatch) {
+    head = 'GPT Image';
+    tail = gptImageMatch[1] || '';
+  } else if (dalleMatch) {
+    head = 'DALL-E';
+    tail = dalleMatch[1] || '';
   } else if (gptMatch) {
     head = `GPT-${gptMatch[1]}`;
     tail = gptMatch[2] || '';
@@ -985,9 +1007,9 @@ function formatModelDisplayName(id) {
 }
 
 /**
- * Fetch available chat/reasoning models from OpenAI.
+ * Fetch available chat/reasoning and image-generation models from OpenAI.
  * @param {string} apiKey - User's OpenAI API key
- * @returns {Promise<Array<{id: string, name: string, created?: number}>>}
+ * @returns {Promise<Array<{id: string, name: string, role: 'chat'|'image', created?: number}>>}
  */
 async function listModels(apiKey) {
   const response = await fetch(OPENAI_MODELS_URL, {
@@ -1002,11 +1024,12 @@ async function listModels(apiKey) {
 
   const data = await response.json();
   return (data.data || [])
-    .filter((m) => isChatModelId(m.id))
+    .filter((m) => isChatModelId(m.id) || isImageModelId(m.id))
     .sort((a, b) => (b.created || 0) - (a.created || 0))
     .map((m) => ({
       id: m.id,
       name: formatModelDisplayName(m.id),
+      role: isImageModelId(m.id) ? 'image' : 'chat',
       created: m.created,
     }));
 }
@@ -1037,5 +1060,6 @@ module.exports = {
   supportsSampling,
   supportsCacheRetention,
   isChatModelId,
+  isImageModelId,
   formatModelDisplayName,
 };

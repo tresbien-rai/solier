@@ -52,6 +52,7 @@ import {
 import {
     buildAttachmentContentBlocks, storeAttachmentsToIndexedDB, renderAttachmentPreviews,
     isTextWorkingFileUpload, createWorkingFilesFromUploads, clearDraft,
+    findUnsupportedPendingAttachment,
 } from './composer.js';
 import { updateStatusBar } from '../status-bar.js';
 import { loadUsage } from '../views/usage-panel.js';
@@ -359,6 +360,14 @@ export async function sendMessage() {
 
     const hasAttachments = state.pendingAttachments.length > 0;
     if ((!userMessage && !hasAttachments) || !hasModel || !hasApiKey || state.isLoading) {
+        return;
+    }
+
+    // MM-01: if the user switched models after attaching a file (e.g. attached
+    // video on Gemini then switched to Claude), warn cleanly instead of dropping it.
+    const unsupported = findUnsupportedPendingAttachment();
+    if (unsupported) {
+        showToast(unsupported.reason || `"${unsupported.att.fileName}" isn't supported by the active model.`, 'warning');
         return;
     }
 

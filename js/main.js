@@ -49,7 +49,8 @@ import {
 } from './components/dialogs.js';
 import { displayError } from './components/errors.js';
 import {
-    escapeHtml, getFileCategory, } from './util/format.js';
+    escapeHtml, getFileCategory, getAttachmentMediaKind, } from './util/format.js';
+import { checkAttachmentSupport } from './util/model-rules.js';
 import { FilePanel } from './file-panel/index.js';
 import {
     updateFloatingAvatar, setAvatarSize, setAvatarPosition, setShowAvatar,
@@ -95,9 +96,9 @@ import {
 import { openModelModal, setupModelsEvents } from './views/models.js';
 import { navigate, registerShell, renderRail, renderModelsCatalog, mobileMenuButtonHTML } from './shell.js';
 import {
-    getModelDisplayName, getActiveModelConfig, hasActiveModel, personaModelMode,
+    getModelDisplayName, getActiveModelConfig, getActiveModelCapabilities, hasActiveModel, personaModelMode,
     mirrorLayerToModelProfile, mergeModelConfig, updateSendButtonState,
-    setModelIndicator, ensureActiveModelValid,
+    setModelIndicator, ensureActiveModelValid, syncComposerCapabilities,
 } from './model-layer.js';
 
 // Register this file's shell implementations with the seam, before anything can
@@ -775,6 +776,8 @@ async function updateUI() {
     // cards; the key is provider-owned. Just keep the layer pointing at a valid
     // model (fall back if the active one was removed from its provider).
     ensureActiveModelValid();
+    syncComposerCapabilities();
+    if (state.pendingAttachments.length > 0) renderAttachmentPreviews();
     elements.assistantName.value = persona ? persona.name : CONFIG.defaults.assistantName;
     elements.personaTagline.value = persona ? (persona.tagline || '') : '';
     elements.personaRoleLabel.value = persona ? (persona.roleLabel || '') : '';
@@ -1258,16 +1261,27 @@ function closeRequestInspectorModal() {
 
 function handleFileAttachment(files) {
     const maxFiles = CONFIG.attachments.maxAttachments;
-    const currentCount = state.pendingAttachments.length;
+    const caps = getActiveModelCapabilities();
+    const modelLabel = getModelDisplayName(getActiveModelConfig().model) || 'the current model';
 
     for (let i = 0; i < files.length; i++) {
-        if (currentCount + i >= maxFiles) {
+        if (state.pendingAttachments.length >= maxFiles) {
             showNotification(`Maximum ${maxFiles} files per message`);
             break;
         }
 
         const file = files[i];
         const category = getFileCategory(file.type);
+        const mediaKind = getAttachmentMediaKind(file.name, file.type);
+
+        if (caps) {
+            const support = checkAttachmentSupport(caps, mediaKind, modelLabel);
+            if (!support.supported) {
+                showToast(support.reason || `"${file.name}" isn't supported by ${modelLabel}.`, 'warning');
+                continue;
+            }
+        }
+
         const maxSize = category === 'image' ? CONFIG.attachments.maxImageSize : CONFIG.attachments.maxFileSize;
 
         if (file.size > maxSize) {
@@ -1283,6 +1297,7 @@ function handleFileAttachment(files) {
             file,
             previewUrl,
             type: category,
+            mediaKind,
             mimeType: file.type || 'application/octet-stream',
             fileName: file.name,
             fileSize: file.size
