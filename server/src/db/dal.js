@@ -716,6 +716,7 @@ function getSettingsByUser(userId) {
     customModels: {},
     currentModelConfig: null,
     activeFileTurns: 1,
+    activeMediaTurns: 2,
     catalogProviders: null,
     defaultPresetId: null,
     auxModel: null,
@@ -765,6 +766,10 @@ function upsertSettings(userId, data) {
       updates.push('active_file_turns = ?');
       values.push(data.activeFileTurns);
     }
+    if (data.activeMediaTurns !== undefined) {
+      updates.push('active_media_turns = ?');
+      values.push(data.activeMediaTurns);
+    }
     if (data.catalogProviders !== undefined) {
       updates.push('catalog_providers = ?');
       values.push(data.catalogProviders == null ? null : JSON.stringify(data.catalogProviders));
@@ -800,8 +805,8 @@ function upsertSettings(userId, data) {
   } else {
     const id = generateId();
     db.prepare(`
-      INSERT INTO settings (id, user_id, avatar_size, avatar_position, show_avatar, custom_models, current_model_config, active_file_turns, catalog_providers, default_preset_id, aux_model, auto_title, aux_expressions, image_model, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO settings (id, user_id, avatar_size, avatar_position, show_avatar, custom_models, current_model_config, active_file_turns, active_media_turns, catalog_providers, default_preset_id, aux_model, auto_title, aux_expressions, image_model, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       userId,
@@ -811,6 +816,7 @@ function upsertSettings(userId, data) {
       JSON.stringify(data.customModels || {}),
       data.currentModelConfig ? JSON.stringify(data.currentModelConfig) : null,
       data.activeFileTurns !== undefined ? data.activeFileTurns : 1,
+      data.activeMediaTurns !== undefined ? data.activeMediaTurns : 2,
       data.catalogProviders == null ? null : JSON.stringify(data.catalogProviders),
       data.defaultPresetId || null,
       data.auxModel == null ? null : JSON.stringify(data.auxModel),
@@ -934,6 +940,7 @@ function parseSettingsJson(settings) {
     // FC-03b: turns a file stays live in context after a change. NULL (pre-migration
     // rows) reads as the default of 1.
     activeFileTurns: settings.active_file_turns == null ? 1 : settings.active_file_turns,
+    activeMediaTurns: settings.active_media_turns == null ? 2 : settings.active_media_turns,
     // Models catalog "daily drivers" filter: a JSON array of provider ids, or
     // NULL (pre-migration rows and un-curated users) which reads as "All".
     catalogProviders: settings.catalog_providers == null ? null : JSON.parse(settings.catalog_providers),

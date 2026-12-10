@@ -1186,12 +1186,13 @@
     margin-bottom: 0;
 }
 
-/* Image cards: fixed-width framed preview + filename caption. Fixed width so a
-   long filename can't stretch the card (the caption truncates instead). */
+/* Image cards: fit snugly to the image aspect ratio (no dead right-side gap on
+   square or portrait images) while capping max width/height cleanly. */
 .message-attachment {
     position: relative;
     flex-shrink: 0;
-    width: 240px;
+    width: fit-content;
+    max-width: min(320px, 100%);
     border-radius: var(--radius-md);
     overflow: hidden;
     border: 1px solid var(--border-color);
@@ -1199,11 +1200,24 @@
     cursor: pointer;
 }
 
+.message-attachment .attachment-image-wrapper {
+    position: relative;
+    display: block;
+    line-height: 0;
+}
+
 .message-attachment img {
     display: block;
-    margin: 0 auto;             /* center portrait images within the fixed card */
+    width: auto;
+    height: auto;
+    max-width: min(320px, 100%);
+    max-height: 260px;
+    object-fit: contain;
+}
+
+.message-attachment .att-name {
     max-width: 100%;
-    max-height: 200px;
+    box-sizing: border-box;
 }
 
 /* File cards: slightly narrower fixed card with badge + icon + name (no preview). */
@@ -1887,24 +1901,25 @@
 
 .attachment-preview-area {
     display: flex;
-    gap: 10px;
-    padding: 12px;
-    margin-bottom: 10px; /* separate the tray from the input field */
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 10px;
+    margin-bottom: 8px; /* separate the tray from the input field */
     overflow-x: auto;
     border: 1px solid var(--border-color);
-    background: var(--bg-tertiary);
+    background: var(--bg-secondary);
     border-radius: var(--radius-md);
 }
 
-/* Fixed-size card so the tray doesn't expand with filename length. */
+/* Compact fixed-width preview card so the composer tray stays tidy. */
 .attachment-preview-item {
     position: relative;
-    width: 120px;
+    width: 96px;
     flex-shrink: 0;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     overflow: hidden;
     border: 1px solid var(--border-color);
-    background: var(--bg-secondary);
+    background: var(--bg-primary);
 }
 
 .attachment-preview-item.is-unsupported {
@@ -1919,13 +1934,13 @@
 
 .attachment-preview-item img {
     width: 100%;
-    height: 72px;
+    height: 64px;
     object-fit: cover;
     display: block;
 }
 
 .attachment-preview-item .att-icon {
-    height: 72px;
+    height: 64px;
 }
 
 .attachment-preview-item .remove-attachment {
@@ -1987,11 +2002,13 @@
 
 /* YouTube composer detection bar & inline card (MM-04) */
 .youtube-detect-bar {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 8px;
-    padding: 7px 12px;
+    width: fit-content;
+    max-width: 100%;
+    padding: 6px 10px;
     margin-bottom: 8px;
     border-radius: var(--radius-md);
     border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border-color));
@@ -2005,8 +2022,36 @@
 }
 
 .youtube-detect-label {
-    margin-right: auto;
     font-weight: 500;
+}
+
+/* Immediate Drive-upload feedback pill in the chat thread */
+.upload-status-pill {
+    align-self: flex-end;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    margin: 4px 0 8px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+}
+
+.upload-spinner {
+    width: 12px;
+    height: 12px;
+    border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: upload-spin 0.75s linear infinite;
+    flex-shrink: 0;
+}
+
+@keyframes upload-spin {
+    to { transform: rotate(360deg); }
 }
 
 .youtube-detect-btn {
@@ -2129,6 +2174,17 @@
     line-height: 1;
 }
 
+.media-lightbox-zoom-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.media-lightbox-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
 .media-lightbox-stage {
     flex: 1;
     min-height: 0;
@@ -2136,6 +2192,7 @@
     align-items: center;
     justify-content: center;
     padding: 16px;
+    overflow: hidden;
 }
 
 .media-lightbox-img {
@@ -2144,6 +2201,17 @@
     object-fit: contain;
     border-radius: var(--radius-sm);
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    cursor: zoom-in;
+    user-select: none;
+    transform-origin: center center;
+}
+
+.media-lightbox-img.is-zoomed {
+    cursor: grab;
+}
+
+.media-lightbox-img.is-dragging {
+    cursor: grabbing;
 }
 
 /* Drag and drop overlay */

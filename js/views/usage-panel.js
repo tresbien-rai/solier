@@ -21,7 +21,6 @@ import { API } from '../api-client.js';
 import { state } from '../state.js';
 import { formatNumber } from '../model-layer.js';
 import { escapeHtml } from '../util/format.js';
-import { showToast } from '../components/toast.js';
 
 // Monotonic request token. Two reads can be in flight (switch away and back,
 // or a send finishing after a switch), and the LAST ONE STARTED is the only
@@ -132,13 +131,19 @@ export function showUsagePanel() {
     if (document.querySelector('.usage-overlay')) return;
 
     const usage = state.usage;
-    if (!usage || !usage.rounds || usage.rounds.length === 0) {
-        // Said rather than shown as zeroes: a chat that predates usage capture
-        // is not a chat that cost nothing, and the difference matters to
-        // someone reconciling a bill.
-        showToast(usage?.note || 'No provider calls recorded for this chat yet.', 'info');
-        return;
-    }
+    const hasRounds = Boolean(usage && Array.isArray(usage.rounds) && usage.rounds.length > 0);
+    const totalTurns = hasRounds ? (usage.total?.turns || 0) : 0;
+    const totalRounds = hasRounds ? (usage.total?.rounds || 0) : 0;
+    const byModel = hasRounds && Array.isArray(usage.total?.byModel) ? usage.total.byModel : [];
+    const turns = hasRounds && Array.isArray(usage.turns) ? usage.turns : [];
+
+    const emptyTotalHTML = `
+        <div class="usage-model">
+            <div class="usage-model-figures">
+                <span>0 in</span>
+                <span>0 out</span>
+            </div>
+        </div>`;
 
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay usage-overlay';
@@ -154,17 +159,18 @@ export function showUsagePanel() {
                     Figures are grouped by model because rates differ.
                 </p>
                 <section class="usage-total">
-                    <h3>This chat — ${usage.total.turns} turn${usage.total.turns === 1 ? '' : 's'},
-                        ${usage.total.rounds} provider call${usage.total.rounds === 1 ? '' : 's'}</h3>
-                    ${usage.total.byModel.map(modelRow).join('')}
-                    ${usage.total.outputPartial
+                    <h3>This chat — ${totalTurns} turn${totalTurns === 1 ? '' : 's'},
+                        ${totalRounds} provider call${totalRounds === 1 ? '' : 's'}</h3>
+                    ${byModel.length > 0 ? byModel.map(modelRow).join('') : emptyTotalHTML}
+                    ${hasRounds && usage.total?.outputPartial
                         ? '<p class="usage-floor">≥ marks a figure held down by a stopped turn: those tokens were billed, but the final count never arrived.</p>'
                         : ''}
                 </section>
+                ${turns.length > 0 ? `
                 <section class="usage-turns">
                     <h3>By turn</h3>
-                    <ul class="usage-turn-list">${usage.turns.map(turnRow).join('')}</ul>
-                </section>
+                    <ul class="usage-turn-list">${turns.map(turnRow).join('')}</ul>
+                </section>` : ''}
             </div>
         </div>`;
 

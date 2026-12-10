@@ -106,6 +106,7 @@ export const elements = {
     personaEditModelsLink: document.getElementById('personaEditModelsLink'),
     showAvatar: document.getElementById('showAvatar'),
     activeFileTurns: document.getElementById('activeFileTurns'),
+    activeMediaTurns: document.getElementById('activeMediaTurns'),
     autoTitleToggle: document.getElementById('autoTitleToggle'),
     autoTitleSource: document.getElementById('autoTitleSource'),
     auxExpressionsToggle: document.getElementById('auxExpressionsToggle'),

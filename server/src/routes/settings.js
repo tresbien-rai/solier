@@ -74,6 +74,15 @@ function isValidActiveFileTurns(v) {
   return Number.isInteger(v) && v >= ACTIVE_FILE_TURNS_MIN && v <= ACTIVE_FILE_TURNS_MAX;
 }
 
+// activeMediaTurns (MM Pass 1): how many turns a generated image stays
+// visually in context on follow-up turns. 0 disables automatic re-injection.
+const ACTIVE_MEDIA_TURNS_MIN = 0;
+const ACTIVE_MEDIA_TURNS_MAX = 10;
+
+function isValidActiveMediaTurns(v) {
+  return Number.isInteger(v) && v >= ACTIVE_MEDIA_TURNS_MIN && v <= ACTIVE_MEDIA_TURNS_MAX;
+}
+
 // catalogProviders (Models tab redesign): the "daily drivers" provider filter
 // for the Models catalog. null = "All"; otherwise an array of provider id
 // strings. The set of valid ids is intentionally not enforced here — the client
@@ -110,7 +119,7 @@ function isValidImageModel(v) {
 }
 
 router.put('/', asyncHandler(async (req, res) => {
-  const { avatarSize, avatarPosition, showAvatar, customModels, currentModelConfig, activeFileTurns, catalogProviders, defaultPresetId, auxModel, imageModel, autoTitle, auxExpressions } = req.body;
+  const { avatarSize, avatarPosition, showAvatar, customModels, currentModelConfig, activeFileTurns, activeMediaTurns, catalogProviders, defaultPresetId, auxModel, imageModel, autoTitle, auxExpressions } = req.body;
 
   // Validate avatarSize if provided (preset name or numeric px string)
   if (avatarSize !== undefined && !isValidAvatarSize(avatarSize)) {
@@ -150,6 +159,13 @@ router.put('/', asyncHandler(async (req, res) => {
   if (activeFileTurns !== undefined && !isValidActiveFileTurns(activeFileTurns)) {
     throw AppError.validation(
       `Invalid activeFileTurns: ${activeFileTurns}. Must be an integer ${ACTIVE_FILE_TURNS_MIN}-${ACTIVE_FILE_TURNS_MAX}.`
+    );
+  }
+
+  // Validate activeMediaTurns if provided (MM Pass 1)
+  if (activeMediaTurns !== undefined && !isValidActiveMediaTurns(activeMediaTurns)) {
+    throw AppError.validation(
+      `Invalid activeMediaTurns: ${activeMediaTurns}. Must be an integer ${ACTIVE_MEDIA_TURNS_MIN}-${ACTIVE_MEDIA_TURNS_MAX}.`
     );
   }
 
@@ -193,6 +209,7 @@ router.put('/', asyncHandler(async (req, res) => {
   if (customModels !== undefined) updateData.customModels = customModels;
   if (currentModelConfig !== undefined) updateData.currentModelConfig = currentModelConfig;
   if (activeFileTurns !== undefined) updateData.activeFileTurns = activeFileTurns;
+  if (activeMediaTurns !== undefined) updateData.activeMediaTurns = activeMediaTurns;
   if (catalogProviders !== undefined) updateData.catalogProviders = catalogProviders;
   if (defaultPresetId !== undefined) updateData.defaultPresetId = defaultPresetId;
   if (auxModel !== undefined) updateData.auxModel = auxModel;

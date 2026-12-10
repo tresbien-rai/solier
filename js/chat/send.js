@@ -404,44 +404,62 @@ export async function sendMessage() {
     renderAttachmentPreviews();
     syncYouTubeDetectBar();
 
-    // Working files AND Drive-backed chat media (MM-02) need a saved
-    // conversation; create one first if this is the opening message.
-    if ((textUploads.length > 0 || inlineUploads.length > 0) && !state.activeConversationId) {
-        try {
-            await createConversation('New Chat');
-        } catch (err) {
-            console.error('Could not create conversation for attachments:', err);
-        }
+    // Immediate visual feedback while uploading files/media to Google Drive so
+    // the user never sees a silent pause between clicking Send and the message appearing.
+    const totalUploads = textUploads.length + inlineUploads.length;
+    let uploadStatusEl = null;
+    if (totalUploads > 0 && elements.messagesContainer) {
+        uploadStatusEl = document.createElement('div');
+        uploadStatusEl.className = 'upload-status-pill';
+        uploadStatusEl.setAttribute('role', 'status');
+        uploadStatusEl.setAttribute('aria-live', 'polite');
+        uploadStatusEl.innerHTML = `<span class="upload-spinner" aria-hidden="true"></span><span>Uploading ${totalUploads} ${totalUploads === 1 ? 'attachment' : 'attachments'}…</span>`;
+        elements.messagesContainer.appendChild(uploadStatusEl);
+        scrollToBottom();
     }
 
     let workingFileAtts = [];
     let inlineFallback = [];
-    if (textUploads.length > 0 && state.activeConversationId) {
-        const result = await createWorkingFilesFromUploads(state.activeConversationId, textUploads);
-        workingFileAtts = result.created;
-        inlineFallback = result.failed;
-    } else {
-        inlineFallback = textUploads; // no conversation → fall back to inline
-    }
-
-    // MM-02: upload binary media (images, PDF, video, audio) directly to Drive
-    // for cross-device persistence. Anything that fails (e.g. dev login without
-    // Drive) falls back cleanly to IndexedDB so nothing silently vanishes.
     let driveMediaAtts = [];
     let mediaFallback = [];
-    if (inlineUploads.length > 0 && state.activeConversationId) {
-        const result = await uploadMediaAttachmentsToDrive(state.activeConversationId, inlineUploads);
-        driveMediaAtts = result.uploaded;
-        mediaFallback = result.failed;
-    } else {
-        mediaFallback = inlineUploads;
-    }
-
-    // Local fallback (IndexedDB) for Drive-less sessions or failed uploads.
     let inlineMeta = [];
-    const toInline = [...mediaFallback, ...inlineFallback];
-    if (toInline.length > 0) {
-        inlineMeta = await storeAttachmentsToIndexedDB(toInline);
+    try {
+        // Working files AND Drive-backed chat media (MM-02) need a saved
+        // conversation; create one first if this is the opening message.
+        if (totalUploads > 0 && !state.activeConversationId) {
+            try {
+                await createConversation('New Chat');
+            } catch (err) {
+                console.error('Could not create conversation for attachments:', err);
+            }
+        }
+
+        if (textUploads.length > 0 && state.activeConversationId) {
+            const result = await createWorkingFilesFromUploads(state.activeConversationId, textUploads);
+            workingFileAtts = result.created;
+            inlineFallback = result.failed;
+        } else {
+            inlineFallback = textUploads; // no conversation → fall back to inline
+        }
+
+        // MM-02: upload binary media (images, PDF, video, audio) directly to Drive
+        // for cross-device persistence. Anything that fails (e.g. dev login without
+        // Drive) falls back cleanly to IndexedDB so nothing silently vanishes.
+        if (inlineUploads.length > 0 && state.activeConversationId) {
+            const result = await uploadMediaAttachmentsToDrive(state.activeConversationId, inlineUploads);
+            driveMediaAtts = result.uploaded;
+            mediaFallback = result.failed;
+        } else {
+            mediaFallback = inlineUploads;
+        }
+
+        // Local fallback (IndexedDB) for Drive-less sessions or failed uploads.
+        const toInline = [...mediaFallback, ...inlineFallback];
+        if (toInline.length > 0) {
+            inlineMeta = await storeAttachmentsToIndexedDB(toInline);
+        }
+    } finally {
+        if (uploadStatusEl) uploadStatusEl.remove();
     }
 
     // The message records working files, Drive-backed media, and any local

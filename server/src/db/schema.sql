@@ -326,6 +326,7 @@ CREATE TABLE IF NOT EXISTS settings (
     custom_models   TEXT DEFAULT '{}',  -- JSON for custom model definitions
     current_model_config TEXT,          -- JSON: the active model layer (WR-12); NULL until the client seeds it
     active_file_turns INTEGER DEFAULT 1, -- turns a file stays live in context after a change (FC-03b)
+    active_media_turns INTEGER DEFAULT 2, -- turns a generated image stays visually in context (MM Pass 1, migration 024)
     catalog_providers TEXT DEFAULT NULL, -- JSON array of provider ids for the Models catalog "daily drivers" filter; NULL = All
     default_preset_id TEXT DEFAULT NULL, -- the user's default prompt preset (AP-01); NULL = the built-in prompt layer (migration 011)
     aux_model       TEXT DEFAULT NULL,   -- JSON {provider, model}: the cheap model for delegated background work (AX-01); NULL = none (migration 012)

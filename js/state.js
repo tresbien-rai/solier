@@ -42,6 +42,8 @@ export const state = {
         auxModel: null,
         // Dedicated Image model (MM-05): {provider, model} for generate_image, or null.
         imageModel: null,
+        // How many turns generated images stay visually in context (MM Pass 1).
+        activeMediaTurns: 2,
         // Name a new chat from its first exchange (AX-02). On by default; the
         // server is the authority, this mirrors it for the Settings checkbox.
         autoTitle: true,

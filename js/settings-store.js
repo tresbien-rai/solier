@@ -285,6 +285,7 @@ export function persistSettings() {
         avatarPosition: state.settings.avatarPosition,
         showAvatar: state.settings.showAvatar,
         activeFileTurns: state.settings.activeFileTurns,
+        activeMediaTurns: state.settings.activeMediaTurns,
         customModels: state.settings.customModels,
         currentModelConfig: state.currentModelConfig, // the active layer (WR-12)
         catalogProviders: state.settings.catalogProviders, // Models catalog filter

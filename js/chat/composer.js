@@ -122,6 +122,17 @@ export function syncYouTubeDetectBar() {
             mimeType: 'video/mp4',
             source: 'user',
         });
+        // Auto-strip the pasted URL from the composer so the user doesn't have
+        // to delete it manually once it converts into an attachment chip.
+        if (elements.messageInput && detected.raw) {
+            const cleaned = elements.messageInput.value
+                .replace(detected.raw, '')
+                .replace(/[ \t]{2,}/g, ' ')
+                .replace(/^\s*\n/gm, (m, offset, str) => (offset === 0 || str.slice(0, offset).trim() === '' ? '' : m))
+                .trim();
+            elements.messageInput.value = cleaned;
+            autoResizeTextarea();
+        }
         renderAttachmentPreviews();
         syncYouTubeDetectBar();
         updateSendButtonState();

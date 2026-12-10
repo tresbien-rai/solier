@@ -350,8 +350,91 @@ async function resolveDriveMediaInMessages(messages, opts) {
   return { messages: out, warnings };
 }
 
+const MAX_ACTIVE_GENERATED_MEDIA = 2;
+
+/**
+ * Collect Drive-backed generated images from the last `activeMediaTurns`
+ * assistant turns of a conversation so the model retains visual context for
+ * follow-up questions without breaking prompt caching on earlier turns.
+ *
+ * @param {string|null} conversationId
+ * @param {number} activeMediaTurns - 0 disables injection
+ * @param {Set<string>} [excludeFileIds] - fileIds already present in messages
+ * @returns {Array<Object>} `drive_media` blocks (chronological order, capped)
+ */
+function collectRecentGeneratedMedia(userId, conversationId, activeMediaTurns, excludeFileIds = new Set()) {
+  if (!userId || !conversationId || !Number.isInteger(activeMediaTurns) || activeMediaTurns <= 0) {
+    return [];
+  }
+  let rows;
+  try {
+    rows = defaultDal.getMessagesByConversation(conversationId, userId);
+  } catch (err) {
+    logger.warn({ conversationId, msg: err.message }, 'Could not load messages for activeMediaTurns');
+    return [];
+  }
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+
+  const assistantMsgs = rows.filter((m) => m && m.role === 'assistant');
+  const windowMsgs = assistantMsgs.slice(-activeMediaTurns);
+  const picked = [];
+  const seen = new Set(excludeFileIds);
+
+  // Walk newest-first so the cap keeps the most recent generated images.
+  for (let i = windowMsgs.length - 1; i >= 0 && picked.length < MAX_ACTIVE_GENERATED_MEDIA; i--) {
+    const atts = Array.isArray(windowMsgs[i].attachments) ? windowMsgs[i].attachments : [];
+    for (let j = atts.length - 1; j >= 0 && picked.length < MAX_ACTIVE_GENERATED_MEDIA; j--) {
+      const att = atts[j];
+      if (!att || att.type !== 'generated' || !att.fileId) continue;
+      if (seen.has(att.fileId)) continue;
+      seen.add(att.fileId);
+      picked.push({
+        type: 'drive_media',
+        fileId: att.fileId,
+        filename: att.fileName || 'generated-image.png',
+        mimeType: att.mimeType || 'image/png',
+        mediaKind: 'image',
+      });
+    }
+  }
+
+  return picked.reverse();
+}
+
+/**
+ * Attach additional content blocks (e.g., active generated media) onto the
+ * final user message without mutating the caller's array or earlier turns.
+ * @param {Array} messages
+ * @param {Array<Object>} blocks
+ * @returns {Array}
+ */
+function attachBlocksToLastUserMessage(messages, blocks) {
+  if (!Array.isArray(messages) || !Array.isArray(blocks) || blocks.length === 0) return messages;
+  let lastUserIdx = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i] && messages[i].role === 'user') {
+      lastUserIdx = i;
+      break;
+    }
+  }
+  if (lastUserIdx === -1) return messages;
+
+  const target = messages[lastUserIdx];
+  const existing = Array.isArray(target.content)
+    ? target.content
+    : (typeof target.content === 'string' && target.content ? [{ type: 'text', text: target.content }] : []);
+  const next = messages.slice();
+  next[lastUserIdx] = {
+    ...target,
+    content: [...blocks, ...existing],
+  };
+  return next;
+}
+
 module.exports = {
   hasDriveMediaBlocks,
   summarizeDriveMediaForPreview,
   resolveDriveMediaInMessages,
+  collectRecentGeneratedMedia,
+  attachBlocksToLastUserMessage,
 };
