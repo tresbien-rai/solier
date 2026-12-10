@@ -926,9 +926,8 @@ async function loadContainerFiles(kind, id) {
         row.className = `project-file-item${enabled ? '' : ' is-context-off'}`;
         const label = getFileTypeLabel(f.filename, f.mimeType);
         const href = containerFilesApi(kind).contentUrl(id, f.id);
-        // Text files open in the file panel for view/edit/history (FC-04); PDFs
-        // and other binaries are download-only.
-        const viewable = !/\.pdf$/i.test(f.filename || '');
+        // Text files open for view/edit/history; PDFs & media preview read-only (MM-03).
+        const viewable = true;
         row.innerHTML = `
             <input type="checkbox" class="project-file-toggle" ${enabled ? 'checked' : ''}
                    aria-label="Load ${escapeHtml(f.filename)} into chats" title="${CONTEXT_TOGGLE_TITLE}">

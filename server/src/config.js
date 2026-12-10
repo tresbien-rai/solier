@@ -88,6 +88,11 @@ const config = {
   projectFiles: {
     // Per-file upload cap.
     maxFileBytes: parseInt(process.env.PROJECT_FILE_MAX_BYTES, 10) || 10 * 1024 * 1024, // 10MB
+    // Native PDF visual injection caps (MM-03, CF-02b): PDFs within these bounds
+    // go to pdf-capable models (Anthropic, Gemini, OpenAI) as native visual blocks;
+    // oversized PDFs automatically fall back to pdf-parse text extraction.
+    nativePdfMaxFileBytes: parseInt(process.env.NATIVE_PDF_MAX_FILE_BYTES, 10) || 10 * 1024 * 1024, // 10MB per PDF
+    nativePdfMaxTotalBytes: parseInt(process.env.NATIVE_PDF_MAX_TOTAL_BYTES, 10) || 20 * 1024 * 1024, // 20MB total per request
     // Assembled project-context budget, in characters. The context assembler
     // (P1-05) truncates and warns once the combined instructions + file text
     // exceed this, so a large knowledge base can't blow up the prompt / cost on

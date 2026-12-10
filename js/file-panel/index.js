@@ -21,6 +21,7 @@ import { positionPopover } from '../components/menus.js';
 import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
 import { confirmDialog } from '../components/dialogs.js';
+import { openImageLightbox } from '../components/lightbox.js';
 // One-way, like chat/expressions.js → avatar.js: the panel resizes the chat
 // column, so it tells the avatar to re-derive its position. The avatar knows
 // nothing about the panel.
@@ -577,7 +578,7 @@ export const FilePanel = {
     knowledgeRow(f, scope, containerId, conversationId) {
         const api = scope === 'workspace' ? API.workspaces.files : API.projects.files;
         const href = api.contentUrl(containerId, f.id);
-        const viewable = !/\.pdf$/i.test(f.filename || '');
+        const viewable = true;
         const overridden = f.source === 'chat';
 
         const row = document.createElement('div');
@@ -610,7 +611,7 @@ export const FilePanel = {
     /** One of the chat's own working files, with its auto/pin/mute control. */
     chatFileRow(f, conversationId) {
         const href = API.conversations.files.contentUrl(conversationId, f.id);
-        const viewable = !/\.pdf$/i.test(f.filename || '');
+        const viewable = true;
         const mode = INJECT_MODES.includes(f.injectMode) ? f.injectMode : 'auto';
 
         const row = document.createElement('div');
@@ -1039,18 +1040,44 @@ export const FilePanel = {
                 elements.filePanelDownload.setAttribute('download', f.fileName || 'file');
             }
         }
+        const readOnlyBinary = this.isPdf() || this.isImage() || this.isVideo() || this.isAudio();
         if (elements.filePanelRawToggle) {
-            elements.filePanelRawToggle.hidden = this.editMode || this.historyMode || !this.isMarkdown();
+            elements.filePanelRawToggle.hidden = this.editMode || this.historyMode || readOnlyBinary || !this.isMarkdown();
             elements.filePanelRawToggle.classList.toggle('active', this.rawMode);
         }
-        // History toggle (FC-04): available except while editing; active shows
-        // the revision log instead of the content.
+        // History toggle (FC-04): available for text files except while editing.
         if (elements.filePanelHistoryBtn) {
-            elements.filePanelHistoryBtn.hidden = this.editMode;
+            elements.filePanelHistoryBtn.hidden = this.editMode || readOnlyBinary;
             elements.filePanelHistoryBtn.classList.toggle('active', this.historyMode);
         }
-        // All panel files are text in v1 — editable unless a draft or history is open.
-        if (elements.filePanelEditBtn) elements.filePanelEditBtn.hidden = this.editMode || this.historyMode;
+        // Text files are editable; binary media previews (PDF/image/video/audio) are read-only.
+        if (elements.filePanelEditBtn) elements.filePanelEditBtn.hidden = this.editMode || this.historyMode || readOnlyBinary;
+    },
+
+    isPdf() {
+        const f = this.file;
+        if (!f || this.isScratchpad()) return false;
+        return (f.mimeType || '').toLowerCase() === 'application/pdf' || /\.pdf$/i.test(f.fileName || '');
+    },
+
+    isImage() {
+        const f = this.file;
+        if (!f || this.isScratchpad()) return false;
+        const m = (f.mimeType || '').toLowerCase();
+        if (m.startsWith('image/') && m !== 'image/svg+xml') return true;
+        return /\.(?:png|jpe?g|gif|webp|bmp|avif)$/i.test(f.fileName || '');
+    },
+
+    isVideo() {
+        const f = this.file;
+        if (!f || this.isScratchpad()) return false;
+        return (f.mimeType || '').toLowerCase().startsWith('video/') || /\.(?:mp4|mov|webm|m4v)$/i.test(f.fileName || '');
+    },
+
+    isAudio() {
+        const f = this.file;
+        if (!f || this.isScratchpad()) return false;
+        return (f.mimeType || '').toLowerCase().startsWith('audio/') || /\.(?:mp3|wav|ogg|m4a|flac|aac)$/i.test(f.fileName || '');
     },
 
     isMarkdown() {
@@ -1344,6 +1371,71 @@ export const FilePanel = {
         if (!this.file || !elements.filePanelBody) return;
         if (this.editMode) return; // never repaint over an open draft
         const seq = ++this._fetchSeq;
+
+        // MM-03 / MM-02: binary media (PDF, image, video, audio) render directly
+        // via the authenticated `?inline=1` stream instead of fetchText().
+        const inlineUrl = this.file.url.includes('?') ? `${this.file.url}&inline=1` : `${this.file.url}?inline=1`;
+        if (this.isPdf()) {
+            elements.filePanelBody.innerHTML = '';
+            const wrap = document.createElement('div');
+            wrap.className = 'file-panel-pdf-wrap';
+            const frame = document.createElement('iframe');
+            frame.className = 'file-panel-pdf-frame';
+            frame.src = inlineUrl;
+            frame.title = this.file.fileName || 'PDF preview';
+            wrap.appendChild(frame);
+            const fallback = document.createElement('div');
+            fallback.className = 'file-panel-pdf-bar';
+            fallback.innerHTML = `<a href="${escapeHtml(inlineUrl)}" target="_blank" rel="noopener">Open in new tab</a>`
+                + `<span>·</span>`
+                + `<a href="${escapeHtml(this.file.url)}" download="${escapeHtml(this.file.fileName || 'document.pdf')}">Download PDF</a>`;
+            wrap.appendChild(fallback);
+            elements.filePanelBody.appendChild(wrap);
+            return;
+        }
+        if (this.isImage()) {
+            elements.filePanelBody.innerHTML = '';
+            const wrap = document.createElement('div');
+            wrap.className = 'file-panel-media-wrap';
+            const img = document.createElement('img');
+            img.className = 'file-panel-image';
+            img.src = inlineUrl;
+            img.alt = this.file.fileName || 'Image preview';
+            img.addEventListener('click', () => openImageLightbox(inlineUrl, {
+                alt: img.alt,
+                filename: this.file.fileName,
+                downloadUrl: this.file.url,
+            }));
+            wrap.appendChild(img);
+            elements.filePanelBody.appendChild(wrap);
+            return;
+        }
+        if (this.isVideo()) {
+            elements.filePanelBody.innerHTML = '';
+            const wrap = document.createElement('div');
+            wrap.className = 'file-panel-media-wrap';
+            const video = document.createElement('video');
+            video.className = 'file-panel-video';
+            video.controls = true;
+            video.preload = 'metadata';
+            video.src = inlineUrl;
+            wrap.appendChild(video);
+            elements.filePanelBody.appendChild(wrap);
+            return;
+        }
+        if (this.isAudio()) {
+            elements.filePanelBody.innerHTML = '';
+            const wrap = document.createElement('div');
+            wrap.className = 'file-panel-media-wrap';
+            const audio = document.createElement('audio');
+            audio.className = 'file-panel-audio';
+            audio.controls = true;
+            audio.preload = 'metadata';
+            audio.src = inlineUrl;
+            wrap.appendChild(audio);
+            elements.filePanelBody.appendChild(wrap);
+            return;
+        }
 
         let text;
         if (this._cache && this._cache.url === this.file.url) {

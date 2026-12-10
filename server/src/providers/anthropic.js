@@ -69,7 +69,18 @@ const CACHEABLE_BLOCK_TYPES = new Set(['text', 'image', 'document', 'tool_use', 
  * Arrays pass through untouched (raw-replay discipline, Track A).
  */
 function toContentBlocks(content) {
-  if (Array.isArray(content)) return content;
+  if (Array.isArray(content)) {
+    // Pass tool-loop / native blocks verbatim; only normalize our internal
+    // `document` block's `filename` field → Anthropic's `title` (Anthropic
+    // rejects unknown fields like `filename` with a 400 — MM-03).
+    const needsNorm = content.some((b) => b && b.type === 'document' && 'filename' in b);
+    if (!needsNorm) return content;
+    return content.map((b) => {
+      if (!b || b.type !== 'document' || !('filename' in b)) return b;
+      const { filename, ...rest } = b;
+      return filename && !rest.title ? { ...rest, title: filename } : rest;
+    });
+  }
   if (typeof content === 'string' && content !== '') return [{ type: 'text', text: content }];
   return content; // an unexpected shape is left alone rather than mangled
 }

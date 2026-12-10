@@ -39,6 +39,7 @@ const express = require('express');
 const dal = require('../db/dal');
 const drive = require('../utils/drive');
 const { upload, fixUploadedFilename, handleUploadError } = require('../utils/fileUploads');
+const { isSafeInlineMime } = require('../utils/mediaUploads');
 const { authenticate } = require('../middleware/authenticate');
 const { asyncHandler } = require('../middleware/errorHandler');
 const AppError = require('../utils/AppError');
@@ -295,8 +296,12 @@ router.get('/:id/files/:fileId/content', asyncHandler(async (req, res) => {
   const auth = drive.getAuthForUser(req.user.userId);
   const bytes = await drive.downloadFileBytes(auth, file.drive_file_id);
 
-  res.setHeader('Content-Type', file.mime_type || 'application/octet-stream');
-  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`);
+  const mimeType = file.mime_type || 'application/octet-stream';
+  const wantInline = req.query.inline === '1' && isSafeInlineMime(mimeType);
+  res.setHeader('Content-Type', mimeType);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Disposition', `${wantInline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.filename)}`);
+  if (wantInline) res.setHeader('Cache-Control', 'private, max-age=86400');
   res.send(bytes);
 }));
 
