@@ -371,7 +371,8 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Persona traits (ready-made, combinable, customisable) | ✅ (PT-06/07 later) | PT-01…05, #222–#226, #251 | `PERSONA_TRAITS_DESIGN.md`, `PERSONA_TRAITS_LIBRARY.md` |
 | Persona Profile section (optional appearance/age/gender/language) | ✅ | migration 018, #252 | — |
 | Web search (Stage 1 native Anthropic/OpenAI/Gemini + Gemini Search Bridge; Stage 2 external key planned) | 🟡 (Stage 1 shipped, live checks owed; Stage 2 📐) | WS-01…04 (#276–#280); WS-05…06 later | `WEB_SEARCH_DESIGN.md` |
-| Multimodal capabilities (PDFs, video/YT, image gen + vision QC, audio/TTS) | 📐 | MM-01…06 | `MULTIMODAL_DESIGN.md` |
+| Multimodal capabilities (capabilities + Drive chat media, native PDFs, video/YT, image gen + vision QC; Audio/TTS later) | 📐 (in progress) | MM-01…05 (MM-06 Audio/TTS later) | `MULTIMODAL_DESIGN.md` |
+| Solier Studio (dedicated image/video/creative workspace alongside study) | ⏸ horizon | ST-* | (in `MULTIMODAL_DESIGN.md` D6) |
 | Persona-powered sub-agents (opt-in helpers, parallel consults, `@mention`) | 📐 | SA-01…05 | `SUBAGENTS_DESIGN.md` |
 | OpenAI provider (Responses API, full parity + model controls) | ✅ live-verified | OA-01…04, #261–#265 | `OPENAI_PROVIDER_DESIGN.md` |
 | OpenAI-compatible gateways (OpenRouter, Ollama, LM Studio, custom URL) | 📐 | GW-01…04 | `OPENAI_COMPAT_GATEWAY_DESIGN.md` |
@@ -384,54 +385,59 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 ## 7. Current focus and next targets
 
 **Next up (unless the user redirects):**
-1. **UP-05 / UP-06 — persona notes.** A per-persona store distilled from that
+1. **Multimodal capabilities (`MM-01`…`MM-05`, active build pass)** (`docs/design/MULTIMODAL_DESIGN.md`):
+   Building the full visual/document/video/image pipeline before live localhost testing with the test Google account & real provider keys:
+   - `MM-01`: Model capability metadata (`vision`, `pdf`, `audio`, `video`, `imageGen`, `role: 'chat' | 'image'`) across Anthropic, Gemini & OpenAI, exposing pure image models (`gpt-image-*`, `imagen-*`) with an `Image` role + composer guards.
+   - `MM-02`: Cross-device **Drive-backed chat media** foundation (multipart upload to `conversation_files`, unified media artifact contract, HTTP caching + lightbox, server-side Drive byte resolution).
+   - `MM-03`: Native **PDFs** as working files across Anthropic, Gemini & OpenAI (`CF-02b`) + File Panel preview.
+   - `MM-04`: **Video & YouTube input** on Gemini (native YouTube `fileUri` chip + Gemini Files API staging for Drive-backed video clips).
+   - `MM-05`: **Image generation** via Dedicated Image Model (Gemini Imagen/Image + OpenAI `gpt-image-*`) + `generate_image` tool (optional `reference_image`, Drive save, resized `tool_result` preview for native vision QC, 1-retry guardrail, `<tool_trail>`) + direct native multimodal Gemini image persistence.
+   - `MM-06` *(parked for its own planning pass)*: **Audio input & on-demand TTS**.
+2. **UP-05 / UP-06 — persona notes.** A per-persona store distilled from that
    persona's own conversations, written *between* conversations by the aux
    model, visible and editable by the user. This also covers the "more uses for
    the aux model" target. Design: `docs/design/PROFILE_DESIGN.md`.
-2. **Live verification pass** — test the completed UI polish (`UIP-03…09`),
+3. **Live verification pass** — test the completed UI polish (`UIP-03…09`),
    persona traits (`PT-05` + `#251` list assembly), Persona Profile (`#252`),
    and Defaults v2 / expression streaming (`#243`, `#246–#249`) on a real phone
    and with real provider keys (checklist in §8). PT-06 (bundles) and PT-07
    (user-saved traits) stay parked unless living with traits asks for them.
-3. **Web search — Stage 2** (`docs/design/WEB_SEARCH_DESIGN.md`, `WS-05`…`WS-06`):
+4. **Web search — Stage 2** (`docs/design/WEB_SEARCH_DESIGN.md`, `WS-05`…`WS-06`):
    Stage 1 (`WS-01`…`WS-04`, provider-native Anthropic + OpenAI + Gemini/Search Bridge,
    C1 composer pill, S2 collapsible sources strip, `<tool_trail>`, and Usage search counts)
    is shipped alongside `UIP-10`. Stage 2 adds an optional external search key (Brave/Tavily)
    + `fetch_url` for users who prefer it or for providers/local LLMs without native search.
-4. **Multimodal capabilities (model-capability-aware)** (`docs/design/MULTIMODAL_DESIGN.md`,
-   `MM-01`…`MM-06`): tag models in the catalog with supported capabilities (`MM-01`), then:
-   - `MM-02`: Native **PDFs** (chat attachments + working files on Claude & Gemini — subsumes `CF-02b`).
-   - `MM-03`: **Video & YouTube input** on Gemini (native YouTube `fileUri` + Files API for large clips).
-   - `MM-04`: **Image generation** via dedicated Image model + `generate_image` tool (works even from
-     Claude personas, saved to Drive, resized preview returned in `tool_result` for native vision QC).
-   - `MM-05`: **Audio input & on-demand TTS**.
-   - `MM-06` *(horizon)*: richer generative outputs (short video, animated images, 3D models).
 
 **Later:**
-5. **File digests** (`docs/design/SESSION_STATE_DESIGN.md` §7) — deterministic first line,
+5. **Solier Studio (`ST-*`)** *(horizon)* — a dedicated creative Studio view alongside
+   the *solar* study for direct prompting of pure image models, video generation models,
+   specialized creative providers (e.g. NovelAI native controls, Nano Banana 3 advanced
+   editing controls after developer-doc research), reference-image workflows, Drive-backed
+   gallery, and future 3D/rigging/MCP creative tools.
+6. **File digests** (`docs/design/SESSION_STATE_DESIGN.md` §7) — deterministic first line,
    then model-written summaries, then aux model; store provenance from day one.
-6. **More providers — OpenAI-compatible gateways** (`docs/design/OPENAI_COMPAT_GATEWAY_DESIGN.md`,
+7. **More providers — OpenAI-compatible gateways** (`docs/design/OPENAI_COMPAT_GATEWAY_DESIGN.md`,
    `GW-01`…`GW-04`): First-class OpenAI (Responses API) is shipped (`OA-01`…`OA-04`);
    next is a Chat Completions (`/v1/chat/completions`) adapter with user-configured base URL
    + optional key for third-party & local gateways (OpenRouter, Ollama, LM Studio, DeepSeek, etc.).
-7. **Persona-powered sub-agents & Harness** (`docs/design/SUBAGENTS_DESIGN.md`,
+8. **Persona-powered sub-agents & Harness** (`docs/design/SUBAGENTS_DESIGN.md`,
    `SA-01`…`SA-05` — sits later, after Persona Notes, Web Search, and early Multimodal):
    v1 starts lean with opt-in helper personas (`chat → persona → off`), single-turn
    read-only `consult_persona` calls with parallel fan-out (max 4 per turn, pinned-model
    routing, no recursion), inline collapsible Guest Cards (prototyped before build), and
    composer `@mention` summoning. Longer-horizon v2 expands into helper tool use,
    multi-turn sub-threads, and deeper Harness autonomy.
-8. **Time & location awareness — Horizon (`TL-03b` & `TL-04`)** (`docs/design/TIME_LOCATION_AWARENESS_DESIGN.md`):
+9. **Time & location awareness — Horizon (`TL-03b` & `TL-04`)** (`docs/design/TIME_LOCATION_AWARENESS_DESIGN.md`):
    Stage 1 (`TL-01`…`TL-02`, opt-in persona clock + immutable user timestamps + subtle UI
    timestamps) and Stage 2 (`TL-03`, opt-in coarse offline location + manual override +
    contextual top-bar popover) are shipped (`#281–#284`). Next on this track: `TL-03b`
    (external reverse geocoding & Google Maps API / Gemini Maps grounding for routes and
    nearby recommendations) and `TL-04` (time- & location-based triggers/scheduled tasks).
-9. **Inline (messaging-style) avatar mode (`UIP-14`)** (`docs/UI_POLISH.md`):
+10. **Inline (messaging-style) avatar mode (`UIP-14`)** (`docs/UI_POLISH.md`):
    expand avatar display from binary Floating PIP on/off to a 3-way mode (`Floating` /
    `Inline` / `Off`) so persona portraits & expressions still appear beside assistant
    bubbles when the floating PIP is turned off.
-10. **App UI localisation / multilingual UI (i18n)** *(horizon)* — full multi-language
+11. **App UI localisation / multilingual UI (i18n)** *(horizon)* — full multi-language
    interface support (language picker in Settings → Appearance, translatable UI strings,
    locale-aware date/time/number formatting, and RTL layout readiness; distinct from
    Persona/User `Language & culture`, which already shipped in `#252` / `#273`).
@@ -743,7 +749,8 @@ check it isn't here, then add it.** (Two features once both used `P-`.)
 | PT | Persona traits |
 | DF | Defaults v2 (starter persona Soli, unset model, v2 prompt architecture & workbench editor) |
 | WS | Web search (Stage 1 provider-native + Gemini bridge; Stage 2 external search + `fetch_url`) |
-| MM | Multimodal capabilities (capability metadata, native PDFs, video/YT, image gen + vision QC, audio/TTS) |
+| MM | Multimodal capabilities (capability metadata + Drive chat media, native PDFs, video/YT, image gen + vision QC, audio/TTS) |
+| ST | Solier Studio (dedicated image/video/creative workspace alongside study — horizon) |
 | SA | Persona-powered sub-agents (opt-in helper roster, parallel consults, Guest Cards, `@mention`) |
 | OA | OpenAI provider (Responses API, tool loop, usage, Models tab & controls) |
 | GW | OpenAI-compatible gateways (Chat Completions adapter for OpenRouter, Ollama, LM Studio, custom URL) |
