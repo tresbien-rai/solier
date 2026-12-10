@@ -15,11 +15,12 @@ const config = require('../config');
 const defaultDal = require('../db/dal');
 const defaultDrive = require('./drive');
 const { getModelCapabilities } = require('../providers/capabilities');
+const { normalizeYouTubeUrl, uploadToGeminiFiles } = require('../providers/geminiFiles');
 const { classifyMediaKind, resolveMediaMime } = require('./mediaUploads');
 const { logger } = require('./logger');
 
 /**
- * Does a messages array contain at least one `drive_media` block?
+ * Does a messages array contain at least one `drive_media` or `youtube_video` block?
  * Cheap scan so text-only chats pay zero overhead.
  */
 function hasDriveMediaBlocks(messages) {
@@ -27,23 +28,31 @@ function hasDriveMediaBlocks(messages) {
   for (const m of messages) {
     if (!Array.isArray(m?.content)) continue;
     for (const b of m.content) {
-      if (b && b.type === 'drive_media') return true;
+      if (b && (b.type === 'drive_media' || b.type === 'youtube_video')) return true;
     }
   }
   return false;
 }
 
 /**
- * Replace `drive_media` blocks with compact human-readable placeholders for
- * `/api/chat/preview` (Request Inspector) without hitting Drive or dumping MBs
- * of base64 into the preview response.
+ * Replace `drive_media` and `youtube_video` blocks with compact human-readable
+ * placeholders for `/api/chat/preview` (Request Inspector) without hitting
+ * Drive or dumping MBs of base64 into the preview response.
  */
 function summarizeDriveMediaForPreview(messages) {
   if (!hasDriveMediaBlocks(messages)) return messages;
   return messages.map((msg) => {
     if (!Array.isArray(msg?.content)) return msg;
     const content = msg.content.map((block) => {
-      if (!block || block.type !== 'drive_media') return block;
+      if (!block) return block;
+      if (block.type === 'youtube_video') {
+        const yt = normalizeYouTubeUrl(block.url);
+        return {
+          type: 'text',
+          text: `[YouTube video: ${yt ? yt.url : (block.url || 'invalid URL')}]`,
+        };
+      }
+      if (block.type !== 'drive_media') return block;
       const name = block.filename || block.fileId || 'attachment';
       const mime = block.mimeType || 'application/octet-stream';
       const kind = block.mediaKind || classifyMediaKind(name, mime);
@@ -88,8 +97,11 @@ async function resolveDriveMediaInMessages(messages, opts) {
     conversationId,
     provider,
     model,
+    apiKey = null,
+    signal = undefined,
     dal = defaultDal,
     drive = defaultDrive,
+    stageGeminiFile = uploadToGeminiFiles,
     maxTotalBytes = config.chatMedia.maxRequestMediaBytes,
     maxInlineVideoBytes = config.chatMedia.maxInlineVideoBytes,
   } = opts;
@@ -97,11 +109,43 @@ async function resolveDriveMediaInMessages(messages, opts) {
   const warnings = [];
   const caps = getModelCapabilities(provider, model);
 
+  // First resolve YouTube video blocks (MM-04) — they need no Drive lookup or
+  // conversation file row, only strict URL validation and `caps.video`.
+  const ytResolved = messages.map((msg) => {
+    if (!Array.isArray(msg?.content)) return msg;
+    const hasYt = msg.content.some((b) => b && b.type === 'youtube_video');
+    if (!hasYt) return msg;
+    const content = msg.content.map((b) => {
+      if (!b || b.type !== 'youtube_video') return b;
+      const yt = normalizeYouTubeUrl(b.url);
+      if (!yt) {
+        return { type: 'text', text: `[Invalid YouTube URL omitted]` };
+      }
+      if (!caps.video) {
+        return {
+          type: 'text',
+          text: `[Earlier YouTube video not viewable by active model: ${yt.url}]`,
+        };
+      }
+      // Gemini native YouTube `file_data.file_uri` — no mime_type needed.
+      return { type: 'video', fileUri: yt.url };
+    });
+    return { ...msg, content };
+  });
+
+  // If only YouTube blocks were present (no drive_media), we're done.
+  const anyDriveMedia = ytResolved.some(
+    (m) => Array.isArray(m?.content) && m.content.some((b) => b && b.type === 'drive_media')
+  );
+  if (!anyDriveMedia) {
+    return { messages: ytResolved, warnings };
+  }
+
   // Verify the conversation belongs to this user before resolving any file row.
   const convo = conversationId ? dal.getConversationMeta(conversationId, userId) : null;
   if (!convo) {
     warnings.push('Drive media attachments skipped: conversation not found.');
-    const degraded = messages.map((msg) => {
+    const degraded = ytResolved.map((msg) => {
       if (!Array.isArray(msg?.content)) return msg;
       return {
         ...msg,
@@ -126,8 +170,8 @@ async function resolveDriveMediaInMessages(messages, opts) {
   // Collect all drive_media slots in reverse message order (newest turn first)
   // so the byte budget always protects the newest message's attachments.
   const slots = [];
-  for (let mi = messages.length - 1; mi >= 0; mi--) {
-    const content = messages[mi]?.content;
+  for (let mi = ytResolved.length - 1; mi >= 0; mi--) {
+    const content = ytResolved[mi]?.content;
     if (!Array.isArray(content)) continue;
     for (let bi = content.length - 1; bi >= 0; bi--) {
       if (content[bi] && content[bi].type === 'drive_media') {
@@ -182,9 +226,13 @@ async function resolveDriveMediaInMessages(messages, opts) {
       continue;
     }
 
-    // Inline video safety cap until MM-04 adds Gemini Files API staging.
+    // Large video/audio on Gemini (> maxInlineVideoBytes): stage via Gemini
+    // Files API instead of stuffing multi-MB base64 into the JSON body (MM-04).
     const knownSize = Number(row.size_bytes) || 0;
-    if (kind === 'video' && knownSize > maxInlineVideoBytes) {
+    const canStageGemini = provider === 'google' && Boolean(apiKey) && (kind === 'video' || kind === 'audio');
+    const needsStagingByMeta = knownSize > maxInlineVideoBytes && (kind === 'video' || kind === 'audio');
+
+    if (kind === 'video' && knownSize > maxInlineVideoBytes && !canStageGemini) {
       const mb = Math.round(maxInlineVideoBytes / (1024 * 1024));
       warnings.push(`Video "${filename}" exceeds the ${mb}MB inline limit.`);
       resolvedByKey.set(key, {
@@ -194,7 +242,7 @@ async function resolveDriveMediaInMessages(messages, opts) {
       continue;
     }
 
-    if (knownSize > 0 && budgetUsed + knownSize > maxTotalBytes) {
+    if (!needsStagingByMeta && knownSize > 0 && budgetUsed + knownSize > maxTotalBytes) {
       warnings.push(`Older attachment "${filename}" was omitted to stay within the per-request media size budget.`);
       resolvedByKey.set(key, {
         type: 'text',
@@ -216,14 +264,40 @@ async function resolveDriveMediaInMessages(messages, opts) {
       }
     }
 
-    if (kind === 'video' && bytes.length > maxInlineVideoBytes) {
-      const mb = Math.round(maxInlineVideoBytes / (1024 * 1024));
-      warnings.push(`Video "${filename}" exceeds the ${mb}MB inline limit.`);
-      resolvedByKey.set(key, {
-        type: 'text',
-        text: `[Video "${filename}" exceeds the ${mb}MB inline limit]`,
-      });
-      continue;
+    if ((kind === 'video' || kind === 'audio') && bytes.length > maxInlineVideoBytes) {
+      if (canStageGemini) {
+        try {
+          const staged = await stageGeminiFile({
+            apiKey,
+            userId,
+            driveFileId: row.drive_file_id,
+            filename,
+            mimeType,
+            bytes,
+            signal,
+          });
+          resolvedByKey.set(key, {
+            type: kind,
+            fileUri: staged.fileUri,
+            mimeType: staged.mimeType || mimeType,
+          });
+          continue;
+        } catch (err) {
+          logger.warn({ userId, conversationId, fileId: row.id, msg: err.message }, 'Gemini Files API staging failed');
+          warnings.push(`Could not stage "${filename}" via Gemini Files API: ${err.message}`);
+          resolvedByKey.set(key, { type: 'text', text: `[Media could not be uploaded to Gemini: ${filename}]` });
+          continue;
+        }
+      }
+      if (kind === 'video') {
+        const mb = Math.round(maxInlineVideoBytes / (1024 * 1024));
+        warnings.push(`Video "${filename}" exceeds the ${mb}MB inline limit.`);
+        resolvedByKey.set(key, {
+          type: 'text',
+          text: `[Video "${filename}" exceeds the ${mb}MB inline limit]`,
+        });
+        continue;
+      }
     }
 
     if (budgetUsed + bytes.length > maxTotalBytes) {
@@ -264,7 +338,7 @@ async function resolveDriveMediaInMessages(messages, opts) {
     }
   }
 
-  const out = messages.map((msg, mi) => {
+  const out = ytResolved.map((msg, mi) => {
     if (!Array.isArray(msg?.content)) return msg;
     const nextContent = msg.content.map((block, bi) => {
       if (!block || block.type !== 'drive_media') return block;

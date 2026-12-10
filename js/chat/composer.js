@@ -17,6 +17,7 @@ import { API } from '../api-client.js';
 import { ImageStore } from '../util/image-store.js';
 import { getFileIcon, getFileTypeLabel, getAttachmentMediaKind } from '../util/format.js';
 import { blobToBase64 } from '../util/blob.js';
+import { extractYouTubeUrls } from '../util/youtube.js';
 import {
     updateSendButtonState, getActiveModelConfig, getActiveModelCapabilities, getModelDisplayName,
 } from '../model-layer.js';
@@ -58,8 +59,86 @@ export function restoreDraft(conversationId) {
         autoResizeTextarea(elements.messageInput);
     }
     state.pendingAttachments = draft.attachments;
+    dismissedYouTubeIds.clear();
     renderAttachmentPreviews();
+    syncYouTubeDetectBar();
     updateSendButtonState();
+}
+
+// YouTube video IDs dismissed in the current draft (MM-04).
+const dismissedYouTubeIds = new Set();
+
+/**
+ * Show a quiet "Attach as video" chip above the composer whenever the active
+ * model supports video (Gemini) and the draft contains a YouTube URL not yet
+ * attached or dismissed (MM-04).
+ */
+export function syncYouTubeDetectBar() {
+    const bar = elements.youtubeDetectBar;
+    if (!bar) return;
+    const caps = getActiveModelCapabilities();
+    const text = elements.messageInput ? elements.messageInput.value : '';
+    if (!caps?.video || !text) {
+        bar.hidden = true;
+        bar.innerHTML = '';
+        return;
+    }
+
+    const attachedIds = new Set(
+        (state.pendingAttachments || [])
+            .filter(a => a && a.type === 'youtube' && a.videoId)
+            .map(a => a.videoId)
+    );
+    const detected = extractYouTubeUrls(text).find(
+        yt => !attachedIds.has(yt.videoId) && !dismissedYouTubeIds.has(yt.videoId)
+    );
+
+    if (!detected) {
+        bar.hidden = true;
+        bar.innerHTML = '';
+        return;
+    }
+
+    bar.hidden = false;
+    bar.innerHTML = '';
+
+    const label = document.createElement('span');
+    label.className = 'youtube-detect-label';
+    label.textContent = `YouTube link detected (${detected.videoId})`;
+
+    const attachBtn = document.createElement('button');
+    attachBtn.type = 'button';
+    attachBtn.className = 'youtube-detect-btn primary';
+    attachBtn.textContent = 'Attach as video';
+    attachBtn.addEventListener('click', () => {
+        state.pendingAttachments.push({
+            id: crypto.randomUUID(),
+            type: 'youtube',
+            mediaKind: 'video',
+            url: detected.url,
+            videoId: detected.videoId,
+            thumbnailUrl: detected.thumbnailUrl,
+            fileName: `YouTube · ${detected.videoId}`,
+            mimeType: 'video/mp4',
+            source: 'user',
+        });
+        renderAttachmentPreviews();
+        syncYouTubeDetectBar();
+        updateSendButtonState();
+    });
+
+    const dismissBtn = document.createElement('button');
+    dismissBtn.type = 'button';
+    dismissBtn.className = 'youtube-detect-btn';
+    dismissBtn.textContent = 'Keep as text';
+    dismissBtn.addEventListener('click', () => {
+        dismissedYouTubeIds.add(detected.videoId);
+        syncYouTubeDetectBar();
+    });
+
+    bar.appendChild(label);
+    bar.appendChild(attachBtn);
+    bar.appendChild(dismissBtn);
 }
 
 /**
@@ -165,13 +244,20 @@ export function renderAttachmentPreviews() {
 
         const badge = document.createElement('span');
         badge.className = 'att-badge';
-        badge.textContent = support.supported ? getFileTypeLabel(att.fileName, att.mimeType) : '!';
+        badge.textContent = support.supported
+            ? (att.type === 'youtube' ? 'YT' : getFileTypeLabel(att.fileName, att.mimeType))
+            : '!';
         item.appendChild(badge);
 
         if (att.type === 'image' && att.previewUrl) {
             const img = document.createElement('img');
             img.src = att.previewUrl;
             img.alt = att.fileName;
+            item.appendChild(img);
+        } else if (att.type === 'youtube' && att.thumbnailUrl) {
+            const img = document.createElement('img');
+            img.src = att.thumbnailUrl;
+            img.alt = att.fileName || 'YouTube video';
             item.appendChild(img);
         } else {
             const iconDiv = document.createElement('div');
@@ -208,6 +294,7 @@ export function removeAttachment(id) {
 
     state.pendingAttachments.splice(idx, 1);
     renderAttachmentPreviews();
+    syncYouTubeDetectBar();
     updateSendButtonState();
 }
 
@@ -254,18 +341,22 @@ export async function uploadMediaAttachmentsToDrive(conversationId, uploads) {
  */
 export function buildDriveMediaMessageContent(textContent, attachments) {
     if (!Array.isArray(attachments) || attachments.length === 0) return textContent;
-    const driveMedia = attachments.filter(
-        a => a && a.fileId && a.type !== 'created_file' && a.type !== 'tool_event'
+    const refs = attachments.filter(
+        a => a && ((a.type === 'youtube' && a.url) || (a.fileId && a.type !== 'created_file' && a.type !== 'tool_event'))
     );
-    if (driveMedia.length === 0) return textContent;
+    if (refs.length === 0) return textContent;
 
-    const parts = driveMedia.map(att => ({
-        type: 'drive_media',
-        fileId: att.fileId,
-        filename: att.fileName,
-        mimeType: att.mimeType,
-        mediaKind: att.mediaKind || getAttachmentMediaKind(att.fileName, att.mimeType),
-    }));
+    const parts = refs.map(att => (
+        att.type === 'youtube'
+            ? { type: 'youtube_video', url: att.url, videoId: att.videoId }
+            : {
+                type: 'drive_media',
+                fileId: att.fileId,
+                filename: att.fileName,
+                mimeType: att.mimeType,
+                mediaKind: att.mediaKind || getAttachmentMediaKind(att.fileName, att.mimeType),
+            }
+    ));
     if (textContent) {
         parts.push({ type: 'text', text: textContent });
     }
@@ -337,8 +428,19 @@ export async function buildAttachmentContentBlocks(existingContent, attachments,
     const seenDriveIds = new Set(
         contentParts.filter(p => p && p.type === 'drive_media' && p.fileId).map(p => p.fileId)
     );
+    const seenYouTubeUrls = new Set(
+        contentParts.filter(p => p && p.type === 'youtube_video' && p.url).map(p => p.url)
+    );
 
     for (const att of attachments) {
+        // YouTube URL video attachment (MM-04): native Gemini fileUri, zero Drive storage.
+        if (att.type === 'youtube' && att.url) {
+            if (!seenYouTubeUrls.has(att.url)) {
+                seenYouTubeUrls.add(att.url);
+                contentParts.push({ type: 'youtube_video', url: att.url, videoId: att.videoId });
+            }
+            continue;
+        }
         // Drive-backed media (MM-02): emit lightweight reference; server loads bytes.
         if (att.fileId && att.type !== 'created_file' && att.type !== 'tool_event') {
             if (!seenDriveIds.has(att.fileId)) {

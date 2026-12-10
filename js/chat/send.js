@@ -53,6 +53,7 @@ import {
     buildAttachmentContentBlocks, storeAttachmentsToIndexedDB, renderAttachmentPreviews,
     isTextWorkingFileUpload, createWorkingFilesFromUploads, clearDraft,
     findUnsupportedPendingAttachment, uploadMediaAttachmentsToDrive, buildDriveMediaMessageContent,
+    syncYouTubeDetectBar,
 } from './composer.js';
 import { updateStatusBar } from '../status-bar.js';
 import { loadUsage } from '../views/usage-panel.js';
@@ -389,10 +390,12 @@ export async function sendMessage() {
     // `inlineMeta` (blobs in IndexedDB, base64'd into the request) is what
     // callAPI* inlines; working files are injected server-side, not inlined.
     const pending = state.pendingAttachments;
-    const textUploads = pending.filter(isTextWorkingFileUpload);
-    const inlineUploads = pending.filter(a => !isTextWorkingFileUpload(a));
+    const youtubeAtts = pending.filter(a => a && a.type === 'youtube');
+    const textUploads = pending.filter(a => a && a.type !== 'youtube' && isTextWorkingFileUpload(a));
+    const inlineUploads = pending.filter(a => a && a.type !== 'youtube' && !isTextWorkingFileUpload(a));
     state.pendingAttachments = [];
     renderAttachmentPreviews();
+    syncYouTubeDetectBar();
 
     // Working files AND Drive-backed chat media (MM-02) need a saved
     // conversation; create one first if this is the opening message.
@@ -437,8 +440,8 @@ export async function sendMessage() {
     // The message records working files, Drive-backed media, and any local
     // fallbacks. Drive media is referenced via lightweight `drive_media` blocks
     // in buildChatRequest(); only local fallbacks need client-side base64.
-    const messageAtts = [...workingFileAtts, ...driveMediaAtts, ...inlineMeta];
-    const requestAtts = [...driveMediaAtts, ...inlineMeta];
+    const messageAtts = [...workingFileAtts, ...youtubeAtts, ...driveMediaAtts, ...inlineMeta];
+    const requestAtts = [...youtubeAtts, ...driveMediaAtts, ...inlineMeta];
 
     // Surface the newest working file in the panel/explorer, matching how a
     // model-created file behaves (auto-open or edge dot per filePanelMode).

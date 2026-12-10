@@ -716,11 +716,28 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
         const inlineUrl = att.url
             ? (att.url.includes('?') ? `${att.url}&inline=1` : `${att.url}?inline=1`)
             : null;
+        const isYouTube = att.type === 'youtube' && att.url;
         const isImage = (att.type === 'image' || att.type === 'generated') && (inlineUrl || att.imageStoreKey);
         const isVideo = att.type === 'video' && inlineUrl;
         const isAudio = att.type === 'audio' && inlineUrl;
 
-        if (isImage) {
+        if (isYouTube) {
+            attEl.classList.add('message-attachment--youtube');
+            const link = document.createElement('a');
+            link.className = 'youtube-card-link';
+            link.href = att.url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            const thumb = att.thumbnailUrl || (att.videoId ? `https://i.ytimg.com/vi/${encodeURIComponent(att.videoId)}/hqdefault.jpg` : '');
+            link.innerHTML = `
+                <div class="youtube-card-thumb">
+                    ${thumb ? `<img src="${escapeHtml(thumb)}" alt="YouTube video" loading="lazy">` : ''}
+                    <span class="yt-play-badge" aria-hidden="true">▶</span>
+                </div>
+                <div class="att-name" title="${escapeHtml(att.url)}">${escapeHtml(att.fileName || 'YouTube video')}</div>
+            `;
+            attEl.appendChild(link);
+        } else if (isImage) {
             if (att.type === 'generated') {
                 // The "AI Generated" badge is drawn via CSS ::before.
                 attEl.classList.add('generated-image');
