@@ -408,12 +408,30 @@ function buildToolResultMessage(calls, results) {
   }
   return {
     role: 'user',
-    content: calls.map((call, i) => ({
-      type: 'tool_result',
-      tool_use_id: call.id,
-      content: results[i].content,
-      ...(results[i].isError ? { is_error: true } : {}),
-    })),
+    content: calls.map((call, i) => {
+      const res = results[i];
+      // MM-05: when a tool returns a vision QC preview image (generate_image),
+      // Anthropic accepts an array of [text, image] blocks inside tool_result.
+      const toolContent = res.image?.base64Data
+        ? [
+            { type: 'text', text: String(res.content ?? '') },
+            {
+              type: 'image',
+              source: {
+                type: 'base64',
+                media_type: res.image.mimeType || 'image/png',
+                data: res.image.base64Data,
+              },
+            },
+          ]
+        : res.content;
+      return {
+        type: 'tool_result',
+        tool_use_id: call.id,
+        content: toolContent,
+        ...(res.isError ? { is_error: true } : {}),
+      };
+    }),
   };
 }
 

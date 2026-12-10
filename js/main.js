@@ -70,8 +70,9 @@ import {
 import {
     effectiveToolsEnabled, syncToolsToggle,
     effectiveWebSearchEnabled, syncWebSearchToggle,
+    effectiveImageGenEnabled, syncImageGenToggle,
     personaLocationAwarenessEnabled, syncLocationIndicator,
-    syncPersonaEditTitle, personaToolsBase, personaWebSearchBase,
+    syncPersonaEditTitle, personaToolsBase, personaWebSearchBase, personaImageGenBase,
 } from './router.js';
 import {
     requestDeviceLocation, setManualLocation, pauseLocation,
@@ -157,6 +158,9 @@ function syncPersonaToolsBaseControl() {
     if (elements.personaWebSearchBase) {
         elements.personaWebSearchBase.checked = personaWebSearchBase(getActivePersona());
     }
+    if (elements.personaImageGenBase) {
+        elements.personaImageGenBase.checked = personaImageGenBase(getActivePersona());
+    }
     if (elements.personaTimeAwarenessBase) {
         elements.personaTimeAwarenessBase.checked = personaTimeAwarenessEnabled(getActivePersona());
     }
@@ -238,6 +242,36 @@ function setPersonaWebSearchBase(on) {
     persona.updatedAt = Date.now();
     savePersonas();
     syncWebSearchToggle();
+}
+
+/** Composer Image Generation pill click (MM-05). */
+async function toggleChatImageGen() {
+    const next = !effectiveImageGenEnabled();
+    const convo = getActiveConversation();
+    if (convo) {
+        convo.imageGenEnabled = next;
+        syncImageGenToggle();
+        try {
+            await API.conversations.update(convo.id, { imageGenEnabled: next });
+        } catch (err) {
+            console.error('Failed to save image-generation override:', err);
+        }
+    } else {
+        state.pendingImageGenOverride = next;
+        syncImageGenToggle();
+    }
+}
+
+/** Persona editor checkbox: set the active persona's base image-generation default. */
+function setPersonaImageGenBase(on) {
+    const persona = getActivePersona();
+    if (!persona) return;
+    persona.modelConfig = { ...persona.modelConfig };
+    if (on) persona.modelConfig.imageGenEnabled = true;
+    else delete persona.modelConfig.imageGenEnabled;
+    persona.updatedAt = Date.now();
+    savePersonas();
+    syncImageGenToggle();
 }
 
 /**
@@ -506,6 +540,11 @@ function hydrateSettings(settings) {
         settings.auxModel && settings.auxModel.provider && settings.auxModel.model
             ? { provider: settings.auxModel.provider, model: settings.auxModel.model }
             : null;
+    // Dedicated Image model (MM-05): { provider, model } or null.
+    state.settings.imageModel =
+        settings.imageModel && settings.imageModel.provider && settings.imageModel.model
+            ? { provider: settings.imageModel.provider, model: settings.imageModel.model }
+            : null;
     // AX-02: on unless the server says otherwise, matching the server default.
     state.settings.autoTitle = settings.autoTitle !== false;
     state.settings.auxExpressions = Boolean(settings.auxExpressions);
@@ -534,6 +573,8 @@ function hydrateConversations(conversations) {
             toolsEnabled: c.toolsEnabled ?? null,
             // Web search per-chat override (WS-04): null = inherit persona base.
             webSearchEnabled: c.webSearchEnabled ?? null,
+            // Image generation per-chat override (MM-05): null = inherit persona base.
+            imageGenEnabled: c.imageGenEnabled ?? null,
             presetId: c.presetId ?? null,
             // Scratchpad per-chat override (SP-03a): null = inherit persona base
             // + auto-arm, true/false = forced. Drives the panel's Active toggle.
@@ -810,6 +851,7 @@ async function updateUI() {
     syncPersonaToolsBaseControl();
     syncToolsToggle();
     syncWebSearchToggle();
+    syncImageGenToggle();
     syncLocationIndicator();
     // Reflect the persona's prompt preset choice (inherits account default when unset).
     syncPersonaPresetControl();
@@ -1663,11 +1705,17 @@ function setupEventListeners() {
     if (elements.webSearchToggleBtn) {
         elements.webSearchToggleBtn.addEventListener('click', toggleChatWebSearch);
     }
+    if (elements.imageGenToggleBtn) {
+        elements.imageGenToggleBtn.addEventListener('click', toggleChatImageGen);
+    }
     if (elements.personaToolsBase) {
         elements.personaToolsBase.addEventListener('change', () => setPersonaToolsBase(elements.personaToolsBase.checked));
     }
     if (elements.personaWebSearchBase) {
         elements.personaWebSearchBase.addEventListener('change', () => setPersonaWebSearchBase(elements.personaWebSearchBase.checked));
+    }
+    if (elements.personaImageGenBase) {
+        elements.personaImageGenBase.addEventListener('change', () => setPersonaImageGenBase(elements.personaImageGenBase.checked));
     }
     if (elements.personaTimeAwarenessBase) {
         elements.personaTimeAwarenessBase.addEventListener('change', () => setPersonaTimeAwarenessEnabled(elements.personaTimeAwarenessBase.checked));

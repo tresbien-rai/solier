@@ -105,6 +105,10 @@ function formatConversation(conversation) {
     webSearchEnabled: conversation.web_search_enabled === null || conversation.web_search_enabled === undefined
       ? null
       : conversation.web_search_enabled === 1,
+    // Image generation override (MM-05): null = inherit persona default (off), true/false = forced.
+    imageGenEnabled: conversation.image_gen_enabled === null || conversation.image_gen_enabled === undefined
+      ? null
+      : conversation.image_gen_enabled === 1,
     // Prompt preset override (AP-04): null = inherit persona → account default,
     // an id = that preset, PRESET_NONE = the built-in layer, explicitly.
     presetId: conversation.preset_id || null,
@@ -287,7 +291,7 @@ router.post('/', asyncHandler(async (req, res) => {
  * derived from the project; clearing both unfiles the chat).
  */
 router.put('/:id', asyncHandler(async (req, res) => {
-  const { title, personaId, projectId, workspaceId, toolsEnabled, scratchpadEnabled, webSearchEnabled, presetId } = req.body;
+  const { title, personaId, projectId, workspaceId, toolsEnabled, scratchpadEnabled, webSearchEnabled, imageGenEnabled, presetId } = req.body;
   const updateData = {};
 
   // Prompt preset override (AP-04): an owned preset id, PRESET_NONE for the
@@ -329,6 +333,14 @@ router.put('/:id', asyncHandler(async (req, res) => {
       throw AppError.validation('webSearchEnabled must be true, false, or null');
     }
     updateData.webSearchEnabled = webSearchEnabled;
+  }
+
+  // Image generation override (MM-05): boolean forces on/off, null inherits persona default.
+  if (imageGenEnabled !== undefined) {
+    if (imageGenEnabled !== null && typeof imageGenEnabled !== 'boolean') {
+      throw AppError.validation('imageGenEnabled must be true, false, or null');
+    }
+    updateData.imageGenEnabled = imageGenEnabled;
   }
 
   // Validate and collect fields to update

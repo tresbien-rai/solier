@@ -92,6 +92,15 @@ check('web_search records query, source count, and sanitizes angle brackets (WS-
     );
 });
 
+check('generate_image generated attachment is recorded in tool trail (MM-05)', () => {
+    assert.strictEqual(
+        formatToolTrail([
+            { type: 'generated', tool: 'generate_image', fileName: 'teacup.png', ok: true },
+        ]),
+        '<tool_trail>generate_image teacup.png</tool_trail>'
+    );
+});
+
 if (failures) {
     console.log(`\n${failures} failed`);
     process.exit(1);

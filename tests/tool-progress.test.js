@@ -83,4 +83,13 @@ check('move_file includes destination arrow and created_file reports size', () =
     assert.equal(moved.meta, '1.5 KB');
 });
 
+check('generate_image reports image category, verb, and size meta (MM-05)', () => {
+    const step = describeToolStep({ tool: 'generate_image', filename: 'teacup.png', sizeBytes: 204800, ok: true });
+    assert.equal(step.category, 'image');
+    assert.equal(step.activeVerb, 'Generating');
+    assert.equal(step.doneVerb, 'Generated');
+    assert.equal(step.target, 'teacup.png');
+    assert.equal(step.meta, '200 KB');
+});
+
 console.log(`\nAll ${passed} tool progress tests passed!\n`);

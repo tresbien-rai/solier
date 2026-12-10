@@ -289,6 +289,7 @@ export function persistSettings() {
         currentModelConfig: state.currentModelConfig, // the active layer (WR-12)
         catalogProviders: state.settings.catalogProviders, // Models catalog filter
         auxModel: state.settings.auxModel,                 // the cheap delegate (AX-01)
+        imageModel: state.settings.imageModel,             // dedicated image generator (MM-05)
         autoTitle: state.settings.autoTitle,               // auto-name new chats (AX-02)
         auxExpressions: Boolean(state.settings.auxExpressions), // aux-picked avatar pose
     };

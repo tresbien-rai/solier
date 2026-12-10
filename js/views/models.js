@@ -28,7 +28,7 @@ import { navigate, updateUI, updateSettingsUI, mobileMenuButtonHTML, registerShe
 import { loadModelProfileIntoLayer } from '../model-layer.js';
 import { updateFixedPersonaPin } from '../settings-store.js';
 import { escapeHtml } from '../util/format.js';
-import { getModelCapabilities, isPureImageModel, isNativeImageChatModel } from '../util/model-rules.js';
+import { getModelCapabilities, isPureImageModel, isNativeImageChatModel, isImageCapableModel } from '../util/model-rules.js';
 import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
 import { positionPopover, attachPopoverOutsideClose } from '../components/menus.js';
@@ -197,6 +197,7 @@ export function renderModelDetail(provider, modelId) {
     const params = getModelParamsForEdit(provider, modelId);
 
     if (pureImage) {
+        const isImgRole = isImageModel(provider, modelId);
         panel.innerHTML = `
             <div class="model-detail-head">
                 <div class="model-detail-crumb-row">
@@ -204,16 +205,23 @@ export function renderModelDetail(provider, modelId) {
                 </div>
                 <div class="model-detail-title">
                     <span class="model-detail-name">${escapeHtml(entry.name)}</span>
+                    ${roleBadgesHTML(false, false, { interactive: true, idPrefix: 'modelDetailRoleTip', isImage: isImgRole })}
                     <span class="role-badge image-only">Image only</span>
+                    <button class="btn ${isImgRole ? 'btn-secondary' : 'btn-primary'} btn-pill btn-sm" id="modelDetailUseImage" type="button"><span class="ui-btn-label">${isImgRole ? 'Stop using as image model' : 'Use as image model'}</span></button>
                 </div>
                 <p class="model-detail-sub"><span class="model-detail-id">${escapeHtml(entry.id)}</span><span>·</span><span>${escapeHtml(meta.label)}</span></p>
                 ${renderCapabilitiesStrip(provider, modelId)}
             </div>
             <div class="param-group-title">Role</div>
             <div class="setting-card model-setting-card">
-                <div class="model-info-row">${INFO_ICON_SVG}<span>This is a dedicated image-generation model rather than a chat LLM. It cannot be selected as your Main chat model or Aux model — designate it as your Dedicated Image Model to let any persona generate images with it.</span></div>
+                <div class="model-info-row">${INFO_ICON_SVG}<span>This is a dedicated image-generation model rather than a chat LLM. Designate it as your Image model above to let any persona create images via <code>generate_image</code>.</span></div>
             </div>`;
         document.getElementById('modelDetailBack').addEventListener('click', () => navigate({ type: 'models' }));
+        document.getElementById('modelDetailUseImage').addEventListener('click', () => {
+            setImageModel(isImgRole ? null : { provider, model: modelId });
+            renderModelDetail(provider, modelId);
+        });
+        wireHintTooltips(panel);
         return;
     }
 
@@ -227,6 +235,9 @@ export function renderModelDetail(provider, modelId) {
     const visible = shown.filter(d => !hidden.has(d.path))
         .map(d => rules.overrides[d.path] ? { ...d, ...rules.overrides[d.path] } : d);
 
+    const isImgRole = isImageModel(provider, modelId);
+    const canBeImageModel = isImageCapableModel(provider, modelId);
+
     let html = `
         <div class="model-detail-head">
             <div class="model-detail-crumb-row">
@@ -235,8 +246,9 @@ export function renderModelDetail(provider, modelId) {
             </div>
             <div class="model-detail-title">
                 <span class="model-detail-name">${escapeHtml(entry.name)}</span>
-                ${roleBadgesHTML(isActive, isAuxModel(provider, modelId), { interactive: true, idPrefix: 'modelDetailRoleTip' })}
+                ${roleBadgesHTML(isActive, isAuxModel(provider, modelId), { interactive: true, idPrefix: 'modelDetailRoleTip', isImage: isImgRole })}
                 ${isActive ? '' : '<button class="btn btn-primary btn-pill btn-sm" id="modelDetailUse" type="button"><span class="ui-btn-label">Use this model</span></button>'}
+                ${canBeImageModel ? `<button class="btn btn-secondary btn-pill btn-sm" id="modelDetailUseImage" type="button"><span class="ui-btn-label">${isImgRole ? 'Stop using as image model' : 'Use as image model'}</span></button>` : ''}
             </div>
             <p class="model-detail-sub"><span class="model-detail-id">${escapeHtml(entry.id)}</span><span>·</span><span>${escapeHtml(meta.label)}</span></p>
             ${renderCapabilitiesStrip(provider, modelId)}
@@ -272,6 +284,13 @@ export function renderModelDetail(provider, modelId) {
     document.getElementById('modelDetailBack').addEventListener('click', () => navigate({ type: 'models' }));
     const useBtn = document.getElementById('modelDetailUse');
     if (useBtn) useBtn.addEventListener('click', () => { selectModel(modelId, provider); renderModelsView(); });
+    const useImgBtn = document.getElementById('modelDetailUseImage');
+    if (useImgBtn) {
+        useImgBtn.addEventListener('click', () => {
+            setImageModel(isImgRole ? null : { provider, model: modelId });
+            renderModelDetail(provider, modelId);
+        });
+    }
     const resetBtn = document.getElementById('modelDetailReset');
     if (resetBtn) {
         resetBtn.addEventListener('click', () => {
@@ -413,6 +432,11 @@ export function removeCustomModel(id, provider) {
     if (index === -1) return;
 
     providerModels.splice(index, 1);
+
+    // Clear the Dedicated Image Model role if the removed model held it (MM-05).
+    if (isImageModel(provider, id)) {
+        state.settings.imageModel = null;
+    }
 
     // Clear stale fixed-persona pins pointing at the deleted model so reloading
     // never resurrects a removed model id into the active layer (DF-01).
@@ -725,6 +749,10 @@ export const ROLES = {
         hint: 'A second, usually cheaper model for small background jobs like naming a new chat. '
             + 'Its usage is billed to your key and shown in that chat\'s token breakdown.',
     },
+    image: {
+        label: 'Image',
+        hint: 'The dedicated image-generation model used when any persona calls generate_image.',
+    },
 };
 
 function roleBadgeToggletipHTML(role, idPrefix) {
@@ -734,29 +762,19 @@ function roleBadgeToggletipHTML(role, idPrefix) {
 }
 
 /**
- * The role markers for a catalog entry: none, one, or both.
- * One helper so the three places that show them cannot drift apart again.
+ * The role markers for a catalog entry: none, one, or multiple (Main/Aux/Image).
+ * One helper so every place that shows them stays in sync.
  * @param {boolean} isMain
  * @param {boolean} isAux
- * @param {{ interactive?: boolean, idPrefix?: string }} [opts]
+ * @param {{ interactive?: boolean, idPrefix?: string, isImage?: boolean }} [opts]
  */
 export function roleBadgesHTML(isMain, isAux, opts = {}) {
     const badge = (role) => opts.interactive
         ? roleBadgeToggletipHTML(role, opts.idPrefix || 'roleTip')
         : `<span class="role-badge ${role}">${ROLES[role].label}</span>`;
-    return (isMain ? badge('main') : '') + (isAux ? badge('aux') : '');
+    return (isMain ? badge('main') : '') + (isAux ? badge('aux') : '') + (opts.isImage ? badge('image') : '');
 }
 
-/**
- * The two model roles, stated as current values rather than explained in prose.
- *
- * Replaces a paragraph that described how the roles work. Nobody reads a
- * paragraph on a settings page — but "Main: Gemini 3.1 Pro Preview / Aux:
- * None" answers the same question at a glance, and answers the one people
- * actually have ("which is which right now?") rather than the one the prose
- * answered ("what are these?"). The explanation lives in an accessible
- * hover/focus/tap toggletip on each role chip.
- */
 function renderModelRoles() {
     const host = document.getElementById('modelRoles');
     if (!host) return;
@@ -769,9 +787,11 @@ function renderModelRoles() {
     };
 
     const aux = state.settings.auxModel;
+    const img = state.settings.imageModel;
     const rows = [
         { role: 'main', value: nameOf(layer.provider, layer.model) },
         { role: 'aux', value: aux ? nameOf(aux.provider, aux.model) : null },
+        { role: 'image', value: img ? nameOf(img.provider, img.model) : null },
     ];
 
     // The panel's markers ARE the card badges — same component, same colours —
@@ -782,7 +802,7 @@ function renderModelRoles() {
             ${roleBadgeToggletipHTML(r.role, 'modelRoleTip')}
             <span class="model-role-value${r.value ? '' : ' none'}">${r.value ? escapeHtml(r.value) : 'None'}</span>
         </div>`).join('')
-        + `<p class="model-role-how">Set either from a model's ⋯ menu — here or in the model switcher.</p>`;
+        + `<p class="model-role-how">Set any role from a model's ⋯ menu — here or in the model switcher.</p>`;
     wireHintTooltips(host);
 }
 
@@ -829,12 +849,13 @@ export function renderModelsCatalog() {
         models.forEach(m => {
             const pureImage = isPureImageModel(provider, m.id);
             const active = !pureImage && provider === layer.provider && m.id === layer.model;
-            // A model can be both: the active chat model AND the aux delegate.
+            // A model can hold Main, Aux, and/or Image roles simultaneously.
             const aux = !pureImage && isAuxModel(provider, m.id);
+            const imgRole = isImageModel(provider, m.id);
             const kindBadge = pureImage
                 ? '<span class="role-badge image-only">Image only</span>'
                 : (isNativeImageChatModel(provider, m.id) ? '<span class="role-badge image-output">Image output</span>' : '');
-            const badges = roleBadgesHTML(active, aux) + kindBadge;
+            const badges = roleBadgesHTML(active, aux, { isImage: imgRole }) + kindBadge;
             html += `
                 <div class="model-card${active ? ' active' : ''}">
                     <div class="model-card-open" data-model-select="${escapeHtml(m.id)}" data-provider="${provider}" data-pure-image="${pureImage ? '1' : ''}" role="button" tabindex="0">
@@ -977,17 +998,38 @@ export function setAuxModel(aux) {
     updateSettingsUI();
 }
 
+/** Is this catalog entry the account's Dedicated Image Model? (MM-05) */
+export function isImageModel(provider, modelId) {
+    const img = state.settings.imageModel;
+    return !!img && img.provider === provider && img.model === modelId;
+}
+
+/**
+ * Designate (or clear) the Dedicated Image Model used by `generate_image` (MM-05).
+ * @param {{provider: string, model: string}|null} img
+ */
+export function setImageModel(img) {
+    state.settings.imageModel = img;
+    API.settings.update({ imageModel: img }).catch(err => {
+        console.error('Failed to persist the image model:', err);
+    });
+    updateUI();
+}
+
 export function showModelCardMenu(anchorEl, modelId, provider) {
     const existing = document.querySelector('.context-menu');
     if (existing) existing.remove();
 
     const pureImage = isPureImageModel(provider, modelId);
+    const canGenerateImage = isImageCapableModel(provider, modelId);
     const isAux = !pureImage && isAuxModel(provider, modelId);
+    const isImg = canGenerateImage && isImageModel(provider, modelId);
     const menu = document.createElement('div');
     menu.className = 'context-menu';
     menu.innerHTML = `
         <button class="context-menu-item" data-action="edit">${pureImage ? 'View details' : 'Edit settings'}</button>
         ${pureImage ? '' : `<button class="context-menu-item" data-action="aux">${isAux ? 'Stop using as aux model' : 'Use as aux model'}</button>`}
+        ${canGenerateImage ? `<button class="context-menu-item" data-action="image">${isImg ? 'Stop using as image model' : 'Use as image model'}</button>` : ''}
         <button class="context-menu-item danger" data-action="remove">Remove</button>`;
     positionPopover(menu, anchorEl, 'right');
 
@@ -1000,6 +1042,14 @@ export function showModelCardMenu(anchorEl, modelId, provider) {
         auxBtn.addEventListener('click', () => {
             menu.remove();
             setAuxModel(isAux ? null : { provider, model: modelId });
+            renderModelsCatalog();
+        });
+    }
+    const imgBtn = menu.querySelector('[data-action="image"]');
+    if (imgBtn) {
+        imgBtn.addEventListener('click', () => {
+            menu.remove();
+            setImageModel(isImg ? null : { provider, model: modelId });
             renderModelsCatalog();
         });
     }

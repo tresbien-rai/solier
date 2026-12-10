@@ -27,10 +27,11 @@ const { executeReadFile, executeListFiles } = require('./readFiles');
 const { executeMoveFile } = require('./moveFile');
 const { executeWriteScratchpad, executeEditScratchpad } = require('./scratchpad');
 const { executeWebSearchBridge } = require('./webSearchBridge');
+const { executeGenerateImage } = require('./generateImage');
 
 /**
  * Executor dispatch table. Each entry runs one tool's real work and returns a
- * provider-neutral result { content, isError?, display? }.
+ * provider-neutral result { content, isError?, display?, image? }.
  */
 const EXECUTORS = {
   create_file: (input, ctx) => executeCreateFile(input, ctx),
@@ -41,6 +42,7 @@ const EXECUTORS = {
   write_scratchpad: (input, ctx) => executeWriteScratchpad(input, ctx),
   edit_scratchpad: (input, ctx) => executeEditScratchpad(input, ctx),
   web_search: (input, ctx) => executeWebSearchBridge(input, ctx),
+  generate_image: (input, ctx) => executeGenerateImage(input, ctx),
 };
 
 /**

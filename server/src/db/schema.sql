@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS conversations (
     tools_enabled   INTEGER,        -- Track A composer override: NULL = inherit persona, 1 = on, 0 = off (migration 004 backfills old DBs)
     scratchpad_enabled INTEGER,     -- Scratchpad override (SP-02): NULL = inherit persona base, then auto-arm on non-empty content; 1 = on, 0 = off (migration 009)
     web_search_enabled INTEGER,     -- Web search override (WS-01): NULL = inherit persona default (off), 1 = on, 0 = off (migration 021)
+    image_gen_enabled INTEGER,      -- Image generation override (MM-05): NULL = inherit persona default (off), 1 = on, 0 = off (migration 023)
     preset_id       TEXT,           -- Prompt preset override (AP-01): NULL = inherit persona default, then the user default, then built-in (migration 011)
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
@@ -330,6 +331,7 @@ CREATE TABLE IF NOT EXISTS settings (
     aux_model       TEXT DEFAULT NULL,   -- JSON {provider, model}: the cheap model for delegated background work (AX-01); NULL = none (migration 012)
     auto_title      INTEGER DEFAULT 1,   -- name a new chat from its first exchange (AX-02, migration 013)
     aux_expressions INTEGER DEFAULT 0,   -- pick avatar expressions via aux model instead of main-model tags (migration 017)
+    image_model     TEXT DEFAULT NULL,   -- JSON {provider, model}: dedicated Image model for generate_image (MM-05, migration 023)
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
 );

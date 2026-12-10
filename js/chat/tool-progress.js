@@ -17,6 +17,7 @@ import { escapeHtml } from '../util/format.js';
 
 const ICONS = {
     search: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+    image: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>',
     files: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>',
     scratchpad: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
     other: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
@@ -58,6 +59,12 @@ export function describeToolStep(step) {
         doneVerb = 'Searched';
         target = query ? `"${query}"` : 'the web';
         mono = false;
+    } else if (tool === 'generate_image') {
+        category = 'image';
+        activeVerb = 'Generating';
+        doneVerb = 'Generated';
+        target = filename || 'image';
+        mono = Boolean(filename);
     } else if (tool === 'read_file') {
         category = 'files';
         activeVerb = 'Reading';
@@ -149,7 +156,7 @@ export function summarizeToolRun(steps) {
         };
     }
 
-    const counts = { search: 0, files: 0, scratchpad: 0, other: 0 };
+    const counts = { search: 0, image: 0, files: 0, scratchpad: 0, other: 0 };
     let failedCount = 0;
     for (const d of described) {
         counts[d.category] = (counts[d.category] || 0) + 1;
@@ -159,6 +166,9 @@ export function summarizeToolRun(steps) {
     const chips = [];
     if (counts.search > 0) {
         chips.push({ category: 'search', label: counts.search === 1 ? '1 search' : `${counts.search} searches` });
+    }
+    if (counts.image > 0) {
+        chips.push({ category: 'image', label: counts.image === 1 ? '1 image' : `${counts.image} images` });
     }
     if (counts.files > 0) {
         chips.push({ category: 'files', label: counts.files === 1 ? '1 file op' : `${counts.files} file ops` });

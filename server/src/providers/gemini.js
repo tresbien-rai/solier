@@ -9,6 +9,7 @@ const AppError = require('../utils/AppError');
 const { logger } = require('../utils/logger');
 const { geminiUsageWatcher } = require('./usageWatcher');
 const { sanitizeWebSources } = require('../utils/webSources');
+const { isNativeImageChatModel } = require('./capabilities');
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -151,6 +152,11 @@ function buildRequestBody(params) {
   const generationConfig = {
     maxOutputTokens: modelParams?.maxTokens || 4096,
   };
+  // MM-05: conversational Gemini image-output models (e.g. gemini-*-image*)
+  // need explicit responseModalities so they return inline generated images.
+  if (isNativeImageChatModel('google', model)) {
+    generationConfig.responseModalities = ['TEXT', 'IMAGE'];
+  }
 
   if (!current && modelParams?.temperatureEnabled !== false && modelParams?.temperature !== undefined) {
     generationConfig.temperature = modelParams.temperature;
@@ -353,16 +359,31 @@ function buildToolResultMessage(calls, results) {
     // message instead of a TypeError deep in the map below.
     throw new Error(`buildToolResultMessage: ${calls.length} calls but ${results.length} results`);
   }
-  return {
-    role: 'user',
-    parts: calls.map((call, i) => ({
+  const parts = [];
+  calls.forEach((call, i) => {
+    const res = results[i];
+    parts.push({
       functionResponse: {
         name: call.name,
-        response: results[i].isError
-          ? { error: results[i].content }
-          : { output: results[i].content },
+        response: res.isError
+          ? { error: res.content }
+          : { output: res.content },
       },
-    })),
+    });
+    // MM-05: attach vision QC preview image alongside the functionResponse so
+    // Gemini literally sees the generated image before replying.
+    if (res.image?.base64Data) {
+      parts.push({
+        inline_data: {
+          mime_type: res.image.mimeType || 'image/png',
+          data: res.image.base64Data,
+        },
+      });
+    }
+  });
+  return {
+    role: 'user',
+    parts,
   };
 }
 

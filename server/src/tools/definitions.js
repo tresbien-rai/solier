@@ -204,4 +204,43 @@ const WEB_SEARCH_TOOL_DEFINITION = {
   },
 };
 
-module.exports = { TOOL_DEFINITIONS, SCRATCHPAD_TOOL_DEFINITIONS, WEB_SEARCH_TOOL_DEFINITION };
+/**
+ * Image generation tool (MM-05, docs/design/MULTIMODAL_DESIGN.md).
+ * Advertised independently when image generation is active for this chat AND
+ * the user has designated an Image model with a saved API key.
+ */
+const IMAGE_GEN_TOOL_DEFINITION = {
+  name: 'generate_image',
+  description:
+    'Generate a new image (or edit an existing image using reference_image) via the configured image model. Saves the full-resolution image to Google Drive, displays it inline to the user, and returns a preview image so you can inspect the result before replying. Limited to at most 2 calls per turn (initial + 1 self-correction retry).',
+  input_schema: {
+    type: 'object',
+    properties: {
+      prompt: {
+        type: 'string',
+        description: 'Detailed visual description of the image to generate, or the exact edits to apply to reference_image.',
+      },
+      aspect_ratio: {
+        type: 'string',
+        enum: ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'],
+        description: 'Optional aspect ratio (default 1:1).',
+      },
+      filename: {
+        type: 'string',
+        description: 'Optional short descriptive filename (e.g. "cafe-sketch.png"). Auto-generated from the prompt if omitted.',
+      },
+      reference_image: {
+        type: 'string',
+        description: 'Optional exact filename of an image already in this chat, project, or workspace to use as a visual reference or edit target (when supported by the image model).',
+      },
+    },
+    required: ['prompt'],
+  },
+};
+
+module.exports = {
+  TOOL_DEFINITIONS,
+  SCRATCHPAD_TOOL_DEFINITIONS,
+  WEB_SEARCH_TOOL_DEFINITION,
+  IMAGE_GEN_TOOL_DEFINITION,
+};

@@ -109,6 +109,11 @@ This is a live, shared space that sits beside the chat where both you and the us
 const CAPABILITY_WEB_SEARCH = `## Web Search
 You can search the web for current information, documentation, or verifiable facts when needed. Rely on what you actually retrieve — never invent URLs or claim to have checked a page you didn't visit.`;
 
+const CAPABILITY_IMAGE_GENERATION = `## Image Generation
+Associated command: {\`generate_image\`}
+
+You can generate images (or edit an existing image by passing its exact filename as \`reference_image\`). Generated images are saved to this chat and displayed directly to the user, and a preview is returned in the tool result so you can visually inspect what was produced before replying. If there is a clear visual defect you may retry at most once in a turn; otherwise present the image and ask the user before regenerating further.`;
+
 const CAPABILITY_TIME_AWARENESS = `## Time Awareness
 User messages are prefixed with the timestamp when they were sent (\`[Day YYYY-MM-DD HH:MM TZ]\`), and \`<current_time>\` inside \`<current_context>\` gives the current clock. Use time awareness naturally when relevant — such as time-of-day context, schedules, or long gaps between messages — without announcing the time unnecessarily or writing timestamp prefixes in your own replies.`;
 
@@ -217,6 +222,7 @@ function buildCapabilitiesBlock(expressionNames, options = {}, macros = null) {
   if (options.toolsEnabled) sections.push(CAPABILITY_FILE_TOOLS);
   if (options.scratchpad) sections.push(SCRATCHPAD_SECTION);
   if (options.webSearchEnabled) sections.push(CAPABILITY_WEB_SEARCH);
+  if (options.imageGenEnabled) sections.push(CAPABILITY_IMAGE_GENERATION);
   if (options.timeAwarenessEnabled) sections.push(CAPABILITY_TIME_AWARENESS);
   if (options.locationAwarenessEnabled) sections.push(CAPABILITY_LOCATION_AWARENESS);
   if (names.length > 0 && !options.auxExpressions) {
