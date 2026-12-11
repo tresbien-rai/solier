@@ -16,6 +16,7 @@ import {
 import { positionPopover, attachPopoverOutsideClose } from '../components/menus.js';
 import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
+import { trackSave } from '../components/save-indicator.js';
 import { confirmDialog, promptName } from '../components/dialogs.js';
 import { setupTextareaResizers } from '../components/textarea-resize.js';
 import { sectionHeadHTML, sectionBodyHTML, wireSectionToggles } from '../components/collapsible.js';
@@ -767,14 +768,14 @@ function commitContainerSave() {
         let failed = false;
         try {
             if (kind === 'workspace') {
-                const u = await API.workspaces.update(id, { name, instructions });
+                const u = await trackSave(API.workspaces.update(id, { name, instructions }));
                 if (store[id]) rollbackSnapshots.set(key, { name: u.name, instructions: u.instructions });
                 // Only write back server response if no newer edit is queued or in flight.
                 if (state.workspaces[id] && (savingCounts.get(key) || 0) === 1 && !(pendingContainerSave?.kind === kind && pendingContainerSave?.id === id)) {
                     state.workspaces[id] = { ...state.workspaces[id], name: u.name, instructions: u.instructions, updatedAt: u.updatedAt };
                 }
             } else {
-                const u = await API.projects.update(id, { name, instructions });
+                const u = await trackSave(API.projects.update(id, { name, instructions }));
                 if (store[id]) rollbackSnapshots.set(key, { name: u.name, instructions: u.instructions });
                 if (state.projects[id] && (savingCounts.get(key) || 0) === 1 && !(pendingContainerSave?.kind === kind && pendingContainerSave?.id === id)) {
                     state.projects[id] = { ...state.projects[id], name: u.name, instructions: u.instructions, updatedAt: u.updatedAt };

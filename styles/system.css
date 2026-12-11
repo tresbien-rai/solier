@@ -395,3 +395,55 @@
         max-width: none;
     }
 }
+
+/* --- Quiet Save / Sync Indicator (non-blocking, clear of header & toasts) --- */
+.save-sync-pill {
+    position: fixed;
+    top: 56px;
+    right: 18px;
+    z-index: 2900;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: var(--radius-full);
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: 1.2;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.save-sync-pill.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.save-sync-pill.is-saved {
+    color: var(--text-primary);
+}
+
+.save-sync-spinner {
+    width: 11px;
+    height: 11px;
+    border: 1.8px solid color-mix(in srgb, var(--accent) 25%, transparent);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: save-sync-spin 0.75s linear infinite;
+    flex-shrink: 0;
+}
+
+.save-sync-check {
+    color: var(--accent);
+    flex-shrink: 0;
+}
+
+@keyframes save-sync-spin {
+    to { transform: rotate(360deg); }
+}

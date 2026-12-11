@@ -660,26 +660,48 @@ input:where([type="range"])::-moz-range-thumb {
     text-overflow: ellipsis;
 }
 
+.rail-recent-pinned-head {
+    color: var(--text-primary);
+}
+
+.rail-recent-pinned-head .rail-pin-svg {
+    color: var(--accent);
+}
+
 .rail-chat-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 2px;
     width: 100%;
-    min-height: 34px;
-    padding: 5px 10px 5px 28px;
-    border: none;
     border-radius: 8px;
-    background: none;
     color: var(--text-secondary);
-    font-family: var(--font-main);
-    text-align: left;
-    cursor: pointer;
     position: relative;
     transition: background-color 0.12s, color 0.12s;
 }
 
-[data-recent-style="flat"] .rail-chat-row {
-    padding: 6px 10px 6px 14px;
+.rail-chat-main {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    min-height: 34px;
+    padding: 5px 4px 5px 28px;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font-family: var(--font-main);
+    text-align: left;
+    cursor: pointer;
+}
+
+.rail-chat-row.in-pinned-group .rail-chat-ctx {
+    display: block;
+}
+
+[data-recent-style="flat"] .rail-chat-main {
+    padding: 6px 4px 6px 14px;
     align-items: flex-start;
 }
 
@@ -713,10 +735,49 @@ input:where([type="range"])::-moz-range-thumb {
     width: 2px;
     border-radius: 2px;
     background: var(--accent);
+    pointer-events: none;
 }
 
 [data-recent-style="flat"] .rail-chat-row.open::before {
     left: 4px;
+}
+
+.rail-chat-menu-btn {
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    margin-right: 4px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.12s, background-color 0.12s, color 0.12s;
+}
+
+.rail-chat-row:hover .rail-chat-menu-btn,
+.rail-chat-row:focus-within .rail-chat-menu-btn {
+    opacity: 1;
+}
+
+.rail-chat-menu-btn:hover,
+.rail-chat-menu-btn:focus-visible {
+    opacity: 1;
+    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+    color: var(--text-primary);
+}
+
+@media (hover: none) {
+    .rail-chat-menu-btn {
+        opacity: 1;
+    }
 }
 
 .rail-chat-ava {
@@ -805,6 +866,15 @@ input:where([type="range"])::-moz-range-thumb {
 
     .rail-chat-row {
         min-height: 44px;
+    }
+
+    .rail-chat-main {
+        min-height: 44px;
+    }
+
+    .rail-chat-menu-btn {
+        width: 34px;
+        height: 34px;
     }
 }
 

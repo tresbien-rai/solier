@@ -18,9 +18,11 @@
  * @param {HTMLElement} anchorEl
  * @param {'left'|'right'} align
  */
-export function positionPopover(menu, anchorEl, align) {
-    document.body.appendChild(menu);
-    const rect = anchorEl.getBoundingClientRect();
+/**
+ * Clamp and flip `menu` vertically (or cap & scroll on very short viewports)
+ * against a reference bounding box `{ left, right, top, bottom }`.
+ */
+function placeMenuWithinViewport(menu, rect, align) {
     menu.style.position = 'fixed';
     // Placed below for measurement; the vertical block at the foot decides
     // where it actually lands once its height is known.
@@ -85,18 +87,71 @@ export function positionPopover(menu, anchorEl, align) {
 }
 
 /**
- * Close `menu` on the next outside click. The anchor is excluded so clicking
- * the trigger button again doesn't immediately re-close the freshly opened menu.
+ * Attach a context-menu/popover to the body and position it relative to its
+ * anchor button. `align` controls which edge lines up: 'left' pins the menu's
+ * left edge to the anchor's left, 'right' pins its right edge to the anchor's
+ * right (so menus opened from the right side of the bar don't overflow
+ * off-screen). Appending happens here (not at the call sites) so the menu can
+ * be measured and flipped above the anchor when it would overflow the viewport
+ * bottom — e.g. anchored to the composer's model chip.
  * @param {HTMLElement} menu
  * @param {HTMLElement} anchorEl
+ * @param {'left'|'right'} align
  */
-export function attachPopoverOutsideClose(menu, anchorEl) {
+export function positionPopover(menu, anchorEl, align) {
+    document.body.appendChild(menu);
+    placeMenuWithinViewport(menu, anchorEl.getBoundingClientRect(), align);
+}
+
+/**
+ * Append `menu` to the body and position it at an explicit viewport point
+ * (e.g., a right-click `contextmenu` cursor position), clamping/flipping so it
+ * never clips off-screen.
+ * @param {HTMLElement} menu
+ * @param {number} clientX
+ * @param {number} clientY
+ */
+export function positionPopoverAtPoint(menu, clientX, clientY) {
+    document.body.appendChild(menu);
+    const pointRect = {
+        left: clientX,
+        right: clientX,
+        top: clientY,
+        bottom: clientY,
+    };
+    placeMenuWithinViewport(menu, pointRect, 'left');
+}
+
+/**
+ * Close `menu` on the next outside click, outside right-click, or Escape key.
+ * When `anchorEl` is provided, clicks inside it are ignored so toggling a
+ * menu button doesn't close and immediately reopen it.
+ * @param {HTMLElement} menu
+ * @param {HTMLElement|null} [anchorEl]
+ */
+export function attachPopoverOutsideClose(menu, anchorEl = null) {
     setTimeout(() => {
-        document.addEventListener('click', function closeMenu(e) {
-            if (!menu.contains(e.target) && !anchorEl.contains(e.target)) {
+        const cleanup = () => {
+            document.removeEventListener('click', onOutsidePointer);
+            document.removeEventListener('contextmenu', onOutsidePointer);
+            document.removeEventListener('keydown', onEscape);
+        };
+        function onOutsidePointer(e) {
+            if (!document.body.contains(menu)) { cleanup(); return; }
+            if (!menu.contains(e.target) && (!anchorEl || !anchorEl.contains(e.target))) {
                 menu.remove();
-                document.removeEventListener('click', closeMenu);
+                cleanup();
             }
-        });
+        }
+        function onEscape(e) {
+            if (!document.body.contains(menu)) { cleanup(); return; }
+            if (e.key === 'Escape') {
+                menu.remove();
+                cleanup();
+            }
+        }
+        document.addEventListener('click', onOutsidePointer);
+        document.addEventListener('contextmenu', onOutsidePointer);
+        document.addEventListener('keydown', onEscape);
     }, 0);
 }

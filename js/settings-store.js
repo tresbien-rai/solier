@@ -18,13 +18,14 @@
 import { state } from './state.js';
 import { elements } from './dom.js';
 import { API } from './api-client.js';
-import { getActiveModelConfig, mirrorLayerToModelProfile } from './model-layer.js';
+import { getActiveModelConfig, mirrorLayerToModelProfile, PROVIDERS } from './model-layer.js';
 import { personaModelMode, updateSendButtonState } from './model-layer.js';
 import { CONFIG } from './config.js';
 import { getActivePersona } from './state.js';
 import { confirmDialog } from './components/dialogs.js';
 import { updateSettingsUI, renderModelsCatalog, refreshAddModelModal } from './shell.js';
 import { displayError } from './components/errors.js';
+import { trackSave } from './components/save-indicator.js';
 // The pure vocabulary leaf. Deliberately NOT views/personas.js, which owns the
 // rendering side: that module already imports this one, and importing it back
 // would be the dependency cycle docs/design/REFACTOR_PLAN.md rule 3 forbids.
@@ -56,27 +57,31 @@ export function updateFixedPersonaPin() {
  */
 export function savePersonas() {
     const personas = Object.values(state.personas);
-    Promise.all(personas.map(p =>
-        API.personas.update(p.id, {
-            name: p.name,
-            tagline: p.tagline || '',
-            roleLabel: p.roleLabel || '',
-            systemPrompt: p.systemPrompt,
-            sections: p.sections || {},
-            traits: p.traits || {},
-            profile: p.profile || {},
-            prefill: p.prefill,
-            // avatarFilename is INTENTIONALLY omitted. It's owned by the avatar
-            // endpoints (POST/DELETE /api/personas/:id/avatar) — including it
-            // here would let the client's in-memory '1' sentinel from
-            // handleAvatarUpload clobber the server's real filename, breaking
-            // the avatar permanently on the next GET.
-            expressions: p.expressions,
-            modelConfig: p.modelConfig,
-        }).catch(err => {
-            console.error(`Failed to persist persona ${p.id}:`, err);
-        })
-    ));
+    if (personas.length === 0) return;
+    trackSave(
+        Promise.all(personas.map(p =>
+            API.personas.update(p.id, {
+                name: p.name,
+                tagline: p.tagline || '',
+                roleLabel: p.roleLabel || '',
+                systemPrompt: p.systemPrompt,
+                sections: p.sections || {},
+                traits: p.traits || {},
+                profile: p.profile || {},
+                prefill: p.prefill,
+                // avatarFilename is INTENTIONALLY omitted. It's owned by the avatar
+                // endpoints (POST/DELETE /api/personas/:id/avatar) — including it
+                // here would let the client's in-memory '1' sentinel from
+                // handleAvatarUpload clobber the server's real filename, breaking
+                // the avatar permanently on the next GET.
+                expressions: p.expressions,
+                modelConfig: p.modelConfig,
+            }).catch(err => {
+                console.error(`Failed to persist persona ${p.id}:`, err);
+                throw err;
+            })
+        ))
+    ).catch(() => {});
 }
 
 export function hydrateApiKeyStatus(apiKeyStatus) {
@@ -220,8 +225,12 @@ export async function saveProviderKey(provider, value) {
     state.apiKeyStatus[provider] = { ...previous, hasKey: true };
     renderModelsCatalog();
     updateSendButtonState();
+    const providerLabel = PROVIDERS[provider]?.label || provider;
     try {
-        const result = await API.apiKeys.set(provider, value);
+        const result = await trackSave(
+            API.apiKeys.set(provider, value),
+            { savedLabel: `${providerLabel} API key saved` }
+        );
         state.apiKeyStatus[provider] = {
             hasKey: true,
             updatedAt: (result && result.updatedAt) || Date.now(),
@@ -261,8 +270,12 @@ export async function clearStoredApiKey(provider) {
     });
     if (!ok) return;
 
+    const providerLabel = PROVIDERS[provider]?.label || provider;
     try {
-        await API.apiKeys.delete(provider);
+        await trackSave(
+            API.apiKeys.delete(provider),
+            { savedLabel: `${providerLabel} API key cleared` }
+        );
     } catch (err) {
         console.error(`Failed to delete API key for ${provider}:`, err);
         displayError(err, { action: 'clear the saved key' });
@@ -294,9 +307,12 @@ export function persistSettings() {
         autoTitle: state.settings.autoTitle,               // auto-name new chats (AX-02)
         auxExpressions: Boolean(state.settings.auxExpressions), // aux-picked avatar pose
     };
-    API.settings.update(settingsPayload).catch(err => {
-        console.error('Failed to persist settings:', err);
-    });
+    trackSave(
+        API.settings.update(settingsPayload).catch(err => {
+            console.error('Failed to persist settings:', err);
+            throw err;
+        })
+    ).catch(() => {});
     // Persona edits ride along on the same auto-save tick.
     if (getActivePersona()) {
         savePersonas();
