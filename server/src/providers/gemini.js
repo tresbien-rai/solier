@@ -120,6 +120,8 @@ function buildRequestBody(params) {
               data: item.source?.data || '',
             },
           };
+        } else if (item.type === 'web_link') {
+          return { text: `[Attached link: ${item.url || ''}]` };
         }
         return { text: String(item) };
       });

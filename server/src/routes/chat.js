@@ -38,6 +38,7 @@ const {
   collectRecentGeneratedMedia,
   attachBlocksToLastUserMessage,
 } = require('../utils/chatMedia');
+const { resolveWebLinksInMessages } = require('../utils/webLinks');
 const AppError = require('../utils/AppError');
 const { logger } = require('../utils/logger');
 
@@ -1173,8 +1174,9 @@ router.post('/', asyncHandler(async (req, res) => {
     model,
     apiKey,
   });
-  const effectiveMessages = mediaResolved.messages;
-  const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings].filter(Boolean).join(' ') || null;
+  const linksResolved = await resolveWebLinksInMessages(mediaResolved.messages);
+  const effectiveMessages = linksResolved.messages;
+  const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings, ...linksResolved.warnings].filter(Boolean).join(' ') || null;
   const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0, model);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
@@ -1275,8 +1277,9 @@ router.post('/stream', asyncHandler(async (req, res) => {
     model,
     apiKey,
   });
-  const effectiveMessages = mediaResolved.messages;
-  const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings].filter(Boolean).join(' ') || null;
+  const linksResolved = await resolveWebLinksInMessages(mediaResolved.messages);
+  const effectiveMessages = linksResolved.messages;
+  const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings, ...linksResolved.warnings].filter(Boolean).join(' ') || null;
   const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0, model);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
@@ -1498,9 +1501,13 @@ router.post('/preview', asyncHandler(async (req, res) => {
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
   const anyTools = loopTools.length > 0 || webSearchMode !== 'none';
 
+  const previewLinksResolved = await resolveWebLinksInMessages(
+    summarizeDriveMediaForPreview(effectiveMessages),
+    { previewOnly: true }
+  );
   const body = providerModule.buildRequestBody({
     model,
-    messages: summarizeDriveMediaForPreview(effectiveMessages),
+    messages: previewLinksResolved.messages,
     systemPrompt: effectiveSystemPrompt,
     modelParams,
     prefill: anyTools ? undefined : prefill,

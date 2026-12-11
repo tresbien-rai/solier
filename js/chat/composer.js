@@ -18,6 +18,7 @@ import { ImageStore } from '../util/image-store.js';
 import { getFileIcon, getFileTypeLabel, getAttachmentMediaKind } from '../util/format.js';
 import { blobToBase64 } from '../util/blob.js';
 import { extractYouTubeUrls } from '../util/youtube.js';
+import { extractWebUrls } from '../util/urls.js';
 import {
     updateSendButtonState, getActiveModelConfig, getActiveModelCapabilities, getModelDisplayName,
 } from '../model-layer.js';
@@ -60,17 +61,23 @@ export function restoreDraft(conversationId) {
     }
     state.pendingAttachments = draft.attachments;
     dismissedYouTubeIds.clear();
+    dismissedWebUrls.clear();
     lastAutoAttachedYouTube = null;
+    lastAutoAttachedLink = null;
     renderAttachmentPreviews();
     syncYouTubeDetectBar();
     updateSendButtonState();
 }
 
-// YouTube video IDs dismissed in the current draft (MM-04).
+const MAX_WEB_LINKS_PER_MESSAGE = 3;
+
+// YouTube video IDs & general web URLs dismissed in the current draft (MM-04 / WS-06b).
 const dismissedYouTubeIds = new Set();
-// Tracks the most recent auto-attached YouTube video so we can offer a quiet
-// "Keep as text" undo pill right above the composer.
+const dismissedWebUrls = new Set();
+// Tracks the most recent auto-attached YouTube video or web link so we can offer
+// a quiet "Keep as text" undo pill right above the composer.
 let lastAutoAttachedYouTube = null;
+let lastAutoAttachedLink = null;
 
 /** Strip a matched URL string cleanly from the composer textarea. */
 function stripUrlFromComposer(rawUrl) {
@@ -99,6 +106,23 @@ function attachYouTubeDescriptor(yt) {
         source: 'user',
     });
     stripUrlFromComposer(yt.raw);
+    return id;
+}
+
+/** Attach one normalized HTTP(S) link as a pending chip and strip its raw URL (WS-06b). */
+function attachWebLinkDescriptor(link) {
+    const id = crypto.randomUUID();
+    state.pendingAttachments.push({
+        id,
+        type: 'web_link',
+        mediaKind: 'web_link',
+        url: link.url,
+        host: link.host,
+        label: link.label,
+        fileName: link.label,
+        source: 'user',
+    });
+    stripUrlFromComposer(link.raw);
     return id;
 }
 
@@ -140,9 +164,72 @@ export function autoAttachPastedYouTubeUrls() {
 }
 
 /**
+ * Auto-convert pasted URLs into composer chips: YouTube links take priority on
+ * video-capable models (Gemini), while other `http(s)://` links become compact
+ * `web_link` chips (up to MAX_WEB_LINKS_PER_MESSAGE per message).
+ */
+export function autoAttachPastedUrls() {
+    const caps = getActiveModelCapabilities();
+    let attachedAny = false;
+
+    if (caps?.video) {
+        const ytText = elements.messageInput ? elements.messageInput.value : '';
+        if (ytText) {
+            const attachedIds = new Set(
+                (state.pendingAttachments || [])
+                    .filter(a => a && a.type === 'youtube' && a.videoId)
+                    .map(a => a.videoId)
+            );
+            const ytCandidates = extractYouTubeUrls(ytText).filter(
+                yt => !attachedIds.has(yt.videoId) && !dismissedYouTubeIds.has(yt.videoId)
+            );
+            if (ytCandidates.length > 0) {
+                let lastYt = null;
+                for (const yt of ytCandidates) {
+                    const id = attachYouTubeDescriptor(yt);
+                    lastYt = { id, videoId: yt.videoId, raw: yt.raw || yt.url };
+                }
+                lastAutoAttachedYouTube = lastYt;
+                attachedAny = true;
+            }
+        }
+    }
+
+    const linkText = elements.messageInput ? elements.messageInput.value : '';
+    if (linkText) {
+        const attachedWebUrls = new Set(
+            (state.pendingAttachments || [])
+                .filter(a => a && a.type === 'web_link' && a.url)
+                .map(a => a.url)
+        );
+        const remainingSlots = Math.max(0, MAX_WEB_LINKS_PER_MESSAGE - attachedWebUrls.size);
+        if (remainingSlots > 0) {
+            const linkCandidates = extractWebUrls(linkText, { excludeYouTube: Boolean(caps?.video) })
+                .filter(u => !attachedWebUrls.has(u.url) && !dismissedWebUrls.has(u.url))
+                .slice(0, remainingSlots);
+            if (linkCandidates.length > 0) {
+                let lastLink = null;
+                for (const link of linkCandidates) {
+                    const id = attachWebLinkDescriptor(link);
+                    lastLink = { id, url: link.url, raw: link.raw || link.url, host: link.host, label: link.label };
+                }
+                lastAutoAttachedLink = lastLink;
+                attachedAny = true;
+            }
+        }
+    }
+
+    if (attachedAny) {
+        renderAttachmentPreviews();
+        updateSendButtonState();
+    }
+    syncYouTubeDetectBar();
+}
+
+/**
  * Show a quiet chip aligned directly above the composer whenever:
- * - A pasted YouTube link was just auto-converted (offers "Keep as text" undo), OR
- * - A typed YouTube URL is detected on a video-capable model (offers "Attach as video").
+ * - A pasted YouTube/web link was just auto-converted (offers "Keep as text" undo), OR
+ * - A typed YouTube/web URL is detected (offers attach action).
  */
 export function syncYouTubeDetectBar() {
     const bar = elements.youtubeDetectBar;
@@ -157,73 +244,112 @@ export function syncYouTubeDetectBar() {
             lastAutoAttachedYouTube = null;
         }
     }
-
-    if (!caps?.video) {
-        bar.hidden = true;
-        bar.innerHTML = '';
-        return;
+    if (lastAutoAttachedLink) {
+        const stillAttached = (state.pendingAttachments || []).some(a => a && a.id === lastAutoAttachedLink.id);
+        if (!stillAttached) {
+            lastAutoAttachedLink = null;
+        }
     }
 
-    const attachedIds = new Set(
-        (state.pendingAttachments || [])
-            .filter(a => a && a.type === 'youtube' && a.videoId)
-            .map(a => a.videoId)
-    );
-    const detected = text
-        ? extractYouTubeUrls(text).find(yt => !attachedIds.has(yt.videoId) && !dismissedYouTubeIds.has(yt.videoId))
-        : null;
+    if (caps?.video) {
+        const attachedIds = new Set(
+            (state.pendingAttachments || [])
+                .filter(a => a && a.type === 'youtube' && a.videoId)
+                .map(a => a.videoId)
+        );
+        const detected = text
+            ? extractYouTubeUrls(text).find(yt => !attachedIds.has(yt.videoId) && !dismissedYouTubeIds.has(yt.videoId))
+            : null;
 
-    if (detected) {
+        if (detected) {
+            bar.hidden = false;
+
+            const label = document.createElement('span');
+            label.className = 'youtube-detect-label';
+            label.textContent = `YouTube link detected (${detected.videoId})`;
+
+            const attachBtn = document.createElement('button');
+            attachBtn.type = 'button';
+            attachBtn.className = 'youtube-detect-btn primary';
+            attachBtn.textContent = 'Attach as video';
+            attachBtn.addEventListener('click', () => {
+                attachYouTubeDescriptor(detected);
+                lastAutoAttachedYouTube = null;
+                renderAttachmentPreviews();
+                syncYouTubeDetectBar();
+                updateSendButtonState();
+            });
+
+            const dismissBtn = document.createElement('button');
+            dismissBtn.type = 'button';
+            dismissBtn.className = 'youtube-detect-btn';
+            dismissBtn.textContent = 'Keep as text';
+            dismissBtn.addEventListener('click', () => {
+                dismissedYouTubeIds.add(detected.videoId);
+                syncYouTubeDetectBar();
+            });
+
+            bar.replaceChildren(label, attachBtn, dismissBtn);
+            return;
+        }
+
+        if (lastAutoAttachedYouTube) {
+            const info = lastAutoAttachedYouTube;
+            bar.hidden = false;
+
+            const label = document.createElement('span');
+            label.className = 'youtube-detect-label';
+            label.textContent = `Attached YouTube video (${info.videoId})`;
+
+            const undoBtn = document.createElement('button');
+            undoBtn.type = 'button';
+            undoBtn.className = 'youtube-detect-btn';
+            undoBtn.textContent = 'Keep as text';
+            undoBtn.addEventListener('click', () => {
+                dismissedYouTubeIds.add(info.videoId);
+                lastAutoAttachedYouTube = null;
+                state.pendingAttachments = state.pendingAttachments.filter(a => a && a.id !== info.id);
+                if (elements.messageInput) {
+                    const cur = elements.messageInput.value;
+                    elements.messageInput.value = cur ? `${cur} ${info.raw}` : info.raw;
+                    autoResizeTextarea(elements.messageInput);
+                }
+                renderAttachmentPreviews();
+                syncYouTubeDetectBar();
+                updateSendButtonState();
+            });
+
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'youtube-detect-btn';
+            closeBtn.textContent = '×';
+            closeBtn.title = 'Dismiss';
+            closeBtn.setAttribute('aria-label', 'Dismiss notice');
+            closeBtn.addEventListener('click', () => {
+                lastAutoAttachedYouTube = null;
+                syncYouTubeDetectBar();
+            });
+
+            bar.replaceChildren(label, undoBtn, closeBtn);
+            return;
+        }
+    }
+
+    if (lastAutoAttachedLink) {
+        const info = lastAutoAttachedLink;
         bar.hidden = false;
-        bar.innerHTML = '';
 
         const label = document.createElement('span');
         label.className = 'youtube-detect-label';
-        label.textContent = `YouTube link detected (${detected.videoId})`;
-
-        const attachBtn = document.createElement('button');
-        attachBtn.type = 'button';
-        attachBtn.className = 'youtube-detect-btn primary';
-        attachBtn.textContent = 'Attach as video';
-        attachBtn.addEventListener('click', () => {
-            attachYouTubeDescriptor(detected);
-            lastAutoAttachedYouTube = null;
-            renderAttachmentPreviews();
-            syncYouTubeDetectBar();
-            updateSendButtonState();
-        });
-
-        const dismissBtn = document.createElement('button');
-        dismissBtn.type = 'button';
-        dismissBtn.className = 'youtube-detect-btn';
-        dismissBtn.textContent = 'Keep as text';
-        dismissBtn.addEventListener('click', () => {
-            dismissedYouTubeIds.add(detected.videoId);
-            syncYouTubeDetectBar();
-        });
-
-        bar.appendChild(label);
-        bar.appendChild(attachBtn);
-        bar.appendChild(dismissBtn);
-        return;
-    }
-
-    if (lastAutoAttachedYouTube) {
-        const info = lastAutoAttachedYouTube;
-        bar.hidden = false;
-        bar.innerHTML = '';
-
-        const label = document.createElement('span');
-        label.className = 'youtube-detect-label';
-        label.textContent = `Attached YouTube video (${info.videoId})`;
+        label.textContent = `Attached link (${info.host})`;
 
         const undoBtn = document.createElement('button');
         undoBtn.type = 'button';
         undoBtn.className = 'youtube-detect-btn';
         undoBtn.textContent = 'Keep as text';
         undoBtn.addEventListener('click', () => {
-            dismissedYouTubeIds.add(info.videoId);
-            lastAutoAttachedYouTube = null;
+            dismissedWebUrls.add(info.url);
+            lastAutoAttachedLink = null;
             state.pendingAttachments = state.pendingAttachments.filter(a => a && a.id !== info.id);
             if (elements.messageInput) {
                 const cur = elements.messageInput.value;
@@ -242,18 +368,59 @@ export function syncYouTubeDetectBar() {
         closeBtn.title = 'Dismiss';
         closeBtn.setAttribute('aria-label', 'Dismiss notice');
         closeBtn.addEventListener('click', () => {
-            lastAutoAttachedYouTube = null;
+            lastAutoAttachedLink = null;
             syncYouTubeDetectBar();
         });
 
-        bar.appendChild(label);
-        bar.appendChild(undoBtn);
-        bar.appendChild(closeBtn);
+        bar.replaceChildren(label, undoBtn, closeBtn);
+        return;
+    }
+
+    const attachedWebUrls = new Set(
+        (state.pendingAttachments || [])
+            .filter(a => a && a.type === 'web_link' && a.url)
+            .map(a => a.url)
+    );
+    const detectedLink = text && attachedWebUrls.size < MAX_WEB_LINKS_PER_MESSAGE
+        ? extractWebUrls(text, { excludeYouTube: Boolean(caps?.video) }).find(
+            u => !attachedWebUrls.has(u.url) && !dismissedWebUrls.has(u.url)
+        )
+        : null;
+
+    if (detectedLink) {
+        bar.hidden = false;
+
+        const label = document.createElement('span');
+        label.className = 'youtube-detect-label';
+        label.textContent = `Link detected (${detectedLink.host})`;
+
+        const attachBtn = document.createElement('button');
+        attachBtn.type = 'button';
+        attachBtn.className = 'youtube-detect-btn primary';
+        attachBtn.textContent = 'Attach link';
+        attachBtn.addEventListener('click', () => {
+            attachWebLinkDescriptor(detectedLink);
+            lastAutoAttachedLink = null;
+            renderAttachmentPreviews();
+            syncYouTubeDetectBar();
+            updateSendButtonState();
+        });
+
+        const dismissBtn = document.createElement('button');
+        dismissBtn.type = 'button';
+        dismissBtn.className = 'youtube-detect-btn';
+        dismissBtn.textContent = 'Keep as text';
+        dismissBtn.addEventListener('click', () => {
+            dismissedWebUrls.add(detectedLink.url);
+            syncYouTubeDetectBar();
+        });
+
+        bar.replaceChildren(label, attachBtn, dismissBtn);
         return;
     }
 
     bar.hidden = true;
-    bar.innerHTML = '';
+    bar.replaceChildren();
 }
 
 /**
@@ -360,7 +527,7 @@ export function renderAttachmentPreviews() {
         const badge = document.createElement('span');
         badge.className = 'att-badge';
         badge.textContent = support.supported
-            ? (att.type === 'youtube' ? 'YT' : getFileTypeLabel(att.fileName, att.mimeType))
+            ? (att.type === 'youtube' ? 'YT' : att.type === 'web_link' ? 'LINK' : getFileTypeLabel(att.fileName, att.mimeType))
             : '!';
         item.appendChild(badge);
 
@@ -374,6 +541,11 @@ export function renderAttachmentPreviews() {
             img.src = att.thumbnailUrl;
             img.alt = att.fileName || 'YouTube video';
             item.appendChild(img);
+        } else if (att.type === 'web_link') {
+            const iconDiv = document.createElement('div');
+            iconDiv.className = 'att-icon att-icon--link';
+            iconDiv.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></svg>';
+            item.appendChild(iconDiv);
         } else {
             const iconDiv = document.createElement('div');
             iconDiv.className = 'att-icon';
@@ -384,7 +556,7 @@ export function renderAttachmentPreviews() {
         const nameDiv = document.createElement('div');
         nameDiv.className = 'att-name';
         nameDiv.textContent = att.fileName;
-        nameDiv.title = att.fileName;
+        nameDiv.title = att.type === 'web_link' && att.url ? att.url : att.fileName;
         item.appendChild(nameDiv);
 
         const removeBtn = document.createElement('button');
@@ -546,6 +718,9 @@ export async function buildAttachmentContentBlocks(existingContent, attachments,
     const seenYouTubeUrls = new Set(
         contentParts.filter(p => p && p.type === 'youtube_video' && p.url).map(p => p.url)
     );
+    const seenWebLinkUrls = new Set(
+        contentParts.filter(p => p && p.type === 'web_link' && p.url).map(p => p.url)
+    );
 
     for (const att of attachments) {
         // YouTube URL video attachment (MM-04): native Gemini fileUri, zero Drive storage.
@@ -553,6 +728,14 @@ export async function buildAttachmentContentBlocks(existingContent, attachments,
             if (!seenYouTubeUrls.has(att.url)) {
                 seenYouTubeUrls.add(att.url);
                 contentParts.push({ type: 'youtube_video', url: att.url, videoId: att.videoId });
+            }
+            continue;
+        }
+        // Pasted web link attachment (WS-06b): server pre-fetches latest turn only.
+        if (att.type === 'web_link' && att.url) {
+            if (!seenWebLinkUrls.has(att.url)) {
+                seenWebLinkUrls.add(att.url);
+                contentParts.push({ type: 'web_link', url: att.url, label: att.label || att.fileName });
             }
             continue;
         }

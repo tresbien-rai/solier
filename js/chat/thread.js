@@ -740,6 +740,7 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
             ? (att.url.includes('?') ? `${att.url}&inline=1` : `${att.url}?inline=1`)
             : null;
         const isYouTube = att.type === 'youtube' && att.url;
+        const isWebLink = att.type === 'web_link' && /^https?:\/\//i.test(att.url || '');
         const isImage = (att.type === 'image' || att.type === 'generated') && (inlineUrl || att.imageStoreKey);
         const isVideo = att.type === 'video' && inlineUrl;
         const isAudio = att.type === 'audio' && inlineUrl;
@@ -758,6 +759,21 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
                     <span class="yt-play-badge" aria-hidden="true">▶</span>
                 </div>
                 <div class="att-name" title="${escapeHtml(att.url)}">${escapeHtml(att.fileName || 'YouTube video')}</div>
+            `;
+            attEl.appendChild(link);
+        } else if (isWebLink) {
+            attEl.classList.add('message-attachment--link');
+            const link = document.createElement('a');
+            link.className = 'web-link-card';
+            link.href = att.url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.title = att.url;
+            const displayLabel = att.label || att.fileName || att.host || att.url;
+            link.innerHTML = `
+                <svg class="web-link-card-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></svg>
+                <span class="web-link-card-label">${escapeHtml(displayLabel)}</span>
+                <span class="web-link-card-ext" aria-hidden="true">↗</span>
             `;
             attEl.appendChild(link);
         } else if (isImage) {

@@ -66,7 +66,7 @@ import {
 } from './chat/send.js';
 import { setupMessageActions } from './chat/message-actions.js';
 import {
-    autoResizeTextarea, renderAttachmentPreviews, syncYouTubeDetectBar, autoAttachPastedYouTubeUrls,
+    autoResizeTextarea, renderAttachmentPreviews, syncYouTubeDetectBar, autoAttachPastedYouTubeUrls, autoAttachPastedUrls,
     } from './chat/composer.js';
 import {
     effectiveToolsEnabled, syncToolsToggle,
@@ -1918,11 +1918,11 @@ function setupEventListeners() {
         syncYouTubeDetectBar();
     });
 
-    // Auto-convert pasted YouTube links into video attachment chips on
-    // video-capable models right after the browser inserts the pasted text.
+    // Auto-convert pasted YouTube links (on video-capable models) and general
+    // HTTP(S) web links into attachment chips right after paste completes.
     elements.messageInput.addEventListener('paste', () => {
         setTimeout(() => {
-            autoAttachPastedYouTubeUrls();
+            autoAttachPastedUrls();
         }, 0);
     });
 

@@ -194,6 +194,8 @@ function buildInputItems(messages) {
         } else if (item.type === 'audio') {
           // OpenAI Responses API does not accept Anthropic-shaped inline audio blocks.
           continue;
+        } else if (item.type === 'web_link') {
+          content.push({ type: 'input_text', text: `[Attached link: ${item.url || ''}]` });
         } else {
           content.push({ type: 'input_text', text: String(item) });
         }
