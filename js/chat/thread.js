@@ -572,8 +572,10 @@ export function toolEventToAttachment(ev) {
     // move_file's target scope, read by the history trail (TT-01). A successful
     // move returns a download url, so it lands in the card branch below.
     const dest = typeof ev.destination === 'string' ? { destination: ev.destination } : {};
+    const pageUrl = ev.pageUrl || (ev.tool === 'fetch_url' ? ev.url : '');
     const extras = {
         ...(typeof ev.query === 'string' && ev.query ? { query: ev.query } : {}),
+        ...(typeof pageUrl === 'string' && pageUrl ? { pageUrl } : {}),
         ...(typeof ev.meta === 'string' && ev.meta ? { meta: ev.meta } : {}),
         ...(Number.isInteger(ev.resultCount) ? { resultCount: ev.resultCount } : {}),
         ...(ev.status === 'running' ? { status: 'running' } : {}),
@@ -600,7 +602,7 @@ export function toolEventToAttachment(ev) {
     // A download url on a successful event IS the "produced a file" signal —
     // read/list tools never carry one, and any future file-producing tool
     // gets a card without touching this list. The tool name is only a label.
-    if (ev.status !== 'running' && ev.ok === true && ev.url) {
+    if (ev.status !== 'running' && ev.ok === true && ev.url && ev.tool !== 'fetch_url') {
         return {
             type: 'created_file',
             tool: ev.tool,

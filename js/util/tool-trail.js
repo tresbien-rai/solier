@@ -46,6 +46,12 @@ function describe(att) {
         if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
         return entry;
     }
+    if (att.tool === 'fetch_url') {
+        const pageUrl = att.pageUrl || att.url || att.filename;
+        if (pageUrl) entry += ` ${clean(pageUrl)}`;
+        if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
+        return entry;
+    }
     const target = (att.type === 'created_file' || att.type === 'generated') ? att.fileName : att.filename;
     if (target) entry += ` ${clean(target)}`;
     if (att.destination) entry += ` → ${clean(att.destination)}`;

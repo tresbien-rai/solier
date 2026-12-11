@@ -17,6 +17,7 @@ import { escapeHtml } from '../util/format.js';
 
 const ICONS = {
     search: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+    fetch: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></svg>',
     image: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>',
     files: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>',
     scratchpad: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
@@ -33,6 +34,20 @@ function formatCompactBytes(bytes) {
     return `${(bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '')} MB`;
 }
 
+function formatUrlTarget(rawUrl) {
+    if (typeof rawUrl !== 'string' || !rawUrl.trim()) return '';
+    try {
+        const u = new URL(rawUrl.trim());
+        const host = u.hostname.replace(/^www\./i, '');
+        const path = u.pathname && u.pathname !== '/' ? u.pathname : '';
+        const full = `${host}${path}`;
+        return full.length > 42 ? `${full.slice(0, 41)}…` : full;
+    } catch {
+        const cleaned = rawUrl.trim();
+        return cleaned.length > 42 ? `${cleaned.slice(0, 41)}…` : cleaned;
+    }
+}
+
 /**
  * Pure descriptor for a single tool event / attachment entry.
  * Accepts both raw streaming tool events and persisted `tool_event`/`created_file` attachments.
@@ -46,6 +61,9 @@ export function describeToolStep(step) {
     const ok = running ? true : s.ok !== false;
     const filename = s.fileName || s.filename || '';
     const query = typeof s.query === 'string' ? s.query.trim() : '';
+    const pageUrl = typeof s.pageUrl === 'string' && s.pageUrl.trim()
+        ? s.pageUrl.trim()
+        : (tool === 'fetch_url' && typeof s.url === 'string' ? s.url.trim() : '');
 
     let category = 'other';
     let activeVerb = 'Running';
@@ -58,6 +76,12 @@ export function describeToolStep(step) {
         activeVerb = 'Searching';
         doneVerb = 'Searched';
         target = query ? `"${query}"` : 'the web';
+        mono = false;
+    } else if (tool === 'fetch_url') {
+        category = 'fetch';
+        activeVerb = 'Fetching';
+        doneVerb = 'Fetched';
+        target = formatUrlTarget(pageUrl) || 'page';
         mono = false;
     } else if (tool === 'generate_image') {
         category = 'image';
@@ -156,7 +180,7 @@ export function summarizeToolRun(steps) {
         };
     }
 
-    const counts = { search: 0, image: 0, files: 0, scratchpad: 0, other: 0 };
+    const counts = { search: 0, fetch: 0, image: 0, files: 0, scratchpad: 0, other: 0 };
     let failedCount = 0;
     for (const d of described) {
         counts[d.category] = (counts[d.category] || 0) + 1;
@@ -166,6 +190,9 @@ export function summarizeToolRun(steps) {
     const chips = [];
     if (counts.search > 0) {
         chips.push({ category: 'search', label: counts.search === 1 ? '1 search' : `${counts.search} searches` });
+    }
+    if (counts.fetch > 0) {
+        chips.push({ category: 'fetch', label: counts.fetch === 1 ? '1 page' : `${counts.fetch} pages` });
     }
     if (counts.image > 0) {
         chips.push({ category: 'image', label: counts.image === 1 ? '1 image' : `${counts.image} images` });

@@ -27,6 +27,7 @@ const { executeReadFile, executeListFiles } = require('./readFiles');
 const { executeMoveFile } = require('./moveFile');
 const { executeWriteScratchpad, executeEditScratchpad } = require('./scratchpad');
 const { executeWebSearchBridge } = require('./webSearchBridge');
+const { executeFetchUrl } = require('./fetchUrl');
 const { executeGenerateImage } = require('./generateImage');
 
 /**
@@ -42,6 +43,7 @@ const EXECUTORS = {
   write_scratchpad: (input, ctx) => executeWriteScratchpad(input, ctx),
   edit_scratchpad: (input, ctx) => executeEditScratchpad(input, ctx),
   web_search: (input, ctx) => executeWebSearchBridge(input, ctx),
+  fetch_url: (input, ctx) => executeFetchUrl(input, ctx),
   generate_image: (input, ctx) => executeGenerateImage(input, ctx),
 };
 
