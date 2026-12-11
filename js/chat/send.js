@@ -401,8 +401,10 @@ export async function sendMessage() {
     // callAPI* inlines; working files are injected server-side, not inlined.
     const pending = state.pendingAttachments;
     const youtubeAtts = pending.filter(a => a && a.type === 'youtube');
-    const textUploads = pending.filter(a => a && a.type !== 'youtube' && isTextWorkingFileUpload(a));
-    const inlineUploads = pending.filter(a => a && a.type !== 'youtube' && !isTextWorkingFileUpload(a));
+    const webLinkAtts = pending.filter(a => a && a.type === 'web_link');
+    const uploadPending = pending.filter(a => a && a.type !== 'youtube' && a.type !== 'web_link');
+    const textUploads = uploadPending.filter(a => isTextWorkingFileUpload(a));
+    const inlineUploads = uploadPending.filter(a => !isTextWorkingFileUpload(a));
     state.pendingAttachments = [];
     renderAttachmentPreviews();
     syncYouTubeDetectBar();
@@ -468,8 +470,8 @@ export async function sendMessage() {
     // The message records working files, Drive-backed media, and any local
     // fallbacks. Drive media is referenced via lightweight `drive_media` blocks
     // in buildChatRequest(); only local fallbacks need client-side base64.
-    const messageAtts = [...workingFileAtts, ...youtubeAtts, ...driveMediaAtts, ...inlineMeta];
-    const requestAtts = [...youtubeAtts, ...driveMediaAtts, ...inlineMeta];
+    const messageAtts = [...workingFileAtts, ...youtubeAtts, ...webLinkAtts, ...driveMediaAtts, ...inlineMeta];
+    const requestAtts = [...youtubeAtts, ...webLinkAtts, ...driveMediaAtts, ...inlineMeta];
 
     // Surface the newest working file in the panel/explorer, matching how a
     // model-created file behaves (auto-open or edge dot per filePanelMode).
@@ -477,7 +479,10 @@ export async function sendMessage() {
         FilePanel.notifyActivity(workingFileAtts[workingFileAtts.length - 1], state.activeConversationId);
     }
 
-    await appendMessage('user', userMessage || '(attached files)', true, null, messageAtts.length > 0 ? messageAtts : null);
+    const emptyFallback = messageAtts.length > 0 && messageAtts.every(a => a.type === 'web_link')
+        ? '(attached link)'
+        : '(attached files)';
+    await appendMessage('user', userMessage || emptyFallback, true, null, messageAtts.length > 0 ? messageAtts : null);
 
     auxExpressionSeq++;
     if (modelConfig.modelParams.streaming) {

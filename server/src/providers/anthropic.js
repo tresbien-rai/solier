@@ -72,11 +72,16 @@ function toContentBlocks(content) {
   if (Array.isArray(content)) {
     // Pass tool-loop / native blocks verbatim; only normalize our internal
     // `document` block's `filename` field → Anthropic's `title` (Anthropic
-    // rejects unknown fields like `filename` with a 400 — MM-03).
-    const needsNorm = content.some((b) => b && b.type === 'document' && 'filename' in b);
+    // rejects unknown fields like `filename` with a 400 — MM-03) and degrade
+    // any unresolved `web_link` block cleanly to text.
+    const needsNorm = content.some((b) => b && ((b.type === 'document' && 'filename' in b) || b.type === 'web_link'));
     if (!needsNorm) return content;
     return content.map((b) => {
-      if (!b || b.type !== 'document' || !('filename' in b)) return b;
+      if (!b) return b;
+      if (b.type === 'web_link') {
+        return { type: 'text', text: `[Attached link: ${b.url || ''}]` };
+      }
+      if (b.type !== 'document' || !('filename' in b)) return b;
       const { filename, ...rest } = b;
       return filename && !rest.title ? { ...rest, title: filename } : rest;
     });

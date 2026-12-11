@@ -302,7 +302,7 @@ export function isImageCapableModel(provider, modelId) {
  * @returns {{ supported: boolean, reason?: string }}
  */
 export function checkAttachmentSupport(caps, mediaKind, modelLabel = 'the current model') {
-    if (!caps || mediaKind === 'code' || mediaKind === 'document') {
+    if (!caps || mediaKind === 'code' || mediaKind === 'document' || mediaKind === 'web_link') {
         return { supported: true };
     }
     if (mediaKind === 'image') {
