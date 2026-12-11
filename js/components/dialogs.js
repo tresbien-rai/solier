@@ -163,6 +163,181 @@ export function submitNameModal() {
     closeNameModal(name);
 }
 
+let activeTypedDialogCleanup = null;
+
+/**
+ * Open a typed-confirmation dialog (GitHub Danger Zone style).
+ * Resolves to `{ confirmed: true, checked: boolean }` when the user enters the
+ * required phrase (case-insensitive) and clicks the confirm button, or `null`
+ * if cancelled/dismissed.
+ *
+ * @param {Object} opts
+ * @param {string} opts.title
+ * @param {string} opts.body
+ * @param {string} opts.phrase - Exact phrase required to enable confirm (e.g. 'DELETE')
+ * @param {string} [opts.confirmLabel='Confirm']
+ * @param {string} [opts.checkboxLabel=''] - Optional checkbox label rendered above input
+ * @param {boolean} [opts.checkboxChecked=true]
+ * @returns {Promise<{confirmed: true, checked: boolean}|null>}
+ */
+export function confirmTypedDialog({
+    title,
+    body,
+    phrase,
+    confirmLabel = 'Confirm',
+    checkboxLabel = '',
+    checkboxChecked = true,
+}) {
+    if (activeTypedDialogCleanup) activeTypedDialogCleanup(null);
+
+    const targetPhrase = String(phrase || '').trim().toUpperCase();
+    const lastFocus = document.activeElement;
+    const prevOverflow = document.body.style.overflow;
+
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay typed-confirm-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+
+    const card = document.createElement('div');
+    card.className = 'modal-content typed-confirm-modal';
+
+    const header = document.createElement('div');
+    header.className = 'modal-header';
+    const heading = document.createElement('h3');
+    heading.textContent = title || 'Confirm action';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'modal-close';
+    closeBtn.setAttribute('aria-label', 'Close');
+    closeBtn.textContent = '×';
+    header.append(heading, closeBtn);
+
+    const bodyEl = document.createElement('div');
+    bodyEl.className = 'modal-body';
+    if (body) {
+        const p = document.createElement('p');
+        p.className = 'typed-confirm-body';
+        p.textContent = body;
+        bodyEl.appendChild(p);
+    }
+
+    let checkboxInput = null;
+    if (checkboxLabel) {
+        const checkWrap = document.createElement('label');
+        checkWrap.className = 'typed-confirm-check';
+        checkboxInput = document.createElement('input');
+        checkboxInput.type = 'checkbox';
+        checkboxInput.checked = Boolean(checkboxChecked);
+        const checkText = document.createElement('span');
+        checkText.textContent = checkboxLabel;
+        checkWrap.append(checkboxInput, checkText);
+        bodyEl.appendChild(checkWrap);
+    }
+
+    const promptLabel = document.createElement('label');
+    promptLabel.className = 'typed-confirm-prompt';
+    const code = document.createElement('code');
+    code.className = 'typed-confirm-phrase';
+    code.textContent = targetPhrase;
+    promptLabel.append('Type ', code, ' to confirm');
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'typed-confirm-input';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.placeholder = targetPhrase;
+    promptLabel.setAttribute('for', 'typedConfirmInput');
+    input.id = 'typedConfirmInput';
+    bodyEl.append(promptLabel, input);
+
+    const footer = document.createElement('div');
+    footer.className = 'modal-footer';
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'modal-btn secondary';
+    cancelBtn.textContent = 'Cancel';
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = 'modal-btn danger';
+    confirmBtn.textContent = confirmLabel;
+    confirmBtn.disabled = true;
+    footer.append(cancelBtn, confirmBtn);
+
+    card.append(header, bodyEl, footer);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+    document.body.style.overflow = 'hidden';
+    overlay.classList.add('visible');
+
+    return new Promise((resolve) => {
+        let settled = false;
+
+        const isPhraseMatched = () => input.value.trim().toUpperCase() === targetPhrase;
+
+        const syncConfirmState = () => {
+            confirmBtn.disabled = !isPhraseMatched();
+        };
+
+        const finish = (result) => {
+            if (settled) return;
+            settled = true;
+            if (activeTypedDialogCleanup === finish) activeTypedDialogCleanup = null;
+            document.removeEventListener('keydown', onKeyDown, true);
+            overlay.classList.remove('visible');
+            document.body.style.overflow = prevOverflow;
+            setTimeout(() => overlay.remove(), 320);
+            if (lastFocus?.isConnected) lastFocus.focus();
+            resolve(result);
+        };
+
+        activeTypedDialogCleanup = finish;
+
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                finish(null);
+                return;
+            }
+            if (e.key === 'Tab') {
+                const focusables = [closeBtn, checkboxInput, input, cancelBtn, confirmBtn]
+                    .filter((el) => el && !el.disabled);
+                if (focusables.length === 0) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const idx = focusables.indexOf(document.activeElement);
+                const delta = e.shiftKey ? -1 : 1;
+                const nextIdx = idx === -1
+                    ? (e.shiftKey ? focusables.length - 1 : 0)
+                    : (idx + delta + focusables.length) % focusables.length;
+                focusables[nextIdx].focus();
+            }
+        };
+
+        document.addEventListener('keydown', onKeyDown, true);
+        input.addEventListener('input', syncConfirmState);
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && isPhraseMatched()) {
+                e.preventDefault();
+                finish({ confirmed: true, checked: checkboxInput ? checkboxInput.checked : false });
+            }
+        });
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) finish(null);
+        });
+        closeBtn.addEventListener('click', () => finish(null));
+        cancelBtn.addEventListener('click', () => finish(null));
+        confirmBtn.addEventListener('click', () => {
+            if (!isPhraseMatched()) return;
+            finish({ confirmed: true, checked: checkboxInput ? checkboxInput.checked : false });
+        });
+
+        input.focus();
+    });
+}
+
 /**
  * Open a container's inline page in the main area. Also syncs the active-
  * container navigation (breadcrumb + sidebar drill level) to match.

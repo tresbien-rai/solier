@@ -20,7 +20,7 @@ import {
 } from '../model-layer.js';
 import { isPureImageModel } from '../util/model-rules.js';
 import {
-    personaAvatarHTML, createPersona, applyPersonaModelSettings, hydratePersonas,
+    personaAvatarHTML, createPersona, applyPersonaModelSettings, hydratePersonas, normalizePersonaRecord,
 } from '../persona-helpers.js';
 import { savePersonas, autoSaveSettings } from '../settings-store.js';
 import {
@@ -42,6 +42,7 @@ import { positionPopover, attachPopoverOutsideClose } from '../components/menus.
 import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
 import { confirmDialog } from '../components/dialogs.js';
+import { trackSave } from '../components/save-indicator.js';
 
 /**
  * Switch the active persona (from the top-bar or Chats persona popover), then
@@ -92,11 +93,16 @@ export function showPersonaPopover(anchorEl) {
     const menu = document.createElement('div');
     menu.className = 'context-menu context-menu-wide';
 
+    const activePersona = state.activePersonaId ? state.personas[state.activePersonaId] : null;
     let html = '';
     html += `<button class="context-menu-item" data-action="edit">Edit persona</button>`;
     html += `<button class="context-menu-item" data-action="new">+ New persona</button>`;
     if (state.activePersonaId) {
-        html += `<button class="context-menu-item danger" data-action="delete">Delete persona</button>`;
+        if (activePersona?.isStarter) {
+            html += `<button class="context-menu-item danger" data-action="reset">Reset to defaults…</button>`;
+        } else {
+            html += `<button class="context-menu-item danger" data-action="delete">Delete persona</button>`;
+        }
     }
 
     const personas = Object.values(state.personas)
@@ -121,6 +127,8 @@ export function showPersonaPopover(anchorEl) {
                 if (state.activePersonaId) editPersona(state.activePersonaId);
             } else if (action === 'new') {
                 startNewPersona();
+            } else if (action === 'reset') {
+                if (state.activePersonaId) resetStarterPersonaPrompt(state.activePersonaId);
             } else if (action === 'delete') {
                 if (state.activePersonaId) deletePersonaPrompt(state.activePersonaId);
             } else if (item.dataset.personaId) {
@@ -138,7 +146,7 @@ export function showPersonaPopover(anchorEl) {
  */
 async function deletePersonaPrompt(personaId) {
     const persona = state.personas[personaId];
-    if (!persona) return;
+    if (!persona || persona.isStarter) return;
 
     // Count linked conversations
     const linkedConvos = Object.values(state.conversations).filter(c => c.personaId === personaId);
@@ -202,6 +210,47 @@ async function deletePersonaPrompt(personaId) {
     renderConversationList();
     renderConversation();
     await updateUI();
+}
+
+/**
+ * Confirm and reset the starter persona (Soli) back to the latest system
+ * defaults while keeping existing chats and files intact.
+ * @param {string} personaId
+ */
+async function resetStarterPersonaPrompt(personaId) {
+    const persona = state.personas[personaId];
+    if (!persona || !persona.isStarter) return;
+
+    const ok = await confirmDialog({
+        title: `Reset ${persona.name} to defaults?`,
+        body: `This restores ${persona.name}’s name, avatar, expressions, traits, prompt, and model settings to the latest Solier defaults. Your existing conversations and files will stay intact.`,
+        confirmLabel: 'Reset to defaults',
+        cancelLabel: 'Cancel',
+        danger: true,
+    });
+    if (!ok) return;
+
+    try {
+        const res = await trackSave(() => API.personas.reset(personaId));
+        if (res && res.id) {
+            state.personas[personaId] = normalizePersonaRecord(res);
+            if (state.activePersonaId === personaId) {
+                applyPersonaModelSettings(state.personas[personaId]);
+            }
+            lastProfilePersonaId = null;
+            renderConversationList();
+            renderConversation();
+            await updateUI();
+            syncPersonaEditorPreview();
+            if ((state.ui.mainView || {}).type === 'personas') {
+                renderPersonasListMain();
+            }
+            showToast(`${state.personas[personaId].name} reset to defaults`);
+        }
+    } catch (err) {
+        console.error('Failed to reset starter persona:', err);
+        displayError(err, { action: 'reset persona' });
+    }
 }
 
 /**
@@ -476,12 +525,17 @@ function showPersonaCardMenu(anchorEl, personaId) {
     const existing = document.querySelector('.context-menu');
     if (existing) existing.remove();
 
+    const persona = state.personas[personaId];
+    const dangerAction = persona?.isStarter
+        ? '<button class="context-menu-item danger" data-action="reset">Reset to defaults…</button>'
+        : '<button class="context-menu-item danger" data-action="delete">Delete</button>';
+
     const menu = document.createElement('div');
     menu.className = 'context-menu';
     menu.innerHTML = `
         <button class="context-menu-item" data-action="export">Export…</button>
         <button class="context-menu-item" data-action="export-full">Export (full quality)</button>
-        <button class="context-menu-item danger" data-action="delete">Delete</button>
+        ${dangerAction}
     `;
     positionPopover(menu, anchorEl, 'right');
 
@@ -491,6 +545,7 @@ function showPersonaCardMenu(anchorEl, personaId) {
             const action = item.dataset.action;
             if (action === 'export') exportPersona(personaId);
             else if (action === 'export-full') exportPersona(personaId, { fullQuality: true });
+            else if (action === 'reset') resetStarterPersonaPrompt(personaId);
             else if (action === 'delete') deletePersonaPrompt(personaId);
         });
     });

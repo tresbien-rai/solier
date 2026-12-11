@@ -25,6 +25,7 @@ const { logger } = require('./logger');
 
 // App folder layout on the user's Drive (root name is configurable; see config).
 const APP_ROOT_FOLDER = config.driveRootFolder;
+const LEGACY_ROOT_FOLDER = 'Tessera';
 const PROJECTS_FOLDER = 'projects';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 
@@ -291,6 +292,61 @@ async function ensureFolder(auth, name, parentId) {
 }
 
 /**
+ * Rename a Drive file or folder in place (preserving its fileId and all children).
+ * @param {import('google-auth-library').OAuth2Client} auth
+ * @param {string} fileId
+ * @param {string} newName
+ * @returns {Promise<{id: string, name: string}>}
+ */
+function renameFile(auth, fileId, newName) {
+  return execute(auth, 'renameFile', async (drive) => {
+    const res = await drive.files.update({
+      fileId,
+      requestBody: { name: newName },
+      fields: 'id, name',
+    });
+    return { id: res.data.id || fileId, name: res.data.name || newName };
+  });
+}
+
+/**
+ * Find the app's root folder in My Drive. Looks up `APP_ROOT_FOLDER` ("Solier")
+ * first; if absent and `APP_ROOT_FOLDER !== 'Tessera'`, falls back to the legacy
+ * `'Tessera'` folder and (when `migrate: true`) renames it in place so all
+ * existing project, workspace, download, and chat folder IDs keep working.
+ * @param {import('google-auth-library').OAuth2Client} auth
+ * @param {{ migrate?: boolean }} [opts]
+ * @returns {Promise<{id: string, name: string}|null>}
+ */
+async function findAppRootFolder(auth, { migrate = false } = {}) {
+  const current = await findFolder(auth, APP_ROOT_FOLDER, null);
+  if (current) return current;
+  if (APP_ROOT_FOLDER !== LEGACY_ROOT_FOLDER) {
+    const legacy = await findFolder(auth, LEGACY_ROOT_FOLDER, null);
+    if (legacy) {
+      if (migrate) {
+        await renameFile(auth, legacy.id, APP_ROOT_FOLDER);
+        logger.info({ folderId: legacy.id, from: LEGACY_ROOT_FOLDER, to: APP_ROOT_FOLDER }, 'Migrated Drive root folder from legacy name to current brand');
+        return { id: legacy.id, name: APP_ROOT_FOLDER };
+      }
+      return legacy;
+    }
+  }
+  return null;
+}
+
+/**
+ * Ensure the app's root Drive folder exists (`Solier`), seamlessly renaming any
+ * legacy `Tessera` root folder in place instead of creating a duplicate.
+ * @param {import('google-auth-library').OAuth2Client} auth
+ * @returns {Promise<string>} The root folder id
+ */
+async function ensureAppRootFolder(auth) {
+  const existing = await findAppRootFolder(auth, { migrate: true });
+  return existing ? existing.id : createFolder(auth, APP_ROOT_FOLDER, null);
+}
+
+/**
  * Ensure the app's legacy folder tree exists: `{driveRootFolder}/projects/`.
  * Retained for back-compat with Phase-1 projects created before the Workspace
  * Restructure (and as a fallback parent for a project with no workspace).
@@ -299,21 +355,21 @@ async function ensureFolder(auth, name, parentId) {
  * @returns {Promise<{rootId: string, projectsId: string}>}
  */
 async function ensureAppFolders(auth) {
-  const rootId = await ensureFolder(auth, APP_ROOT_FOLDER, null);
+  const rootId = await ensureAppRootFolder(auth);
   const projectsId = await ensureFolder(auth, PROJECTS_FOLDER, rootId);
   return { rootId, projectsId };
 }
 
 /**
  * Ensure a workspace's folder exists at `{driveRootFolder}/{name}/` and return
- * its id (Workspace Restructure layout: `Tessera/<Workspace>/<Project>/`).
+ * its id (Workspace Restructure layout: `Solier/<Workspace>/<Project>/`).
  * Idempotent — safe to call whenever a workspace's folder id is needed.
  * @param {import('google-auth-library').OAuth2Client} auth
  * @param {string} name - The workspace name
  * @returns {Promise<string>} The workspace folder's id
  */
 async function ensureWorkspaceFolder(auth, name) {
-  const rootId = await ensureFolder(auth, APP_ROOT_FOLDER, null);
+  const rootId = await ensureAppRootFolder(auth);
   return ensureFolder(auth, name, rootId);
 }
 
@@ -325,7 +381,7 @@ async function ensureWorkspaceFolder(auth, name) {
  * @returns {Promise<string>} The Downloads folder's id
  */
 async function ensureDownloadsFolder(auth) {
-  const rootId = await ensureFolder(auth, APP_ROOT_FOLDER, null);
+  const rootId = await ensureAppRootFolder(auth);
   return ensureFolder(auth, 'Downloads', rootId);
 }
 
@@ -344,7 +400,7 @@ async function ensureConversationFolder(auth, conversationId) {
   if (!conversationId) {
     throw AppError.validation('A conversation is required to store chat files.');
   }
-  const rootId = await ensureFolder(auth, APP_ROOT_FOLDER, null);
+  const rootId = await ensureAppRootFolder(auth);
   const chatsId = await ensureFolder(auth, 'Chats', rootId);
   return ensureFolder(auth, String(conversationId), chatsId);
 }
@@ -362,12 +418,47 @@ async function ensureConversationFolder(auth, conversationId) {
  */
 async function findConversationFolder(auth, conversationId) {
   if (!conversationId) return null;
-  const root = await findFolder(auth, APP_ROOT_FOLDER, null);
+  const root = await findAppRootFolder(auth, { migrate: false });
   if (!root) return null;
   const chats = await findFolder(auth, 'Chats', root.id);
   if (!chats) return null;
   const folder = await findFolder(auth, String(conversationId), chats.id);
   return folder ? folder.id : null;
+}
+
+/**
+ * Find and move Drive's `Chats` folder to Trash without creating anything.
+ * Used by Settings -> Danger Zone "Clear all chats".
+ * @param {import('google-auth-library').OAuth2Client} auth
+ * @returns {Promise<boolean>} true if a Chats folder was found and trashed
+ */
+async function trashChatsFolder(auth) {
+  const root = await findAppRootFolder(auth, { migrate: false });
+  if (!root) return false;
+  const chats = await findFolder(auth, 'Chats', root.id);
+  if (!chats) return false;
+  return trashFile(auth, chats.id);
+}
+
+/**
+ * Find and move the app's root Drive folder(s) (`Solier` and/or legacy `Tessera`)
+ * to Trash without creating anything. Used by Factory Reset and Delete Account.
+ * @param {import('google-auth-library').OAuth2Client} auth
+ * @returns {Promise<boolean>} true if at least one root folder was trashed
+ */
+async function trashAppRootFolder(auth) {
+  let trashedAny = false;
+  const names = APP_ROOT_FOLDER === LEGACY_ROOT_FOLDER
+    ? [APP_ROOT_FOLDER]
+    : [APP_ROOT_FOLDER, LEGACY_ROOT_FOLDER];
+  for (const name of names) {
+    const folder = await findFolder(auth, name, null);
+    if (folder) {
+      const ok = await trashFile(auth, folder.id);
+      if (ok) trashedAny = true;
+    }
+  }
+  return trashedAny;
 }
 
 // =============================================================================
@@ -604,6 +695,8 @@ function listFiles(auth, parentId) {
 
 module.exports = {
   getAuthForUser,
+  findAppRootFolder,
+  ensureAppRootFolder,
   ensureAppFolders,
   ensureWorkspaceFolder,
   ensureWorkspaceFolderId,
@@ -612,11 +705,14 @@ module.exports = {
   ensureConversationFolder,
   findConversationFolder,
   createFolder,
+  renameFile,
   uploadFile,
   downloadFileText,
   downloadFileBytes,
   deleteFile,
   trashFile,
+  trashChatsFolder,
+  trashAppRootFolder,
   moveFileToFolder,
   listFiles,
   wrapDriveError,
