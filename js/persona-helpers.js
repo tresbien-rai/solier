@@ -36,28 +36,61 @@ export async function createPersona(name = CONFIG.defaults.assistantName) {
         modelConfig,
     });
 
-    state.personas[created.id] = {
-        id: created.id,
-        name: created.name,
-        tagline: created.tagline || '',
-        roleLabel: created.roleLabel || '',
-        systemPrompt: created.systemPrompt || '',
-        sections: (created.sections && typeof created.sections === 'object') ? created.sections : {},
-        traits: (created.traits && typeof created.traits === 'object') ? created.traits : {},
-        profile: (created.profile && typeof created.profile === 'object') ? created.profile : {},
-        prefill: created.prefill || '',
-        avatarFilename: created.avatarFilename || '',
-        expressions: (created.expressions && typeof created.expressions === 'object')
-            ? created.expressions
-            : expressions,
-        modelConfig: (created.modelConfig && typeof created.modelConfig === 'object')
-            ? created.modelConfig
-            : modelConfig,
-        createdAt: created.createdAt,
-        updatedAt: created.updatedAt,
-    };
+    state.personas[created.id] = normalizePersonaRecord(created, expressions, modelConfig);
     state.activePersonaId = created.id;
     return created.id;
+}
+
+/**
+ * Normalize a server-returned persona record into client state shape,
+ * ensuring default expressions + `generating` slot exist cleanly.
+ * @param {Object} p
+ * @param {Object} [fallbackExpressions]
+ * @param {Object} [fallbackModelConfig]
+ * @returns {Object}
+ */
+export function normalizePersonaRecord(p, fallbackExpressions = null, fallbackModelConfig = null) {
+    const hasExpressions = p.expressions
+        && typeof p.expressions === 'object'
+        && Object.keys(p.expressions).length > 0;
+    const expressions = hasExpressions
+        ? p.expressions
+        : { ...(fallbackExpressions || CONFIG.defaultExpressions) };
+    // The generating slot must always exist — otherwise setExpression()
+    // silently no-ops while the model works and the slot never appears in
+    // the expression editor. Personas predating it get it backfilled.
+    // Note this deliberately leaves any existing `thinking` entry alone:
+    // it used to be this reserved slot, and now demotes to an ordinary
+    // expression, art and all.
+    if (!expressions[CONFIG.generatingExpression]) {
+        expressions[CONFIG.generatingExpression] = { ...CONFIG.defaultExpressions.generating };
+    }
+    return {
+        id: p.id,
+        name: p.name,
+        tagline: p.tagline || '',
+        roleLabel: p.roleLabel || '',
+        systemPrompt: p.systemPrompt || '',
+        // PS-01: the authored persona parts. `systemPrompt` remains the
+        // general-guidance section, which is why nothing migrates.
+        sections: (p.sections && typeof p.sections === 'object') ? p.sections : {},
+        // PT-04: the ready-made traits picked per section, assembled
+        // ahead of each section's own text (js/persona-traits.js).
+        traits: (p.traits && typeof p.traits === 'object') ? p.traits : {},
+        profile: (p.profile && typeof p.profile === 'object') ? p.profile : {},
+        prefill: p.prefill || '',
+        avatarFilename: p.avatarFilename || '',
+        expressions,
+        // Model profiles: a persona's modelConfig is a slim pin
+        // ({ mode:'fixed', provider, model }) or {} for shared. Kept raw —
+        // legacy full snapshots keep their modelParams so
+        // applyPersonaModelSettings can seed the pinned model's profile
+        // once, then slims them down.
+        modelConfig: (p.modelConfig && typeof p.modelConfig === 'object') ? p.modelConfig : (fallbackModelConfig || {}),
+        isStarter: Boolean(p.isStarter),
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+    };
 }
 
 /**
@@ -96,46 +129,7 @@ export function hydratePersonas(personas) {
         // expressions, which the DAL JSON-parses to `{}`. An empty object is
         // truthy, so without the key-count check the persona would run with no
         // expressions and the UI would crash reading e.g. expressions.neutral.emoji.
-        const hasExpressions = p.expressions
-            && typeof p.expressions === 'object'
-            && Object.keys(p.expressions).length > 0;
-        const expressions = hasExpressions
-            ? p.expressions
-            : { ...CONFIG.defaultExpressions };
-        // The generating slot must always exist — otherwise setExpression()
-        // silently no-ops while the model works and the slot never appears in
-        // the expression editor. Personas predating it get it backfilled.
-        // Note this deliberately leaves any existing `thinking` entry alone:
-        // it used to be this reserved slot, and now demotes to an ordinary
-        // expression, art and all.
-        if (!expressions[CONFIG.generatingExpression]) {
-            expressions[CONFIG.generatingExpression] = { ...CONFIG.defaultExpressions.generating };
-        }
-        state.personas[p.id] = {
-            id: p.id,
-            name: p.name,
-            tagline: p.tagline || '',
-            roleLabel: p.roleLabel || '',
-            systemPrompt: p.systemPrompt || '',
-            // PS-01: the authored persona parts. `systemPrompt` remains the
-            // general-guidance section, which is why nothing migrates.
-            sections: (p.sections && typeof p.sections === 'object') ? p.sections : {},
-            // PT-04: the ready-made traits picked per section, assembled
-            // ahead of each section's own text (js/persona-traits.js).
-            traits: (p.traits && typeof p.traits === 'object') ? p.traits : {},
-            profile: (p.profile && typeof p.profile === 'object') ? p.profile : {},
-            prefill: p.prefill || '',
-            avatarFilename: p.avatarFilename || '',
-            expressions,
-            // Model profiles: a persona's modelConfig is a slim pin
-            // ({ mode:'fixed', provider, model }) or {} for shared. Kept raw —
-            // legacy full snapshots keep their modelParams so
-            // applyPersonaModelSettings can seed the pinned model's profile
-            // once, then slims them down.
-            modelConfig: (p.modelConfig && typeof p.modelConfig === 'object') ? p.modelConfig : {},
-            createdAt: p.createdAt,
-            updatedAt: p.updatedAt,
-        };
+        state.personas[p.id] = normalizePersonaRecord(p);
     }
 }
 

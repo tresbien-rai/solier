@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS personas (
     avatar_filename TEXT DEFAULT '',
     expressions     TEXT DEFAULT '{}',   -- JSON: { "happy": { "emoji": "😊", "imageKey": "..." }, ... }
     model_config    TEXT DEFAULT '{}',   -- JSON: { "provider": "anthropic", "model": "...", "modelParams": {...} }
+    is_starter      INTEGER NOT NULL DEFAULT 0, -- Built-in starter persona flag (Soli, QoL Pass 3, migration 026)
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
 );

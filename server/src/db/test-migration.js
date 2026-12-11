@@ -198,6 +198,9 @@ try {
   check('settings.active_media_turns column added', settingsCols.includes('active_media_turns'));
   check('025_pinned_conversations applied', applied.includes('025_pinned_conversations'));
   check('conversations.pinned_at column added', convCols.includes('pinned_at'));
+  const personaCols = db.prepare('PRAGMA table_info(personas)').all().map(c => c.name);
+  check('026_starter_persona_flag applied', applied.includes('026_starter_persona_flag'));
+  check('personas.is_starter column added', personaCols.includes('is_starter'));
   check('an existing persona keeps its prompt and sections', legacyRow.system_prompt === 'You are helpful.' && legacyRow.sections === '{}');
   check('existing chats default to NULL (inherit)',
     db.prepare('SELECT tools_enabled FROM conversations WHERE id = ?').get(cP1).tools_enabled === null);

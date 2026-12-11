@@ -45,9 +45,10 @@ import { ImageStore } from './util/image-store.js';
 import { positionPopover, attachPopoverOutsideClose } from './components/menus.js';
 import { showToast, hideCriticalBanner } from './components/toast.js';
 import {
-    confirmDialog, closeConfirmDialog, closeNameModal, submitNameModal,
+    confirmDialog, confirmTypedDialog, closeConfirmDialog, closeNameModal, submitNameModal,
 } from './components/dialogs.js';
 import { displayError } from './components/errors.js';
+import { trackSave } from './components/save-indicator.js';
 import {
     escapeHtml, getFileCategory, getAttachmentMediaKind, } from './util/format.js';
 import { checkAttachmentSupport } from './util/model-rules.js';
@@ -2276,6 +2277,76 @@ async function handleLogoutClick() {
     window.location.href = '/';
 }
 
+async function handleClearChatsClick() {
+    const result = await confirmTypedDialog({
+        title: 'Clear all chats?',
+        body: 'This permanently deletes every conversation, usage history tied to those chats, and uploaded chat attachments (including the Chats folder in Google Drive). Your personas, API keys, workspaces, and projects stay intact.',
+        phrase: 'CLEAR CHATS',
+        confirmLabel: 'Clear all chats',
+    });
+    if (!result?.confirmed) return;
+
+    const btn = document.getElementById('clearChatsBtn');
+    if (btn) btn.disabled = true;
+    try {
+        await trackSave(() => API.account.clearChats('CLEAR CHATS'));
+        await ImageStore.clear();
+        window.location.href = '/';
+    } catch (err) {
+        if (btn) btn.disabled = false;
+        displayError(err, { action: 'clear chats' });
+    }
+}
+
+async function handleFactoryResetClick() {
+    const result = await confirmTypedDialog({
+        title: 'Factory reset account?',
+        body: 'This erases all conversations, custom personas, workspaces, projects, preferences, and moves your Solier Google Drive folder to trash, then restores a clean Soli starter setup.',
+        phrase: 'RESET',
+        confirmLabel: 'Factory reset',
+        checkboxLabel: 'Keep saved provider API keys',
+        checkboxChecked: true,
+    });
+    if (!result?.confirmed) return;
+
+    const btn = document.getElementById('factoryResetBtn');
+    if (btn) btn.disabled = true;
+    try {
+        await trackSave(() => API.account.reset('RESET', { keepApiKeys: Boolean(result.checked) }));
+        await ImageStore.clear();
+        try {
+            UiPrefs.set('activeProject', null);
+            UiPrefs.set('activeWorkspace', null);
+        } catch { /* storage blocked */ }
+        window.location.href = '/';
+    } catch (err) {
+        if (btn) btn.disabled = false;
+        displayError(err, { action: 'factory reset account' });
+    }
+}
+
+async function handleDeleteAccountClick() {
+    const result = await confirmTypedDialog({
+        title: 'Delete your account permanently?',
+        body: 'This permanently deletes your Solier account, stored API keys, conversations, personas, workspaces, and moves your Solier Google Drive folder to trash, then signs you out.',
+        phrase: 'DELETE',
+        confirmLabel: 'Delete account',
+    });
+    if (!result?.confirmed) return;
+
+    const btn = document.getElementById('deleteAccountBtn');
+    if (btn) btn.disabled = true;
+    try {
+        await API.account.delete('DELETE');
+        await ImageStore.clear();
+        try { localStorage.removeItem(UiPrefs.KEY); } catch { /* storage blocked */ }
+        window.location.href = '/';
+    } catch (err) {
+        if (btn) btn.disabled = false;
+        displayError(err, { action: 'delete account' });
+    }
+}
+
 /**
  * Parse and clear OAuth-related query params from the URL.
  * Returns an error message to display, if any.
@@ -2338,6 +2409,12 @@ async function bootstrap() {
 
     const logoutBtn = document.getElementById('logoutBtn');
     if (logoutBtn) logoutBtn.addEventListener('click', handleLogoutClick);
+    const clearChatsBtn = document.getElementById('clearChatsBtn');
+    if (clearChatsBtn) clearChatsBtn.addEventListener('click', handleClearChatsClick);
+    const factoryResetBtn = document.getElementById('factoryResetBtn');
+    if (factoryResetBtn) factoryResetBtn.addEventListener('click', handleFactoryResetClick);
+    const deleteAccountBtn = document.getElementById('deleteAccountBtn');
+    if (deleteAccountBtn) deleteAccountBtn.addEventListener('click', handleDeleteAccountClick);
 
     // One pre-auth probe, two jobs: apply the product name (BR-01), and reveal
     // the dev-login button when the server reports the bypass is enabled

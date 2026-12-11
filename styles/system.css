@@ -447,3 +447,86 @@
 @keyframes save-sync-spin {
     to { transform: rotate(360deg); }
 }
+
+/* ===== Account Danger Zone & Typed Confirm Dialog (QoL Pass 3) ===== */
+.danger-zone-head {
+    margin-top: 24px;
+}
+
+.danger-zone-head h3 {
+    color: var(--error);
+}
+
+.danger-zone-card {
+    border-color: color-mix(in srgb, var(--error) 42%, var(--border-color));
+}
+
+.danger-zone-card .setting-desc code {
+    font-family: var(--font-mono, monospace);
+    font-size: 0.9em;
+    padding: 1px 5px;
+    border-radius: var(--radius-xs);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.typed-confirm-overlay {
+    z-index: 310;
+}
+
+.typed-confirm-modal {
+    max-width: 440px;
+}
+
+.typed-confirm-body {
+    margin: 0 0 14px;
+    font-size: var(--text-sm);
+    line-height: 1.55;
+    color: var(--text-secondary);
+}
+
+.typed-confirm-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+    font-size: var(--text-sm);
+    color: var(--text-primary);
+    cursor: pointer;
+    user-select: none;
+}
+
+.typed-confirm-check input[type="checkbox"] {
+    width: auto;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+.typed-confirm-prompt {
+    display: block;
+    font-size: var(--text-sm);
+    color: var(--text-primary);
+    margin-bottom: 6px;
+}
+
+.typed-confirm-phrase {
+    font-family: var(--font-mono, monospace);
+    font-size: 0.92em;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: var(--radius-xs);
+    background: var(--bg-tertiary);
+    color: var(--error);
+}
+
+.modal-body .typed-confirm-input {
+    margin-bottom: 0;
+    font-family: var(--font-mono, monospace);
+    font-size: var(--text-sm);
+}
+
+.typed-confirm-modal .modal-btn.danger:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    filter: none;
+}

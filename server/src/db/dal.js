@@ -6,6 +6,7 @@
  */
 
 const { getDb, generateId, now } = require('./connection');
+const { DEFAULT_STARTER_PERSONA, seedNewUserDefaults } = require('./starterDefaults');
 const { normalizeProfile } = require('../utils/userProfile');
 const { sanitizeWebSources } = require('../utils/webSources');
 const { normalizeTimeZone } = require('../utils/timeAwareness');
@@ -143,14 +144,14 @@ function getPersonaById(personaId, userId) {
  * @param {Object} data - Persona data
  * @returns {Object} The created persona record
  */
-function createPersona(userId, { name, tagline, roleLabel, systemPrompt, sections, traits, profile, prefill, avatarFilename, expressions, modelConfig }) {
+function createPersona(userId, { name, tagline, roleLabel, systemPrompt, sections, traits, profile, prefill, avatarFilename, expressions, modelConfig, isStarter = false }) {
   const db = getDb();
   const id = generateId();
   const timestamp = now();
 
   const stmt = db.prepare(`
-    INSERT INTO personas (id, user_id, name, tagline, role_label, system_prompt, sections, traits, profile, prefill, avatar_filename, expressions, model_config, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO personas (id, user_id, name, tagline, role_label, system_prompt, sections, traits, profile, prefill, avatar_filename, expressions, model_config, is_starter, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   stmt.run(
@@ -167,6 +168,7 @@ function createPersona(userId, { name, tagline, roleLabel, systemPrompt, section
     avatarFilename || '',
     JSON.stringify(expressions || {}),
     JSON.stringify(modelConfig || {}),
+    isStarter ? 1 : 0,
     timestamp,
     timestamp
   );
@@ -264,6 +266,10 @@ function deletePersona(personaId, userId) {
   const existing = getPersonaById(personaId, userId);
   if (!existing) return false;
 
+  if (existing.is_starter) {
+    throw new Error("Soli is Solier's built-in companion and cannot be deleted");
+  }
+
   // Check if this is the user's only persona
   const count = db.prepare('SELECT COUNT(*) as count FROM personas WHERE user_id = ?').get(userId);
   if (count.count <= 1) {
@@ -283,6 +289,107 @@ function deletePersona(personaId, userId) {
 
   const result = deleteTransaction();
   return result.changes > 0;
+}
+
+/**
+ * Ensure the user has the built-in starter companion (Soli, `is_starter = 1`),
+ * automatically seeding her on older accounts without overwriting user changes
+ * (QoL Pass 3 Option 2).
+ * @param {string} userId
+ * @returns {Object} The starter persona row
+ */
+function ensureStarterPersona(userId) {
+  const db = getDb();
+  const existing = db.prepare(
+    'SELECT * FROM personas WHERE user_id = ? AND is_starter = 1 LIMIT 1'
+  ).get(userId);
+  if (existing) return parsePersonaJson(existing);
+  return createPersona(userId, DEFAULT_STARTER_PERSONA);
+}
+
+/**
+ * Reset the built-in starter persona (Soli) back to the latest system defaults
+ * while keeping existing conversations intact (QoL Pass 3 Option 2).
+ * @param {string} personaId
+ * @param {string} userId
+ * @returns {Object|undefined} Updated persona row, or undefined if not found/not starter
+ */
+function resetStarterPersona(personaId, userId) {
+  const existing = getPersonaById(personaId, userId);
+  if (!existing || !existing.is_starter) return undefined;
+  return updatePersona(personaId, userId, {
+    name: DEFAULT_STARTER_PERSONA.name,
+    tagline: DEFAULT_STARTER_PERSONA.tagline,
+    roleLabel: DEFAULT_STARTER_PERSONA.roleLabel,
+    systemPrompt: DEFAULT_STARTER_PERSONA.systemPrompt,
+    sections: {},
+    traits: DEFAULT_STARTER_PERSONA.traits,
+    profile: {},
+    prefill: '',
+    avatarFilename: '',
+    expressions: {},
+    modelConfig: DEFAULT_STARTER_PERSONA.modelConfig,
+  });
+}
+
+/** Delete orphaned file revisions belonging to a user's project/workspace/download files. */
+function cleanupUserContainerRevisions(db, userId) {
+  db.prepare('DELETE FROM file_revisions WHERE conversation_id IN (SELECT id FROM conversations WHERE user_id = ?)').run(userId);
+  db.prepare(`DELETE FROM file_revisions WHERE scope = 'project' AND file_id IN (SELECT pf.id FROM project_files pf JOIN projects p ON pf.project_id = p.id WHERE p.user_id = ?)`).run(userId);
+  db.prepare(`DELETE FROM file_revisions WHERE scope = 'workspace' AND file_id IN (SELECT wf.id FROM workspace_files wf JOIN workspaces w ON wf.workspace_id = w.id WHERE w.user_id = ?)`).run(userId);
+  db.prepare(`DELETE FROM file_revisions WHERE scope IN ('user', 'downloads') AND file_id IN (SELECT id FROM user_files WHERE user_id = ?)`).run(userId);
+}
+
+/**
+ * Delete all conversations (and cascading messages, usage, scratchpads, and
+ * chat files) for a user, keeping personas, containers, settings, and API keys.
+ * @param {string} userId
+ * @returns {number} Number of conversations deleted
+ */
+function clearUserConversations(userId) {
+  const db = getDb();
+  return db.prepare('DELETE FROM conversations WHERE user_id = ?').run(userId).changes;
+}
+
+/**
+ * Factory-reset a user's account in one transaction: removes conversations,
+ * workspaces, projects, personas, profile, presets, downloaded files, and
+ * settings (and optionally API keys), then re-seeds fresh Soli + defaults.
+ * @param {string} userId
+ * @param {{ keepApiKeys?: boolean }} [opts]
+ */
+function resetUserAccount(userId, { keepApiKeys = true } = {}) {
+  const db = getDb();
+  const tx = db.transaction(() => {
+    cleanupUserContainerRevisions(db, userId);
+    db.prepare('DELETE FROM conversations WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM projects WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM workspaces WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM personas WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM user_files WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM prompt_presets WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM user_profile WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM settings WHERE user_id = ?').run(userId);
+    if (!keepApiKeys) {
+      db.prepare('DELETE FROM api_keys WHERE user_id = ?').run(userId);
+    }
+    seedNewUserDefaults(userId, { createPersona, upsertSettings });
+  });
+  tx();
+}
+
+/**
+ * Permanently delete a user account and cascade all associated SQLite records.
+ * @param {string} userId
+ * @returns {boolean}
+ */
+function deleteUser(userId) {
+  const db = getDb();
+  const tx = db.transaction(() => {
+    cleanupUserContainerRevisions(db, userId);
+    return db.prepare('DELETE FROM users WHERE id = ?').run(userId).changes > 0;
+  });
+  return tx();
 }
 
 /**
@@ -2593,6 +2700,9 @@ module.exports = {
   findUserById,
   createUser,
   updateUserDriveTokens,
+  deleteUser,
+  clearUserConversations,
+  resetUserAccount,
 
   // Personas
   getPersonasByUser,
@@ -2602,6 +2712,8 @@ module.exports = {
   updatePersona,
   deletePersona,
   countPersonasByUser,
+  ensureStarterPersona,
+  resetStarterPersona,
 
   // Conversations
   getConversationsByUser,

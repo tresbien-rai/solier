@@ -253,6 +253,7 @@ function formatPersona(persona) {
     avatarFilename: persona.avatar_filename,
     expressions: persona.expressions,
     modelConfig: persona.modelConfig,
+    isStarter: Boolean(persona.is_starter),
     createdAt: persona.created_at,
     updatedAt: persona.updated_at,
   };
@@ -281,6 +282,7 @@ function pruneOrphanedByEdit(before, after) {
  * Returns all personas for the authenticated user, ordered by updatedAt desc.
  */
 router.get('/', asyncHandler(async (req, res) => {
+  dal.ensureStarterPersona(req.user.userId);
   const personas = dal.getPersonasByUser(req.user.userId);
   res.json(personas.map(formatPersona));
 }));
@@ -510,6 +512,10 @@ router.delete('/:id', asyncHandler(async (req, res) => {
     throw AppError.notFound('Persona');
   }
 
+  if (persona.is_starter) {
+    throw AppError.validation("Soli is Solier's built-in companion and cannot be deleted");
+  }
+
   // Block deleting the only persona, surfacing it as a 400 VALIDATION_ERROR
   const count = dal.countPersonasByUser(req.user.userId);
   if (count <= 1) {
@@ -528,6 +534,25 @@ router.delete('/:id', asyncHandler(async (req, res) => {
   deletePersonaImages(req.params.id);
 
   res.json({ deleted: true });
+}));
+
+/**
+ * POST /api/personas/:id/reset
+ * Reset the built-in starter companion (Soli) back to system defaults while
+ * keeping conversations intact (QoL Pass 3 Option 2).
+ */
+router.post('/:id/reset', asyncHandler(async (req, res) => {
+  const persona = dal.getPersonaById(req.params.id, req.user.userId);
+  if (!persona) {
+    throw AppError.notFound('Persona');
+  }
+  if (!persona.is_starter) {
+    throw AppError.validation('Only the built-in starter persona can be reset to defaults');
+  }
+
+  const updated = dal.resetStarterPersona(req.params.id, req.user.userId);
+  deletePersonaImages(req.params.id);
+  res.json(formatPersona(updated));
 }));
 
 module.exports = router;

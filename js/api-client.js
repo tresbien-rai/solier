@@ -312,6 +312,10 @@ const API = (function () {
       delete(id) {
         return request('DELETE', `/api/personas/${encodeURIComponent(id)}`);
       },
+      /** Reset the built-in starter persona (Soli) back to system defaults. */
+      reset(id) {
+        return request('POST', `/api/personas/${encodeURIComponent(id)}/reset`);
+      },
       /**
        * Create a persona from a parsed `.tessera` bundle. The server validates
        * everything in it — the file came from someone else.
@@ -959,6 +963,21 @@ const API = (function () {
         return request('POST', '/api/location/resolve', {
           body: { latitude, longitude },
         });
+      },
+    },
+
+    // -------------------------------------------------------------------------
+    // ACCOUNT DANGER ZONE (QoL Pass 3)
+    // -------------------------------------------------------------------------
+    account: {
+      clearChats(confirm) {
+        return request('POST', '/api/account/clear-chats', { body: { confirm } });
+      },
+      reset(confirm, { keepApiKeys = true } = {}) {
+        return request('POST', '/api/account/reset', { body: { confirm, keepApiKeys } });
+      },
+      delete(confirm) {
+        return request('DELETE', '/api/account', { body: { confirm } });
       },
     },
   };

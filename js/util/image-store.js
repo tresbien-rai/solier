@@ -243,6 +243,31 @@ export const ImageStore = {
     },
 
     /**
+     * Revoke cached object URLs and clear every entry in IndexedDB
+     * (used during factory reset or account deletion).
+     */
+    async clear() {
+        this.revokeAllURLs();
+        try {
+            await this.init();
+        } catch {
+            return;
+        }
+        if (!this.db) return;
+        return new Promise((resolve) => {
+            try {
+                const transaction = this.db.transaction([this.storeName], 'readwrite');
+                const objectStore = transaction.objectStore(this.storeName);
+                const request = objectStore.clear();
+                request.onsuccess = () => resolve();
+                request.onerror = () => resolve();
+            } catch {
+                resolve();
+            }
+        });
+    },
+
+    /**
      * Convert a Base64 data URL to a Blob
      * @param {string} dataUrl - Base64 data URL (e.g., "data:image/png;base64,...")
      * @returns {Blob}

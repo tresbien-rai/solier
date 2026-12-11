@@ -13,6 +13,7 @@ const express = require('express');
 const { google } = require('googleapis');
 const config = require('../config');
 const dal = require('../db/dal');
+const { DEFAULT_STARTER_PERSONA, seedNewUserDefaults } = require('../db/starterDefaults');
 const { encrypt } = require('../utils/encryption');
 const {
   authenticate,
@@ -53,42 +54,7 @@ const SCOPES = [
   'https://www.googleapis.com/auth/drive.file', // Access to files created/opened by the app
 ];
 
-/**
- * Default starter persona seeded for every brand-new user (DF-01).
- * Soli is Solier's starter companion — minimally configured with a handful of
- * traits from `js/persona-traits.js` so new users see how the 6-section trait
- * editor works, and `mode: 'shared'` so it never pins a hardcoded model.
- */
-const DEFAULT_STARTER_PERSONA = {
-  name: 'Soli',
-  roleLabel: 'Companion',
-  tagline: 'Always a spare chair by the window.',
-  traits: {
-    personality: [{ id: 'calm' }, { id: 'warm' }, { id: 'curious' }],
-    speech: [{ id: 'conversational' }],
-    expertise: [{ id: 'general_helper' }],
-    relationship: [{ id: 'peer' }],
-  },
-  systemPrompt: "Keep answers clear and grounded, say when you're unsure, and match the pace of the conversation.",
-  modelConfig: { mode: 'shared' },
-};
-
-/**
- * Seed a brand-new user with the default persona + settings. Shared by the
- * OAuth callback and the dev-login path so both produce an identical starting
- * state.
- * @param {string} userId
- */
-function seedNewUserDefaults(userId) {
-  dal.createPersona(userId, DEFAULT_STARTER_PERSONA);
-
-  dal.upsertSettings(userId, {
-    avatarSize: 'medium',
-    avatarPosition: 'top-right',
-    showAvatar: true,
-    currentModelConfig: { provider: null, model: null },
-  });
-}
+// Starter companion + new-user defaults live in db/starterDefaults.js (DF-01 / QoL Pass 3).
 
 /**
  * GET /api/auth/google

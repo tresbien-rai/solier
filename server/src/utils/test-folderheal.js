@@ -60,6 +60,13 @@ const fakeDrive = {
       folders.set(id, { name: requestBody.name, parent: requestBody.parents?.[0] || 'root', trashed: false });
       return { data: { id } };
     },
+    async update({ fileId, requestBody }) {
+      const f = folders.get(fileId);
+      if (!f) throw httpError(404);
+      if (requestBody.name !== undefined) f.name = requestBody.name;
+      if (requestBody.trashed !== undefined) f.trashed = Boolean(requestBody.trashed);
+      return { data: { id: fileId, name: f.name, trashed: f.trashed } };
+    },
   },
 };
 
@@ -131,6 +138,15 @@ const realGoogleDrive = google.drive;
       );
       outage = false;
       assert.strictEqual(dal.getProjectById(project.id, userId).drive_folder_id, before);
+    });
+
+    await check('legacy Tessera root folder renames in place to Solier preserving id', async () => {
+      folders.clear();
+      const legacyId = `folder_${++seq}`;
+      folders.set(legacyId, { name: 'Tessera', parent: 'root', trashed: false });
+      const resolvedId = await drive.ensureAppRootFolder(auth);
+      assert.strictEqual(resolvedId, legacyId);
+      assert.strictEqual(folders.get(legacyId).name, 'Solier');
     });
   } finally {
     google.drive = realGoogleDrive;
