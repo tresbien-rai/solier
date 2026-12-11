@@ -8,6 +8,7 @@
  */
 
 import { elements } from './dom.js';
+import { syncGoogleEntryPointThemes } from './chat/sources.js';
 
 // ===== UI Preferences (device-local layout settings) =====
 // Layout prefs (sidebar width, and later chat width / theme / avatar placement)
@@ -127,7 +128,11 @@ export function applyTheme(name) {
     const root = document.documentElement;
     if (theme === 'parchment') root.removeAttribute('data-theme');
     else root.setAttribute('data-theme', theme);
+    const scheme = LIGHT_THEMES.has(theme) ? 'light' : 'dark';
+    root.dataset.colorScheme = scheme;
+    root.style.colorScheme = scheme;
     applyCodeTheme(theme);
+    syncGoogleEntryPointThemes(scheme);
 }
 
 // Swap the highlight.js syntax theme: light tokens for light themes, dark

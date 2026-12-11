@@ -15,6 +15,19 @@
  */
 
 const MAX_GOOGLE_ENTRY_CHARS = 20000;
+const DARK_THEMES = new Set(['espresso', 'nocturne', 'verdant', 'abyssal']);
+
+/**
+ * Determine whether Solier's active theme is light or dark.
+ * @returns {'light'|'dark'}
+ */
+export function getActiveColorScheme() {
+    if (typeof document === 'undefined' || !document.documentElement) return 'light';
+    const explicit = document.documentElement.dataset?.colorScheme;
+    if (explicit === 'dark' || explicit === 'light') return explicit;
+    const theme = document.documentElement.getAttribute('data-theme');
+    return theme && DARK_THEMES.has(theme) ? 'dark' : 'light';
+}
 
 /**
  * Validate an HTTP(S) source URL. Returns normalized href or null.
@@ -86,27 +99,35 @@ export function normalizeWebSources(raw) {
 /**
  * Defense-in-depth wrapper for Google's `searchEntryPoint.renderedContent`.
  * Mounted inside a scriptless sandboxed iframe (no `allow-scripts`, no
- * `allow-same-origin`), and additionally stripped of active tags before
- * building `srcdoc`.
+ * `allow-same-origin`), stripped of active tags before building `srcdoc`,
+ * and synced to Solier's active Light/Dark theme (so OS Dark Mode doesn't
+ * clash inside Light Solier themes, including in Safari).
  * @param {string} rawHtml
+ * @param {'light'|'dark'} [colorScheme='light']
  * @returns {string}
  */
-export function buildGoogleEntryPointSrcdoc(rawHtml) {
+export function buildGoogleEntryPointSrcdoc(rawHtml, colorScheme = 'light') {
+    const scheme = colorScheme === 'dark' ? 'dark' : 'light';
     const cleaned = String(rawHtml || '')
         .replace(/<\s*(script|iframe|object|embed|applet|base|meta)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
         .replace(/<\s*(script|iframe|object|embed|applet|base|meta)\b[^>]*\/?>/gi, '')
         .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
 
+    const themed = cleaned
+        .replace(/@media\s*\(\s*prefers-color-scheme\s*:\s*light\s*\)/gi, scheme === 'light' ? '@media all' : '@media not all')
+        .replace(/@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)/gi, scheme === 'dark' ? '@media all' : '@media not all');
+
     return `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="${scheme}">
 <base target="_blank" rel="noopener noreferrer">
 <style>
-  html, body { margin: 0; padding: 2px 0; background: transparent; overflow-x: auto; overflow-y: hidden; white-space: nowrap; scrollbar-width: thin; font-family: system-ui, -apple-system, sans-serif; }
+  html, body { color-scheme: ${scheme}; margin: 0; padding: 2px 1px; background: transparent; overflow-x: auto; overflow-y: hidden; white-space: nowrap; scrollbar-width: thin; font-family: system-ui, -apple-system, sans-serif; }
 </style>
 </head>
-<body>${cleaned}</body>
+<body>${themed}</body>
 </html>`;
 }
 
@@ -179,17 +200,37 @@ export function buildSourcesDisclosure(rawSources) {
         const entryWrap = document.createElement('div');
         entryWrap.className = 'sources-google-entry-wrap';
 
+        const scheme = getActiveColorScheme();
         const iframe = document.createElement('iframe');
         iframe.className = 'sources-google-entry';
         iframe.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
         iframe.setAttribute('referrerpolicy', 'no-referrer');
         iframe.setAttribute('title', 'Google Search suggestions');
         iframe.setAttribute('loading', 'lazy');
-        iframe.srcdoc = buildGoogleEntryPointSrcdoc(data.searchEntryPointHtml);
+        iframe.dataset.googleEntryHtml = data.searchEntryPointHtml;
+        iframe.dataset.colorScheme = scheme;
+        iframe.style.colorScheme = scheme;
+        iframe.srcdoc = buildGoogleEntryPointSrcdoc(data.searchEntryPointHtml, scheme);
 
         entryWrap.appendChild(iframe);
         wrap.appendChild(entryWrap);
     }
 
     return wrap;
+}
+
+/**
+ * Update already-rendered Google Search suggestion iframes when the user
+ * switches between Light and Dark Solier themes.
+ * @param {'light'|'dark'} [colorScheme]
+ */
+export function syncGoogleEntryPointThemes(colorScheme = getActiveColorScheme()) {
+    if (typeof document === 'undefined') return;
+    const scheme = colorScheme === 'dark' ? 'dark' : 'light';
+    document.querySelectorAll('iframe.sources-google-entry[data-google-entry-html]').forEach((iframe) => {
+        if (iframe.dataset.colorScheme === scheme) return;
+        iframe.dataset.colorScheme = scheme;
+        iframe.style.colorScheme = scheme;
+        iframe.srcdoc = buildGoogleEntryPointSrcdoc(iframe.dataset.googleEntryHtml, scheme);
+    });
 }
