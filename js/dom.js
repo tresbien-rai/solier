@@ -18,6 +18,7 @@ export const elements = {
     closeSidebar: document.getElementById('closeSidebar'),
     railNewChatBtn: document.getElementById('railNewChatBtn'),
     railRecent: document.getElementById('railRecent'),
+    railRecentTitle: document.getElementById('railRecentTitle'),
     railRecentList: document.getElementById('railRecentList'),
 
     // (The sidebar tabs are gone entirely. `chatsTab` and `projectsTab` stayed

@@ -13,13 +13,12 @@ let activeLightbox = null;
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.25;
+const DRAG_THRESHOLD_PX = 4;
 
 export function closeImageLightbox() {
     if (!activeLightbox) return;
-    const { overlay, onKeyDown, onMouseMove, onMouseUp, prevFocus } = activeLightbox;
+    const { overlay, onKeyDown, prevFocus } = activeLightbox;
     document.removeEventListener('keydown', onKeyDown);
-    window.removeEventListener('mousemove', onMouseMove);
-    window.removeEventListener('mouseup', onMouseUp);
     overlay.remove();
     activeLightbox = null;
     if (prevFocus && typeof prevFocus.focus === 'function') {
@@ -75,8 +74,15 @@ export function openImageLightbox(src, opts = {}) {
     let panY = 0;
     let dragging = false;
     let moved = false;
-    let dragStartX = 0;
-    let dragStartY = 0;
+    let pinched = false;
+    let dragPointerId = null;
+    let downX = 0;
+    let downY = 0;
+    let startPanX = 0;
+    let startPanY = 0;
+    let pinchStartDist = 0;
+    let pinchStartScale = 1;
+    const activePointers = new Map();
 
     const applyTransform = () => {
         if (scale <= 1) {
@@ -96,6 +102,12 @@ export function openImageLightbox(src, opts = {}) {
         applyTransform();
     };
 
+    const getPinchDistance = () => {
+        const pts = [...activePointers.values()];
+        if (pts.length < 2) return 0;
+        return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    };
+
     zoomOutBtn.addEventListener('click', () => setZoom(scale - ZOOM_STEP));
     zoomInBtn.addEventListener('click', () => setZoom(scale + ZOOM_STEP));
     zoomResetBtn.addEventListener('click', () => setZoom(1));
@@ -107,41 +119,105 @@ export function openImageLightbox(src, opts = {}) {
         setZoom(scale + delta);
     }, { passive: false });
 
-    img.addEventListener('mousedown', (e) => {
-        if (e.button !== 0) return;
-        moved = false;
-        if (scale > 1) {
+    stage.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size === 2) {
+            dragging = false;
+            dragPointerId = null;
+            pinched = true;
+            pinchStartDist = getPinchDistance();
+            pinchStartScale = scale;
+            applyTransform();
+            return;
+        }
+
+        if (activePointers.size === 1) {
+            moved = false;
+            pinched = false;
+            if (e.target === img || img.contains(e.target)) {
+                dragPointerId = e.pointerId;
+                downX = e.clientX;
+                downY = e.clientY;
+                startPanX = panX;
+                startPanY = panY;
+                if (scale > 1 && typeof img.setPointerCapture === 'function') {
+                    try { img.setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
+                }
+            }
+        }
+    });
+
+    stage.addEventListener('pointermove', (e) => {
+        if (activePointers.has(e.pointerId)) {
+            activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+
+        if (activePointers.size === 2 && pinchStartDist > 0) {
+            const dist = getPinchDistance();
+            if (dist > 0) {
+                setZoom(pinchStartScale * (dist / pinchStartDist));
+            }
+            return;
+        }
+
+        if (e.pointerId !== dragPointerId) return;
+        const dx = e.clientX - downX;
+        const dy = e.clientY - downY;
+        if (scale > 1 && (dragging || Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX)) {
+            moved = true;
             dragging = true;
-            dragStartX = e.clientX - panX;
-            dragStartY = e.clientY - panY;
+            panX = startPanX + dx;
+            panY = startPanY + dy;
             applyTransform();
         }
     });
 
-    const onMouseMove = (e) => {
-        if (!dragging) return;
-        moved = true;
-        panX = e.clientX - dragStartX;
-        panY = e.clientY - dragStartY;
-        applyTransform();
+    const finishPointer = (e) => {
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) {
+            pinchStartDist = 0;
+        }
+        if (e.pointerId === dragPointerId) {
+            dragging = false;
+            dragPointerId = null;
+            applyTransform();
+        }
+        if (pinched && activePointers.size === 1) {
+            // Avoid snapping to a single-finger drag mid-release after a pinch.
+            dragPointerId = null;
+        }
     };
 
-    const onMouseUp = () => {
-        if (!dragging) return;
-        dragging = false;
-        applyTransform();
-    };
+    stage.addEventListener('pointerup', finishPointer);
+    stage.addEventListener('pointercancel', finishPointer);
 
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
+    img.addEventListener('lostpointercapture', (e) => {
+        activePointers.delete(e.pointerId);
+        if (e.pointerId === dragPointerId) {
+            dragging = false;
+            dragPointerId = null;
+            applyTransform();
+        }
+    });
 
     img.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (moved) { moved = false; return; }
+        if (moved || pinched) {
+            moved = false;
+            pinched = false;
+            return;
+        }
         setZoom(scale > 1 ? 1 : 2);
     });
 
     overlay.addEventListener('click', (e) => {
+        if (moved || pinched) {
+            moved = false;
+            pinched = false;
+            return;
+        }
         if (e.target === overlay || e.target === stage) {
             closeImageLightbox();
         }
@@ -166,6 +242,6 @@ export function openImageLightbox(src, opts = {}) {
 
     document.body.appendChild(overlay);
     applyTransform();
-    activeLightbox = { overlay, onKeyDown, onMouseMove, onMouseUp, prevFocus };
+    activeLightbox = { overlay, onKeyDown, prevFocus };
     closeBtn.focus({ preventScroll: true });
 }

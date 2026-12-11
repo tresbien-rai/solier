@@ -55,7 +55,7 @@ export function describeToolStep(step) {
 
     if (tool === 'web_search') {
         category = 'search';
-        activeVerb = 'Searching the web';
+        activeVerb = 'Searching';
         doneVerb = 'Searched';
         target = query ? `"${query}"` : 'the web';
         mono = false;

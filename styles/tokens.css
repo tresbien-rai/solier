@@ -65,6 +65,7 @@
     --list-max-height: 22rem;    /* cap on a collapsible list body before it scrolls inside itself */
 
     /* Corner radii — softer/rounder; text buttons use --radius-full (pills) */
+    --radius-xs: 4px;
     --radius-sm: 6px;
     --radius-md: 10px;
     --radius-lg: 18px;
