@@ -644,20 +644,25 @@ function resolveLocationAwarenessEnabled(userId, conversation) {
 /**
  * Resolve the effective Stage 1 web search transport mode for a provider + tool mix.
  * - Anthropic & OpenAI Responses API mix native web search cleanly with custom tools.
- * - Gemini's `{ google_search: {} }` is mutually exclusive with custom function
- *   declarations, so custom-tools-on chats route through the automatic Gemini
- *   Search Bridge (`gemini_bridge`).
+ * - Current-gen Gemini (3.5+/4.x) also mixes native `{ google_search: {} }` with
+ *   custom tools via `toolConfig.includeServerSideToolInvocations`.
+ * - Legacy Gemini models (< 3.5) cannot mix them, so custom-tools-on chats
+ *   fall back to the automatic Gemini Search Bridge (`gemini_bridge`).
  *
  * @param {string} provider
  * @param {boolean} webSearchEnabled
  * @param {boolean} hasCustomTools
+ * @param {string} [model]
  * @returns {'anthropic_native'|'openai_native'|'gemini_native'|'gemini_bridge'|'none'}
  */
-function resolveWebSearchMode(provider, webSearchEnabled, hasCustomTools) {
+function resolveWebSearchMode(provider, webSearchEnabled, hasCustomTools, model = '') {
   if (!webSearchEnabled) return 'none';
   if (provider === 'anthropic') return 'anthropic_native';
   if (provider === 'openai') return 'openai_native';
-  if (provider === 'google') return hasCustomTools ? 'gemini_bridge' : 'gemini_native';
+  if (provider === 'google') {
+    if (!hasCustomTools) return 'gemini_native';
+    return providers.google?.isCurrentGenerationModel?.(model) ? 'gemini_native' : 'gemini_bridge';
+  }
   return 'none';
 }
 
@@ -1012,7 +1017,9 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
             onToolStart,
             onServerToolEvent: (ev) => {
               streamedServerToolEvents = true;
-              toolEvents.push(ev);
+              const idx = ev?.callId ? toolEvents.findIndex((e) => e.callId === ev.callId) : -1;
+              if (idx !== -1) toolEvents[idx] = { ...toolEvents[idx], ...ev };
+              else toolEvents.push(ev);
               onEvent(ev);
             },
           }, signal)
@@ -1167,7 +1174,7 @@ router.post('/', asyncHandler(async (req, res) => {
   const effectiveMessages = mediaResolved.messages;
   const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings].filter(Boolean).join(' ') || null;
   const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled);
-  const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0);
+  const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0, model);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
 
@@ -1269,7 +1276,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
   const effectiveMessages = mediaResolved.messages;
   const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings].filter(Boolean).join(' ') || null;
   const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled);
-  const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0);
+  const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0, model);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
 
@@ -1484,7 +1491,7 @@ router.post('/preview', asyncHandler(async (req, res) => {
     systemPrompt, messages, expressionNames, provider, model, presetOverride, previewOnly: true,
   });
   const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled);
-  const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0);
+  const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0, model);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
   const anyTools = loopTools.length > 0 || webSearchMode !== 'none';

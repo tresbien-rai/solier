@@ -62,21 +62,115 @@ async function check(label, fn) {
     assert.equal(body.tools, undefined);
   });
 
-  await check('never mixes google_search with functionDeclarations in buildRequestBody', () => {
+  await check('legacy Gemini keeps functionDeclarations separate; current-gen combines google_search + tools', () => {
     const loopTools = resolveLoopTools(TOOL_DEFINITIONS.slice(0, 2), 'gemini_bridge');
     assert.equal(loopTools.length, 3);
     assert.equal(loopTools[2].name, WEB_SEARCH_TOOL_DEFINITION.name);
 
-    const body = gemini.buildRequestBody({
-      model: 'gemini-3.8-flash',
+    const legacyBody = gemini.buildRequestBody({
+      model: 'gemini-2.5-flash',
       messages: [{ role: 'user', content: 'Search and save' }],
       tools: loopTools,
-      webSearch: true, // even if passed, custom tools take precedence so Gemini won't 400
+      webSearch: true, // legacy Gemini rejects mixing google_search + functionDeclarations
     });
-    assert.equal(body.tools.length, 1);
-    assert.ok(Array.isArray(body.tools[0].functionDeclarations));
-    assert.equal(body.tools[0].google_search, undefined);
-    assert.equal(body.tools[0].functionDeclarations[2].name, 'web_search');
+    assert.equal(legacyBody.tools.length, 1);
+    assert.ok(Array.isArray(legacyBody.tools[0].functionDeclarations));
+    assert.equal(legacyBody.tools[0].google_search, undefined);
+    assert.equal(legacyBody.tools[0].functionDeclarations[2].name, 'web_search');
+    assert.equal(legacyBody.toolConfig, undefined);
+
+    const customTools = TOOL_DEFINITIONS.slice(0, 2);
+    const currentBody = gemini.buildRequestBody({
+      model: 'gemini-4-neon',
+      messages: [{ role: 'user', content: 'Search and save' }],
+      tools: customTools,
+      webSearch: true,
+    });
+    assert.equal(currentBody.tools.length, 2);
+    assert.deepEqual(currentBody.tools[0], { google_search: {} });
+    assert.ok(Array.isArray(currentBody.tools[1].functionDeclarations));
+    assert.deepEqual(currentBody.toolConfig, { includeServerSideToolInvocations: true });
+  });
+
+  await check('Gemini 4 combined native google_search + tools streams live GOOGLE_SEARCH_WEB progress cleanly', async () => {
+    const sseBody = [
+      `data: ${JSON.stringify({
+        candidates: [{
+          content: {
+            role: 'model',
+            parts: [{
+              thoughtSignature: 'sig_call',
+              toolCall: { toolType: 'GOOGLE_SEARCH_WEB', args: { queries: ['latest Node.js LTS version'] }, id: 'call_ws_live_1' },
+            }],
+          },
+        }],
+      })}\r\n\r\n`,
+      `data: ${JSON.stringify({
+        candidates: [{
+          content: {
+            role: 'model',
+            parts: [{
+              thoughtSignature: 'sig_resp',
+              toolResponse: { toolType: 'GOOGLE_SEARCH_WEB', id: 'call_ws_live_1' },
+            }],
+          },
+        }],
+      })}\r\n\r\n`,
+      `data: ${JSON.stringify({
+        candidates: [{
+          content: { role: 'model', parts: [{ text: 'Node 26 LTS.' }] },
+          finishReason: 'STOP',
+          groundingMetadata: {
+            webSearchQueries: ['latest Node.js LTS version'],
+            groundingChunks: [{ web: { uri: 'https://nodejs.org/en', title: 'Node.js' } }],
+          },
+        }],
+        usageMetadata: { promptTokenCount: 200, candidatesTokenCount: 30, thoughtsTokenCount: 10 },
+      })}\r\n\r\n`,
+    ].join('');
+
+    const origFetch = global.fetch;
+    global.fetch = async () => {
+      const encoder = new TextEncoder();
+      return {
+        ok: true,
+        status: 200,
+        body: new ReadableStream({
+          start(c) { c.enqueue(encoder.encode(sseBody)); c.close(); },
+        }),
+      };
+    };
+
+    try {
+      const starts = [];
+      const events = [];
+      const out = await runToolLoop({
+        providerModule: gemini,
+        provider: 'google',
+        apiKey: 'fake-key',
+        params: {
+          model: 'gemini-4-neon',
+          messages: [{ role: 'user', content: 'Latest Node LTS?' }],
+          tools: TOOL_DEFINITIONS.slice(0, 1),
+          webSearch: true,
+        },
+        toolContext: { userId: 'u1' },
+        onToolStart: (ev) => starts.push(ev),
+        onEvent: (ev) => events.push(ev),
+        onDelta: () => {},
+      });
+
+      assert.equal(starts.length, 1);
+      assert.equal(starts[0].callId, 'call_ws_live_1');
+      assert.equal(starts[0].query, 'latest Node.js LTS version');
+      assert.equal(out.toolEvents.length, 1);
+      assert.equal(out.toolEvents[0].callId, 'call_ws_live_1');
+      assert.equal(out.toolEvents[0].resultCount, 1);
+      assert.equal(out.sources.sources.length, 1);
+      assert.ok(events.length >= 1);
+    } finally {
+      global.fetch = origFetch;
+    }
   });
 
   console.log('\n2. Native google_search streamRaw + extractWebSources + extractUsage...');

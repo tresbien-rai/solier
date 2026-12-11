@@ -216,11 +216,17 @@ function buildRequestBody(params) {
   }
 
   // Advertise tools (Track A) or native Google Search grounding (WS-03).
-  // Gemini rejects combining `functionDeclarations` and `google_search` in the
-  // same `tools` array; chat.js routes custom-tools-on Gemini chats through the
-  // automatic Search Bridge (`web_search` function declaration, webSearch=false).
+  // Legacy Gemini (< 3.5) rejects combining `functionDeclarations` and
+  // `google_search` in one call, so those keep custom tools only when bridged.
+  // Current-gen Gemini (3.5+/4.x) supports combining them natively via
+  // `toolConfig.includeServerSideToolInvocations: true`.
   if (Array.isArray(tools) && tools.length > 0) {
-    body.tools = formatTools(tools);
+    if (webSearch === true && current) {
+      body.tools = [{ google_search: {} }, ...formatTools(tools)];
+      body.toolConfig = { includeServerSideToolInvocations: true };
+    } else {
+      body.tools = formatTools(tools);
+    }
   } else if (webSearch === true) {
     body.tools = [{ google_search: {} }];
   }
@@ -733,7 +739,7 @@ async function chat(apiKey, params) {
  * @param {AbortSignal} [signal]
  * @returns {Promise<Object>} generateContent response shape
  */
-async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
+async function streamRaw(apiKey, params, { onDelta, onToolStart, onServerToolEvent } = {}, signal) {
   const headers = buildHeaders(apiKey);
   const body = buildRequestBody(params);
   const { model } = params;
@@ -757,9 +763,21 @@ async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
   let finishReason;
   let usageMetadata;
   let groundingMetadata = null;
+  const serverQueries = new Map();
+  let lastSearchCallId = null;
+  const finishedSearchIds = new Set();
 
   /** A part that is ONLY text can be merged with the previous one; anything else cannot. */
   const isPlainText = (p) => p && typeof p.text === 'string' && Object.keys(p).length === 1;
+
+  const extractGoogleSearchQuery = (args) => {
+    if (!args || typeof args !== 'object') return '';
+    if (Array.isArray(args.queries)) {
+      const first = args.queries.find((q) => typeof q === 'string' && q.trim());
+      if (first) return first.trim();
+    }
+    return typeof args.query === 'string' ? args.query.trim() : '';
+  };
 
   const handleEvent = (payload) => {
     if (payload.error) {
@@ -783,6 +801,33 @@ async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
       if (isPlainText(part) && isPlainText(last)) last.text += part.text;
       else parts.push({ ...part });
       if (part.text || part.inlineData || part.inline_data) renderable = true;
+
+      if (part.toolCall?.toolType === 'GOOGLE_SEARCH_WEB') {
+        const callId = part.toolCall.id || `gemini_ws_${serverQueries.size}`;
+        const query = extractGoogleSearchQuery(part.toolCall.args);
+        serverQueries.set(callId, query);
+        lastSearchCallId = callId;
+        if (onToolStart) {
+          onToolStart({
+            callId,
+            tool: 'web_search',
+            ...(query ? { query } : {}),
+          });
+        }
+      } else if (part.toolResponse?.toolType === 'GOOGLE_SEARCH_WEB') {
+        const callId = part.toolResponse.id || lastSearchCallId || `gemini_ws_${serverQueries.size}`;
+        const query = serverQueries.get(callId) || '';
+        lastSearchCallId = callId;
+        finishedSearchIds.add(callId);
+        if (onServerToolEvent) {
+          onServerToolEvent({
+            callId,
+            tool: 'web_search',
+            ...(query ? { query } : {}),
+            ok: true,
+          });
+        }
+      }
     }
 
     // Forwarded verbatim: the client's Gemini branch already walks
@@ -822,6 +867,20 @@ async function streamRaw(apiKey, params, { onDelta } = {}, signal) {
         try { payload = JSON.parse(data); } catch { continue; }
         handleEvent(payload);
       }
+    }
+  }
+
+  if (lastSearchCallId && onServerToolEvent && groundingMetadata) {
+    const resultCount = extractWebSources({ candidates: [{ groundingMetadata }] })?.sources?.length || 0;
+    if (resultCount > 0 || !finishedSearchIds.has(lastSearchCallId)) {
+      const query = serverQueries.get(lastSearchCallId) || '';
+      onServerToolEvent({
+        callId: lastSearchCallId,
+        tool: 'web_search',
+        ...(query ? { query } : {}),
+        ok: true,
+        ...(resultCount > 0 ? { resultCount } : {}),
+      });
     }
   }
 
