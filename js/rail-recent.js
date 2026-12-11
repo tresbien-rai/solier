@@ -1,14 +1,11 @@
 /**
- * Recent chats list inside the section rail (UIP-03).
+ * Recent & Pinned chats list inside the section rail (UIP-03 / QoL Pass 2).
  *
- * Shows the 8 most recently active conversations from every home (Unfiled,
- * Workspaces, Projects) and always keeps the currently open conversation in
- * the list even if older than the top 8. Supports two layouts chosen via
- * Settings -> Appearance (`UiPrefs.recentStyle`):
- *   - 'grouped' (default): grouped under Workspace headers (with direct chats
- *     first, then `› Project name` subheaders) and an `Unfiled` header.
- *   - 'flat': strict chronological rows with a muted home sub-line.
- * Hidden altogether when zero conversations exist (D9).
+ * Shows any pinned chats first under a `Pinned` header, followed by the 8 most
+ * recently active unpinned conversations across every home (Unfiled, Workspaces,
+ * Projects) while keeping the active conversation visible if older than top 8.
+ * Each row offers both a hover/focus `⋯` menu button and right-click context
+ * menu (Pin / Unpin, Rename, Clear messages, Delete).
  */
 
 import { state } from './state.js';
@@ -17,12 +14,13 @@ import { UiPrefs } from './ui-prefs.js';
 import { closeSidebar } from './sidebar.js';
 import { personaAvatarHTML } from './persona-helpers.js';
 import { escapeHtml } from './util/format.js';
-import { switchConversation, conversationActivityAt } from './views/chats.js';
+import { switchConversation, conversationActivityAt, showConversationMenu } from './views/chats.js';
 
 const RECENT_LIMIT = 8;
 
 const GROUP_FOLDER_SVG = '<svg class="rail-recent-group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V6.15C4 5.84 4.07 5.53 4.21 5.25L5.05 3.6H11.2L12.4 6H21C21.5523 6 22 6.44772 22 7V9V18C22 19.1046 21.1046 20 20 20H18"></path><path d="M17.2362 9H2.30925C1.64988 9 1.17099 9.62698 1.34449 10.2631L3.59806 18.5262C3.83537 19.3964 4.62569 20 5.52759 20H19.6908C20.3501 20 20.829 19.373 20.6555 18.7369L18.201 9.73688C18.0823 9.30182 17.6872 9 17.2362 9Z"></path></svg>';
 const GROUP_CHATS_SVG = '<svg class="rail-recent-group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 14a2 2 0 0 1-2 2H8l-4 3.5V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"></path></svg>';
+const PIN_SVG = '<svg class="rail-recent-group-icon rail-pin-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>';
 
 function resolveContainer(convo) {
     const project = convo.projectId ? state.projects[convo.projectId] : null;
@@ -46,11 +44,17 @@ function compareByActivityDesc(a, b) {
     return (b.createdAt || 0) - (a.createdAt || 0);
 }
 
+function comparePinnedDesc(a, b) {
+    const pinDiff = (b.pinnedAt || 0) - (a.pinnedAt || 0);
+    if (pinDiff !== 0) return pinDiff;
+    return compareByActivityDesc(a, b);
+}
+
 function escapeAttr(str) {
     return escapeHtml(str).replace(/"/g, '&quot;');
 }
 
-function recentRowHTML(convo) {
+function recentRowHTML(convo, { inPinnedGroup = false } = {}) {
     const title = convo.title || 'New Chat';
     const home = conversationHomeLabel(convo);
     const open = convo.id === state.activeConversationId;
@@ -58,33 +62,57 @@ function recentRowHTML(convo) {
     const viewingThis = open && v.type === 'chat' && v.id === convo.id;
     const ariaCurrent = open ? ` aria-current="${viewingThis ? 'page' : 'true'}"` : '';
     const persona = state.personas[convo.personaId];
+    const pinnedClass = convo.pinnedAt ? ' is-pinned' : '';
+    const flatPinClass = inPinnedGroup ? ' in-pinned-group' : '';
     return `
-        <button
-            class="rail-chat-row${open ? ' open' : ''}"
-            type="button"
-            data-conversation-id="${escapeAttr(convo.id)}"${ariaCurrent}
-            title="${escapeAttr(`${title} · ${home}`)}">
-            <span class="rail-chat-ava" aria-hidden="true">${personaAvatarHTML(persona)}</span>
-            <span class="rail-chat-body">
-                <span class="rail-chat-title">${escapeHtml(title)}</span>
-                <span class="rail-chat-ctx">${escapeHtml(home)}</span>
-            </span>
-        </button>`;
+        <div class="rail-chat-row${open ? ' open' : ''}${pinnedClass}${flatPinClass}" data-conversation-id="${escapeAttr(convo.id)}">
+            <button
+                class="rail-chat-main"
+                type="button"
+                data-conversation-id="${escapeAttr(convo.id)}"${ariaCurrent}
+                title="${escapeAttr(`${title} · ${home}`)}">
+                <span class="rail-chat-ava" aria-hidden="true">${personaAvatarHTML(persona)}</span>
+                <span class="rail-chat-body">
+                    <span class="rail-chat-title">${escapeHtml(title)}</span>
+                    <span class="rail-chat-ctx">${escapeHtml(home)}</span>
+                </span>
+            </button>
+            <button
+                class="rail-chat-menu-btn"
+                type="button"
+                data-rail-chat-menu="${escapeAttr(convo.id)}"
+                title="Chat options"
+                aria-label="Chat options">⋯</button>
+        </div>`;
 }
 
 function wireListClick(listEl) {
     if (listEl.dataset.railRecentWired) return;
     listEl.dataset.railRecentWired = '1';
     listEl.addEventListener('click', (e) => {
+        const menuBtn = e.target.closest('.rail-chat-menu-btn[data-rail-chat-menu]');
+        if (menuBtn) {
+            e.stopPropagation();
+            showConversationMenu(menuBtn, menuBtn.dataset.railChatMenu);
+            return;
+        }
+        const mainBtn = e.target.closest('.rail-chat-main[data-conversation-id]');
+        if (!mainBtn) return;
+        closeSidebar();
+        switchConversation(mainBtn.dataset.conversationId);
+    });
+    listEl.addEventListener('contextmenu', (e) => {
         const row = e.target.closest('.rail-chat-row[data-conversation-id]');
         if (!row) return;
-        closeSidebar();
-        switchConversation(row.dataset.conversationId);
+        e.preventDefault();
+        showConversationMenu(row, row.dataset.conversationId, {
+            point: { x: e.clientX, y: e.clientY },
+        });
     });
 }
 
 /**
- * Render the rail's Recent chats block from current state.
+ * Render the rail's Pinned + Recent chats block from current state.
  */
 export function renderRailRecent() {
     const wrap = elements.railRecent;
@@ -101,24 +129,33 @@ export function renderRailRecent() {
     }
 
     wrap.hidden = false;
-    const sorted = all.slice().sort(compareByActivityDesc);
-    let pool = sorted.slice(0, RECENT_LIMIT);
+    const pinned = all.filter(c => c.pinnedAt).sort(comparePinnedDesc);
+    const unpinned = all.filter(c => !c.pinnedAt).sort(compareByActivityDesc);
 
-    // Always keep the currently open conversation visible in Recent, even when
-    // it falls outside the 8 most recently active chats.
+    let pool = unpinned.slice(0, RECENT_LIMIT);
+
+    // Always keep the currently open conversation visible in Recent if unpinned
+    // and older than the 8 most recently active unpinned chats.
     const activeConvo = state.activeConversationId ? state.conversations[state.activeConversationId] : null;
-    if (activeConvo && !pool.some(c => c.id === activeConvo.id)) {
-        pool = [...sorted.slice(0, RECENT_LIMIT - 1), activeConvo];
+    if (activeConvo && !activeConvo.pinnedAt && !pool.some(c => c.id === activeConvo.id)) {
+        pool = [...unpinned.slice(0, RECENT_LIMIT - 1), activeConvo];
+    }
+
+    let html = '';
+    if (pinned.length > 0) {
+        html += `<div class="rail-recent-group-head rail-recent-pinned-head">${PIN_SVG}<span>Pinned</span></div>`;
+        html += pinned.map(c => recentRowHTML(c, { inPinnedGroup: true })).join('');
     }
 
     const style = UiPrefs.get('recentStyle') === 'flat' ? 'flat' : 'grouped';
     if (style === 'flat') {
-        list.innerHTML = pool.map(recentRowHTML).join('');
+        html += pool.map(c => recentRowHTML(c)).join('');
+        list.innerHTML = html;
         return;
     }
 
-    // Group by Workspace (direct chats first, then each Project as a subheader)
-    // plus an Unfiled group for chats without a workspace.
+    // Group unpinned recent chats by Workspace (direct chats first, then each
+    // Project as a subheader) plus an Unfiled group for chats without a workspace.
     const groups = new Map();
     for (const convo of pool) {
         const { workspace, project } = resolveContainer(convo);
@@ -154,17 +191,16 @@ export function renderRailRecent() {
     }
 
     const orderedGroups = [...groups.values()].sort((a, b) => b.latest - a.latest);
-    let html = '';
     for (const g of orderedGroups) {
         const icon = g.unfiled ? GROUP_CHATS_SVG : GROUP_FOLDER_SVG;
         html += `<div class="rail-recent-group-head">${icon}<span>${escapeHtml(g.name)}</span></div>`;
         if (g.direct.length > 0) {
-            html += g.direct.slice().sort(compareByActivityDesc).map(recentRowHTML).join('');
+            html += g.direct.slice().sort(compareByActivityDesc).map(c => recentRowHTML(c)).join('');
         }
         const orderedProjects = [...g.projects.values()].sort((a, b) => b.latest - a.latest);
         for (const p of orderedProjects) {
             html += `<div class="rail-recent-project-sub">› ${escapeHtml(p.name)}</div>`;
-            html += p.items.slice().sort(compareByActivityDesc).map(recentRowHTML).join('');
+            html += p.items.slice().sort(compareByActivityDesc).map(c => recentRowHTML(c)).join('');
         }
     }
     list.innerHTML = html;

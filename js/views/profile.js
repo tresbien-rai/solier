@@ -29,6 +29,7 @@ import { API } from '../api-client.js';
 import { showToast } from '../components/toast.js';
 import { confirmDialog } from '../components/dialogs.js';
 import { displayError } from '../components/errors.js';
+import { trackSave } from '../components/save-indicator.js';
 import { escapeHtml } from '../util/format.js';
 import { setupTextareaResizers } from '../components/textarea-resize.js';
 import { mobileMenuButtonHTML } from '../shell.js';
@@ -269,7 +270,7 @@ async function save() {
     saving = true;
     syncStatus();
     try {
-        const saved = await API.profile.update({
+        const saved = await trackSave(API.profile.update({
             preferredName: state.profile.preferredName || '',
             details: state.profile.details || {},
             sections: (state.profile.sections || []).map((s) => ({
@@ -278,7 +279,7 @@ async function save() {
                 body: s.body || '',
                 enabled: s.enabled !== false,
             })),
-        });
+        }));
         // Keep the server's view of ids/updatedAt without disturbing what the
         // user is typing: only the bookkeeping fields are copied back.
         state.profile.updatedAt = saved.updatedAt;

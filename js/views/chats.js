@@ -28,7 +28,8 @@ import { personaAvatarHTML, applyPersonaModelSettings } from '../persona-helpers
 import { escapeHtml, formatTimeAgo } from '../util/format.js';
 import { displayError } from '../components/errors.js';
 import { confirmDialog, promptName } from '../components/dialogs.js';
-import { positionPopover, attachPopoverOutsideClose } from '../components/menus.js';
+import { positionPopover, positionPopoverAtPoint, attachPopoverOutsideClose } from '../components/menus.js';
+import { trackSave } from '../components/save-indicator.js';
 import { updateStatusBar } from '../status-bar.js';
 import { loadUsage } from './usage-panel.js';
 
@@ -61,6 +62,7 @@ export async function createConversation(title = 'New Chat', container = null) {
         imageGenEnabled: created.imageGenEnabled ?? null,
         scratchpadEnabled: created.scratchpadEnabled ?? null,
         presetId: created.presetId ?? null,
+        pinnedAt: created.pinnedAt || null,
         createdAt: created.createdAt,
         updatedAt: created.updatedAt,
         lastMessageAt: null,   // nothing said in it yet
@@ -284,11 +286,14 @@ export function conversationRowHTML(convo, showPersonaAvatar, { indented = false
     const avatar = showPersonaAvatar
         ? `<div class="conversation-persona-avatar" aria-hidden="true">${personaAvatarHTML(persona)}</div>`
         : '';
+    const pinHtml = convo.pinnedAt
+        ? '<span class="chat-pin-indicator" title="Pinned to sidebar" aria-label="Pinned"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg></span>'
+        : '';
     return `
         <div class="conversation-item${active}${indentCls}" data-conversation-id="${escapeAttr(convo.id)}">
             ${avatar}
             <div class="conversation-info" data-conversation-id="${escapeAttr(convo.id)}" role="button" tabindex="0">
-                <span class="conversation-title">${escapeHtml(convo.title || 'New Chat')}</span>
+                <span class="conversation-title">${pinHtml}${escapeHtml(convo.title || 'New Chat')}</span>
                 <span class="conversation-time">${escapeHtml(metaText)}</span>
             </div>
             <button type="button" class="conversation-menu-btn" data-conversation-id="${escapeAttr(convo.id)}" title="Options" aria-label="Chat options">⋯</button>
@@ -617,18 +622,59 @@ export async function switchConversation(conversationId) {
 }
 
 /**
- * Show context menu for a conversation
- * @param {HTMLElement} anchorEl - The button that was clicked
+ * Toggle a conversation's sidebar pin state (QoL Pass 2).
+ * Optimistically updates local state + repaints rail/list immediately, rolling
+ * back on server failure.
  * @param {string} conversationId
  */
-export function showConversationMenu(anchorEl, conversationId) {
+export async function togglePinConversation(conversationId) {
+    const convo = state.conversations[conversationId];
+    if (!convo) return;
+    const prevPinnedAt = convo.pinnedAt || null;
+    const nextPinned = !prevPinnedAt;
+    convo.pinnedAt = nextPinned ? Date.now() : null;
+    renderRail();
+    renderConversationList();
+
+    try {
+        const updated = await trackSave(
+            API.conversations.update(conversationId, { pinned: nextPinned }),
+            { savedLabel: nextPinned ? 'Pinned to sidebar' : 'Unpinned' }
+        );
+        if (state.conversations[conversationId]) {
+            state.conversations[conversationId].pinnedAt = updated.pinnedAt ?? (nextPinned ? convo.pinnedAt : null);
+        }
+        renderRail();
+        renderConversationList();
+    } catch (err) {
+        if (state.conversations[conversationId]) {
+            state.conversations[conversationId].pinnedAt = prevPinnedAt;
+        }
+        renderRail();
+        renderConversationList();
+        console.error('Failed to update pin state:', err);
+        displayError(err, { action: 'update pin state' });
+    }
+}
+
+/**
+ * Show context menu for a conversation (from a `⋯` button or right-click).
+ * @param {HTMLElement} anchorEl - Trigger element (or row when `opts.point` is given)
+ * @param {string} conversationId
+ * @param {{ point?: { x: number, y: number } }} [opts]
+ */
+export function showConversationMenu(anchorEl, conversationId, opts = {}) {
     // Remove any existing menu
     const existingMenu = document.querySelector('.context-menu');
     if (existingMenu) existingMenu.remove();
 
+    const convo = state.conversations[conversationId];
+    const isPinned = Boolean(convo?.pinnedAt);
+
     const menu = document.createElement('div');
     menu.className = 'context-menu';
     menu.innerHTML = `
+        <button class="context-menu-item" data-action="pin">${isPinned ? 'Unpin' : 'Pin to sidebar'}</button>
         <button class="context-menu-item" data-action="rename">Rename</button>
         <button class="context-menu-item" data-action="clear">Clear messages</button>
         <button class="context-menu-item danger" data-action="delete">Delete</button>
@@ -639,7 +685,11 @@ export function showConversationMenu(anchorEl, conversationId) {
     // near the bottom of the viewport put "Delete" past the edge — and
     // `.context-menu` clips its overflow, so the item was invisible rather than
     // merely off-screen. The helper flips, clamps and (failing both) scrolls.
-    positionPopover(menu, anchorEl, 'right');
+    if (opts.point) {
+        positionPopoverAtPoint(menu, opts.point.x, opts.point.y);
+    } else {
+        positionPopover(menu, anchorEl, 'right');
+    }
 
     // Handle menu item clicks
     menu.querySelectorAll('.context-menu-item').forEach(item => {
@@ -647,7 +697,9 @@ export function showConversationMenu(anchorEl, conversationId) {
             const action = item.dataset.action;
             menu.remove();
 
-            if (action === 'rename') {
+            if (action === 'pin') {
+                togglePinConversation(conversationId);
+            } else if (action === 'rename') {
                 renameConversationPrompt(conversationId);
             } else if (action === 'clear') {
                 clearConversationPrompt(conversationId);
@@ -657,9 +709,9 @@ export function showConversationMenu(anchorEl, conversationId) {
         });
     });
 
-    // Excludes the anchor, so clicking ⋯ again closes the menu instead of
-    // closing and immediately reopening it.
-    attachPopoverOutsideClose(menu, anchorEl);
+    // Excludes the anchor when anchored to a ⋯ button, so clicking ⋯ again
+    // closes the menu instead of closing and immediately reopening it.
+    attachPopoverOutsideClose(menu, opts.point ? null : anchorEl);
 }
 
 /**

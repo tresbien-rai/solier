@@ -112,6 +112,7 @@ function formatConversation(conversation) {
     // Prompt preset override (AP-04): null = inherit persona → account default,
     // an id = that preset, PRESET_NONE = the built-in layer, explicitly.
     presetId: conversation.preset_id || null,
+    pinnedAt: conversation.pinned_at || null,
     createdAt: conversation.created_at,
     updatedAt: conversation.updated_at,
   };
@@ -291,7 +292,7 @@ router.post('/', asyncHandler(async (req, res) => {
  * derived from the project; clearing both unfiles the chat).
  */
 router.put('/:id', asyncHandler(async (req, res) => {
-  const { title, personaId, projectId, workspaceId, toolsEnabled, scratchpadEnabled, webSearchEnabled, imageGenEnabled, presetId } = req.body;
+  const { title, personaId, projectId, workspaceId, toolsEnabled, scratchpadEnabled, webSearchEnabled, imageGenEnabled, presetId, pinned } = req.body;
   const updateData = {};
 
   // Prompt preset override (AP-04): an owned preset id, PRESET_NONE for the
@@ -341,6 +342,14 @@ router.put('/:id', asyncHandler(async (req, res) => {
       throw AppError.validation('imageGenEnabled must be true, false, or null');
     }
     updateData.imageGenEnabled = imageGenEnabled;
+  }
+
+  // Sidebar pin toggle (QoL Pass 2): boolean stamps or clears pinned_at.
+  if (pinned !== undefined) {
+    if (typeof pinned !== 'boolean') {
+      throw AppError.validation('pinned must be a boolean');
+    }
+    updateData.pinned = pinned;
   }
 
   // Validate and collect fields to update

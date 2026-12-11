@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS conversations (
     web_search_enabled INTEGER,     -- Web search override (WS-01): NULL = inherit persona default (off), 1 = on, 0 = off (migration 021)
     image_gen_enabled INTEGER,      -- Image generation override (MM-05): NULL = inherit persona default (off), 1 = on, 0 = off (migration 023)
     preset_id       TEXT,           -- Prompt preset override (AP-01): NULL = inherit persona default, then the user default, then built-in (migration 011)
+    pinned_at       INTEGER DEFAULT NULL, -- Sidebar pin timestamp (QoL Pass 2, migration 025); NULL = unpinned
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
 );

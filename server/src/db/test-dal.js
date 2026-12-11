@@ -164,6 +164,17 @@ try {
   console.log(`   ✓ Found ${conversations.length} conversation(s)`);
   console.log(`   ✓ First conversation has ${conversations[0].message_count} messages`);
 
+  // Test pinning & unpinning (QoL Pass 2)
+  const pinnedConv = dal.updateConversation(conversation.id, user.id, { pinned: true });
+  if (typeof pinnedConv.pinned_at !== 'number' || pinnedConv.pinned_at <= 0) {
+    throw new Error(`Expected positive pinned_at timestamp, got ${pinnedConv.pinned_at}`);
+  }
+  const unpinnedConv = dal.updateConversation(conversation.id, user.id, { pinned: false });
+  if (unpinnedConv.pinned_at !== null) {
+    throw new Error(`Expected null pinned_at after unpin, got ${unpinnedConv.pinned_at}`);
+  }
+  console.log('   ✓ Conversation pin/unpin round-trip verified');
+
   // Test delete cascade
   console.log('\n10. Testing delete operations...');
   const deleted = dal.deleteConversation(conversation.id, user.id);

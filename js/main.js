@@ -580,6 +580,7 @@ function hydrateConversations(conversations) {
             // Scratchpad per-chat override (SP-03a): null = inherit persona base
             // + auto-arm, true/false = forced. Drives the panel's Active toggle.
             scratchpadEnabled: c.scratchpadEnabled ?? null,
+            pinnedAt: c.pinnedAt || null,
             createdAt: c.createdAt,
             updatedAt: c.updatedAt,
             // When something was last SAID in this chat (server-derived from
@@ -1720,7 +1721,7 @@ function setupEventListeners() {
 
     // Close any open context menus when clicking elsewhere
     document.addEventListener('click', (e) => {
-        if (!e.target.closest('.context-menu') && !e.target.closest('.conversation-menu-btn') && !e.target.closest('.persona-tile-menu') && !e.target.closest('.project-menu-btn')) {
+        if (!e.target.closest('.context-menu') && !e.target.closest('.conversation-menu-btn') && !e.target.closest('.rail-chat-menu-btn') && !e.target.closest('.persona-tile-menu') && !e.target.closest('.project-menu-btn')) {
             const existingMenu = document.querySelector('.context-menu');
             if (existingMenu) existingMenu.remove();
         }

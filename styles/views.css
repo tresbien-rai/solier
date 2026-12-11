@@ -668,6 +668,14 @@ button.role-badge:is(:interest-source, .interest-source) {
     text-overflow: ellipsis;
 }
 
+.chat-pin-indicator {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    margin-right: 4px;
+    color: var(--accent);
+}
+
 .conversation-time,
 .project-meta {
     font-size: var(--text-xs);

@@ -525,6 +525,14 @@ function updateConversation(conversationId, userId, data) {
     updates.push('preset_id = ?');
     values.push(data.presetId || null);
   }
+  if (data.pinned !== undefined) {
+    // Sidebar pin state (QoL Pass 2): boolean true stamps timestamp, false clears.
+    updates.push('pinned_at = ?');
+    values.push(data.pinned ? timestamp : null);
+  } else if (data.pinnedAt !== undefined) {
+    updates.push('pinned_at = ?');
+    values.push(data.pinnedAt === null ? null : Number(data.pinnedAt));
+  }
 
   if (updates.length === 0) {
     return getConversationById(conversationId, userId);
