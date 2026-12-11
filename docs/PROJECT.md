@@ -124,6 +124,7 @@ How we work (branches, verification, merging, wrap-up) lives in
 > `MM-03` (`#289`, native visual PDFs across Anthropic/Gemini/OpenAI with bounded cache + `pdf-parse` fallback, subsuming `CF-02b`, plus inline PDF/image/video/audio File Panel preview),
 > `MM-04` (`#290`, Gemini native YouTube URL chip & Gemini Files API staging for >4 MB Drive video/audio clips), and
 > `MM-05` (`#291`, migration `023_image_generation`, Dedicated Image Model role, cross-provider `imageGen` dispatcher for Imagen/Gemini Image/GPT Image, `generate_image` tool with optional `reference_image` Drive editing, 2/turn spend guardrail, Drive save, and native vision-QC tool results across Anthropic/Gemini/OpenAI, plus direct Gemini multimodal image persistence to Drive). Live localhost checks owed (§8); `MM-06` Audio/TTS parked for dedicated design.
+> 2026-12-10 (late evening): shipped post-Multimodal polish and QoL passes (`#292`–`#297`): streaming `finishedIn` TDZ hotfix (`#293`), `MM-Pass1` (`#294` + `#295` hotfix: catalog capability pills, New Chat usage reset + 0-state breakdown, composer-width attachment tray & auto-attached YouTube link chips, snug chat image framing, upload progress pill, click/wheel lightbox zoom & pan, migration `024_active_media_turns`, `<session_state>` media listing + visual `read_file`), `QoL-Pass2` (`#296`: migration `025_pinned_conversations`, sidebar Recent Chats `⋯`/right-click pin/rename/delete menu, Pinned rail section, quiet top-right save/sync indicator), and `QoL-Pass3` (`#297`: migration `026_starter_persona_flag`, Soli Option 2 always-present starter + `Reset to defaults`, seamless in-place Google Drive `Tessera` → `Solier` folder rename, Settings → Account Danger Zone). Live localhost checks updated in §8.
 
 ---
 
@@ -377,7 +378,8 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Persona traits (ready-made, combinable, customisable) | ✅ (PT-06/07 later) | PT-01…05, #222–#226, #251 | `PERSONA_TRAITS_DESIGN.md`, `PERSONA_TRAITS_LIBRARY.md` |
 | Persona Profile section (optional appearance/age/gender/language) | ✅ | migration 018, #252 | — |
 | Web search (Stage 1 native Anthropic/OpenAI/Gemini + Gemini Search Bridge; Stage 2 external key planned) | 🟡 (Stage 1 shipped, live checks owed; Stage 2 📐) | WS-01…04 (#276–#280); WS-05…06 later | `WEB_SEARCH_DESIGN.md` |
-| Multimodal capabilities (capabilities + Drive chat media, native PDFs, video/YT, image gen + vision QC; Audio/TTS later) | 🟡 (MM-01…05 shipped, live checks owed; MM-06 Audio/TTS 📐) | MM-01…05 (#286–#291); MM-06 Audio/TTS later | `MULTIMODAL_DESIGN.md` |
+| Multimodal capabilities (capabilities + Drive chat media, native PDFs, video/YT, image gen + vision QC, Pass 1 UX & `activeMediaTurns`; Audio/TTS later) | 🟡 (MM-01…05 + Pass 1 shipped, live checks owed; MM-06 Audio/TTS 📐) | MM-01…05 (#286–#295) + Pass 1; MM-06 Audio/TTS later | `MULTIMODAL_DESIGN.md` |
+| Post-Multimodal QoL (chat pinning & Recent menu, quiet save/sync pill, Soli Option 2 starter protection, Drive `Tessera` → `Solier` rename, Account Danger Zone) | 🟡 (Pass 2–3 shipped, live checks owed) | QoL-Pass2/Pass3 (#296–#297) | — |
 | Solier Studio (dedicated image/video/creative workspace alongside study) | ⏸ horizon | ST-* | (in `MULTIMODAL_DESIGN.md` D6) |
 | Persona-powered sub-agents (opt-in helpers, parallel consults, `@mention`) | 📐 | SA-01…05 | `SUBAGENTS_DESIGN.md` |
 | OpenAI provider (Responses API, full parity + model controls) | ✅ live-verified | OA-01…04, #261–#265 | `OPENAI_PROVIDER_DESIGN.md` |
@@ -391,13 +393,14 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 ## 7. Current focus and next targets
 
 **Next up (unless the user redirects):**
-1. **Multimodal capabilities (`MM-01`…`MM-05` shipped `#287`–`#291`; live localhost checks owed)** (`docs/design/MULTIMODAL_DESIGN.md`):
-   All five slices are built and merged to `main`, ready for live localhost verification with the test Google account & real API keys (checklist in §8):
-   - `MM-01` (`#287`): Model capability metadata, pure image model discovery (`imagen-*`, `gpt-image-*`, `dall-e-*`) & composer guards.
-   - `MM-02` (`#288`): Cross-device **Drive-backed chat media** (multipart upload, server-side resolution, `?inline=1` caching, lightbox).
+1. **Multimodal capabilities (`MM-01`…`MM-05` + Pass 1–3 QoL shipped `#287`–`#297`; live localhost checks owed)** (`docs/design/MULTIMODAL_DESIGN.md`):
+   Core multimodal slices (`#287`–`#291`), Pass 1 composer/media UX (`#293`–`#295`), QoL Pass 2 (`#296` pinning & save indicator), and QoL Pass 3 (`#297` Soli Option 2, Drive `Tessera` → `Solier` rename, Danger Zone) are merged to `main` and ready for live verification + follow-up polish (checklist in §8):
+   - `MM-01` (`#287`, `#294`): Model capability metadata + catalog pills, pure image model discovery (`imagen-*`, `gpt-image-*`, `dall-e-*`) & composer guards.
+   - `MM-02` (`#288`, `#294`): Cross-device **Drive-backed chat media** (multipart upload, server-side resolution, `?inline=1` caching, snug framing, upload progress pill, click/wheel zoom lightbox, `activeMediaTurns` window & visual `read_file`).
    - `MM-03` (`#289`): Native **PDFs** across Anthropic, Gemini & OpenAI (`CF-02b` subsumed) + File Panel inline media/PDF preview.
-   - `MM-04` (`#290`): **Video & YouTube input** on Gemini (`fileUri` YouTube chip + Gemini Files API staging for >4 MB Drive clips).
-   - `MM-05` (`#291`): **Image generation** via Dedicated Image Model + `generate_image` tool (optional `reference_image`, Drive save, vision QC across Anthropic/Gemini/OpenAI, 2/turn cap, `<tool_trail>`) + direct native Gemini multimodal image Drive persistence.
+   - `MM-04` (`#290`, `#295`): **Video & YouTube input** on Gemini (`fileUri` auto-attached YouTube chip in composer-width tray + Gemini Files API staging for >4 MB Drive clips).
+   - `MM-05` (`#291`, `#293`): **Image generation** via Dedicated Image Model + `generate_image` tool (optional `reference_image`, Drive save, vision QC across Anthropic/Gemini/OpenAI, 2/turn cap, `<tool_trail>`) + direct native Gemini multimodal image Drive persistence.
+   - `QoL-Pass2/Pass3` (`#296`–`#297`): Sidebar Recent Chats `⋯` + right-click Pin/Rename/Delete menu, Pinned rail section, quiet top-right save/sync indicator, Soli Option 2 always-present starter + `Reset to defaults`, in-place `Tessera` → `Solier` Drive folder rename, and Settings → Account Danger Zone.
    - `MM-06` *(parked for its own planning pass)*: **Audio input & on-demand TTS**.
 2. **UP-05 / UP-06 — persona notes.** A per-persona store distilled from that
    persona's own conversations, written *between* conversations by the aux
@@ -412,7 +415,9 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
    Stage 1 (`WS-01`…`WS-04`, provider-native Anthropic + OpenAI + Gemini/Search Bridge,
    C1 composer pill, S2 collapsible sources strip, `<tool_trail>`, and Usage search counts)
    is shipped alongside `UIP-10`. Stage 2 adds an optional external search key (Brave/Tavily)
-   + `fetch_url` for users who prefer it or for providers/local LLMs without native search.
+   + `fetch_url` for users who prefer it or for providers/local LLMs without native search,
+   and can extend the `MM-Pass1` auto-attached YouTube link chip pattern to general
+   pasted hyperlinks so URLs render as compact attachment chips backed by `fetch_url`.
 
 **Later:**
 5. **Solier Studio (`ST-*`)** *(horizon)* — a dedicated creative Studio view alongside
@@ -483,12 +488,16 @@ server log and against Drive, not just from the model's reply:
   4. Multi-turn follow-up verifying `<tool_trail>` prevents redundant re-searches.
 - [ ] **Time Awareness Stage 1 real-key live check** (`TL-01` + `TL-02`, #281–#282): enable `Time awareness` on a persona, send a multi-turn conversation (checking View Request / Prompt Preview for `## Time Awareness`, `<current_time>`, and immutable `[Day YYYY-MM-DD HH:MM TZ]` user-turn prefixes), confirm the persona uses time naturally without echoing timestamps, and confirm a non-time-aware persona receives zero timestamps or `<current_time>`.
 - [ ] **Location Awareness Stage 2 real-key & real-browser GPS check** (`TL-03`, #283–#284): enable `Location awareness` on a persona, test both `Use device location` (real browser geolocation → offline `/api/location/resolve`) and manual city override via the top-bar `📍` popover, confirm `<current_location>` appears in View Request / live replies (and pairs cleanly with Web Search for local queries), and confirm pausing or switching to a non-location-aware persona hides the pin and sends zero location context.
-- [ ] **Multimodal Capabilities (`MM-01`…`MM-05`, #287–#291) real Drive + real API-key live checks** (test account on localhost `port 3457`):
-  1. **`MM-01` Models & guards:** Fetch Google & OpenAI models in Add Model modal; confirm `imagen-*` / `gpt-image-*` show `Image only`, appear in Models catalog with `Use as image model`, and are excluded from the chat switcher / Aux / fixed-persona pickers; confirm attaching a video on Claude/OpenAI shows the clear unsupported-media guard.
-  2. **`MM-02` Cross-device Drive chat media:** Upload an image in chat, confirm it lands in `Tessera/Chats/<conversationId>/` on Google Drive, reloads intact across a fresh browser/incognito session, opens in the click-to-zoom lightbox, and stays visible to the model on a follow-up turn.
+- [ ] **Multimodal Capabilities (`MM-01`…`MM-05` + `MM-Pass1`, #287–#295) real Drive + real API-key live checks** (test account on localhost `port 3457`; initial image attach, 2 YouTube audio/visual tests, and initial image gen ran before `#293`–`#297`, remaining + regression checks below):
+  1. **`MM-01` Models & catalog badges:** Fetch Google & OpenAI models in Add Model modal; confirm `imagen-*` / `gpt-image-*` show `Image only` badge, capability tags render below model IDs in the Models catalog with `Use as image model`, and pure-image models stay excluded from the chat switcher / Aux / fixed-persona pickers while `gemini-*-image*` remains selectable; confirm attaching a video on Claude/OpenAI shows the unsupported-media guard.
+  2. **`MM-02` + `MM-Pass1` Cross-device Drive chat media, lightbox & image turns:** Upload an image in chat and verify the `"Uploading image…"` pill, clean stream completion (no `finishedIn` error after `#293`), snug portrait/square/landscape image framing, click/wheel/button lightbox zoom & pan, cross-device reload via `Solier/Chats/<conversationId>/`, and follow-up turns honoring `activeMediaTurns` + visual `read_file` for older generated images (`Settings → Context` two separate steppers).
   3. **`MM-03` Native visual PDFs:** Upload a visual/chart PDF to a project or chat, confirm Claude, Gemini, and OpenAI describe visual elements (not just extracted text), and confirm clicking the PDF opens the inline File Panel preview.
-  4. **`MM-04` Gemini video & YouTube:** On a Gemini chat model, paste a YouTube URL → click *"Attach as video"* chip and verify Gemini summarizes video content; upload a short video clip (incl. >4 MB if handy) and verify Gemini Files API staging + inline `<video controls>` playback.
-  5. **`MM-05` Image generation & vision QC:** Designate a Dedicated Image Model (e.g., `gpt-image-1.5`, `gemini-3.1-flash-image-preview`, or `imagen-4.0-generate-001`), enable `Image gen` on a Claude/OpenAI/Gemini chat, ask for an image → confirm live progress, live inline image card, Drive persistence, and that the persona accurately describes/critiques what it generated (vision QC); test a follow-up edit using `reference_image` (on Gemini Image or GPT Image); and test chatting directly with a native `gemini-*-image*` model to confirm direct Drive persistence.
+  4. **`MM-04` + `MM-Pass1` Gemini video & YouTube composer flow:** On a Gemini chat model, paste a YouTube URL -> confirm it auto-strips from the textarea and adds an attachment chip inside the composer-width tray (with text remaining clean on chat switch); verify YouTube Q&A (video + audio) and upload a short video clip (incl. >4 MB if handy) to confirm Gemini Files API staging + inline `<video controls>` playback.
+  5. **`MM-05` Image generation & vision QC:** Designate a Dedicated Image Model (e.g., `gpt-image-1.5`, `gemini-3.1-flash-image-preview`, or `imagen-4.0-generate-001`), enable `Image gen` on a Claude/OpenAI/Gemini chat, generate an image -> confirm live progress, inline image card, Drive persistence, and vision QC critique; test follow-up edits via `reference_image` (`activeMediaTurns` + `read_file`); and test chatting directly with a native `gemini-*-image*` model for direct Drive persistence.
+- [ ] **Post-Multimodal QoL Pass 1–3 (`#294`–`#297`) live checks** (test account on `localhost:3457`):
+  1. **`MM-Pass1` Usage counter reset:** Send a message in an active chat, click **New Chat** -> confirm the composer Usage footer resets immediately to `0` and clicking it opens the clean `0` token breakdown view.
+  2. **`QoL-Pass2` Recent Chats menu, Pinning & Save indicator:** Hover a chat in the sidebar `Recent` list -> test both `⋯` and right-click context menu (`Pin to top` / `Unpin`, `Rename…`, `Delete`), confirm pinned chats appear in a dedicated `Pinned` section across reloads; save an API key and toggle a setting -> confirm subtle top-right `Saving…` / `Saved` sync indicator fades cleanly without intrusive popups.
+  3. **`QoL-Pass3` Soli Option 2, Drive `Tessera` → `Solier` rename & Danger Zone:** On an older account without Soli, verify `Soli` auto-seeds (migration `026`) alongside existing personas; verify Delete is hidden/blocked for Soli in popover and card `⋯` menu, replaced by `Reset to defaults…` (keeps existing chats while restoring defaults); trigger any Drive-backed upload/folder action on an account that still has a legacy `Tessera` Drive folder and confirm it renames in place to `Solier` preserving all nested file IDs; test Settings → Account **Danger zone** (`CLEAR CHATS`, `RESET` with/without *Keep saved provider API keys*, and `DELETE` on the disposable test account).
 
 ### Deferred on purpose
 - ~~**CF-02b** — PDFs as working files~~ *(subsumed & shipped in `MM-03`, #289)*.
