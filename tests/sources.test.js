@@ -77,6 +77,22 @@ check('buildGoogleEntryPointSrcdoc strips active script/iframe tags and event ha
     assert.ok(!doc.includes('onclick='));
 });
 
+check('buildGoogleEntryPointSrcdoc syncs Google light/dark @media blocks to Solier active theme', () => {
+    const sample = '<style>@media (prefers-color-scheme: light) { .container { background-color: #fafafa; } } @media (prefers-color-scheme: dark) { .container { background-color: #1f1f1f; } }</style><div class="container"></div>';
+
+    const lightDoc = buildGoogleEntryPointSrcdoc(sample, 'light');
+    assert.ok(lightDoc.includes('<meta name="color-scheme" content="light">'));
+    assert.ok(lightDoc.includes('color-scheme: light;'));
+    assert.ok(lightDoc.includes('@media all { .container { background-color: #fafafa; } }'));
+    assert.ok(lightDoc.includes('@media not all { .container { background-color: #1f1f1f; } }'));
+
+    const darkDoc = buildGoogleEntryPointSrcdoc(sample, 'dark');
+    assert.ok(darkDoc.includes('<meta name="color-scheme" content="dark">'));
+    assert.ok(darkDoc.includes('color-scheme: dark;'));
+    assert.ok(darkDoc.includes('@media not all { .container { background-color: #fafafa; } }'));
+    assert.ok(darkDoc.includes('@media all { .container { background-color: #1f1f1f; } }'));
+});
+
 if (failures) {
     console.log(`\n${failures} failed`);
     process.exit(1);
