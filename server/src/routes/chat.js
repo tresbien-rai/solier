@@ -908,6 +908,24 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
   const toolEvents = [];
   const collectedSources = [];
   const streaming = Boolean(onDelta && typeof providerModule.streamRaw === 'function');
+  // Providers without native call IDs (e.g. Gemini's synthetic `${name}_${i}`)
+  // repeat IDs across rounds; keep every callId unique across the turn so the
+  // client's live tool disclosure never overwrites earlier rounds in place.
+  const seenCallIds = new Set();
+  const uniqueCallId = (rawId, fallback, iter) => {
+    const base = (typeof rawId === 'string' && rawId) ? rawId : fallback;
+    if (!seenCallIds.has(base)) {
+      seenCallIds.add(base);
+      return base;
+    }
+    let candidate = `${base}_r${iter}`;
+    let n = 1;
+    while (seenCallIds.has(candidate)) {
+      candidate = `${base}_r${iter}_${n++}`;
+    }
+    seenCallIds.add(candidate);
+    return candidate;
+  };
 
   // Rounds are separate provider calls, so their text arrives as separate runs
   // with no whitespace between them. Insert a blank line before a later round's
@@ -1022,8 +1040,11 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
     }
     if (!streamedServerToolEvents && typeof providerModule.extractServerToolEvents === 'function') {
       for (const sev of providerModule.extractServerToolEvents(data)) {
-        toolEvents.push(sev);
-        onEvent(sev);
+        const entry = sev?.callId
+          ? { ...sev, callId: uniqueCallId(sev.callId, `sev_${iteration}_${toolEvents.length}`, iteration) }
+          : sev;
+        toolEvents.push(entry);
+        onEvent(entry);
       }
     }
 
@@ -1044,7 +1065,7 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
 
     const results = [];
     for (const call of extraction.calls) {
-      const callId = (typeof call.id === 'string' && call.id) ? call.id : `call_${iteration}_${results.length}`;
+      const callId = uniqueCallId(call.id, `call_${iteration}_${results.length}`, iteration);
       const callMeta = {
         callId,
         tool: call.name,
