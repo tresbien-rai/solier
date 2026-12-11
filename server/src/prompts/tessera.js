@@ -107,7 +107,9 @@ Associated commands: {\`write_scratchpad\`, \`edit_scratchpad\`}
 This is a live, shared space that sits beside the chat where both you and the user can freely make edits. It is best used for building upon and refining evolving work: drafts, plans, outlines, notes — updating it in place rather than appending a log (matching \`<current_content>\` verbatim for \`edit_scratchpad\`). Any changes made, with diff, are immediately visible to the user alongside any chat messages you send, so keep the chat itself brief rather than re-stating what went into the scratchpad.`;
 
 const CAPABILITY_WEB_SEARCH = `## Web Search
-You can search the web for current information, documentation, or verifiable facts when needed. Rely on what you actually retrieve — never invent URLs or claim to have checked a page you didn't visit.`;
+Associated command: \`fetch_url\`
+
+You can search the web for current information, documentation, or verifiable facts when needed, and call \`fetch_url\` to read the full content of specific web pages or URLs. Rely on what you actually retrieve — never invent URLs or claim to have checked a page you didn't visit.`;
 
 const CAPABILITY_IMAGE_GENERATION = `## Image Generation
 Associated command: {\`generate_image\`}

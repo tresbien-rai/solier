@@ -101,6 +101,16 @@ check('generate_image generated attachment is recorded in tool trail (MM-05)', (
     );
 });
 
+check('fetch_url records pageUrl and handles failure & bracket stripping (WS-06a)', () => {
+    assert.strictEqual(
+        formatToolTrail([
+            { type: 'tool_event', tool: 'fetch_url', pageUrl: 'https://example.com/docs', ok: true },
+            { type: 'tool_event', tool: 'fetch_url', pageUrl: 'https://bad.test/<injected>', ok: false },
+        ]),
+        '<tool_trail>fetch_url https://example.com/docs · fetch_url https://bad.test/injected (failed)</tool_trail>'
+    );
+});
+
 if (failures) {
     console.log(`\n${failures} failed`);
     process.exit(1);

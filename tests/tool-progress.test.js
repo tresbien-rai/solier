@@ -100,4 +100,27 @@ check('generate_image reports image category, verb, and size meta (MM-05)', () =
     assert.equal(step.meta, '200 KB');
 });
 
+check('fetch_url formats page host/path, fetch chip, and running/done verbs (WS-06a)', () => {
+    const running = describeToolStep({ tool: 'fetch_url', pageUrl: 'https://www.example.com/docs/getting-started', status: 'running' });
+    assert.equal(running.category, 'fetch');
+    assert.equal(running.activeVerb, 'Fetching');
+    assert.equal(running.doneVerb, 'Fetched');
+    assert.equal(running.target, 'example.com/docs/getting-started');
+    assert.equal(running.mono, false);
+    assert.equal(running.meta, 'running…');
+
+    const done = describeToolStep({ tool: 'fetch_url', pageUrl: 'https://example.com/docs', sizeBytes: 4096, ok: true });
+    assert.equal(done.meta, '4 KB');
+
+    const multi = summarizeToolRun([
+        { tool: 'web_search', query: 'solier docs', ok: true, resultCount: 3 },
+        { tool: 'fetch_url', pageUrl: 'https://example.com/docs', ok: true, sizeBytes: 4096 },
+    ]);
+    assert.equal(multi.mode, 'categories');
+    assert.deepEqual(multi.chips, [
+        { category: 'search', label: '1 search' },
+        { category: 'fetch', label: '1 page' },
+    ]);
+});
+
 console.log(`\nAll ${passed} tool progress tests passed!\n`);

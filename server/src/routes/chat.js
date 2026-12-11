@@ -18,7 +18,7 @@ const dal = require('../db/dal');
 const { assembleProjectContext, assembleWorkspaceContext } = require('../utils/projectContext');
 const { resolveActiveFileBlock, prependToLastUserMessage, appendToLastUserMessage } = require('../utils/activeFiles');
 const { resolveScratchpadBlock } = require('../utils/scratchpadContext');
-const { TOOL_DEFINITIONS, SCRATCHPAD_TOOL_DEFINITIONS, WEB_SEARCH_TOOL_DEFINITION, IMAGE_GEN_TOOL_DEFINITION } = require('../tools/definitions');
+const { TOOL_DEFINITIONS, SCRATCHPAD_TOOL_DEFINITIONS, WEB_SEARCH_TOOL_DEFINITION, FETCH_URL_TOOL_DEFINITION, IMAGE_GEN_TOOL_DEFINITION } = require('../tools/definitions');
 const config = require('../config');
 const {
   buildSystemPrompt, buildContextAck, composeSystemPrompt, describeContextAck,
@@ -848,11 +848,12 @@ function resolveScratchpadEnabled(userId, conversation) {
  * @param {boolean} scratchpadEnabled
  * @returns {Array}
  */
-function resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled = false) {
+function resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled = false, fetchUrlEnabled = false) {
   return [
     ...(toolsEnabled ? TOOL_DEFINITIONS : []),
     ...(scratchpadEnabled ? SCRATCHPAD_TOOL_DEFINITIONS : []),
     ...(imageGenEnabled ? [IMAGE_GEN_TOOL_DEFINITION] : []),
+    ...(fetchUrlEnabled ? [FETCH_URL_TOOL_DEFINITION] : []),
   ];
 }
 
@@ -1081,6 +1082,7 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
         // file went (TT-01, docs/design/TOOL_TRAIL_DESIGN.md).
         ...(typeof call.input?.destination === 'string' ? { destination: call.input.destination } : {}),
         ...(typeof call.input?.query === 'string' ? { query: call.input.query } : {}),
+        ...(call.name === 'fetch_url' && typeof call.input?.url === 'string' ? { pageUrl: call.input.url } : {}),
       };
       onToolStart(callMeta);
 
@@ -1173,7 +1175,7 @@ router.post('/', asyncHandler(async (req, res) => {
   });
   const effectiveMessages = mediaResolved.messages;
   const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings].filter(Boolean).join(' ') || null;
-  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled);
+  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0, model);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
@@ -1275,7 +1277,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
   });
   const effectiveMessages = mediaResolved.messages;
   const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings].filter(Boolean).join(' ') || null;
-  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled);
+  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0, model);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
@@ -1490,7 +1492,7 @@ router.post('/preview', asyncHandler(async (req, res) => {
   } = await assembleChatRequest(req, containers, {
     systemPrompt, messages, expressionNames, provider, model, presetOverride, previewOnly: true,
   });
-  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled);
+  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0, model);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';

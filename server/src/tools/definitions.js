@@ -205,6 +205,27 @@ const WEB_SEARCH_TOOL_DEFINITION = {
 };
 
 /**
+ * URL fetch companion tool (WS-06a, docs/design/WEB_SEARCH_DESIGN.md).
+ * Advertised automatically whenever Web Search is enabled so models can open
+ * and read full web pages found via search or provided by the user.
+ */
+const FETCH_URL_TOOL_DEFINITION = {
+  name: 'fetch_url',
+  description:
+    'Fetch and read the text content of a specific web page by URL (http:// or https://). Use this to inspect full details from a search result or a URL shared by the user.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      url: {
+        type: 'string',
+        description: 'The full http:// or https:// URL to fetch.',
+      },
+    },
+    required: ['url'],
+  },
+};
+
+/**
  * Image generation tool (MM-05, docs/design/MULTIMODAL_DESIGN.md).
  * Advertised independently when image generation is active for this chat AND
  * the user has designated an Image model with a saved API key.
@@ -242,5 +263,6 @@ module.exports = {
   TOOL_DEFINITIONS,
   SCRATCHPAD_TOOL_DEFINITIONS,
   WEB_SEARCH_TOOL_DEFINITION,
+  FETCH_URL_TOOL_DEFINITION,
   IMAGE_GEN_TOOL_DEFINITION,
 };
