@@ -2139,6 +2139,8 @@
 }
 
 .media-lightbox-title {
+    flex: 1 1 auto;
+    min-width: 0;
     font-size: var(--text-sm);
     font-weight: 500;
     overflow: hidden;
@@ -2198,6 +2200,7 @@
     justify-content: center;
     padding: 16px;
     overflow: hidden;
+    touch-action: none;
 }
 
 .media-lightbox-img {
@@ -2207,6 +2210,8 @@
     border-radius: var(--radius-sm);
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
     cursor: zoom-in;
+    touch-action: none;
+    -webkit-user-select: none;
     user-select: none;
     transform-origin: center center;
 }
@@ -2491,6 +2496,19 @@
 
     .messages-container {
         padding: 12px;
+    }
+
+    .media-lightbox-bar {
+        padding: 10px 12px;
+        gap: 8px;
+    }
+
+    .media-lightbox-actions {
+        gap: 4px;
+    }
+
+    .media-lightbox-btn {
+        padding: 5px 8px;
     }
 }
 

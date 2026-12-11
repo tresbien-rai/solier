@@ -142,9 +142,23 @@ export function renderRailRecent() {
     }
 
     let html = '';
-    if (pinned.length > 0) {
-        html += `<div class="rail-recent-group-head rail-recent-pinned-head">${PIN_SVG}<span>Pinned</span></div>`;
+    const hasPinned = pinned.length > 0;
+    if (elements.railRecentTitle) {
+        elements.railRecentTitle.hidden = hasPinned;
+    }
+    list.setAttribute('aria-label', hasPinned ? 'Pinned and recent chats' : 'Recent chats');
+
+    if (hasPinned) {
+        html += `<div class="rail-recent-section-title rail-recent-pinned-title">${PIN_SVG}<span>Pinned</span></div>`;
         html += pinned.map(c => recentRowHTML(c, { inPinnedGroup: true })).join('');
+        if (pool.length > 0) {
+            html += `<div class="rail-recent-section-title rail-recent-unpinned-title">Recent</div>`;
+        }
+    }
+
+    if (pool.length === 0) {
+        list.innerHTML = html;
+        return;
     }
 
     const style = UiPrefs.get('recentStyle') === 'flat' ? 'flat' : 'grouped';

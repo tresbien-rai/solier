@@ -28,10 +28,18 @@ check('single completed file read summarizes directly with verb and filename', (
 check('single web_search quotes query and surfaces source count', () => {
     const step = describeToolStep({ tool: 'web_search', query: 'Kyoto foliage 2026', resultCount: 4, ok: true });
     assert.equal(step.category, 'search');
-    assert.equal(step.activeVerb, 'Searching the web');
+    assert.equal(step.activeVerb, 'Searching');
     assert.equal(step.doneVerb, 'Searched');
     assert.equal(step.target, '"Kyoto foliage 2026"');
     assert.equal(step.meta, '4 sources');
+});
+
+check('running web_search without query does not duplicate "the web"', () => {
+    const res = summarizeToolRun([{ tool: 'web_search', status: 'running' }]);
+    assert.equal(res.mode, 'running');
+    assert.equal(res.activeStep.activeVerb, 'Searching');
+    assert.equal(res.activeStep.target, 'the web');
+    assert.equal(`${res.activeStep.activeVerb} ${res.activeStep.target}`, 'Searching the web');
 });
 
 check('running step switches summary into live running mode with step index', () => {

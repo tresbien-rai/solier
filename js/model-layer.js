@@ -125,7 +125,7 @@ export function syncComposerCapabilities() {
     const parts = [BASE_TEXT_ACCEPT];
     if (!caps || caps.vision) parts.unshift('image/*');
     if (!caps || caps.pdf) parts.push('.pdf');
-    if (caps?.video) parts.push('video/*,.mp4,.mov,.webm');
+    if (caps?.video) parts.push('video/*,.mp4,.mov,.webm,.m4v,.mkv');
     if (caps?.audio) parts.push('audio/*,.mp3,.wav,.ogg,.m4a');
     input.setAttribute('accept', parts.join(','));
 }

@@ -12,7 +12,10 @@
 .composer-field {
     display: flex;
     flex-direction: column;
+    width: 100%;
     min-width: 0;
+    container-type: inline-size;
+    container-name: composer;
     /* Match the message column width and center it for an in-line look. */
     max-width: var(--chat-max-width);
     margin-inline: auto;
@@ -51,6 +54,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
     padding: 4px 8px 8px;
 }
 
@@ -100,6 +104,7 @@
     /* Transparent border matches the tools pill's box height exactly. */
     border: 1px solid transparent;
     min-width: 0;
+    flex-shrink: 1;
     margin-left: auto;
 }
 
@@ -121,6 +126,26 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+@container composer (max-width: 600px) {
+    .composer-controls {
+        gap: 6px;
+    }
+
+    .tools-toggle {
+        padding: 5px 9px;
+    }
+
+    .tools-toggle span {
+        display: none; /* icon-only sibling pills when composer column narrows (phone or desktop File Panel split) */
+    }
+}
+
+@container composer (max-width: 440px) {
+    .composer-controls .model-badge {
+        max-width: 120px;
+    }
 }
 
 .send-button {
@@ -2561,20 +2586,6 @@
 
     .avatar-label {
         display: none;
-    }
-}
-
-@media (max-width: 600px) {
-    .composer-controls .model-badge {
-        max-width: 120px;
-    }
-
-    .tools-toggle {
-        padding: 5px 9px;
-    }
-
-    .tools-toggle span {
-        display: none; /* icon-only sibling pills on narrow screens */
     }
 }
 
