@@ -128,7 +128,7 @@
     white-space: nowrap;
 }
 
-@container composer (max-width: 600px) {
+@container composer (max-width: 500px) {
     .composer-controls {
         gap: 6px;
     }

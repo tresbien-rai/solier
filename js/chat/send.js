@@ -299,15 +299,18 @@ function syncLiveToolCluster(rawOffset, createdFileAtt = null) {
     if (area) {
         const details = area.querySelector(':scope > details.tool-run');
         if (details) {
+            if (clusterSteps.length > 1 && !details.dataset.userToggled && !details.open) {
+                details.open = true;
+            }
             updateToolRunDisclosure(details, clusterSteps);
         } else {
-            area.prepend(buildToolRunDisclosure(clusterSteps, { open: true }));
+            area.prepend(buildToolRunDisclosure(clusterSteps, { open: clusterSteps.length > 1 }));
         }
     } else {
         area = document.createElement('div');
         area.className = 'message-attachments inline';
         area.dataset.liveOffset = clusterKey;
-        area.appendChild(buildToolRunDisclosure(clusterSteps, { open: true }));
+        area.appendChild(buildToolRunDisclosure(clusterSteps, { open: clusterSteps.length > 1 }));
 
         const segments = bubble.querySelectorAll('.message-content');
         const lastSeg = segments[segments.length - 1];

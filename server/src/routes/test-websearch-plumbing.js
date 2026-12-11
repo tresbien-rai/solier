@@ -111,9 +111,11 @@ async function check(label, fn) {
     assert.equal(resolveWebSearchMode('openai', true, true), 'openai_native');
   });
 
-  await check('routes Gemini to native when custom tools off, and bridge when custom tools on', () => {
+  await check('routes Gemini to native for current-gen or no custom tools, and bridge for legacy custom tools', () => {
     assert.equal(resolveWebSearchMode('google', true, false), 'gemini_native');
     assert.equal(resolveWebSearchMode('google', true, true), 'gemini_bridge');
+    assert.equal(resolveWebSearchMode('google', true, true, 'gemini-2.5-flash'), 'gemini_bridge');
+    assert.equal(resolveWebSearchMode('google', true, true, 'gemini-4-neon'), 'gemini_native');
     assert.equal(resolveWebSearchMode('unknown', true, false), 'none');
   });
 

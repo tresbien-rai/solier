@@ -285,6 +285,9 @@ export function buildToolRunDisclosure(steps, { open = false } = {}) {
 
     const summary = document.createElement('summary');
     summary.className = 'tool-run-summary';
+    summary.addEventListener('click', () => {
+        details.dataset.userToggled = '1';
+    });
     details.appendChild(summary);
 
     const body = document.createElement('div');
