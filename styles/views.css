@@ -1165,7 +1165,10 @@ button.role-badge:is(:interest-source, .interest-source) {
 /* ===== Context Menu ===== */
 .context-menu {
     position: absolute;
-    min-width: 120px;
+    display: flex;
+    flex-direction: column;
+    min-width: 140px;
+    padding: 4px 0;
     background-color: var(--bg-secondary);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-md);
@@ -1175,12 +1178,16 @@ button.role-badge:is(:interest-source, .interest-source) {
 }
 
 .context-menu-item {
+    display: block;
+    flex-shrink: 0;
     width: 100%;
-    padding: 10px 16px;
+    padding: 7px 14px;
     background: none;
     border: none;
     color: var(--text-primary);
     font-size: var(--text-sm);
+    line-height: 1.35;
+    white-space: nowrap;
     text-align: left;
     cursor: pointer;
     transition: background-color 0.2s;
@@ -1229,16 +1236,18 @@ button.role-badge:is(:interest-source, .interest-source) {
 }
 
 .context-menu-separator {
+    flex-shrink: 0;
     height: 1px;
     background-color: var(--border-color);
     margin: 4px 0;
 }
 
 .context-menu-label {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     gap: 7px;
-    padding: 6px 16px 4px;
+    padding: 6px 14px 4px;
     font-size: var(--text-xs);
     color: var(--text-secondary);
     text-transform: uppercase;
@@ -1246,7 +1255,8 @@ button.role-badge:is(:interest-source, .interest-source) {
 }
 
 .context-menu-empty {
-    padding: 10px 16px;
+    flex-shrink: 0;
+    padding: 8px 14px;
     font-size: var(--text-sm);
     color: var(--text-secondary);
 }
