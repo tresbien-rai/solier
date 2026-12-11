@@ -18,7 +18,10 @@ const { getDecryptedApiKey } = require('../routes/apiKeys');
 const { logger } = require('../utils/logger');
 
 const MAX_QUERY_LEN = 400;
-const BRIDGE_MAX_TOKENS = 1024;
+// Gemini's maxOutputTokens covers thinking + visible output combined, and
+// current-gen models (3.5+/4.x) default to deep thinking if omitted — 1024
+// caused MAX_TOKENS starvation with empty content and zero groundingMetadata.
+const BRIDGE_MAX_TOKENS = 4096;
 const DEFAULT_BRIDGE_MODEL = 'gemini-2.5-flash';
 
 const BRIDGE_SYSTEM_PROMPT =
@@ -66,13 +69,21 @@ async function executeWebSearchBridge(input, ctx = {}) {
     ? ctx.bridgeModel.trim()
     : DEFAULT_BRIDGE_MODEL;
 
+  const isCurrentGen = typeof providerMod.isCurrentGenerationModel === 'function'
+    ? providerMod.isCurrentGenerationModel(model)
+    : gemini.isCurrentGenerationModel(model);
+  const bridgeModelParams = {
+    maxTokens: BRIDGE_MAX_TOKENS,
+    ...(isCurrentGen ? { google: { thinkingApi: 'level', thinkingLevel: 'low' } } : {}),
+  };
+
   const data = await providerMod.chatRaw(
     apiKey,
     {
       model,
       messages: [{ role: 'user', content: query }],
       systemPrompt: BRIDGE_SYSTEM_PROMPT,
-      modelParams: { maxTokens: BRIDGE_MAX_TOKENS },
+      modelParams: bridgeModelParams,
       webSearch: true,
     },
     ctx.signal
@@ -100,12 +111,29 @@ async function executeWebSearchBridge(input, ctx = {}) {
     ? providerMod.extractWebSources(data)
     : null;
 
+  const finishReason = data?.candidates?.[0]?.finishReason;
   let text = '';
   try {
     text = providerMod.formatChatResult(data, model)?.text || '';
-  } catch {
-    // Grounding chunks may exist even if the inner model produced no text.
+  } catch (err) {
+    // Grounding chunks may exist even if the inner model produced no text,
+    // though MAX_TOKENS or empty candidates should be visible in server logs.
+    logger.warn({
+      model,
+      finishReason,
+      thoughtsTokenCount: data?.usageMetadata?.thoughtsTokenCount,
+      candidatesTokenCount: data?.usageMetadata?.candidatesTokenCount,
+      reason: err?.message,
+    }, 'Gemini search bridge returned incomplete or empty content');
     text = '';
+  }
+  if (finishReason === 'MAX_TOKENS' && text) {
+    logger.warn({
+      model,
+      finishReason,
+      thoughtsTokenCount: data?.usageMetadata?.thoughtsTokenCount,
+      candidatesTokenCount: data?.usageMetadata?.candidatesTokenCount,
+    }, 'Gemini search bridge truncated at MAX_TOKENS');
   }
 
   const sourceList = sources?.sources || [];

@@ -324,6 +324,143 @@ async function check(label, fn) {
     }
   });
 
+  await check('executeWebSearchBridge allocates 4096 maxOutputTokens and low thinkingLevel for current-gen models', async () => {
+    const captured = [];
+    const origFetch = global.fetch;
+    global.fetch = async (url, opts) => {
+      captured.push(JSON.parse(opts.body));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [{
+            content: { role: 'model', parts: [{ text: 'Grounded summary.' }] },
+            finishReason: 'STOP',
+            groundingMetadata: {
+              webSearchQueries: ['lax to cts'],
+              groundingChunks: [{ web: { uri: 'https://example.com/lax-cts', title: 'Example' } }],
+            },
+          }],
+          usageMetadata: { promptTokenCount: 20, candidatesTokenCount: 10 },
+        }),
+      };
+    };
+
+    try {
+      await executeWebSearchBridge({ query: 'lax to cts' }, { apiKey: 'k', bridgeModel: 'gemini-4-neon' });
+      assert.equal(captured[0].generationConfig.maxOutputTokens, 4096);
+      assert.deepEqual(captured[0].generationConfig.thinkingConfig, { thinkingLevel: 'low' });
+
+      await executeWebSearchBridge({ query: 'lax to cts' }, { apiKey: 'k', bridgeModel: 'gemini-2.5-flash' });
+      assert.equal(captured[1].generationConfig.maxOutputTokens, 4096);
+      assert.equal(captured[1].generationConfig.thinkingConfig, undefined);
+    } finally {
+      global.fetch = origFetch;
+    }
+  });
+
+  await check('runToolLoop disambiguates repeated synthetic Gemini callIds across rounds', async () => {
+    let callNum = 0;
+    const origFetch = global.fetch;
+    global.fetch = async () => {
+      callNum++;
+      const encoder = new TextEncoder();
+      const makeSse = (payload) => ({
+        ok: true,
+        status: 200,
+        body: new ReadableStream({
+          start(c) { c.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\r\n\r\n`)); c.close(); },
+        }),
+      });
+
+      // Round 0 outer call -> web_search (part 0 => synthetic callId web_search_0)
+      if (callNum === 1) {
+        return makeSse({
+          candidates: [{
+            content: { role: 'model', parts: [{ functionCall: { name: 'web_search', args: { query: 'q1' } } }] },
+            finishReason: 'STOP',
+          }],
+        });
+      }
+      // Round 0 inner bridge call
+      if (callNum === 2) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [{
+              content: { role: 'model', parts: [{ text: 'First search answer.' }] },
+              finishReason: 'STOP',
+              groundingMetadata: { groundingChunks: [{ web: { uri: 'https://example.com/1', title: 'One' } }] },
+            }],
+          }),
+        };
+      }
+      // Round 1 outer call -> second web_search at part 0 (would collide as web_search_0 without dedupe)
+      if (callNum === 3) {
+        return makeSse({
+          candidates: [{
+            content: { role: 'model', parts: [{ functionCall: { name: 'web_search', args: { query: 'q2' } } }] },
+            finishReason: 'STOP',
+          }],
+        });
+      }
+      // Round 1 inner bridge call
+      if (callNum === 4) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [{
+              content: { role: 'model', parts: [{ text: 'Second search answer.' }] },
+              finishReason: 'STOP',
+              groundingMetadata: { groundingChunks: [{ web: { uri: 'https://example.com/2', title: 'Two' } }] },
+            }],
+          }),
+        };
+      }
+      // Final outer response
+      return makeSse({
+        candidates: [{
+          content: { role: 'model', parts: [{ text: 'Done.' }] },
+          finishReason: 'STOP',
+        }],
+      });
+    };
+
+    try {
+      const starts = [];
+      const events = [];
+      const loopTools = resolveLoopTools(TOOL_DEFINITIONS.slice(0, 1), 'gemini_bridge');
+      const out = await runToolLoop({
+        providerModule: gemini,
+        provider: 'google',
+        apiKey: 'fake-google-key',
+        params: {
+          model: 'gemini-4-neon',
+          messages: [{ role: 'user', content: 'Multi-search test' }],
+          tools: loopTools,
+          webSearch: false,
+        },
+        toolContext: { userId: 'u1', apiKey: 'fake-google-key', bridgeModel: 'gemini-4-neon' },
+        onToolStart: (ev) => starts.push(ev),
+        onEvent: (ev) => events.push(ev),
+        onDelta: () => {},
+      });
+
+      assert.equal(starts.length, 2);
+      assert.equal(events.length, 2);
+      assert.equal(out.toolEvents.length, 2);
+      assert.equal(starts[0].callId, 'web_search_0');
+      assert.equal(events[0].callId, 'web_search_0');
+      assert.equal(starts[1].callId, 'web_search_0_r1');
+      assert.equal(events[1].callId, 'web_search_0_r1');
+      assert.notEqual(starts[0].callId, starts[1].callId);
+    } finally {
+      global.fetch = origFetch;
+    }
+  });
+
   console.log('\n' + '='.repeat(60));
   if (failures > 0) {
     console.log(`FAILED: ${failures} check(s) failed`);
