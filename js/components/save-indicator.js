@@ -79,12 +79,19 @@ export function flashSaved(label = 'Saved') {
 /**
  * Track an async save/sync request cleanly. Transparently returns `promise`.
  *
+ * Accepts either a Promise or a zero-arg function returning a Promise so
+ * callers that wrap an API call in `() => API...` execute rather than silently
+ * resolving to a function object.
+ *
  * @template T
- * @param {Promise<T>} promise
+ * @param {Promise<T> | (() => Promise<T>)} promiseOrFn
  * @param {{ savedLabel?: string, showSaving?: boolean }} [opts]
  * @returns {Promise<T>}
  */
-export function trackSave(promise, { savedLabel = 'Saved', showSaving = true } = {}) {
+export function trackSave(promiseOrFn, { savedLabel = 'Saved', showSaving = true } = {}) {
+    const promise = typeof promiseOrFn === 'function'
+        ? Promise.resolve().then(promiseOrFn)
+        : promiseOrFn;
     if (typeof document === 'undefined') return promise;
 
     inFlight++;

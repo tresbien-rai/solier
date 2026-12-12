@@ -31,7 +31,7 @@ const _recentToasts = new Map(); // key -> timestamp
 /**
  * Show a transient toast notification.
  * @param {string} message - Text to display.
- * @param {Object} [opts]
+ * @param {Object|string} [opts] - Options object (or type string for safety).
  * @param {'error'|'warning'|'success'|'info'} [opts.type='info']
  * @param {number} [opts.duration] - ms before auto-dismiss; 0 = sticky. Defaults by type.
  * @param {string} [opts.key] - Dedupe key; defaults to type+message.
@@ -41,8 +41,9 @@ export function showToast(message, opts = {}) {
     const container = elements.toastContainer;
     if (!container) return null;
 
-    const type = opts.type || 'info';
-    const key = opts.key || `${type}:${message}`;
+    const normalizedOpts = typeof opts === 'string' ? { type: opts } : (opts || {});
+    const type = normalizedOpts.type || 'info';
+    const key = normalizedOpts.key || `${type}:${message}`;
     const now = Date.now();
 
     // Prune dedupe entries older than the window so the Map can't grow
@@ -65,8 +66,8 @@ export function showToast(message, opts = {}) {
         if (oldest) oldest.remove();
     }
 
-    const duration = opts.duration !== undefined
-        ? opts.duration
+    const duration = normalizedOpts.duration !== undefined
+        ? normalizedOpts.duration
         : (type === 'error' ? 8000 : TOAST_DEFAULT_MS);
 
     const toast = document.createElement('div');
