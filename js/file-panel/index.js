@@ -146,6 +146,7 @@ export const FilePanel = {
             if (!(await this.confirmDiscardDraft())) return;
         }
         this.exitEditMode();
+        this._fetchSeq++;
         this.standalone = false;
         this.historyMode = false;
         this.browseMode = false;
@@ -170,6 +171,7 @@ export const FilePanel = {
         if (!state.activeConversationId) return;
         if (!(await this.confirmDiscardDraft())) return;
         this.exitEditMode();
+        this._fetchSeq++;
         this.standalone = false;
         this.historyMode = false;
         this.browseMode = true;
@@ -905,6 +907,7 @@ export const FilePanel = {
         this.standaloneView = `${view.type}:${view.id || ''}`;
         this.historyMode = false;
         this.browseMode = false;
+        this.isNewDraft = false;
         this.file = descriptor;
         this.conversationId = null;
         this.isOpen = true;
@@ -1003,6 +1006,7 @@ export const FilePanel = {
         if (state.activeConversationId !== conversationId) return;
 
         this.exitEditMode();
+        this._fetchSeq++;
         this.standalone = false;
         this.historyMode = false;
         this.browseMode = false;
@@ -1068,6 +1072,8 @@ export const FilePanel = {
         if (!filename) return;
         if (state.activeConversationId !== conversationId) return;
 
+        const saveAsBtn = elements.filePanelSaveAsFileBtn;
+        if (saveAsBtn) saveAsBtn.disabled = true;
         try {
             const created = await trackSave(
                 API.conversations.files.create(conversationId, {
@@ -1081,16 +1087,20 @@ export const FilePanel = {
             this._cache = { url, text };
             this._browserContext = null;
             this._badgeConvId = null;
-            this.open({
-                fileName: created.filename,
-                url,
-                mimeType: created.mimeType || '',
-                sizeBytes: created.sizeBytes ?? 0,
-            });
-            this.syncContextBadge();
+            if (state.activeConversationId === conversationId) {
+                this.open({
+                    fileName: created.filename,
+                    url,
+                    mimeType: created.mimeType || '',
+                    sizeBytes: created.sizeBytes ?? 0,
+                });
+                this.syncContextBadge();
+            }
         } catch (err) {
             console.error('Failed to save scratchpad as file:', err);
             displayError(err, { action: 'save the scratchpad as a file' });
+        } finally {
+            if (saveAsBtn) saveAsBtn.disabled = false;
         }
     },
 
@@ -1114,6 +1124,7 @@ export const FilePanel = {
                 this.standalone = false;
                 this.historyMode = false;
                 this.browseMode = false;
+                this.isNewDraft = false;
                 this.isOpen = false;
                 this.file = null;
                 // fall through to the chat logic below (hides or re-derives)
@@ -1671,7 +1682,7 @@ export const FilePanel = {
                     '<div class="file-panel-error">Could not load the file. It may have been deleted — try the download button, or ask the assistant to recreate it.</div>';
                 return;
             }
-            if (seq !== this._fetchSeq) return;
+            if (seq !== this._fetchSeq || this.editMode) return;
             this._cache = { url: this.file.url, text };
         }
 

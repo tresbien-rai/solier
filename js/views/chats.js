@@ -929,13 +929,15 @@ export async function startNewConversation(container = null) {
         (container.projectId || container.workspaceId))
         ? { projectId: container.projectId || null, workspaceId: container.workspaceId || null }
         : null;
+    let createdId;
     try {
-        await createConversation('New Chat', target);
+        createdId = await createConversation('New Chat', target);
     } catch (err) {
         console.error('Failed to create conversation:', err);
         displayError(err, { action: 'create chat' });
         return;
     }
+    if (!createdId) return;
     const created = state.conversations[state.activeConversationId];
     const projId = created?.projectId || target?.projectId || null;
     const wsId = created?.workspaceId || target?.workspaceId ||

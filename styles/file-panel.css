@@ -714,6 +714,7 @@
 
 .new-file-input-wrap .new-file-input {
     width: 100%;
+    margin-bottom: 0;
     font-family: var(--font-mono);
     font-size: var(--text-sm);
 }

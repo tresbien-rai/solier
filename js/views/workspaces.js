@@ -398,13 +398,15 @@ async function startNewChatInContainer() {
     if (v.type === 'project') container = { projectId: v.id };
     else if (v.type === 'workspace') container = { workspaceId: v.id };
 
+    let createdId;
     try {
-        await createConversation('New Chat', container);
+        createdId = await createConversation('New Chat', container);
     } catch (err) {
         console.error('Failed to create conversation:', err);
         displayError(err, { action: 'create chat' });
         return;
     }
+    if (!createdId) return;
     navigate({ type: 'chat', id: state.activeConversationId });
 }
 
