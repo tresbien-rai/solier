@@ -153,6 +153,7 @@ function formatMessage(message) {
     model: message.model || null, // model id that generated it (WR-14); null for user/legacy rows
     sources: message.sources || null, // sanitised web search sources (WS-01); null when none
     timezone: message.timezone || null, // IANA timezone when message was sent (TL-01/TL-02)
+    meta: message.meta || null, // generation metadata { provider, model, latencyMs, usage, thinking, toolCount }
     createdAt: message.created_at,
   };
 }
@@ -424,7 +425,7 @@ router.delete('/:id', asyncHandler(async (req, res) => {
  */
 router.post('/:id/messages', asyncHandler(async (req, res) => {
   const conversationId = req.params.id;
-  const { role, content, attachments, model, sources, timezone } = req.body;
+  const { role, content, attachments, model, sources, timezone, meta } = req.body;
 
   // Verify the conversation exists and belongs to the user
   const conversation = dal.getConversationById(conversationId, req.user.userId);
@@ -475,6 +476,15 @@ router.post('/:id/messages', asyncHandler(async (req, res) => {
     }
   }
 
+  if (meta !== undefined && meta !== null) {
+    if (typeof meta !== 'object' || Array.isArray(meta)) {
+      throw AppError.validation('meta must be an object or null');
+    }
+    if (JSON.stringify(meta).length > 4096) {
+      throw AppError.validation('meta exceeds max size');
+    }
+  }
+
   const message = dal.createMessage(conversationId, {
     role,
     content,
@@ -482,6 +492,7 @@ router.post('/:id/messages', asyncHandler(async (req, res) => {
     model: model || null,
     sources: sources || null,
     timezone: timezone || null,
+    meta: meta || null,
   });
 
   res.status(201).json(formatMessage(message));

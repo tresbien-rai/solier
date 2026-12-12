@@ -118,6 +118,7 @@ export const state = {
     isLoading: false,
     currentPrefill: '',  // Tracks active prefill for response stripping
     lastRequestModel: null, // Model id of the in-flight/last request, for the per-message tag (WR-14)
+    lastRequestMeta: null,  // Request timing/provider/thinking snapshot for message info popover
     estimatedTokens: 0,
     // Real usage for the active conversation (U-04), as returned by
     // /api/conversations/:id/usage. null until loaded, and null for a chat that

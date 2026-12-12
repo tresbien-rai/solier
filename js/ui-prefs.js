@@ -35,6 +35,7 @@ export const UiPrefs = {
         // Device-local on purpose: a phone keyboard and a desktop keyboard want
         // different answers, so syncing this to the account would fight the user.
         enterToSend: false,
+        showModelBadge: true,     // show inline .message-model-tag next to speaker name on assistant replies
         // UIP-01: device-local base font and scope ('all' | 'chat').
         fontFamily: 'inter',
         fontScope: 'all',
@@ -84,6 +85,7 @@ export const UiPrefs = {
         applyChatWidth(d.chatWidth);
         applyRecentStyle(d.recentStyle);
         applyFont(d.fontFamily, d.fontScope);
+        applyShowModelBadge(d.showModelBadge);
     },
 };
 
@@ -167,6 +169,11 @@ export function applyRecentStyle(style) {
     document.documentElement.dataset.recentStyle = style === 'flat' ? 'flat' : 'grouped';
 }
 
+export function applyShowModelBadge(show) {
+    if (!document.body) return;
+    document.body.classList.toggle('hide-model-badges', show === false);
+}
+
 export function applyFont(name = UiPrefs.get('fontFamily'), scope = UiPrefs.get('fontScope')) {
     const resolvedName = FONTS[name] ? name : 'inter';
     const stack = FONTS[resolvedName];
@@ -211,6 +218,10 @@ export function syncAppearanceControls() {
     const panelMode = d.filePanelMode === 'click' ? 'click' : 'auto';
     document.querySelectorAll('#filePanelModeOptions button').forEach(b => {
         b.classList.toggle('active', b.dataset.filePanelMode === panelMode);
+    });
+    const showBadge = d.showModelBadge !== false ? 'show' : 'hide';
+    document.querySelectorAll('#showModelBadgeOptions button').forEach(b => {
+        b.classList.toggle('active', b.dataset.showModelBadge === showBadge);
     });
     const enterBehaviour = d.enterToSend === true ? 'enter' : 'shift';
     document.querySelectorAll('#enterBehaviourOptions button').forEach(b => {

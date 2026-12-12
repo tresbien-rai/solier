@@ -32,7 +32,7 @@ import { state, getActivePersona, getActiveConversation } from './state.js';
 import { setActiveConversation } from './active-conversation.js';
 import { elements } from './dom.js';
 import {
-    UiPrefs, applyTheme, withThemeTransition, applyChatWidth, applyRecentStyle, applyFont, syncAppearanceControls,
+    UiPrefs, applyTheme, withThemeTransition, applyChatWidth, applyRecentStyle, applyFont, applyShowModelBadge, syncAppearanceControls,
 } from './ui-prefs.js';
 import { createSidebarOverlay, openSidebar, closeSidebar, setupSidebarResize } from './sidebar.js';
 import {
@@ -1541,6 +1541,13 @@ function setupEventListeners() {
     document.querySelectorAll('#filePanelModeOptions button').forEach(btn => {
         btn.addEventListener('click', () => {
             UiPrefs.set('filePanelMode', btn.dataset.filePanelMode);
+            syncAppearanceControls();
+        });
+    });
+    document.querySelectorAll('#showModelBadgeOptions button').forEach(btn => {
+        btn.addEventListener('click', () => {
+            UiPrefs.set('showModelBadge', btn.dataset.showModelBadge !== 'hide');
+            applyShowModelBadge(btn.dataset.showModelBadge !== 'hide');
             syncAppearanceControls();
         });
     });

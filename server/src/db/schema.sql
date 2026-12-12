@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS messages (
     model           TEXT,               -- model id that generated an assistant message (WR-14); NULL for user/legacy rows
     sources         TEXT DEFAULT NULL,  -- JSON web search sources { queries, sources, searchEntryPointHtml } (WS-01, migration 021)
     timezone        TEXT DEFAULT NULL,  -- IANA timezone when message was sent (TL-01/TL-02, migration 022)
+    meta            TEXT DEFAULT NULL,  -- JSON per-reply generation metadata { provider, model, latencyMs, usage, thinking, toolCount } (migration 027)
     created_at      INTEGER NOT NULL
 );
 

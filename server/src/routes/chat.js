@@ -949,6 +949,15 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
   // why the row count matches the provider-call count rather than the turn
   // count. Best-effort throughout — a usage write must never cost the user
   // their turn, so every failure here is logged and swallowed.
+  const turnUsage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreateTokens: 0,
+    webSearchRequests: 0,
+  };
+  let hasTurnUsage = false;
+
   const recordUsage = (data, round, { aborted = false, partial } = {}) => {
     try {
       if (typeof providerModule.extractUsage !== 'function') return;
@@ -956,6 +965,14 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
       // — a normalised shape already, not a raw response.
       const usage = aborted ? (partial || null) : providerModule.extractUsage(data);
       if (usage) {
+        hasTurnUsage = true;
+        turnUsage.inputTokens += usage.inputTokens || 0;
+        turnUsage.outputTokens += usage.outputTokens || 0;
+        turnUsage.cacheReadTokens += usage.cacheRead || 0;
+        turnUsage.cacheCreateTokens += usage.cacheWrite || 0;
+        if (Number.isFinite(usage.webSearchRequests)) {
+          turnUsage.webSearchRequests += usage.webSearchRequests;
+        }
         dal.addUsageEvent({
           conversationId: toolContext.conversationId,
           turn: toolContext.turnOrdinal,
@@ -1063,9 +1080,18 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
       // there is no result to format — and formatChatResult would throw on a
       // final round that legitimately produced none.
       const mergedSources = mergeWebSources(collectedSources);
+      const finalUsage = hasTurnUsage
+        ? {
+            inputTokens: turnUsage.inputTokens,
+            outputTokens: turnUsage.outputTokens,
+            cacheReadTokens: turnUsage.cacheReadTokens,
+            cacheCreateTokens: turnUsage.cacheCreateTokens,
+            ...(turnUsage.webSearchRequests > 0 ? { webSearchRequests: turnUsage.webSearchRequests } : {}),
+          }
+        : null;
       return streaming
-        ? { toolEvents, sources: mergedSources, streamed: true }
-        : { result: providerModule.formatChatResult(data, params.model), toolEvents, sources: mergedSources };
+        ? { toolEvents, sources: mergedSources, usage: finalUsage, streamed: true }
+        : { result: providerModule.formatChatResult(data, params.model), toolEvents, sources: mergedSources, usage: finalUsage };
     }
 
     if (signal?.aborted) return abortHere(iteration, { toolEvents, sources: mergeWebSources(collectedSources), streamed: streaming });
@@ -1193,6 +1219,7 @@ router.post('/', asyncHandler(async (req, res) => {
     webSearchMode,
   }, 'Chat request');
 
+  const turnStartedAt = Date.now();
   let result;
   if (loopTools.length > 0 || webSearchMode !== 'none') {
     // Tool loop (prefill intentionally dropped — decision 5). Runs whenever any
@@ -1210,7 +1237,7 @@ router.post('/', asyncHandler(async (req, res) => {
       toolContext.apiKey = apiKey;
       toolContext.bridgeModel = model;
     }
-    const { result: loopResult, toolEvents, sources, aborted } = await runToolLoop({
+    const { result: loopResult, toolEvents, sources, usage, aborted } = await runToolLoop({
       providerModule,
       provider,
       apiKey,
@@ -1222,7 +1249,14 @@ router.post('/', asyncHandler(async (req, res) => {
       res.end();
       return;
     }
-    result = { ...loopResult, toolEvents, ...(sources ? { sources } : {}) };
+    const responseMeta = {
+      provider,
+      model,
+      latencyMs: Date.now() - turnStartedAt,
+      ...(usage ? { usage } : {}),
+      ...(toolEvents?.length ? { toolCount: toolEvents.length } : {}),
+    };
+    result = { ...loopResult, toolEvents, ...(sources ? { sources } : {}), meta: responseMeta };
   } else {
     // Call provider's chat method
     result = await providerModule.chat(apiKey, {
@@ -1233,6 +1267,26 @@ router.post('/', asyncHandler(async (req, res) => {
       prefill,
       attachments,
     });
+    const extracted = typeof providerModule.extractUsage === 'function'
+      ? providerModule.extractUsage(provider === 'google' ? { usageMetadata: result?.usage } : { usage: result?.usage })
+      : null;
+    const chatUsage = extracted
+      ? {
+          inputTokens: extracted.inputTokens || 0,
+          outputTokens: extracted.outputTokens || 0,
+          cacheReadTokens: extracted.cacheRead || 0,
+          cacheCreateTokens: extracted.cacheWrite || 0,
+          ...(Number.isFinite(extracted.webSearchRequests) && extracted.webSearchRequests > 0
+            ? { webSearchRequests: extracted.webSearchRequests }
+            : {}),
+        }
+      : null;
+    result.meta = {
+      provider,
+      model,
+      latencyMs: Date.now() - turnStartedAt,
+      ...(chatUsage ? { usage: chatUsage } : {}),
+    };
   }
 
   if (combinedWarning) {
@@ -1309,6 +1363,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
   });
 
   if (loopTools.length > 0 || webSearchMode !== 'none') {
+    const turnStartedAt = Date.now();
     // Tools-on and/or web-search-on turns run the tool loop and deliver
     // everything over this same channel: tool-start / tool-activity events as
     // tools or searches run, sources before done, and text as it is produced.
@@ -1333,7 +1388,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
         toolContext.apiKey = apiKey;
         toolContext.bridgeModel = model;
       }
-      const { result, toolEvents, sources, aborted, streamed } = await runToolLoop({
+      const { result, toolEvents, sources, usage, aborted, streamed } = await runToolLoop({
         providerModule,
         provider,
         apiKey,
@@ -1358,7 +1413,14 @@ router.post('/stream', asyncHandler(async (req, res) => {
         if (sources) {
           writeEvent('sources', { type: 'sources', ...sources });
         }
-        writeEvent('done', { type: 'tool_loop_done', toolEvents, ...(sources ? { sources } : {}) });
+        const responseMeta = {
+          provider,
+          model,
+          latencyMs: Date.now() - turnStartedAt,
+          ...(usage ? { usage } : {}),
+          ...(toolEvents?.length ? { toolCount: toolEvents.length } : {}),
+        };
+        writeEvent('done', { type: 'tool_loop_done', toolEvents, ...(sources ? { sources } : {}), meta: responseMeta });
       }
     } catch (err) {
       // SSE headers are already sent, so the HTTP error path can't run.

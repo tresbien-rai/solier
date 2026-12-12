@@ -27,39 +27,168 @@ import { ImageStore } from '../util/image-store.js';
 import { confirmDialog } from '../components/dialogs.js';
 import { displayError } from '../components/errors.js';
 import { saveConversations, renderConversation } from '../views/chats.js';
-import { showNotification } from './thread.js';
+import { showNotification, modelTagLabel } from './thread.js';
 import { rerunFromMessage } from './send.js';
 import { extractYouTubeUrls } from '../util/youtube.js';
 import { extractWebUrls } from '../util/urls.js';
 import { getActiveModelCapabilities } from '../model-layer.js';
+import { formatMessageMetaRows } from '../util/message-meta.js';
+import { formatMessageTimeDisplay } from '../util/time.js';
+
+function closeAllMetaPopovers(restoreFocus = false) {
+    const container = elements.messagesContainer;
+    if (!container) return;
+    let focusTarget = null;
+    container.querySelectorAll('.message-meta-popover').forEach(pop => {
+        const msgEl = pop.closest('.message');
+        if (restoreFocus && !focusTarget && msgEl) {
+            focusTarget = msgEl.querySelector('.message-action-btn[data-action="info"], .message-model-tag[data-action="info"]');
+        }
+        pop.remove();
+    });
+    container.querySelectorAll('.message.has-meta-open').forEach(msgEl => {
+        msgEl.classList.remove('has-meta-open');
+        msgEl.querySelectorAll('[data-action="info"]').forEach(t => t.setAttribute('aria-expanded', 'false'));
+    });
+    if (restoreFocus && focusTarget && typeof focusTarget.focus === 'function') {
+        focusTarget.focus();
+    }
+}
+
+function toggleMessageMetaPopover(messageDiv, msgIndex, triggerEl) {
+    const existing = messageDiv.querySelector('.message-meta-popover');
+    if (existing) {
+        const wasSameTrigger = existing.dataset.trigger === (triggerEl?.classList.contains('message-model-tag') ? 'tag' : 'action');
+        closeAllMetaPopovers(false);
+        if (wasSameTrigger) return;
+    } else {
+        closeAllMetaPopovers(false);
+    }
+
+    const activeConvo = getActiveConversation();
+    const msg = activeConvo?.messages?.[msgIndex];
+    if (!msg) return;
+
+    const modelId = msg.meta?.model || msg.model || null;
+    const modelDisplayName = modelId ? modelTagLabel(modelId) : null;
+    const timeFmt = Number.isFinite(msg.createdAt)
+        ? formatMessageTimeDisplay(msg.createdAt, { messageTimeZone: msg.timezone || null })
+        : null;
+    const { rows, isLegacyEmpty } = formatMessageMetaRows(msg, {
+        modelDisplayName,
+        timeDisplay: timeFmt ? timeFmt.full : null,
+    });
+
+    const isTopTrigger = Boolean(triggerEl?.classList.contains('message-model-tag'));
+    const popover = document.createElement('div');
+    popover.className = `message-meta-popover ${isTopTrigger ? 'is-top' : 'is-bottom'}`;
+    popover.dataset.trigger = isTopTrigger ? 'tag' : 'action';
+    popover.setAttribute('role', 'dialog');
+    popover.setAttribute('aria-label', 'Message details');
+
+    const header = document.createElement('div');
+    header.className = 'message-meta-header';
+    const title = document.createElement('span');
+    title.className = 'message-meta-title';
+    title.textContent = 'Message details';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'message-meta-close';
+    closeBtn.textContent = '×';
+    closeBtn.title = 'Close';
+    closeBtn.setAttribute('aria-label', 'Close details');
+    closeBtn.addEventListener('click', () => closeAllMetaPopovers(true));
+    header.replaceChildren(title, closeBtn);
+    popover.appendChild(header);
+
+    if (isLegacyEmpty) {
+        const empty = document.createElement('p');
+        empty.className = 'message-meta-empty';
+        empty.textContent = 'No model or usage details were recorded for this message.';
+        popover.appendChild(empty);
+    } else {
+        const list = document.createElement('dl');
+        list.className = 'message-meta-list';
+        for (const row of rows) {
+            const dt = document.createElement('dt');
+            dt.textContent = row.label;
+            const dd = document.createElement('dd');
+            const valSpan = document.createElement('span');
+            valSpan.className = 'message-meta-val';
+            valSpan.textContent = row.value;
+            dd.appendChild(valSpan);
+            if (row.detail) {
+                const code = document.createElement('code');
+                code.className = 'message-meta-sub';
+                code.textContent = row.detail;
+                dd.appendChild(code);
+            }
+            list.appendChild(dt);
+            list.appendChild(dd);
+        }
+        popover.appendChild(list);
+    }
+
+    messageDiv.classList.add('has-meta-open');
+    messageDiv.querySelectorAll('[data-action="info"]').forEach(t => {
+        t.setAttribute('aria-expanded', 'true');
+    });
+
+    if (isTopTrigger) {
+        const labelEl = messageDiv.querySelector(':scope > .message-label');
+        if (labelEl) labelEl.insertAdjacentElement('afterend', popover);
+        else messageDiv.prepend(popover);
+    } else {
+        const actionsEl = messageDiv.querySelector(':scope > .message-actions');
+        if (actionsEl) messageDiv.insertBefore(popover, actionsEl);
+        else messageDiv.appendChild(popover);
+    }
+}
 
 /** Bind the delegated click handler for every message's action buttons. */
 export function setupMessageActions() {
     elements.messagesContainer.addEventListener('click', (e) => {
-        const btn = e.target.closest('.message-action-btn');
+        const btn = e.target.closest('.message-action-btn, .message-model-tag');
         if (!btn) return;
         const messageDiv = btn.closest('.message');
         if (!messageDiv) return;
         const action = btn.dataset.action;
         const msgIndex = parseInt(messageDiv.dataset.msgIndex, 10);
         if (isNaN(msgIndex)) return;
-        handleMessageAction(messageDiv, action, msgIndex);
+        handleMessageAction(messageDiv, action, msgIndex, btn);
+    });
+
+    document.addEventListener('click', (e) => {
+        if (e.target.closest('.message-meta-popover, [data-action="info"]')) return;
+        closeAllMetaPopovers(false);
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && elements.messagesContainer?.querySelector('.message-meta-popover')) {
+            closeAllMetaPopovers(true);
+        }
     });
 }
 
-export function handleMessageAction(messageDiv, action, msgIndex) {
+export function handleMessageAction(messageDiv, action, msgIndex, triggerEl = null) {
     switch (action) {
         case 'copy':
             copyMessageText(msgIndex);
             break;
         case 'edit':
+            closeAllMetaPopovers(false);
             editMessageInPlace(messageDiv, msgIndex);
             break;
         case 'delete':
+            closeAllMetaPopovers(false);
             deleteMessage(msgIndex);
             break;
         case 'rerun':
+            closeAllMetaPopovers(false);
             rerunFromMessage(msgIndex);
+            break;
+        case 'info':
+            toggleMessageMetaPopover(messageDiv, msgIndex, triggerEl);
             break;
     }
 }

@@ -808,9 +808,23 @@
     background: var(--bg-tertiary);
     border: 1px solid var(--border-color);
     color: var(--text-muted);
+    font-family: inherit;
     font-size: 10px;
     font-weight: 400;
+    line-height: 1.5;
     vertical-align: middle;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+}
+
+.message-model-tag:hover,
+.message-model-tag[aria-expanded="true"] {
+    color: var(--text-primary);
+    border-color: var(--accent);
+}
+
+body.hide-model-badges .message-model-tag {
+    display: none;
 }
 
 /* Unified model menu (WR-11): "no key" badge on provider group headers whose
