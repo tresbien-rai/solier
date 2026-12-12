@@ -1628,10 +1628,14 @@ export function syncPersonaPresetControl() {
     const accountLabel = presetLabel(state.settings.defaultPresetId || null);
 
     select.innerHTML = [
-        `<option value="">Inherit — ${escapeHtml(accountLabel)} (account default)</option>`,
+        `<option value="">Inherit</option>`,
         `<option value="${PRESET_NONE}">Built-in prompt</option>`,
         ...presetList().map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`),
     ].join('');
+    const desc = document.getElementById('personaPresetDesc');
+    if (desc) {
+        desc.textContent = `Uses your account default in Settings (${accountLabel}) when set to Inherit.`;
+    }
     select.value = current || '';
     // A preset deleted elsewhere leaves an id with no <option>; the select would
     // show blank, so fall back to the inherit row it now behaves as.
