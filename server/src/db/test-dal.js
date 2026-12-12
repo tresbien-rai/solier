@@ -101,6 +101,19 @@ try {
   console.log(`   ✓ Retrieved ${messages.length} messages`);
   console.log(`   ✓ Attachments parsed: ${JSON.stringify(assistantMessage.attachments)}`);
 
+  const editedUser = dal.updateMessage(userMessage.id, {
+    content: 'Edited text with link',
+    attachments: [{ type: 'web_link', url: 'https://example.com/docs', label: 'example.com/docs' }],
+  });
+  if (editedUser.content !== 'Edited text with link' || editedUser.attachments.length !== 1 || editedUser.attachments[0].url !== 'https://example.com/docs') {
+    throw new Error('dal.updateMessage did not persist updated content and attachments');
+  }
+  const contentOnlyEdit = dal.updateMessage(userMessage.id, { content: 'Edited text again' });
+  if (contentOnlyEdit.attachments.length !== 1 || contentOnlyEdit.attachments[0].url !== 'https://example.com/docs') {
+    throw new Error('dal.updateMessage overwrote attachments when omitted');
+  }
+  console.log('   ✓ updateMessage updates attachments when provided and preserves them when omitted');
+
   // Test settings
   console.log('\n6. Testing settings operations...');
   const defaultSettings = dal.getSettingsByUser(user.id);

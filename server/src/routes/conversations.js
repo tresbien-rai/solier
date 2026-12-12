@@ -489,12 +489,12 @@ router.post('/:id/messages', asyncHandler(async (req, res) => {
 
 /**
  * PUT /api/conversations/:id/messages/:messageId
- * Updates a message's content (for edit feature)
- * Body: { content }
+ * Updates a message's content and optionally attachments (for edit feature)
+ * Body: { content, attachments? }
  */
 router.put('/:id/messages/:messageId', asyncHandler(async (req, res) => {
   const { id: conversationId, messageId } = req.params;
-  const { content } = req.body;
+  const { content, attachments } = req.body;
 
   // Verify the conversation exists and belongs to the user
   const conversation = dal.getConversationById(conversationId, req.user.userId);
@@ -515,8 +515,11 @@ router.put('/:id/messages/:messageId', asyncHandler(async (req, res) => {
   if (typeof content !== 'string') {
     throw AppError.validation('Content must be a string');
   }
+  if (attachments !== undefined && !Array.isArray(attachments)) {
+    throw AppError.validation('Attachments must be an array');
+  }
 
-  const message = dal.updateMessage(messageId, { content });
+  const message = dal.updateMessage(messageId, { content, attachments });
 
   if (!message) {
     throw AppError.notFound('Message');

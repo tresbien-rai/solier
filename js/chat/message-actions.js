@@ -29,6 +29,9 @@ import { displayError } from '../components/errors.js';
 import { saveConversations, renderConversation } from '../views/chats.js';
 import { showNotification } from './thread.js';
 import { rerunFromMessage } from './send.js';
+import { extractYouTubeUrls } from '../util/youtube.js';
+import { extractWebUrls } from '../util/urls.js';
+import { getActiveModelCapabilities } from '../model-layer.js';
 
 /** Bind the delegated click handler for every message's action buttons. */
 export function setupMessageActions() {
@@ -120,11 +123,35 @@ export async function deleteMessage(msgIndex) {
     renderConversation();
 }
 
+const MAX_EDIT_WEB_LINKS = 3;
+const GLOBE_ICON_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></svg>';
+const VIDEO_ICON_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+
+function stripUrlFromEditText(text, rawUrl) {
+    if (!text || !rawUrl) return text;
+    return text
+        .replace(rawUrl, '')
+        .replace(/[ \t]{2,}/g, ' ')
+        .replace(/^\s*\n/gm, (m, offset, str) => (offset === 0 || str.slice(0, offset).trim() === '' ? '' : m))
+        .trim();
+}
+
+function makeEditButton(label, cls, onClick, attrs = {}) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = cls;
+    btn.textContent = label;
+    for (const [k, v] of Object.entries(attrs)) btn.setAttribute(k, v);
+    btn.addEventListener('click', onClick);
+    return btn;
+}
+
 export function editMessageInPlace(messageDiv, msgIndex) {
     const activeConvo = getActiveConversation();
     if (!activeConvo || !activeConvo.messages[msgIndex]) return;
 
     const msg = activeConvo.messages[msgIndex];
+    const isUser = msg.role === 'user';
     // A reply that ran tools is split into several .message-content segments
     // with tool cards between them, so the body is every segment AND every
     // card — not just the first content div. Editing has to take over the whole
@@ -154,32 +181,266 @@ export function editMessageInPlace(messageDiv, msgIndex) {
 
     const buttonsDiv = document.createElement('div');
     buttonsDiv.className = 'message-edit-actions';
-    buttonsDiv.innerHTML = `
-        <button class="message-edit-cancel">Cancel</button>
-        <button class="message-edit-save">Save</button>
-    `;
+    const cancelBtn = makeEditButton('Cancel', 'message-edit-cancel', () => renderConversation());
+    const saveBtn = makeEditButton('Save', 'message-edit-save', () => {});
+    buttonsDiv.replaceChildren(cancelBtn, saveBtn);
 
     editContainer.appendChild(textarea);
-    editContainer.appendChild(buttonsDiv);
 
+    // User-message inline link editing state (assistant messages stay text-only).
+    const editAttachments = isUser ? (msg.attachments || []).map(a => ({ ...a })) : null;
+    const dismissedEditUrls = new Set();
+    const dismissedEditYtIds = new Set();
+    let lastEditAutoLink = null;
+    let lastEditAutoYt = null;
+    let linksDiv = null;
+    let detectBar = null;
+
+    const resizeTextarea = () => {
+        textarea.style.height = 'auto';
+        textarea.style.height = textarea.scrollHeight + 'px';
+    };
+
+    const addYouTubeAttachment = (yt) => {
+        const id = crypto.randomUUID();
+        editAttachments.push({
+            id,
+            type: 'youtube',
+            mediaKind: 'video',
+            url: yt.url,
+            videoId: yt.videoId,
+            thumbnailUrl: yt.thumbnailUrl,
+            fileName: `YouTube · ${yt.videoId}`,
+            mimeType: 'video/mp4',
+            source: 'user',
+        });
+        textarea.value = stripUrlFromEditText(textarea.value, yt.raw);
+        resizeTextarea();
+        return id;
+    };
+
+    const addWebLinkAttachment = (link) => {
+        const id = crypto.randomUUID();
+        editAttachments.push({
+            id,
+            type: 'web_link',
+            mediaKind: 'web_link',
+            url: link.url,
+            host: link.host,
+            label: link.label,
+            fileName: link.label,
+            source: 'user',
+        });
+        textarea.value = stripUrlFromEditText(textarea.value, link.raw);
+        resizeTextarea();
+        return id;
+    };
+
+    const renderEditLinks = () => {
+        if (!linksDiv) return;
+        const linkAtts = editAttachments.filter(a => a && (a.type === 'web_link' || a.type === 'youtube'));
+        if (linkAtts.length === 0) {
+            linksDiv.hidden = true;
+            linksDiv.replaceChildren();
+            return;
+        }
+        linksDiv.hidden = false;
+        const chips = linkAtts.map((att) => {
+            const chip = document.createElement('div');
+            chip.className = 'message-edit-link-chip';
+
+            const icon = document.createElement('span');
+            icon.className = 'message-edit-link-icon';
+            icon.innerHTML = att.type === 'youtube' ? VIDEO_ICON_SVG : GLOBE_ICON_SVG;
+
+            const label = document.createElement('span');
+            label.className = 'message-edit-link-label';
+            label.textContent = att.label || att.fileName || att.host || att.url;
+            if (att.url) label.title = att.url;
+
+            const rm = makeEditButton('×', 'message-edit-link-remove', () => {
+                const idx = att.id
+                    ? editAttachments.findIndex(a => a && a.id === att.id)
+                    : editAttachments.indexOf(att);
+                if (idx !== -1) editAttachments.splice(idx, 1);
+                if (att.type === 'youtube' && att.videoId) dismissedEditYtIds.add(att.videoId);
+                if (att.type === 'web_link' && att.url) dismissedEditUrls.add(att.url);
+                renderEditLinks();
+                syncEditDetectBar();
+                textarea.focus();
+            }, { 'aria-label': 'Remove link', title: 'Remove link' });
+
+            chip.replaceChildren(icon, label, rm);
+            return chip;
+        });
+        linksDiv.replaceChildren(...chips);
+    };
+
+    const syncEditDetectBar = () => {
+        if (!detectBar) return;
+        const caps = getActiveModelCapabilities();
+        if (lastEditAutoYt && (!caps?.video || !editAttachments.some(a => a && a.id === lastEditAutoYt.id))) {
+            lastEditAutoYt = null;
+        }
+        if (lastEditAutoLink && !editAttachments.some(a => a && a.id === lastEditAutoLink.id)) {
+            lastEditAutoLink = null;
+        }
+
+        if (caps?.video && lastEditAutoYt) {
+            const info = lastEditAutoYt;
+            const lbl = document.createElement('span');
+            lbl.className = 'youtube-detect-label';
+            lbl.textContent = `Attached YouTube video (${info.videoId})`;
+            const undo = makeEditButton('Keep as text', 'youtube-detect-btn', () => {
+                dismissedEditYtIds.add(info.videoId);
+                lastEditAutoYt = null;
+                const idx = editAttachments.findIndex(a => a && a.id === info.id);
+                if (idx !== -1) editAttachments.splice(idx, 1);
+                textarea.value = textarea.value ? `${textarea.value} ${info.raw}` : info.raw;
+                resizeTextarea();
+                renderEditLinks();
+                syncEditDetectBar();
+            });
+            const close = makeEditButton('×', 'youtube-detect-btn', () => {
+                lastEditAutoYt = null;
+                syncEditDetectBar();
+            }, { title: 'Dismiss', 'aria-label': 'Dismiss notice' });
+            detectBar.hidden = false;
+            detectBar.replaceChildren(lbl, undo, close);
+            return;
+        }
+
+        if (lastEditAutoLink) {
+            const info = lastEditAutoLink;
+            const lbl = document.createElement('span');
+            lbl.className = 'youtube-detect-label';
+            lbl.textContent = `Attached link (${info.host})`;
+            const undo = makeEditButton('Keep as text', 'youtube-detect-btn', () => {
+                dismissedEditUrls.add(info.url);
+                lastEditAutoLink = null;
+                const idx = editAttachments.findIndex(a => a && a.id === info.id);
+                if (idx !== -1) editAttachments.splice(idx, 1);
+                textarea.value = textarea.value ? `${textarea.value} ${info.raw}` : info.raw;
+                resizeTextarea();
+                renderEditLinks();
+                syncEditDetectBar();
+            });
+            const close = makeEditButton('×', 'youtube-detect-btn', () => {
+                lastEditAutoLink = null;
+                syncEditDetectBar();
+            }, { title: 'Dismiss', 'aria-label': 'Dismiss notice' });
+            detectBar.hidden = false;
+            detectBar.replaceChildren(lbl, undo, close);
+            return;
+        }
+
+        const attachedUrls = new Set(editAttachments.filter(a => a && a.type === 'web_link' && a.url).map(a => a.url));
+        const detected = textarea.value && attachedUrls.size < MAX_EDIT_WEB_LINKS
+            ? extractWebUrls(textarea.value, { excludeYouTube: Boolean(caps?.video) }).find(
+                u => !attachedUrls.has(u.url) && !dismissedEditUrls.has(u.url)
+            )
+            : null;
+
+        if (detected) {
+            const lbl = document.createElement('span');
+            lbl.className = 'youtube-detect-label';
+            lbl.textContent = `Link detected (${detected.host})`;
+            const attach = makeEditButton('Attach link', 'youtube-detect-btn primary', () => {
+                addWebLinkAttachment(detected);
+                renderEditLinks();
+                syncEditDetectBar();
+            });
+            const keep = makeEditButton('Keep as text', 'youtube-detect-btn', () => {
+                dismissedEditUrls.add(detected.url);
+                syncEditDetectBar();
+            });
+            detectBar.hidden = false;
+            detectBar.replaceChildren(lbl, attach, keep);
+            return;
+        }
+
+        detectBar.hidden = true;
+        detectBar.replaceChildren();
+    };
+
+    if (isUser) {
+        linksDiv = document.createElement('div');
+        linksDiv.className = 'message-edit-links';
+        linksDiv.hidden = true;
+        detectBar = document.createElement('div');
+        detectBar.className = 'message-edit-detect-bar';
+        detectBar.hidden = true;
+        editContainer.appendChild(linksDiv);
+        editContainer.appendChild(detectBar);
+        renderEditLinks();
+
+        textarea.addEventListener('paste', () => {
+            setTimeout(() => {
+                const caps = getActiveModelCapabilities();
+                let changed = false;
+
+                if (caps?.video && textarea.value) {
+                    const ytIds = new Set(editAttachments.filter(a => a && a.type === 'youtube' && a.videoId).map(a => a.videoId));
+                    const ytCands = extractYouTubeUrls(textarea.value).filter(yt => !ytIds.has(yt.videoId) && !dismissedEditYtIds.has(yt.videoId));
+                    if (ytCands.length > 0) {
+                        for (const yt of ytCands) {
+                            const id = addYouTubeAttachment(yt);
+                            lastEditAutoYt = { id, videoId: yt.videoId, raw: yt.raw || yt.url };
+                        }
+                        changed = true;
+                    }
+                }
+
+                if (textarea.value) {
+                    const attachedUrls = new Set(editAttachments.filter(a => a && a.type === 'web_link' && a.url).map(a => a.url));
+                    const slots = Math.max(0, MAX_EDIT_WEB_LINKS - attachedUrls.size);
+                    if (slots > 0) {
+                        const cands = extractWebUrls(textarea.value, { excludeYouTube: Boolean(caps?.video) })
+                            .filter(u => !attachedUrls.has(u.url) && !dismissedEditUrls.has(u.url))
+                            .slice(0, slots);
+                        if (cands.length > 0) {
+                            for (const link of cands) {
+                                const id = addWebLinkAttachment(link);
+                                lastEditAutoLink = { id, url: link.url, raw: link.raw || link.url, host: link.host, label: link.label };
+                            }
+                            changed = true;
+                        }
+                    }
+                }
+
+                if (changed) renderEditLinks();
+                syncEditDetectBar();
+            }, 0);
+        });
+
+        textarea.addEventListener('input', () => {
+            resizeTextarea();
+            syncEditDetectBar();
+        });
+    } else {
+        textarea.addEventListener('input', resizeTextarea);
+    }
+
+    editContainer.appendChild(buttonsDiv);
     contentDiv.replaceWith(editContainer);
 
-    // Auto-resize textarea
-    textarea.style.height = 'auto';
-    textarea.style.height = textarea.scrollHeight + 'px';
+    resizeTextarea();
     textarea.focus();
 
     // Save handler
-    buttonsDiv.querySelector('.message-edit-save').addEventListener('click', async () => {
-        const newContent = textarea.value.trim();
-        if (!newContent) return;
+    saveBtn.addEventListener('click', async () => {
+        const trimmed = textarea.value.trim();
+        const atts = isUser ? editAttachments : null;
+        if (!trimmed && (!atts || atts.length === 0)) return;
+        const newContent = trimmed || (atts.every(a => a.type === 'web_link') ? '(attached link)' : '(attached files)');
 
         // Persist to server first. If the message hasn't been POSTed yet
         // (no id), there's nothing to update — the in-memory edit is enough
         // and the eventual persistMessage in appendMessage hasn't completed.
         if (msg.id) {
             try {
-                await API.messages.update(activeConvo.id, msg.id, { content: newContent });
+                const payload = isUser ? { content: newContent, attachments: atts } : { content: newContent };
+                await API.messages.update(activeConvo.id, msg.id, payload);
             } catch (err) {
                 console.error('Failed to update message:', err);
                 displayError(err, { action: 'save edit' });
@@ -189,18 +450,13 @@ export function editMessageInPlace(messageDiv, msgIndex) {
 
         // Update conversation data
         msg.content = newContent;
+        if (isUser) msg.attachments = atts;
         activeConvo.updatedAt = Date.now();
         saveConversations();
 
         // Repaint from state rather than patching this one node back: the
         // message may be several segments with tool cards between them, and
         // only a full render reproduces that structure at the right offsets.
-        renderConversation();
-    });
-
-    // Cancel handler — state was never touched, so the same repaint restores
-    // exactly what was on screen before the edit began.
-    buttonsDiv.querySelector('.message-edit-cancel').addEventListener('click', () => {
         renderConversation();
     });
 }

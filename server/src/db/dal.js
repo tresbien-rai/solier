@@ -745,12 +745,12 @@ function createMessage(conversationId, { role, content, attachments, model, sour
 }
 
 /**
- * Update a message's content
+ * Update a message's content and/or attachments
  * @param {string} messageId - The message's UUID
  * @param {Object} data - Fields to update
  * @returns {Object|undefined} The updated message or undefined if not found
  */
-function updateMessage(messageId, { content }) {
+function updateMessage(messageId, { content, attachments }) {
   const db = getDb();
 
   const existing = db.prepare('SELECT * FROM messages WHERE id = ?').get(messageId);
@@ -758,6 +758,9 @@ function updateMessage(messageId, { content }) {
 
   if (content !== undefined) {
     db.prepare('UPDATE messages SET content = ? WHERE id = ?').run(content, messageId);
+  }
+  if (attachments !== undefined) {
+    db.prepare('UPDATE messages SET attachments = ? WHERE id = ?').run(JSON.stringify(attachments || []), messageId);
   }
 
   // Touch the conversation's updated_at
