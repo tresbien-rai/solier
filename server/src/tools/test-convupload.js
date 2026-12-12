@@ -10,12 +10,19 @@
  */
 
 const assert = require('node:assert');
+const http = require('node:http');
+const express = require('express');
+const cookieParser = require('cookie-parser');
+const jwt = require('jsonwebtoken');
+const config = require('../config');
 const { getDb, closeDb } = require('../db/connection');
 const dal = require('../db/dal');
 const drive = require('../utils/drive');
 const { resolveFileStore } = require('./fileStore');
 const { writeContentToStore } = require('./storeWriter');
 const { validateFilename, resolveMime } = require('./createFile');
+const conversationsRouter = require('../routes/conversations');
+const { errorHandler } = require('../middleware/errorHandler');
 
 let failures = 0;
 async function check(label, fn) {
@@ -128,6 +135,53 @@ async function uploadWorkingFile(userId, conversationId, filename, content, mime
       assert.ok(!res.ok, 'pdf should not validate as text-authorable');
     });
 
+    console.log('\n5. POST /api/conversations/:id/files overwrite: false guard (CF-03)...');
+    const app = express();
+    app.use(express.json());
+    app.use(cookieParser());
+    app.use('/api/conversations', conversationsRouter);
+    app.use(errorHandler);
+    const server = await new Promise((resolve) => {
+      const s = http.createServer(app);
+      s.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const port = server.address().port;
+    const token = jwt.sign({ userId, email: 'cu@test.local' }, config.jwtSecret, { expiresIn: '1h' });
+    const postFile = async (body) => {
+      const res = await fetch(`http://127.0.0.1:${port}/api/conversations/${conv.id}/files`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `token=${token}`,
+          Connection: 'close',
+        },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, json: await res.json() };
+    };
+
+    try {
+      await check('rejects duplicate filename (case-insensitive) when overwrite: false', async () => {
+        const before = dal.getConversationFileByName(conv.id, 'notes.md');
+        const res = await postFile({ filename: 'NOTES.MD', content: 'clobber attempt', overwrite: false });
+        assert.strictEqual(res.status, 400, `expected 400, got ${res.status}`);
+        assert.match(res.json.error?.message || '', /already exists/i);
+        const after = dal.getConversationFileByName(conv.id, 'notes.md');
+        assert.strictEqual(after.drive_file_id, before.drive_file_id, 'existing file untouched');
+      });
+
+      await check('creates a fresh text file when overwrite: false (including empty content)', async () => {
+        const res = await postFile({ filename: 'fresh.txt', content: '', overwrite: false });
+        assert.strictEqual(res.status, 201, `expected 201, got ${res.status}`);
+        assert.strictEqual(res.json.filename, 'fresh.txt');
+        assert.strictEqual(res.json.overwritten, false);
+        assert.strictEqual(res.json.sizeBytes, 0);
+      });
+    } finally {
+      if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+
   } catch (err) {
     console.error('\n✗ CF-02 upload test crashed:', err);
     failures++;
@@ -144,5 +198,5 @@ async function uploadWorkingFile(userId, conversationId, filename, content, mime
     console.log(`${failures} assertion(s) FAILED`);
   }
   console.log('='.repeat(60) + '\n');
-  process.exit(failures === 0 ? 0 : 1);
+  process.exitCode = failures === 0 ? 0 : 1;
 })();
