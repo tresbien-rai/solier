@@ -188,7 +188,7 @@
     border-bottom: 2px solid var(--error);
     color: var(--text-primary);
     font-size: 14px;
-    z-index: 2000;
+    z-index: 2500;
     position: fixed;
     top: 0;
     left: 0;
@@ -198,8 +198,14 @@
 
 .critical-banner-icon {
     flex-shrink: 0;
-    font-size: 18px;
+    display: inline-flex;
+    align-items: center;
+    color: var(--error);
     line-height: 1;
+}
+
+.critical-banner-icon svg {
+    display: block;
 }
 
 .critical-banner-message {
@@ -213,7 +219,7 @@
     background-color: var(--error);
     color: var(--on-error);
     border: none;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-full);
     cursor: pointer;
     font-size: 13px;
     font-weight: 600;
@@ -240,50 +246,98 @@
     color: var(--text-primary);
 }
 
-/* --- Toast Container & Toasts (bottom-right, transient) --- */
-.toast-container {
+/* --- Unified Top-Center Feedback Stack (save pill + transient toasts) --- */
+.feedback-stack {
     position: fixed;
-    bottom: 20px;
-    right: 20px;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3000;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    z-index: 3000;
-    max-width: 360px;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100vw - 24px);
     pointer-events: none;
+    transition: top 0.2s ease;
+}
+
+/* Clear the chat top bar when inside a conversation, and clear the critical banner if shown. */
+body:has(#appContainer:not([hidden]) #statusBar:not([hidden])) .feedback-stack {
+    top: calc(var(--status-bar-height) + 10px);
+}
+
+body:has(#criticalBanner:not([hidden])) .feedback-stack {
+    top: 68px;
+}
+
+/* --- Toast Container & Toasts (top-center, transient) --- */
+.toast-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    pointer-events: none;
+}
+
+.toast-container:empty {
+    display: none;
 }
 
 .toast {
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    padding: 12px 14px;
+    width: max-content;
+    max-width: min(420px, calc(100vw - 24px));
+    padding: 9px 12px 9px 13px;
     background-color: var(--bg-secondary);
     border: 1px solid var(--border-color);
-    border-left: 4px solid var(--text-secondary);
-    border-radius: var(--radius-md);
+    border-radius: 12px;
     box-shadow: var(--shadow-lg);
     color: var(--text-primary);
-    font-size: 14px;
+    font-size: var(--text-sm);
     pointer-events: auto;
-    animation: toast-in 0.25s ease-out;
+    animation: toast-in 0.22s ease-out;
     overflow: hidden;
 }
 
 .toast.toast-hiding {
-    animation: toast-out 0.2s ease-in forwards;
+    animation: toast-out 0.18s ease-in forwards;
 }
 
-.toast-error { border-left-color: var(--error); }
-.toast-warning { border-left-color: var(--warning); }
-.toast-success { border-left-color: var(--success); }
-.toast-info { border-left-color: var(--info); }
+.toast-error {
+    border-color: color-mix(in srgb, var(--error) 40%, var(--border-color));
+}
+
+.toast-warning {
+    border-color: color-mix(in srgb, var(--warning) 40%, var(--border-color));
+}
+
+.toast-success {
+    border-color: color-mix(in srgb, var(--success) 38%, var(--border-color));
+}
 
 .toast-icon {
     flex-shrink: 0;
-    font-size: 16px;
-    line-height: 1.4;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 2px;
+    color: var(--info);
 }
+
+.toast-icon svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+}
+
+.toast-error .toast-icon { color: var(--error); }
+.toast-warning .toast-icon { color: var(--warning); }
+.toast-success .toast-icon { color: var(--success); }
+.toast-info .toast-icon { color: var(--info); }
 
 .toast-body {
     flex: 1;
@@ -303,7 +357,7 @@
     font-size: 18px;
     line-height: 1;
     cursor: pointer;
-    padding: 0 2px;
+    padding: 1px 2px 0;
     transition: color 0.2s;
 }
 
@@ -312,13 +366,13 @@
 }
 
 @keyframes toast-in {
-    from { opacity: 0; transform: translateX(20px); }
-    to { opacity: 1; transform: translateX(0); }
+    from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes toast-out {
-    from { opacity: 1; transform: translateX(0); }
-    to { opacity: 0; transform: translateX(20px); }
+    from { opacity: 1; transform: translateY(0) scale(1); }
+    to { opacity: 0; transform: translateY(-8px) scale(0.98); }
 }
 
 /* --- Enhanced inline chat error --- */
@@ -376,7 +430,7 @@
     background-color: transparent;
     color: var(--error);
     border: 1px solid var(--error);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-full);
     cursor: pointer;
     font-size: 13px;
     font-weight: 600;
@@ -388,25 +442,22 @@
 }
 
 @media (max-width: 480px) {
-    .toast-container {
-        left: 12px;
-        right: 12px;
-        bottom: 12px;
-        max-width: none;
+    .feedback-stack {
+        width: calc(100vw - 24px);
+    }
+
+    .toast {
+        max-width: 100%;
     }
 }
 
-/* --- Quiet Save / Sync Indicator (non-blocking, clear of header & toasts) --- */
+/* --- Quiet Save / Sync Indicator (non-blocking, absent when idle) --- */
 .save-sync-pill {
-    position: fixed;
-    top: 56px;
-    right: 18px;
-    z-index: 2900;
     pointer-events: none;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 5px 11px;
+    padding: 5px 12px;
     border-radius: var(--radius-full);
     background-color: var(--bg-secondary);
     border: 1px solid var(--border-color);
@@ -418,6 +469,10 @@
     opacity: 0;
     transform: translateY(-4px);
     transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.save-sync-pill[hidden] {
+    display: none;
 }
 
 .save-sync-pill.is-visible {

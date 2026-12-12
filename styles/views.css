@@ -1336,7 +1336,6 @@ button.role-badge:is(:interest-source, .interest-source) {
 .profile-status-pill {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
     font-family: var(--font-mono);
     font-size-adjust: none;
     font-size: 11.5px;
@@ -1346,18 +1345,6 @@ button.role-badge:is(:interest-source, .interest-source) {
     padding: 5px 11px;
     border-radius: var(--radius-full);
     box-shadow: var(--shadow-xs);
-}
-
-.profile-status-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--success);
-    flex-shrink: 0;
-}
-
-.profile-status-pill.pending .profile-status-dot {
-    background: var(--warning);
 }
 
 .profile-group-head {
@@ -1794,8 +1781,4 @@ button.role-badge:is(:interest-source, .interest-source) {
     .profile-section-head {
         flex-wrap: wrap;
     }
-}
-
-.profile-status.pending {
-    color: var(--accent);
 }

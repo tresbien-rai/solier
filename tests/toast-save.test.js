@@ -26,6 +26,10 @@ class ElementStub {
         this.listeners = new Map();
         this._classes = new Set();
         this.textContent = '';
+        this.innerHTML = '';
+        this.hidden = false;
+        this.isConnected = true;
+        this.offsetWidth = 0;
         this.type = '';
         this.classList = {
             add: (...names) => names.forEach((n) => n && this._classes.add(n)),
@@ -56,6 +60,19 @@ class ElementStub {
         return child;
     }
 
+    contains(node) {
+        if (node === this) return true;
+        return this.children.some((c) => typeof c.contains === 'function' && c.contains(node));
+    }
+
+    querySelector(selector) {
+        if (selector === '.save-sync-text') {
+            if (!this._syncTextStub) this._syncTextStub = new ElementStub('span');
+            return this._syncTextStub;
+        }
+        return null;
+    }
+
     remove() {
         if (!this.parentNode) return;
         const idx = this.parentNode.children.indexOf(this);
@@ -67,15 +84,35 @@ class ElementStub {
         if (!this.listeners.has(type)) this.listeners.set(type, []);
         this.listeners.get(type).push(fn);
     }
+
+    dispatchEvent(event) {
+        const list = this.listeners.get(event.type) || [];
+        for (const fn of list) fn(event);
+    }
 }
 
+const feedbackStackStub = new ElementStub('div');
+feedbackStackStub.id = 'feedbackStack';
+const saveSyncIndicatorStub = new ElementStub('div');
+saveSyncIndicatorStub.id = 'saveSyncIndicator';
+saveSyncIndicatorStub.className = 'save-sync-pill';
+saveSyncIndicatorStub.hidden = true;
 const toastContainerStub = new ElementStub('div');
 toastContainerStub.id = 'toastContainer';
+feedbackStackStub.appendChild(saveSyncIndicatorStub);
+feedbackStackStub.appendChild(toastContainerStub);
+
+const bodyStub = new ElementStub('body');
+bodyStub.appendChild(feedbackStackStub);
+bodyStub.contains = (node) => feedbackStackStub.contains(node);
 
 globalThis.document = {
-    body: null,
+    body: bodyStub,
     getElementById(id) {
-        return id === 'toastContainer' ? toastContainerStub : null;
+        if (id === 'toastContainer') return toastContainerStub;
+        if (id === 'saveSyncIndicator') return saveSyncIndicatorStub;
+        if (id === 'feedbackStack') return feedbackStackStub;
+        return null;
     },
     createElement(tag) {
         return new ElementStub(tag);
@@ -142,6 +179,56 @@ await check('showToast dedupes identical notifications within the dedupe window'
     const second = showToast('Dedupe check', { type: 'info', duration: 0 });
     assert.ok(first, 'first toast should render');
     assert.equal(second, null, 'duplicate toast within window should be suppressed');
+});
+
+await check('showToast uses role="alert" for error and role="status" for non-error', () => {
+    const errEl = showToast('Critical failure', { type: 'error', duration: 0 });
+    const infoEl = showToast('FYI note', { type: 'info', duration: 0 });
+    const warnEl = showToast('Careful note', { type: 'warning', duration: 0 });
+    const okEl = showToast('Done note', { type: 'success', duration: 0 });
+    assert.equal(errEl.getAttribute('role'), 'alert');
+    assert.equal(infoEl.getAttribute('role'), 'status');
+    assert.equal(warnEl.getAttribute('role'), 'status');
+    assert.equal(okEl.getAttribute('role'), 'status');
+});
+
+await check('showToast renders inline SVG icons for all types without platform emoji', () => {
+    for (const type of ['error', 'warning', 'success', 'info']) {
+        const el = showToast(`SVG icon ${type}`, { type, duration: 0 });
+        const iconEl = el.children[0];
+        assert.ok(iconEl.innerHTML.includes('<svg'), `expected SVG icon for ${type}`);
+        assert.ok(!/[⛔⚠️ℹ️]/.test(iconEl.innerHTML), `unexpected emoji in ${type} toast`);
+    }
+});
+
+await check('showToast pauses auto-dismiss on mouseenter and resumes on mouseleave', async () => {
+    const sleep = (ms) => new Promise((r) => origSetTimeout(r, ms));
+    const el = showToast('Hover pause toast', { type: 'warning', duration: 120 });
+    assert.ok(el, 'expected toast element');
+
+    await sleep(20);
+    el.dispatchEvent({ type: 'mouseenter' });
+    await sleep(150);
+    assert.equal(el.classList.contains('toast-hiding'), false, 'toast should stay visible while hovered');
+
+    el.dispatchEvent({ type: 'mouseleave' });
+    await sleep(150);
+    assert.equal(el.classList.contains('toast-hiding'), true, 'toast should dismiss after mouseleave');
+});
+
+await check('trackSave unhides saveSyncIndicator on save and hides it cleanly on failure', async () => {
+    await trackSave(Promise.resolve({ ok: true }), { savedLabel: 'File saved' });
+    assert.equal(saveSyncIndicatorStub.hidden, false);
+    assert.equal(saveSyncIndicatorStub.classList.contains('is-visible'), true);
+    assert.equal(saveSyncIndicatorStub.classList.contains('is-saved'), true);
+    assert.equal(saveSyncIndicatorStub.querySelector('.save-sync-text').textContent, 'File saved');
+
+    await assert.rejects(
+        () => trackSave(Promise.reject(new Error('save failed'))),
+        /save failed/
+    );
+    assert.equal(saveSyncIndicatorStub.hidden, true);
+    assert.equal(saveSyncIndicatorStub.classList.contains('is-visible'), false);
 });
 
 if (failures) {

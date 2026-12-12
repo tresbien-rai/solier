@@ -28,6 +28,7 @@ import { getActivePersona, getActiveConversation } from '../state.js';
 import { escapeHtml } from '../util/format.js';
 import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
+import { trackSave } from '../components/save-indicator.js';
 import { confirmDialog, promptName } from '../components/dialogs.js';
 import { positionPopover, attachPopoverOutsideClose } from '../components/menus.js';
 import { assemblePersonaPrompt } from '../persona-sections.js';
@@ -624,7 +625,6 @@ export function renderPresetEditor() {
         <div class="preset-editor-head">
             <button type="button" class="cp-crumb" id="presetEditorBack">‹ Prompt presets</button>
             <span class="preset-editor-head-actions">
-                <span class="preset-save-status" id="presetSaveStatus"></span>
                 <button type="button" class="preset-action" id="presetToggleAllBtn" aria-expanded="false">
                     <span class="toggle-all-expand">Expand all</span>
                     <span class="toggle-all-collapse">Collapse all</span>
@@ -1527,11 +1527,6 @@ function wireBlockDragging(systemHost, messageHost) {
 
 // ===== Saving =====
 
-function setSaveStatus(text) {
-    const el = document.getElementById('presetSaveStatus');
-    if (el) el.textContent = text;
-}
-
 /**
  * Debounced save, matching the rest of Settings (which auto-saves rather than
  * asking). Prompt text is typed in long runs, so the window is longer than the
@@ -1539,7 +1534,6 @@ function setSaveStatus(text) {
  * is lost to a fast exit.
  */
 function queuePresetSave() {
-    setSaveStatus('Saving…');
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(savePreset, 800);
 }
@@ -1559,13 +1553,11 @@ async function savePreset() {
     const id = preset.id;
 
     try {
-        const updated = await API.presets.update(id, { blocks: preset.blocks });
+        const updated = await trackSave(API.presets.update(id, { blocks: preset.blocks }));
         // Keep the local blocks object: replacing it wholesale would discard
         // keystrokes typed while the request was in flight.
         state.presets[id] = { ...updated, blocks: preset.blocks };
-        if (editingPresetId === id) setSaveStatus('Saved');
     } catch (err) {
-        if (editingPresetId === id) setSaveStatus('Not saved');
         displayError(err, { action: 'save the preset' });
     }
 }

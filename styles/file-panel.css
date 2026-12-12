@@ -638,10 +638,15 @@
     border: none;
     border-radius: var(--radius-sm);
     background: none;
-    font-size: 12px;
     line-height: 1;
     cursor: pointer;
-    transition: background 0.2s;
+    transition: background-color 0.2s, color 0.2s;
+}
+
+.fp-mode-btn svg {
+    width: 14px;
+    height: 14px;
+    display: block;
 }
 
 .fp-mode-btn:hover {
@@ -655,14 +660,13 @@
 
 /* Auto is the default and should recede; pin and mute are deliberate states and
    should read as such. */
-.fp-mode-btn.mode-auto {
+.fp-mode-btn.mode-auto,
+.fp-mode-btn.mode-mute {
     color: var(--text-muted);
-    font-size: 13px;
 }
 
-.fp-mode-btn.mode-pin,
-.fp-mode-btn.mode-mute {
-    font-size: 11px;
+.fp-mode-btn.mode-pin {
+    color: var(--accent);
 }
 
 /* Knowledge rows sit one notch in from their section header. */

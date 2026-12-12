@@ -1462,12 +1462,6 @@
     margin-bottom: 4px;
 }
 
-/* Reads as ambient status, not as a control — it changes on its own. */
-.preset-save-status {
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-}
-
 /* Layer panel (System Layer / Message Layer) */
 .preset-layer {
     margin-top: 16px;
