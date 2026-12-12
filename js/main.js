@@ -46,6 +46,7 @@ import { positionPopover, attachPopoverOutsideClose } from './components/menus.j
 import { showToast, hideCriticalBanner } from './components/toast.js';
 import {
     confirmDialog, confirmTypedDialog, closeConfirmDialog, closeNameModal, submitNameModal,
+    activateModalFocus, deactivateModalFocus,
 } from './components/dialogs.js';
 import { displayError } from './components/errors.js';
 import { trackSave } from './components/save-indicator.js';
@@ -1037,10 +1038,15 @@ async function openExpressionModal(name = null) {
     }
 
     elements.expressionModal.classList.add('visible');
+    activateModalFocus(elements.expressionModal, {
+        onClose: closeExpressionModal,
+        initialFocus: elements.expressionName,
+    });
 }
 
 function closeExpressionModal() {
     elements.expressionModal.classList.remove('visible');
+    deactivateModalFocus(elements.expressionModal);
     editingExpression = null;
 
     // Clean up temp resources
@@ -1309,12 +1315,17 @@ async function previewCurrentRequest() {
     }
     if (elements.requestInspectorModal) {
         elements.requestInspectorModal.classList.add('visible');
+        activateModalFocus(elements.requestInspectorModal, {
+            onClose: closeRequestInspectorModal,
+            initialFocus: elements.closeRequestInspector,
+        });
     }
 }
 
 function closeRequestInspectorModal() {
     if (elements.requestInspectorModal) {
         elements.requestInspectorModal.classList.remove('visible');
+        deactivateModalFocus(elements.requestInspectorModal);
     }
 }
 
@@ -1716,11 +1727,6 @@ function setupEventListeners() {
     });
     elements.nameModalInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); submitNameModal(); }
-    });
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && elements.nameModal.classList.contains('visible')) {
-            closeNameModal(null);
-        }
     });
     // The top-bar breadcrumb and inline container pages wire their own controls
     // per render (renderBreadcrumb / wireContainerPage).

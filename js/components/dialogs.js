@@ -111,6 +111,129 @@ export function closeConfirmDialog(result) {
     if (resolve) resolve(result);
 }
 
+// ===== Shared Modal Focus, Escape & Scroll-Lock Helper =====
+const MODAL_FOCUSABLE_SELECTOR = [
+    'button:not(:disabled)',
+    '[href]',
+    'input:not(:disabled):not([type="hidden"])',
+    'select:not(:disabled)',
+    'textarea:not(:disabled)',
+    '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+const _modalStack = [];
+let _modalPrevOverflow = '';
+
+function isElementVisibleForFocus(el) {
+    if (!el || el.hidden || el.disabled) return false;
+    if (el.style?.display === 'none' || el.style?.visibility === 'hidden') return false;
+    if (typeof el.closest === 'function' && el.closest('[hidden]')) return false;
+    if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) return false;
+    return true;
+}
+
+function getModalFocusables(overlayEl) {
+    if (!overlayEl || typeof overlayEl.querySelectorAll !== 'function') return [];
+    return Array.from(overlayEl.querySelectorAll(MODAL_FOCUSABLE_SELECTOR))
+        .filter(isElementVisibleForFocus);
+}
+
+/**
+ * Activate Escape-to-close, Tab focus trapping, body scroll lock, and initial
+ * focus for an open `.modal-overlay`. Safe for stacked modals.
+ *
+ * @param {HTMLElement} overlayEl
+ * @param {{ onClose?: Function, initialFocus?: HTMLElement|null }} [opts]
+ */
+export function activateModalFocus(overlayEl, { onClose, initialFocus = null } = {}) {
+    if (!overlayEl) return;
+
+    const existingIdx = _modalStack.findIndex((entry) => entry.overlayEl === overlayEl);
+    let lastFocus = document.activeElement;
+    if (existingIdx !== -1) {
+        const [prev] = _modalStack.splice(existingIdx, 1);
+        document.removeEventListener('keydown', prev.onKeyDown);
+        lastFocus = prev.lastFocus;
+    } else if (_modalStack.length === 0) {
+        _modalPrevOverflow = document.body ? document.body.style.overflow : '';
+        if (document.body) document.body.style.overflow = 'hidden';
+    }
+
+    const onKeyDown = (e) => {
+        const top = _modalStack[_modalStack.length - 1];
+        if (!top || top.overlayEl !== overlayEl) return;
+        if (elements.confirmModal?.classList?.contains('visible')) return;
+
+        if (e.key === 'Escape') {
+            if (typeof document.querySelector === 'function' && document.querySelector('.key-popover, .context-menu')) {
+                return;
+            }
+            e.preventDefault();
+            if (typeof onClose === 'function') onClose();
+            return;
+        }
+
+        if (e.key === 'Tab') {
+            const focusables = getModalFocusables(overlayEl);
+            if (focusables.length === 0) return;
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            const active = document.activeElement;
+            const inside = typeof overlayEl.contains === 'function'
+                ? overlayEl.contains(active)
+                : focusables.includes(active);
+            if (!inside) {
+                e.preventDefault();
+                (e.shiftKey ? last : first).focus();
+            } else if (e.shiftKey && active === first) {
+                e.preventDefault();
+                last.focus();
+            } else if (!e.shiftKey && active === last) {
+                e.preventDefault();
+                first.focus();
+            }
+        }
+    };
+
+    _modalStack.push({ overlayEl, onClose, lastFocus, onKeyDown });
+    document.addEventListener('keydown', onKeyDown);
+
+    const target = (initialFocus && isElementVisibleForFocus(initialFocus))
+        ? initialFocus
+        : getModalFocusables(overlayEl)[0];
+    if (target && typeof target.focus === 'function') {
+        target.focus();
+        if (document.activeElement !== target && typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+                if (_modalStack.some((entry) => entry.overlayEl === overlayEl)) {
+                    target.focus();
+                }
+            });
+        }
+    }
+}
+
+/**
+ * Clean up keyboard/focus state registered by `activateModalFocus()`,
+ * restoring body scroll lock and returning focus to the opener.
+ *
+ * @param {HTMLElement} overlayEl
+ */
+export function deactivateModalFocus(overlayEl) {
+    const idx = _modalStack.findIndex((entry) => entry.overlayEl === overlayEl);
+    if (idx === -1) return;
+    const [entry] = _modalStack.splice(idx, 1);
+    document.removeEventListener('keydown', entry.onKeyDown);
+
+    if (_modalStack.length === 0 && document.body && !elements.confirmModal?.classList?.contains('visible')) {
+        document.body.style.overflow = _modalPrevOverflow;
+    }
+
+    if (entry.lastFocus && entry.lastFocus.isConnected && typeof entry.lastFocus.focus === 'function') {
+        entry.lastFocus.focus();
+    }
+}
+
 // ===== Name modal =====
 // Asks for a single line of text. Used to create containers (the caller then
 // opens the new container's inline page to fill in the rest) and to rename a
@@ -136,9 +259,10 @@ export function promptName({ title = 'New', label = 'Name', placeholder = '', va
         elements.nameModalSaveBtn.textContent = confirmLabel;
         closeSidebar(); // close the mobile drawer if open
         elements.nameModal.classList.add('visible');
-        // Works because .modal-overlay flips visibility without waiting on the
-        // transition — see the comment on .modal-overlay in styles.css.
-        elements.nameModalInput.focus();
+        activateModalFocus(elements.nameModal, {
+            onClose: () => closeNameModal(null),
+            initialFocus: elements.nameModalInput,
+        });
         // Renaming starts with the old name in place: select it so typing
         // replaces it, rather than landing the caret at position 0.
         if (value) elements.nameModalInput.select();
@@ -148,6 +272,7 @@ export function promptName({ title = 'New', label = 'Name', placeholder = '', va
 /** Close the name modal, resolving the pending promise with `result`. */
 export function closeNameModal(result = null) {
     elements.nameModal.classList.remove('visible');
+    deactivateModalFocus(elements.nameModal);
     const resolve = _namePromptResolve;
     _namePromptResolve = null;
     if (resolve) resolve(result);
