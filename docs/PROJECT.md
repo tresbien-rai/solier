@@ -126,6 +126,7 @@ How we work (branches, verification, merging, wrap-up) lives in
 > `MM-05` (`#291`, migration `023_image_generation`, Dedicated Image Model role, cross-provider `imageGen` dispatcher for Imagen/Gemini Image/GPT Image, `generate_image` tool with optional `reference_image` Drive editing, 2/turn spend guardrail, Drive save, and native vision-QC tool results across Anthropic/Gemini/OpenAI, plus direct Gemini multimodal image persistence to Drive). Live localhost checks owed (§8); `MM-06` Audio/TTS parked for dedicated design.
 > 2026-12-10 (late evening): shipped post-Multimodal polish and QoL passes (`#292`–`#297`): streaming `finishedIn` TDZ hotfix (`#293`), `MM-Pass1` (`#294` + `#295` hotfix: catalog capability pills, New Chat usage reset + 0-state breakdown, composer-width attachment tray & auto-attached YouTube link chips, snug chat image framing, upload progress pill, click/wheel lightbox zoom & pan, migration `024_active_media_turns`, `<session_state>` media listing + visual `read_file`), `QoL-Pass2` (`#296`: migration `025_pinned_conversations`, sidebar Recent Chats `⋯`/right-click pin/rename/delete menu, Pinned rail section, quiet top-right save/sync indicator), and `QoL-Pass3` (`#297`: migration `026_starter_persona_flag`, Soli Option 2 always-present starter + `Reset to defaults`, seamless in-place Google Drive `Tessera` → `Solier` folder rename, Settings → Account Danger Zone). Live localhost checks updated in §8.
 > 2026-12-11: built **`CF-03`** (user-created text files in chat & Save scratchpad as file): `+ New file` button in the Files panel browser header, themed filename modal with right-edge `.txt` default badge + live preview/validation + collapsible supported-types list, draft-first editing (uploads to Drive only on Save with `overwrite: false` duplicate guard), unsaved-draft navigation/close warnings, and a non-destructive `Save scratchpad as file` header button; pinned Workspace/Project text-file creation in §8.
+> 2026-12-11 (evening): designed **Multilingual UI (i18n) & Pre-i18n Copy Audit** (`docs/design/I18N_DESIGN.md`, `I18N-01`…`I18N-05`): view-by-view English label/tooltip/copy audit first (`I18N-01`), then zero-build `js/i18n.js` + synced/cached locale preference (`migration 028`) + `Intl` formatting + CJK typography (`I18N-02`), English string extraction (`I18N-03`), Wave 1 `ko`/`ja` (`I18N-04`), and Wave 2 7 additional LTR locales (`zh-Hans`, `zh-Hant`, `es`, `fr`, `de`, `pt-BR`, `it` in `I18N-05`); RTL deferred.
 
 ---
 
@@ -386,7 +387,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | OpenAI provider (Responses API, full parity + model controls) | ✅ live-verified | OA-01…04, #261–#265 | `OPENAI_PROVIDER_DESIGN.md` |
 | OpenAI-compatible gateways (OpenRouter, Ollama, LM Studio, custom URL) | 📐 | GW-01…04 | `OPENAI_COMPAT_GATEWAY_DESIGN.md` |
 | Time & location awareness (Stage 1 opt-in persona clock + immutable user timestamps + subtle UI timestamps; Stage 2 opt-in coarse offline location + manual override; future Maps grounding & triggers) | 🟡 (TL-01…03 shipped, live checks owed; TL-03b/04 📐) | TL-01…03 (#281–#284); TL-03b/04 later | `TIME_LOCATION_AWARENESS_DESIGN.md` |
-| App UI localisation / multilingual UI (i18n) | ⏸ horizon | — | — |
+| App UI localisation / multilingual UI (i18n) & pre-i18n copy audit | 📐 | I18N-01…05 | `I18N_DESIGN.md` |
 | Docs consolidation + session workflow | ✅ | DOC-01…03, #204–#206 | `PROJECT.md`, `CLAUDE.md` |
 
 ---
@@ -394,7 +395,13 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 ## 7. Current focus and next targets
 
 **Next up (unless the user redirects):**
-1. **Multimodal capabilities (`MM-01`…`MM-05` + Pass 1–3 QoL shipped `#287`–`#297`; live localhost checks owed)** (`docs/design/MULTIMODAL_DESIGN.md`):
+1. **Multilingual UI (i18n) & Pre-i18n Copy Audit (`I18N-01`…`I18N-05`)** (`docs/design/I18N_DESIGN.md`):
+   - `I18N-01` *(next)*: 7-batch view-by-view English label, tooltip (`title` + `popover="hint"`), help note, placeholder, empty state, modal, toast, and error audit (consistency, accuracy, naturalness, appropriateness) before freezing strings.
+   - `I18N-02`: Zero-build `js/i18n.js` engine, synced/cached locale pref (`migration 028_ui_language.js`) + Language picker (Settings → Appearance + Login), `Intl` formatters (`format.js`, `time.js`), OS CJK fallbacks + lazy CJK webfonts, and `tests/i18n.test.js`.
+   - `I18N-03` (`I18N-03a`…`c`): Extract English UI copy into `locales/en.json` (plus server `AppError` `i18nKey` mappings and 171-trait picker labels/descriptions, keeping LLM prompt invariants in English).
+   - `I18N-04`: Wave 1 translations (`ko`, `ja`) + desktop & `390px` phone layout/typography pass.
+   - `I18N-05`: Wave 2 translations (`zh-Hans`, `zh-Hant`, `es`, `fr`, `de`, `pt-BR`, `it`) + German/French overflow pass (10 LTR languages total; RTL deferred).
+2. **Multimodal capabilities (`MM-01`…`MM-05` + Pass 1–3 QoL shipped `#287`–`#297`; live localhost checks owed)** (`docs/design/MULTIMODAL_DESIGN.md`):
    Core multimodal slices (`#287`–`#291`), Pass 1 composer/media UX (`#293`–`#295`), QoL Pass 2 (`#296` pinning & save indicator), and QoL Pass 3 (`#297` Soli Option 2, Drive `Tessera` → `Solier` rename, Danger Zone) are merged to `main` and ready for live verification + follow-up polish (checklist in §8):
    - `MM-01` (`#287`, `#294`): Model capability metadata + catalog pills, pure image model discovery (`imagen-*`, `gpt-image-*`, `dall-e-*`) & composer guards.
    - `MM-02` (`#288`, `#294`): Cross-device **Drive-backed chat media** (multipart upload, server-side resolution, `?inline=1` caching, snug framing, upload progress pill, click/wheel zoom lightbox, `activeMediaTurns` window & visual `read_file`).
@@ -403,16 +410,16 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
    - `MM-05` (`#291`, `#293`): **Image generation** via Dedicated Image Model + `generate_image` tool (optional `reference_image`, Drive save, vision QC across Anthropic/Gemini/OpenAI, 2/turn cap, `<tool_trail>`) + direct native Gemini multimodal image Drive persistence.
    - `QoL-Pass2/Pass3` (`#296`–`#297`): Sidebar Recent Chats `⋯` + right-click Pin/Rename/Delete menu, Pinned rail section, quiet top-right save/sync indicator, Soli Option 2 always-present starter + `Reset to defaults`, in-place `Tessera` → `Solier` Drive folder rename, and Settings → Account Danger Zone.
    - `MM-06` *(parked for its own planning pass)*: **Audio input & on-demand TTS**.
-2. **UP-05 / UP-06 — persona notes.** A per-persona store distilled from that
+3. **UP-05 / UP-06 — persona notes.** A per-persona store distilled from that
    persona's own conversations, written *between* conversations by the aux
    model, visible and editable by the user. This also covers the "more uses for
    the aux model" target. Design: `docs/design/PROFILE_DESIGN.md`.
-3. **Live verification pass** — test the completed UI polish (`UIP-03…09`),
+4. **Live verification pass** — test the completed UI polish (`UIP-03…09`),
    persona traits (`PT-05` + `#251` list assembly), Persona Profile (`#252`),
    and Defaults v2 / expression streaming (`#243`, `#246–#249`) on a real phone
    and with real provider keys (checklist in §8). PT-06 (bundles) and PT-07
    (user-saved traits) stay parked unless living with traits asks for them.
-4. **Web search — Stage 2** (`docs/design/WEB_SEARCH_DESIGN.md`, `WS-05`…`WS-06`):
+5. **Web search — Stage 2** (`docs/design/WEB_SEARCH_DESIGN.md`, `WS-05`…`WS-06`):
    Stage 1 (`WS-01`…`WS-04`, provider-native Anthropic + OpenAI + Gemini/Search Bridge,
    C1 composer pill, S2 collapsible sources strip, `<tool_trail>`, and Usage search counts)
    is shipped alongside `UIP-10`. Stage 2 adds an optional external search key (Brave/Tavily)
@@ -421,38 +428,34 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
    pasted hyperlinks so URLs render as compact attachment chips backed by `fetch_url`.
 
 **Later:**
-5. **Solier Studio (`ST-*`)** *(horizon)* — a dedicated creative Studio view alongside
+6. **Solier Studio (`ST-*`)** *(horizon)* — a dedicated creative Studio view alongside
    the *solar* study for direct prompting of pure image models, video generation models,
    specialized creative providers (e.g. NovelAI native controls, Nano Banana 3 advanced
    editing controls after developer-doc research), reference-image workflows, Drive-backed
    gallery, and future 3D/rigging/MCP creative tools.
-6. **File digests** (`docs/design/SESSION_STATE_DESIGN.md` §7) — deterministic first line,
+7. **File digests** (`docs/design/SESSION_STATE_DESIGN.md` §7) — deterministic first line,
    then model-written summaries, then aux model; store provenance from day one.
-7. **More providers — OpenAI-compatible gateways** (`docs/design/OPENAI_COMPAT_GATEWAY_DESIGN.md`,
+8. **More providers — OpenAI-compatible gateways** (`docs/design/OPENAI_COMPAT_GATEWAY_DESIGN.md`,
    `GW-01`…`GW-04`): First-class OpenAI (Responses API) is shipped (`OA-01`…`OA-04`);
    next is a Chat Completions (`/v1/chat/completions`) adapter with user-configured base URL
    + optional key for third-party & local gateways (OpenRouter, Ollama, LM Studio, DeepSeek, etc.).
-8. **Persona-powered sub-agents & Harness** (`docs/design/SUBAGENTS_DESIGN.md`,
+9. **Persona-powered sub-agents & Harness** (`docs/design/SUBAGENTS_DESIGN.md`,
    `SA-01`…`SA-05` — sits later, after Persona Notes, Web Search, and early Multimodal):
    v1 starts lean with opt-in helper personas (`chat → persona → off`), single-turn
    read-only `consult_persona` calls with parallel fan-out (max 4 per turn, pinned-model
    routing, no recursion), inline collapsible Guest Cards (prototyped before build), and
    composer `@mention` summoning. Longer-horizon v2 expands into helper tool use,
    multi-turn sub-threads, and deeper Harness autonomy.
-9. **Time & location awareness — Horizon (`TL-03b` & `TL-04`)** (`docs/design/TIME_LOCATION_AWARENESS_DESIGN.md`):
-   Stage 1 (`TL-01`…`TL-02`, opt-in persona clock + immutable user timestamps + subtle UI
-   timestamps) and Stage 2 (`TL-03`, opt-in coarse offline location + manual override +
-   contextual top-bar popover) are shipped (`#281–#284`). Next on this track: `TL-03b`
-   (external reverse geocoding & Google Maps API / Gemini Maps grounding for routes and
-   nearby recommendations) and `TL-04` (time- & location-based triggers/scheduled tasks).
-10. **Inline (messaging-style) avatar mode (`UIP-14`)** (`docs/UI_POLISH.md`):
-   expand avatar display from binary Floating PIP on/off to a 3-way mode (`Floating` /
-   `Inline` / `Off`) so persona portraits & expressions still appear beside assistant
-   bubbles when the floating PIP is turned off.
-11. **App UI localisation / multilingual UI (i18n)** *(horizon)* — full multi-language
-   interface support (language picker in Settings → Appearance, translatable UI strings,
-   locale-aware date/time/number formatting, and RTL layout readiness; distinct from
-   Persona/User `Language & culture`, which already shipped in `#252` / `#273`).
+10. **Time & location awareness — Horizon (`TL-03b` & `TL-04`)** (`docs/design/TIME_LOCATION_AWARENESS_DESIGN.md`):
+    Stage 1 (`TL-01`…`TL-02`, opt-in persona clock + immutable user timestamps + subtle UI
+    timestamps) and Stage 2 (`TL-03`, opt-in coarse offline location + manual override +
+    contextual top-bar popover) are shipped (`#281–#284`). Next on this track: `TL-03b`
+    (external reverse geocoding & Google Maps API / Gemini Maps grounding for routes and
+    nearby recommendations) and `TL-04` (time- & location-based triggers/scheduled tasks).
+11. **Inline (messaging-style) avatar mode (`UIP-14`)** (`docs/UI_POLISH.md`):
+    expand avatar display from binary Floating PIP on/off to a 3-way mode (`Floating` /
+    `Inline` / `Off`) so persona portraits & expressions still appear beside assistant
+    bubbles when the floating PIP is turned off.
 
 ---
 
@@ -779,3 +782,4 @@ check it isn't here, then add it.** (Two features once both used `P-`.)
 | OA | OpenAI provider (Responses API, tool loop, usage, Models tab & controls) |
 | GW | OpenAI-compatible gateways (Chat Completions adapter for OpenRouter, Ollama, LM Studio, custom URL) |
 | TL | Time & location awareness (opt-in persona clock, immutable message timestamps, coarse live location, triggers) |
+| I18N | App UI localisation / multilingual UI (pre-i18n copy & tooltip audit, zero-build i18n engine, EN/KO/JA + 7 LTR languages) |
