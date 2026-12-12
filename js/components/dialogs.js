@@ -8,6 +8,7 @@
 
 import { elements } from '../dom.js';
 import { closeSidebar } from '../sidebar.js';
+import { TEXT_FILE_EXTENSION_GROUPS, resolveNewTextFilename } from '../util/file-names.js';
 
 // ===== Confirm dialog =====
 // Replaces window.confirm(). Browsers let users permanently suppress native
@@ -460,6 +461,205 @@ export function confirmTypedDialog({
         });
 
         input.focus();
+    });
+}
+
+let activeNewFileDialogCleanup = null;
+
+/**
+ * Prompt for a new text-file name (CF-03).
+ *
+ * Shows a right-edge `.txt` default badge inside the input whenever no explicit
+ * extension is typed, a live preview / validation line underneath, and a
+ * collapsible disclosure listing every supported text extension. Resolves to
+ * the validated filename (with `.txt` appended when omitted), or `null` on cancel.
+ *
+ * @param {Object} [opts]
+ * @param {string} [opts.title='New file']
+ * @param {string} [opts.subtitle='']
+ * @param {string} [opts.confirmLabel='Start writing']
+ * @param {string} [opts.actionVerb='created'] - 'created' | 'saved'
+ * @param {string} [opts.placeholder='e.g. outline or notes.md']
+ * @param {string} [opts.initialValue='']
+ * @param {string[]} [opts.existingNames=[]]
+ * @returns {Promise<string|null>}
+ */
+export function promptNewFileName({
+    title = 'New file',
+    subtitle = '',
+    confirmLabel = 'Start writing',
+    actionVerb = 'created',
+    placeholder = 'e.g. outline or notes.md',
+    initialValue = '',
+    existingNames = [],
+} = {}) {
+    if (activeNewFileDialogCleanup) activeNewFileDialogCleanup(null);
+    closeSidebar();
+
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay new-file-modal-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'newFileModalTitle');
+
+    const card = document.createElement('div');
+    card.className = 'modal-content modal-small new-file-modal';
+
+    const header = document.createElement('div');
+    header.className = 'modal-header';
+    const heading = document.createElement('h2');
+    heading.id = 'newFileModalTitle';
+    heading.textContent = title;
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'modal-close';
+    closeBtn.setAttribute('aria-label', 'Close');
+    closeBtn.textContent = '×';
+    header.append(heading, closeBtn);
+
+    const bodyEl = document.createElement('div');
+    bodyEl.className = 'modal-body';
+
+    if (subtitle) {
+        const sub = document.createElement('p');
+        sub.className = 'new-file-subtitle';
+        sub.textContent = subtitle;
+        bodyEl.appendChild(sub);
+    }
+
+    const fieldGroup = document.createElement('div');
+    fieldGroup.className = 'form-group new-file-field';
+
+    const label = document.createElement('label');
+    label.setAttribute('for', 'newFileNameInput');
+    label.textContent = 'File name';
+
+    const inputWrap = document.createElement('div');
+    inputWrap.className = 'new-file-input-wrap';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.id = 'newFileNameInput';
+    input.className = 'new-file-input';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.placeholder = placeholder;
+    input.value = initialValue;
+
+    const extBadge = document.createElement('span');
+    extBadge.className = 'new-file-ext-badge';
+    extBadge.textContent = '.txt';
+    extBadge.title = 'Default extension when none is typed';
+    extBadge.setAttribute('aria-hidden', 'true');
+
+    inputWrap.append(input, extBadge);
+
+    const statusLine = document.createElement('p');
+    statusLine.className = 'new-file-status';
+    statusLine.setAttribute('aria-live', 'polite');
+
+    fieldGroup.append(label, inputWrap, statusLine);
+    bodyEl.appendChild(fieldGroup);
+
+    const details = document.createElement('details');
+    details.className = 'new-file-types';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Supported file types';
+    const typesList = document.createElement('div');
+    typesList.className = 'new-file-types-body';
+    for (const group of TEXT_FILE_EXTENSION_GROUPS) {
+        const row = document.createElement('div');
+        row.className = 'new-file-types-group';
+        const grpLabel = document.createElement('span');
+        grpLabel.className = 'new-file-types-label';
+        grpLabel.textContent = group.label;
+        const grpExts = document.createElement('span');
+        grpExts.className = 'new-file-types-exts';
+        grpExts.textContent = group.extensions.join('  ');
+        row.append(grpLabel, grpExts);
+        typesList.appendChild(row);
+    }
+    details.append(summary, typesList);
+    bodyEl.appendChild(details);
+
+    const footer = document.createElement('div');
+    footer.className = 'modal-footer';
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'modal-btn secondary';
+    cancelBtn.textContent = 'Cancel';
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = 'modal-btn primary';
+    confirmBtn.textContent = confirmLabel;
+    confirmBtn.disabled = true;
+    footer.append(cancelBtn, confirmBtn);
+
+    card.append(header, bodyEl, footer);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+    overlay.classList.add('visible');
+
+    return new Promise((resolve) => {
+        let settled = false;
+        let lastCheck = null;
+
+        const syncState = () => {
+            const check = resolveNewTextFilename(input.value, { existingNames });
+            lastCheck = check;
+            extBadge.hidden = !check.appendedDefault;
+            inputWrap.classList.toggle('has-ext-badge', check.appendedDefault);
+            inputWrap.classList.toggle('is-invalid', !check.ok && !check.empty);
+            confirmBtn.disabled = !check.ok;
+
+            statusLine.classList.toggle('is-error', !check.ok && !check.empty);
+            if (check.empty) {
+                statusLine.textContent = 'Defaults to .txt if no extension is given.';
+            } else if (check.ok) {
+                statusLine.textContent = '';
+                const code = document.createElement('code');
+                code.textContent = check.resolved;
+                statusLine.append(`Will be ${actionVerb} as `, code);
+            } else {
+                statusLine.textContent = check.reason;
+            }
+        };
+
+        const finish = (result) => {
+            if (settled) return;
+            settled = true;
+            if (activeNewFileDialogCleanup === finish) activeNewFileDialogCleanup = null;
+            overlay.classList.remove('visible');
+            deactivateModalFocus(overlay);
+            setTimeout(() => overlay.remove(), 220);
+            resolve(result);
+        };
+
+        activeNewFileDialogCleanup = finish;
+
+        activateModalFocus(overlay, {
+            onClose: () => finish(null),
+            initialFocus: input,
+        });
+
+        input.addEventListener('input', syncState);
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (lastCheck?.ok) finish(lastCheck.resolved);
+            }
+        });
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) finish(null);
+        });
+        closeBtn.addEventListener('click', () => finish(null));
+        cancelBtn.addEventListener('click', () => finish(null));
+        confirmBtn.addEventListener('click', () => {
+            if (lastCheck?.ok) finish(lastCheck.resolved);
+        });
+
+        syncState();
+        if (initialValue) input.select();
     });
 }
 

@@ -28,6 +28,7 @@ import { personaAvatarHTML, applyPersonaModelSettings } from '../persona-helpers
 import { escapeHtml, formatTimeAgo } from '../util/format.js';
 import { displayError } from '../components/errors.js';
 import { confirmDialog, promptName } from '../components/dialogs.js';
+import { FilePanel } from '../file-panel/index.js';
 import { positionPopover, positionPopoverAtPoint, attachPopoverOutsideClose } from '../components/menus.js';
 import { trackSave } from '../components/save-indicator.js';
 import { updateStatusBar } from '../status-bar.js';
@@ -40,6 +41,7 @@ import { loadUsage } from './usage-panel.js';
  * @returns {Promise<string>} The server-generated conversation ID
  */
 export async function createConversation(title = 'New Chat', container = null) {
+    if (!(await FilePanel.confirmDiscardDraft())) return;
     // Container is explicit (caller decides the home): the Chats tab creates
     // unfiled chats; the Workspaces drill-in creates workspace-/project-level
     // ones. The server derives workspace_id from a project. Persona is always
@@ -581,6 +583,7 @@ export function renderGroupedChatList(container, { focusSelectors = null } = {})
  */
 export async function switchConversation(conversationId) {
     if (!state.conversations[conversationId]) return;
+    if (conversationId !== state.activeConversationId && !(await FilePanel.confirmDiscardDraft())) return;
 
     // The composer travels with the user (F-04). setActiveConversation handles the
     // same-chat case: switchConversation is also how you return to the chat you
@@ -926,13 +929,15 @@ export async function startNewConversation(container = null) {
         (container.projectId || container.workspaceId))
         ? { projectId: container.projectId || null, workspaceId: container.workspaceId || null }
         : null;
+    let createdId;
     try {
-        await createConversation('New Chat', target);
+        createdId = await createConversation('New Chat', target);
     } catch (err) {
         console.error('Failed to create conversation:', err);
         displayError(err, { action: 'create chat' });
         return;
     }
+    if (!createdId) return;
     const created = state.conversations[state.activeConversationId];
     const projId = created?.projectId || target?.projectId || null;
     const wsId = created?.workspaceId || target?.workspaceId ||

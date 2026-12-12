@@ -21,7 +21,7 @@ import { positionPopover } from '../components/menus.js';
 import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
 import { trackSave } from '../components/save-indicator.js';
-import { confirmDialog } from '../components/dialogs.js';
+import { confirmDialog, promptNewFileName } from '../components/dialogs.js';
 import { openImageLightbox } from '../components/lightbox.js';
 // One-way, like chat/expressions.js → avatar.js: the panel resizes the chat
 // column, so it tells the avatar to re-derive its position. The avatar knows
@@ -60,6 +60,7 @@ export const FilePanel = {
     unseen: false,   // live activity arrived while closed → tab dot pulses
     rawMode: false,  // markdown only: show source instead of rendered
     editMode: false, // user is editing in a textarea (slice 3)
+    isNewDraft: false, // CF-03: unsaved local draft of a brand-new text file
     // FC-04: a container/Downloads file opened from a file LIST (not a chat).
     // `standalone` decouples the panel from conversation plumbing; historyMode
     // shows the revision log instead of the file's content.
@@ -136,19 +137,20 @@ export const FilePanel = {
     },
 
     /** Open the panel on a file (from activity, a card click, or the tab). */
-    open(att) {
+    async open(att) {
         if (!att || !att.url) return;
         // A card click while editing another file must not discard the draft.
         if (this.editMode && this.file && this.file.url !== att.url) {
-            showToast('Finish or cancel your edit first.', { type: 'warning' });
-            return;
+            if (!(await this.confirmDiscardDraft())) return;
+        } else if (this.editMode && this.hasUnsavedDraft()) {
+            if (!(await this.confirmDiscardDraft())) return;
         }
-        // Re-clicking the edited file's own card leaves edit mode — warn if
-        // the draft had changes (same courtesy as close/switch).
-        this.discardDraft();
+        this.exitEditMode();
+        this._fetchSeq++;
         this.standalone = false;
         this.historyMode = false;
         this.browseMode = false;
+        this.isNewDraft = false;
         this.file = att;
         this.conversationId = state.activeConversationId;
         this.isOpen = true;
@@ -165,12 +167,15 @@ export const FilePanel = {
      * not cached — a tool can add a file on any turn, and a stale list is worse
      * than a brief "Loading…".
      */
-    openBrowser() {
+    async openBrowser() {
         if (!state.activeConversationId) return;
-        this.discardDraft();
+        if (!(await this.confirmDiscardDraft())) return;
+        this.exitEditMode();
+        this._fetchSeq++;
         this.standalone = false;
         this.historyMode = false;
         this.browseMode = true;
+        this.isNewDraft = false;
         this.conversationId = state.activeConversationId;
         this.isOpen = true;
         this.unseen = false;
@@ -261,6 +266,17 @@ export const FilePanel = {
             document.documentElement.style.removeProperty('--file-panel-width');
             UiPrefs.set('filePanelWidth', null);
         });
+
+        // CF-03: warn before closing or reloading the tab with unsaved edits.
+        if (!this._beforeUnloadBound) {
+            this._beforeUnloadBound = true;
+            window.addEventListener('beforeunload', (e) => {
+                if (this.hasUnsavedDraft()) {
+                    e.preventDefault();
+                    e.returnValue = '';
+                }
+            });
+        }
     },
 
     // ---- Scratchpad (SP-03a) ----
@@ -891,6 +907,7 @@ export const FilePanel = {
         this.standaloneView = `${view.type}:${view.id || ''}`;
         this.historyMode = false;
         this.browseMode = false;
+        this.isNewDraft = false;
         this.file = descriptor;
         this.conversationId = null;
         this.isOpen = true;
@@ -901,10 +918,41 @@ export const FilePanel = {
         this.syncUi();
     },
 
-    close() {
-        this.discardDraft();
+    async close() {
+        if (!(await this.confirmDiscardDraft())) return;
+        this.exitEditMode();
+        if (this.isNewDraft) {
+            this.isNewDraft = false;
+            this.file = this.deriveConversationFile();
+        }
         this.isOpen = false;
         this.syncUi();
+    },
+
+    /** Whether an open editor has unsaved changes that would be lost. */
+    hasUnsavedDraft() {
+        if (!this.editMode) return false;
+        const ta = document.getElementById('filePanelEditor');
+        return !!(ta && typeof this._draftBaseline === 'string' && ta.value !== this._draftBaseline);
+    },
+
+    /**
+     * Prompt the user before discarding an unsaved edit or new-file draft
+     * (CF-03). Resolves true when safe to proceed (no dirty draft, or user
+     * confirmed Discard); false when the user chooses to keep editing.
+     * @returns {Promise<boolean>}
+     */
+    async confirmDiscardDraft() {
+        if (!this.hasUnsavedDraft()) return true;
+        return confirmDialog({
+            title: this.isNewDraft ? 'Discard unsaved file?' : 'Discard unsaved changes?',
+            body: this.isNewDraft
+                ? `You have unsaved text in "${this.file?.fileName || 'this new file'}". Leaving now will discard it.`
+                : `You have unsaved edits in "${this.file?.fileName || 'this file'}". Leaving now will discard them.`,
+            confirmLabel: 'Discard',
+            cancelLabel: 'Keep editing',
+            danger: true,
+        });
     },
 
     /**
@@ -915,10 +963,145 @@ export const FilePanel = {
      */
     discardDraft() {
         if (!this.editMode) return;
-        const ta = document.getElementById('filePanelEditor');
-        const dirty = ta && typeof this._draftBaseline === 'string' && ta.value !== this._draftBaseline;
+        const dirty = this.hasUnsavedDraft();
         this.exitEditMode();
         if (dirty) showToast('Your unsaved edit was discarded.', { type: 'warning' });
+    },
+
+    /** Fetch or read the current chat's existing filenames for duplicate checks. */
+    async _existingChatFileNames(conversationId) {
+        if (this._browserContext && this._badgeConvId === conversationId && Array.isArray(this._browserContext.chatFiles)) {
+            return this._browserContext.chatFiles.map(f => f.filename).filter(Boolean);
+        }
+        try {
+            const files = await API.conversations.files.list(conversationId);
+            return Array.isArray(files) ? files.map(f => f.filename).filter(Boolean) : [];
+        } catch {
+            return [];
+        }
+    },
+
+    /**
+     * Create a new text file in the active chat (CF-03). Prompts for a name
+     * (defaulting to `.txt`), then opens a local draft directly in Edit mode —
+     * nothing is uploaded to Drive until the user clicks Save.
+     */
+    async startNewFile() {
+        const conversationId = state.activeConversationId;
+        if (!conversationId) return;
+        if (state.isLoading) {
+            showToast('Wait for the assistant to finish its turn first.', { type: 'warning' });
+            return;
+        }
+        if (!(await this.confirmDiscardDraft())) return;
+
+        const existingNames = await this._existingChatFileNames(conversationId);
+        const filename = await promptNewFileName({
+            title: 'New file',
+            confirmLabel: 'Start writing',
+            actionVerb: 'created',
+            existingNames,
+        });
+        if (!filename) return;
+        if (state.activeConversationId !== conversationId) return;
+
+        this.exitEditMode();
+        this._fetchSeq++;
+        this.standalone = false;
+        this.historyMode = false;
+        this.browseMode = false;
+        this.isNewDraft = true;
+        this.editMode = true;
+        this.conflict = false;
+        this.rawMode = false;
+        this.unseen = false;
+        this.conversationId = conversationId;
+        this.file = {
+            fileName: filename,
+            url: null,
+            mimeType: '',
+            sizeBytes: 0,
+            isNewDraft: true,
+        };
+        this._draftBaseline = '';
+        this.isOpen = true;
+        this.renderHeader();
+        if (elements.filePanel) elements.filePanel.classList.add('is-editing');
+        if (elements.filePanelBody) {
+            elements.filePanelBody.innerHTML = '';
+            const ta = document.createElement('textarea');
+            ta.className = 'file-panel-editor';
+            ta.id = 'filePanelEditor';
+            ta.placeholder = 'Start writing…';
+            ta.setAttribute('aria-label', `Edit ${filename}`);
+            ta.value = '';
+            elements.filePanelBody.appendChild(ta);
+            ta.focus();
+        }
+        if (elements.filePanelFooter) elements.filePanelFooter.hidden = false;
+        if (elements.filePanelConflict) elements.filePanelConflict.hidden = true;
+        this.syncUi();
+        this.syncTurnLock();
+    },
+
+    /**
+     * Save a copy of the current scratchpad as a working file in this chat
+     * (CF-03). Non-destructive: the scratchpad itself stays untouched.
+     */
+    async saveScratchpadAsFile() {
+        const conversationId = state.activeConversationId;
+        if (!conversationId || !this.isScratchpad() || this.editMode) return;
+        if (state.isLoading) {
+            showToast('Wait for the assistant to finish its turn first.', { type: 'warning' });
+            return;
+        }
+        const text = (this._cache && this.file && this._cache.url === this.file.url) ? this._cache.text : '';
+        if (!text.trim()) {
+            showToast('The scratchpad is empty.', { type: 'warning' });
+            return;
+        }
+
+        const existingNames = await this._existingChatFileNames(conversationId);
+        const filename = await promptNewFileName({
+            title: 'Save scratchpad as file',
+            subtitle: 'Creates a new working file in this chat with a copy of your scratchpad.',
+            confirmLabel: 'Save file',
+            actionVerb: 'saved',
+            existingNames,
+        });
+        if (!filename) return;
+        if (state.activeConversationId !== conversationId) return;
+
+        const saveAsBtn = elements.filePanelSaveAsFileBtn;
+        if (saveAsBtn) saveAsBtn.disabled = true;
+        try {
+            const created = await trackSave(
+                API.conversations.files.create(conversationId, {
+                    filename,
+                    content: text,
+                    overwrite: false,
+                }),
+                { savedLabel: `Saved as ${filename}` }
+            );
+            const url = API.conversations.files.contentUrl(conversationId, created.id);
+            this._cache = { url, text };
+            this._browserContext = null;
+            this._badgeConvId = null;
+            if (state.activeConversationId === conversationId) {
+                this.open({
+                    fileName: created.filename,
+                    url,
+                    mimeType: created.mimeType || '',
+                    sizeBytes: created.sizeBytes ?? 0,
+                });
+                this.syncContextBadge();
+            }
+        } catch (err) {
+            console.error('Failed to save scratchpad as file:', err);
+            displayError(err, { action: 'save the scratchpad as a file' });
+        } finally {
+            if (saveAsBtn) saveAsBtn.disabled = false;
+        }
     },
 
     /**
@@ -941,6 +1124,7 @@ export const FilePanel = {
                 this.standalone = false;
                 this.historyMode = false;
                 this.browseMode = false;
+                this.isNewDraft = false;
                 this.isOpen = false;
                 this.file = null;
                 // fall through to the chat logic below (hides or re-derives)
@@ -960,6 +1144,7 @@ export const FilePanel = {
             this._scratchpadResolved = null; // belonged to the previous chat
             this.historyMode = false;
             this.browseMode = false;
+            this.isNewDraft = false;
         }
 
         // The panel shows for the browser view (no file needed) or the viewer
@@ -1007,22 +1192,33 @@ export const FilePanel = {
                 elements.filePanelName.textContent = 'Files in this chat';
                 elements.filePanelName.title = '';
             }
+            if (elements.filePanelNewBtn) {
+                elements.filePanelNewBtn.hidden = this.standalone || !state.activeConversationId;
+            }
             [elements.filePanelEditBtn, elements.filePanelRawToggle,
              elements.filePanelHistoryBtn, elements.filePanelDownload,
-             elements.filePanelScratchpadToggle].forEach(el => {
+             elements.filePanelScratchpadToggle, elements.filePanelSaveAsFileBtn].forEach(el => {
                 if (el) el.hidden = true;
             });
             return;
         }
 
+        if (elements.filePanelNewBtn) elements.filePanelNewBtn.hidden = true;
+
         const f = this.file;
         if (!f) return;
         const isPad = this.isScratchpad();
+        const padHasContent = isPad && !!(this._cache && this._cache.url === f.url && this._cache.text.trim() !== '');
 
         // Scratchpad "active" toggle: only for the pad.
         if (elements.filePanelScratchpadToggle) {
             elements.filePanelScratchpadToggle.hidden = !isPad || this.editMode || this.historyMode;
             if (isPad) this.syncScratchpadToggle();
+        }
+
+        // CF-03: "Save scratchpad as file" button when viewing a non-empty scratchpad.
+        if (elements.filePanelSaveAsFileBtn) {
+            elements.filePanelSaveAsFileBtn.hidden = !padHasContent || this.editMode || this.historyMode;
         }
 
         if (elements.filePanelBadge) {
@@ -1034,9 +1230,9 @@ export const FilePanel = {
             elements.filePanelName.title = f.fileName || 'File';
         }
         if (elements.filePanelDownload) {
-            // The scratchpad isn't a downloadable file.
-            elements.filePanelDownload.hidden = isPad;
-            if (!isPad) {
+            // The scratchpad and unsaved new-file drafts aren't downloadable yet.
+            elements.filePanelDownload.hidden = isPad || this.isNewDraft;
+            if (!isPad && !this.isNewDraft) {
                 elements.filePanelDownload.href = f.url;
                 elements.filePanelDownload.setAttribute('download', f.fileName || 'file');
             }
@@ -1295,9 +1491,17 @@ export const FilePanel = {
         this.loadContent();
     },
 
-    /** Discard the draft and show the file's current content again. */
-    cancelEdit() {
+    /** Discard the draft and show the file's current content again (or the browser for a new-file draft). */
+    async cancelEdit() {
         if (!this.editMode) return;
+        if (!(await this.confirmDiscardDraft())) return;
+        if (this.isNewDraft) {
+            this.exitEditMode();
+            this.isNewDraft = false;
+            this.file = this.deriveConversationFile();
+            this.openBrowser();
+            return;
+        }
         this.returnToView();
     },
 
@@ -1321,7 +1525,7 @@ export const FilePanel = {
 
         // The assistant rewrote this file mid-edit — saving is a deliberate
         // choice to overwrite its version, so ask.
-        if (this.conflict) {
+        if (!this.isNewDraft && this.conflict) {
             const ok = await confirmDialog({
                 title: 'Overwrite the assistant’s version?',
                 body: 'The assistant updated this file while you were editing. Saving replaces its version with yours.',
@@ -1331,30 +1535,58 @@ export const FilePanel = {
             if (!ok) return;
         }
 
-        // Pinned: a conversation switch or panel close while the PUT is in
+        // Pinned: a conversation switch or panel close while the request is in
         // flight reassigns this.file — the result must apply to THIS file.
         const file = this.file;
+        const convoId = this.conversationId || state.activeConversationId;
+        const creatingNew = this.isNewDraft;
         const saveBtn = elements.filePanelSaveBtn;
         const cancelBtn = elements.filePanelCancelBtn;
         if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
         if (cancelBtn) cancelBtn.disabled = true;
         try {
-            const updated = await trackSave(API.files.saveText(file.url, text), { savedLabel: 'File saved' });
-            if (updated && typeof updated.sizeBytes === 'number') file.sizeBytes = updated.sizeBytes;
-            // The saved text is now the freshest content for this url — cache
-            // it under the PINNED url (url-keyed, so this can never mislabel
-            // another file's content even after a mid-save switch).
-            this._cache = { url: file.url, text };
-            // Auto-arm the scratchpad on its first non-empty save (SP-03a).
-            if (file.scratchpad) this.maybeAutoArmScratchpad(text);
-            // Only repaint if the panel still shows the file we saved; a
-            // mid-save conversation switch already tore the editor down.
-            if (this.file === file && this.editMode) {
-                this.returnToView();
+            if (creatingNew) {
+                const created = await trackSave(
+                    API.conversations.files.create(convoId, {
+                        filename: file.fileName,
+                        content: text,
+                        overwrite: false,
+                    }),
+                    { savedLabel: 'File created' }
+                );
+                const url = API.conversations.files.contentUrl(convoId, created.id);
+                this._cache = { url, text };
+                this._browserContext = null;
+                this._badgeConvId = null;
+                if (this.file === file && this.editMode) {
+                    this.isNewDraft = false;
+                    this.file = {
+                        fileName: created.filename,
+                        url,
+                        mimeType: created.mimeType || '',
+                        sizeBytes: created.sizeBytes ?? 0,
+                    };
+                    this.returnToView();
+                    this.syncContextBadge();
+                }
+            } else {
+                const updated = await trackSave(API.files.saveText(file.url, text), { savedLabel: 'File saved' });
+                if (updated && typeof updated.sizeBytes === 'number') file.sizeBytes = updated.sizeBytes;
+                // The saved text is now the freshest content for this url — cache
+                // it under the PINNED url (url-keyed, so this can never mislabel
+                // another file's content even after a mid-save switch).
+                this._cache = { url: file.url, text };
+                // Auto-arm the scratchpad on its first non-empty save (SP-03a).
+                if (file.scratchpad) this.maybeAutoArmScratchpad(text);
+                // Only repaint if the panel still shows the file we saved; a
+                // mid-save conversation switch already tore the editor down.
+                if (this.file === file && this.editMode) {
+                    this.returnToView();
+                }
             }
         } catch (err) {
             console.error('Failed to save file:', err);
-            displayError(err, { action: 'save the file' });
+            displayError(err, { action: creatingNew ? 'create the file' : 'save the file' });
         } finally {
             if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save'; }
             if (cancelBtn) cancelBtn.disabled = false;
@@ -1450,7 +1682,7 @@ export const FilePanel = {
                     '<div class="file-panel-error">Could not load the file. It may have been deleted — try the download button, or ask the assistant to recreate it.</div>';
                 return;
             }
-            if (seq !== this._fetchSeq) return;
+            if (seq !== this._fetchSeq || this.editMode) return;
             this._cache = { url: this.file.url, text };
         }
 
@@ -1459,6 +1691,7 @@ export const FilePanel = {
             elements.filePanelBody.innerHTML =
                 '<div class="file-panel-empty scratchpad-empty">The scratchpad is empty. Use the edit button to start jotting ideas — the assistant can see and edit it too.</div>';
             this.syncScratchpadToggle();
+            if (elements.filePanelSaveAsFileBtn) elements.filePanelSaveAsFileBtn.hidden = true;
             return;
         }
 
@@ -1468,8 +1701,13 @@ export const FilePanel = {
             truncated = true;
         }
         this.renderContent(text, truncated);
-        // The auto-arm leg of the toggle depends on the now-loaded content.
-        if (this.isScratchpad()) this.syncScratchpadToggle();
+        // The auto-arm leg of the toggle and Save-as-file visibility depend on the now-loaded content.
+        if (this.isScratchpad()) {
+            this.syncScratchpadToggle();
+            if (elements.filePanelSaveAsFileBtn) {
+                elements.filePanelSaveAsFileBtn.hidden = this.editMode || this.historyMode || text.trim() === '';
+            }
+        }
     },
 
     renderContent(text, truncated) {

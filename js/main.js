@@ -1583,6 +1583,13 @@ function setupEventListeners() {
     if (elements.filePanelBrowseBtn) {
         elements.filePanelBrowseBtn.addEventListener('click', () => FilePanel.toggleExplorer());
     }
+    // CF-03: create a new text file in this chat / save scratchpad as a file.
+    if (elements.filePanelNewBtn) {
+        elements.filePanelNewBtn.addEventListener('click', () => FilePanel.startNewFile());
+    }
+    if (elements.filePanelSaveAsFileBtn) {
+        elements.filePanelSaveAsFileBtn.addEventListener('click', () => FilePanel.saveScratchpadAsFile());
+    }
     // SP-03a: the scratchpad "active" toggle in the panel header.
     if (elements.filePanelScratchpadToggle) {
         elements.filePanelScratchpadToggle.addEventListener('click', () => FilePanel.toggleScratchpadEnabled());

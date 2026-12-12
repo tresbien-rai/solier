@@ -57,6 +57,8 @@ export const elements = {
     filePanelSaveBtn: document.getElementById('filePanelSaveBtn'),
     filePanelLockNote: document.getElementById('filePanelLockNote'),
     filePanelBrowseBtn: document.getElementById('filePanelBrowseBtn'),
+    filePanelNewBtn: document.getElementById('filePanelNewBtn'),
+    filePanelSaveAsFileBtn: document.getElementById('filePanelSaveAsFileBtn'),
     filePanelScratchpadToggle: document.getElementById('filePanelScratchpadToggle'),
     // Files explorer top-bar button (CF-01b) — replaces the panel's right-edge
     // tab as the single entry point + unseen-activity indicator.

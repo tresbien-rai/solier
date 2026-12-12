@@ -815,7 +815,23 @@ router.post('/:id/files', asyncHandler(async (req, res) => {
     throw AppError.validation('content must be a string of the complete file text.');
   }
   const bytes = Buffer.from(req.body.content, 'utf8');
+  if (bytes.length > config.projectFiles.maxFileBytes) {
+    const mb = config.projectFiles.maxFileBytes / (1024 * 1024);
+    throw AppError.validation(`Content is too large (limit ${mb}MB).`);
+  }
   const mimeType = resolveMime(req.body?.mimeType, check.ext);
+
+  // CF-03: manual "New file" / "Save scratchpad as file" passes overwrite: false
+  // so it never silently clobbers an existing file with the same name.
+  if (req.body?.overwrite === false) {
+    const existingFiles = dal.listConversationFiles(req.params.id);
+    const conflict = existingFiles.find(
+      (f) => typeof f.filename === 'string' && f.filename.toLowerCase() === check.name.toLowerCase()
+    );
+    if (conflict) {
+      throw AppError.validation(`A file named "${conflict.filename}" already exists in this chat. Choose a different name.`);
+    }
+  }
 
   // Drive-less users (e.g. dev login) get a clean error; the client then falls
   // back to the inline-attachment path so the file still reaches the model.
