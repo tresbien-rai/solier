@@ -160,8 +160,6 @@ const CHEV_SVG = '<svg class="profile-details-chev" width="15" height="15" viewB
 
 /** Debounce handle for the profile PUT. Mirrors autoSaveSettings' 300ms. */
 let saveTimeout = null;
-/** True while a save is in flight, so the status pill can say so. */
-let saving = false;
 /** Set when the DOM has been built for the current profile object. */
 let built = false;
 /** Whether the "Preview as sent" box is expanded. */
@@ -267,8 +265,6 @@ async function save() {
     // it as "a save is still pending". Left set, the status line sticks on
     // "Saving…" forever after the first successful save.
     saveTimeout = null;
-    saving = true;
-    syncStatus();
     try {
         const saved = await trackSave(API.profile.update({
             preferredName: state.profile.preferredName || '',
@@ -287,7 +283,6 @@ async function save() {
     } catch (err) {
         displayError(err, { action: 'save your profile' });
     } finally {
-        saving = false;
         syncStatus();
     }
 }
@@ -409,8 +404,7 @@ function build() {
                     <span class="profile-sync-pill">Synced</span>
                 </div>
                 <div class="profile-status-pill" id="profileStatus" title="Included in chats with personas that have profile access enabled">
-                    <span class="profile-status-dot" aria-hidden="true"></span>
-                    <span id="profileStatusText">Saved</span>
+                    <span id="profileStatusText">0 chars (~0 tokens)</span>
                 </div>
             </div>
 
@@ -491,20 +485,15 @@ function renderSections() {
     setupTextareaResizers();
 }
 
-/** Update the live status pill, name counter, basic-details badge, and preview box. */
+/** Update the prompt-budget pill, name counter, basic-details badge, and preview box. */
 function syncStatus() {
-    const pill = document.getElementById('profileStatus');
     const textEl = document.getElementById('profileStatusText');
     const chars = textLength(state.profile);
     const limits = meta ? meta.limits : FALLBACK_META.limits;
-    const pending = saving || !!saveTimeout;
     const tokens = Math.round(chars / 4);
     if (textEl) {
-        textEl.textContent = pending
-            ? 'Saving…'
-            : `Saved · ${chars.toLocaleString()} chars (~${tokens.toLocaleString()} tokens)`;
+        textEl.textContent = `${chars.toLocaleString()} chars (~${tokens.toLocaleString()} tokens)`;
     }
-    if (pill) pill.classList.toggle('pending', pending);
 
     const counter = document.getElementById('profileNameCount');
     if (counter) {

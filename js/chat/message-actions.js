@@ -27,6 +27,7 @@ import { ImageStore } from '../util/image-store.js';
 import { confirmDialog } from '../components/dialogs.js';
 import { displayError } from '../components/errors.js';
 import { showToast } from '../components/toast.js';
+import { ICON_SVG } from '../util/markdown.js';
 import { saveConversations, renderConversation } from '../views/chats.js';
 import { modelTagLabel } from './thread.js';
 import { rerunFromMessage } from './send.js';
@@ -174,7 +175,7 @@ export function setupMessageActions() {
 export function handleMessageAction(messageDiv, action, msgIndex, triggerEl = null) {
     switch (action) {
         case 'copy':
-            copyMessageText(msgIndex);
+            copyMessageText(msgIndex, triggerEl);
             break;
         case 'edit':
             closeAllMetaPopovers(false);
@@ -194,15 +195,30 @@ export function handleMessageAction(messageDiv, action, msgIndex, triggerEl = nu
     }
 }
 
-export function copyMessageText(msgIndex) {
+export function copyMessageText(msgIndex, triggerEl = null) {
     const activeConvo = getActiveConversation();
     if (!activeConvo || !activeConvo.messages[msgIndex]) return;
 
     const text = activeConvo.messages[msgIndex].content;
     navigator.clipboard.writeText(text).then(() => {
-        showToast('Copied to clipboard', { type: 'success' });
+        if (triggerEl) {
+            triggerEl.classList.add('copied');
+            triggerEl.innerHTML = ICON_SVG.check;
+            triggerEl.title = 'Copied';
+            triggerEl.setAttribute('aria-label', 'Copied');
+            clearTimeout(triggerEl._copyResetTimer);
+            triggerEl._copyResetTimer = setTimeout(() => {
+                triggerEl.classList.remove('copied');
+                triggerEl.innerHTML = ICON_SVG.copy;
+                triggerEl.title = 'Copy';
+                triggerEl.setAttribute('aria-label', 'Copy');
+            }, 1500);
+        } else {
+            showToast('Copied to clipboard', { type: 'success' });
+        }
     }).catch(err => {
         console.error('Failed to copy:', err);
+        showToast('Copy failed', { type: 'error' });
     });
 }
 

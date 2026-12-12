@@ -440,13 +440,13 @@
     margin-top: 2px;
 }
 
+.cp-save-row:has(#cpSaveStatus[hidden]) {
+    display: none;
+}
+
 .cp-save-status {
     font-size: var(--text-xs);
     color: var(--text-secondary);
-}
-
-.cp-save-status.pending {
-    color: var(--accent);
 }
 
 .cp-save-status.warn {
@@ -648,6 +648,11 @@
     opacity: 1;
     color: var(--user-bubble-text);
     background-color: color-mix(in srgb, var(--user-bubble-text) 16%, transparent);
+}
+
+.message.user .message-action-btn.copied {
+    opacity: 1;
+    color: var(--user-bubble-text);
 }
 
 .message.user .message-action-btn.danger:hover {
@@ -1060,6 +1065,10 @@
 .message-action-btn:hover {
     background-color: var(--bg-tertiary);
     color: var(--text-primary);
+}
+
+.message-action-btn.copied {
+    color: var(--accent);
 }
 
 .message-action-btn.danger:hover {
@@ -1981,7 +1990,13 @@
 }
 
 .tool-chip-icon {
+    display: inline-flex;
+    align-items: center;
     color: var(--accent);
+}
+
+.tool-chip-icon svg {
+    display: block;
 }
 
 .tool-chip.is-error {

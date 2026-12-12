@@ -1,10 +1,10 @@
 /**
- * Quiet Save / Sync Indicator (QoL Pass 2)
+ * Quiet Save / Sync Indicator (QoL Pass 2, unified top-center in Stage 2)
  *
- * A non-intrusive pill anchored subtly in the top-right corner that surfaces
+ * A non-intrusive pill anchored in the top-center feedback stack that surfaces
  * in-flight background saves ("Saving…") after a short debounce (avoiding
  * flash on instant saves) and fades cleanly to a brief checkmark + label
- * ("Saved" or "OpenAI API key saved") once completed.
+ * ("Saved" or "OpenAI API key saved") once completed. Absent when idle.
  *
  * Never uses native dialogs, never uses `transition: all`, and never blocks
  * pointer interaction (`pointer-events: none`).
@@ -14,21 +14,45 @@ let pillEl = null;
 let inFlight = 0;
 let showTimer = null;
 let hideTimer = null;
+let collapseTimer = null;
 let batchLabel = null;
 
 const CHECK_SVG = '<svg class="save-sync-check" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3.5 8.5 6.5 11.5 12.5 4.5"></polyline></svg>';
 
 function ensurePill() {
-    if (pillEl && document.body.contains(pillEl)) return pillEl;
-    if (typeof document === 'undefined' || !document.body) return null;
+    if (pillEl && (pillEl.isConnected || document.body?.contains?.(pillEl))) return pillEl;
+    if (typeof document === 'undefined') return null;
+    const existing = typeof document.getElementById === 'function'
+        ? document.getElementById('saveSyncIndicator')
+        : null;
+    if (existing) {
+        pillEl = existing;
+        return pillEl;
+    }
+    if (!document.body) return null;
     pillEl = document.createElement('div');
     pillEl.id = 'saveSyncIndicator';
     pillEl.className = 'save-sync-pill';
     pillEl.setAttribute('role', 'status');
     pillEl.setAttribute('aria-live', 'polite');
     pillEl.setAttribute('aria-atomic', 'true');
-    document.body.appendChild(pillEl);
+    pillEl.hidden = true;
+    const stack = typeof document.getElementById === 'function'
+        ? document.getElementById('feedbackStack')
+        : null;
+    (stack || document.body).appendChild(pillEl);
     return pillEl;
+}
+
+function revealPill(el) {
+    clearTimeout(collapseTimer);
+    collapseTimer = null;
+    if (el.hidden) {
+        el.hidden = false;
+        // Flush layout once when un-hiding so opacity/translate transitions play.
+        void el.offsetWidth;
+    }
+    el.classList.add('is-visible');
 }
 
 function renderSaving() {
@@ -36,7 +60,7 @@ function renderSaving() {
     if (!el) return;
     el.innerHTML = '<span class="save-sync-spinner" aria-hidden="true"></span><span>Saving…</span>';
     el.classList.remove('is-saved');
-    el.classList.add('is-visible');
+    revealPill(el);
 }
 
 function renderSaved(label) {
@@ -45,12 +69,20 @@ function renderSaved(label) {
     el.innerHTML = `${CHECK_SVG}<span class="save-sync-text"></span>`;
     const span = el.querySelector('.save-sync-text');
     if (span) span.textContent = label || 'Saved';
-    el.classList.add('is-saved', 'is-visible');
+    el.classList.add('is-saved');
+    revealPill(el);
 
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => {
         if (inFlight === 0 && pillEl) {
             pillEl.classList.remove('is-visible');
+            clearTimeout(collapseTimer);
+            collapseTimer = setTimeout(() => {
+                collapseTimer = null;
+                if (inFlight === 0 && pillEl && !pillEl.classList.contains('is-visible')) {
+                    pillEl.hidden = true;
+                }
+            }, 200);
         }
     }, 1600);
 }
@@ -60,8 +92,11 @@ function hideQuietly() {
     showTimer = null;
     clearTimeout(hideTimer);
     hideTimer = null;
+    clearTimeout(collapseTimer);
+    collapseTimer = null;
     if (pillEl) {
         pillEl.classList.remove('is-visible', 'is-saved');
+        pillEl.hidden = true;
     }
 }
 

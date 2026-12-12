@@ -20,6 +20,7 @@ import { diffStats, buildRichDiff } from '../util/diff.js';
 import { positionPopover } from '../components/menus.js';
 import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
+import { trackSave } from '../components/save-indicator.js';
 import { confirmDialog } from '../components/dialogs.js';
 import { openImageLightbox } from '../components/lightbox.js';
 // One-way, like chat/expressions.js → avatar.js: the panel resizes the chat
@@ -32,9 +33,9 @@ import { repositionFloatingAvatar } from '../avatar.js';
 const INJECT_MODES = ['auto', 'pin', 'mute'];
 
 const INJECT_MODE_ICONS = {
-    auto: '◐',
-    pin: '📌',
-    mute: '🚫',
+    auto: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/></svg>',
+    pin: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>',
+    mute: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="5.64" y1="5.64" x2="18.36" y2="18.36"/></svg>',
 };
 
 const INJECT_MODE_TITLES = {
@@ -1338,7 +1339,7 @@ export const FilePanel = {
         if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
         if (cancelBtn) cancelBtn.disabled = true;
         try {
-            const updated = await API.files.saveText(file.url, text);
+            const updated = await trackSave(API.files.saveText(file.url, text), { savedLabel: 'File saved' });
             if (updated && typeof updated.sizeBytes === 'number') file.sizeBytes = updated.sizeBytes;
             // The saved text is now the freshest content for this url — cache
             // it under the PINNED url (url-keyed, so this can never mislabel
@@ -1351,7 +1352,6 @@ export const FilePanel = {
             if (this.file === file && this.editMode) {
                 this.returnToView();
             }
-            showToast('Saved.', { type: 'success' });
         } catch (err) {
             console.error('Failed to save file:', err);
             displayError(err, { action: 'save the file' });

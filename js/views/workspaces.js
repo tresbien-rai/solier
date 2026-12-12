@@ -533,7 +533,7 @@ export function renderContainerPage(kind, id) {
                 <div class="textarea-resize-handle" aria-hidden="true" title="Drag to resize"></div>
             </div>
             <div class="cp-save-row">
-                <span class="cp-save-status" id="cpSaveStatus" aria-live="polite">Saved</span>
+                <span class="cp-save-status warn" id="cpSaveStatus" role="alert" hidden></span>
             </div>
 
             <div class="cp-section">
@@ -682,7 +682,7 @@ export function refreshContainerChats() {
     }
 }
 
-function syncContainerSaveStatus(kind, id, { failed = false } = {}) {
+function syncContainerSaveStatus(kind, id) {
     const page = elements.messagesContainer.querySelector('.container-page');
     if (!page || page.dataset.kind !== kind || page.dataset.id !== id) return;
     const statusEl = page.querySelector('#cpSaveStatus');
@@ -690,22 +690,8 @@ function syncContainerSaveStatus(kind, id, { failed = false } = {}) {
 
     const nameEl = page.querySelector('#cpName');
     const emptyName = !(nameEl?.value || '').trim();
-    const key = `${kind}:${id}`;
-    const inFlight = (savingCounts.get(key) || 0) > 0;
-    const debounced = !!containerSaveTimeout && pendingContainerSave?.kind === kind && pendingContainerSave?.id === id;
-    const pending = inFlight || debounced;
-
-    statusEl.classList.toggle('pending', !emptyName && pending);
-    statusEl.classList.toggle('warn', emptyName || (failed && !pending));
-    if (emptyName) {
-        statusEl.textContent = 'Name is required to save';
-    } else if (pending) {
-        statusEl.textContent = 'Saving…';
-    } else if (failed) {
-        statusEl.textContent = 'Failed to save';
-    } else {
-        statusEl.textContent = 'Saved';
-    }
+    statusEl.hidden = !emptyName;
+    statusEl.textContent = emptyName ? 'Name is required to save' : '';
 }
 
 function scheduleContainerSave(kind, id, nameEl, instrEl) {
@@ -798,7 +784,7 @@ function commitContainerSave() {
             } else {
                 savingCounts.set(key, nextCount);
             }
-            syncContainerSaveStatus(kind, id, { failed });
+            syncContainerSaveStatus(kind, id);
         }
         if (!failed) updateWorkspaceUI(); // refresh breadcrumb + sidebar names (leaves the page intact)
     };

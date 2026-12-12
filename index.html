@@ -31,14 +31,19 @@
 <body>
     <!-- Critical banner (full-width, persistent; for errors requiring user action) -->
     <div class="critical-banner" id="criticalBanner" role="alert" aria-live="assertive" hidden>
-        <span class="critical-banner-icon" aria-hidden="true">⚠️</span>
+        <span class="critical-banner-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </span>
         <span class="critical-banner-message" id="criticalBannerMessage"></span>
         <button class="critical-banner-action" id="criticalBannerAction" type="button" hidden></button>
         <button class="critical-banner-dismiss" id="criticalBannerDismiss" type="button" aria-label="Dismiss">×</button>
     </div>
 
-    <!-- Toast container (transient notifications, bottom-right) -->
-    <div class="toast-container" id="toastContainer" role="region" aria-label="Notifications" aria-live="polite"></div>
+    <!-- Unified top-center feedback stack (quiet save/sync pill + transient toasts) -->
+    <div class="feedback-stack" id="feedbackStack">
+        <div class="save-sync-pill" id="saveSyncIndicator" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+        <div class="toast-container" id="toastContainer" role="region" aria-label="Notifications" aria-live="polite"></div>
+    </div>
 
     <!-- Login Screen (shown when not authenticated) -->
     <div class="login-screen" id="loginScreen" hidden>
