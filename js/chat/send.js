@@ -38,12 +38,14 @@ import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
 import {
     appendMessage, persistMessage, showTypingIndicator, hideTypingIndicator,
-    toolEventToAttachment, truncateMessagesFrom,
+    toolEventToAttachment, truncateMessagesFrom, createModelTagButton,
     renderMessageAttachments, buildCreatedFileCard, displayOffsetFor,
     streamingBubble, paintStreamingBubble,
     renderStreamingContent, threadIsVisible, renderChatThread, streamingDisplayText,
     renderMessageBody,
 } from './thread.js';
+import { formatMessageTimeDisplay } from '../util/time.js';
+import { summarizeThinkingSetting, extractStreamUsageDelta } from '../util/message-meta.js';
 import { buildToolRunDisclosure, updateToolRunDisclosure } from './tool-progress.js';
 import { buildSourcesDisclosure } from './sources.js';
 import {
@@ -239,7 +241,7 @@ export async function sendMessageFromText(text, attachments = []) {
                 // including on abort, since API.chat.stream swallows
                 // AbortError and lets us finalize with the accumulator-so-far.
                 response = await callAPIStreaming(text, attachments);
-                await finalizeStreamingMessage(response.text || '', response.generatedImages || [], targetConvoId, response.sources || null);
+                await finalizeStreamingMessage(response.text || '', response.generatedImages || [], targetConvoId, response.sources || null, response.meta || null);
             } catch (error) {
                 // Real error (network / 4xx / 5xx) — abort is no longer
                 // surfaced here because API.chat.stream returns normally on
@@ -265,7 +267,9 @@ export async function sendMessageFromText(text, attachments = []) {
                 state.currentPrefill = '';
             }
 
-            await appendMessage('assistant', responseText, true, null, responseAttachments.length > 0 ? responseAttachments : null, null, response.sources || null);
+            await appendMessage('assistant', responseText, true, null, responseAttachments.length > 0 ? responseAttachments : null, response.meta?.model || null, response.sources || null, {
+                ...(response.meta ? { meta: response.meta } : {}),
+            });
             await applyReplyExpression(responseText, state.activeConversationId);
         }
     } catch (error) {
@@ -505,7 +509,7 @@ export async function sendMessage() {
             // — including on abort (api-client swallows AbortError and we
             // finalize with the accumulator-so-far).
             const result = await callAPIStreaming(userMessage, requestAtts);
-            await finalizeStreamingMessage(result.text || '', result.generatedImages || [], targetConvoId, result.sources || null);
+            await finalizeStreamingMessage(result.text || '', result.generatedImages || [], targetConvoId, result.sources || null, result.meta || null);
         } catch (error) {
             // Real error path; abort flows through normally now.
             const abortedBubble = streamingBubble();
@@ -543,7 +547,9 @@ export async function sendMessage() {
             }
 
             // Strip expression tag and display (with any generated attachments)
-            await appendMessage('assistant', responseText, true, null, responseAttachments.length > 0 ? responseAttachments : null, null, response.sources || null);
+            await appendMessage('assistant', responseText, true, null, responseAttachments.length > 0 ? responseAttachments : null, response.meta?.model || null, response.sources || null, {
+                ...(response.meta ? { meta: response.meta } : {}),
+            });
             await applyReplyExpression(responseText, state.activeConversationId);
 
         } catch (error) {
@@ -591,6 +597,12 @@ export function buildChatRequest() {
     // tagged with it (WR-14) — read the layer NOW, not at append time, in
     // case the user switches models while the response streams.
     state.lastRequestModel = modelConfig.model;
+    state.lastRequestMeta = {
+        provider: modelConfig.provider,
+        model: modelConfig.model,
+        thinking: summarizeThinkingSetting(modelConfig.provider, modelConfig.modelParams),
+        startedAt: Date.now(),
+    };
 
     // TT-02: a past reply carries a one-line trail of the tools it ran, built
     // from its saved attachments, so the model has a record behind its own
@@ -683,10 +695,21 @@ export async function callAPI(userMessage, attachments = []) {
     const generatedAttachments = res.generatedImages
         ? await storeGeneratedImages(res.generatedImages, convoId)
         : [];
+    const reqMeta = state.lastRequestMeta || {};
+    const meta = {
+        ...(res.meta || {}),
+        provider: res.meta?.provider || params.provider,
+        model: res.meta?.model || params.model,
+        latencyMs: Number.isFinite(res.meta?.latencyMs)
+            ? res.meta.latencyMs
+            : Math.max(0, Date.now() - (reqMeta.startedAt || Date.now())),
+        ...(reqMeta.thinking ? { thinking: reqMeta.thinking } : {}),
+    };
     return {
         text: res.text || '',
         attachments: [...toolAttachments, ...generatedAttachments],
         sources: res.sources || null,
+        meta,
     };
 }
 
@@ -719,6 +742,10 @@ export async function callAPIStreaming(userMessage, attachments = []) {
     state.streamingGeneratedImages = [];
     state.streamingToolEvents = [];
     state.streamingSources = null;
+
+    const reqMeta = state.lastRequestMeta || {};
+    const streamUsage = {};
+    let streamServerMeta = null;
 
     // Pinned for the file panel: tool events arriving after the user switches
     // chats mid-stream must not open the panel in the wrong conversation.
@@ -795,6 +822,9 @@ export async function callAPIStreaming(userMessage, attachments = []) {
             if (payload.sources && !state.streamingSources) {
                 state.streamingSources = payload.sources;
             }
+            if (payload.meta && typeof payload.meta === 'object') {
+                streamServerMeta = payload.meta;
+            }
             return;
         }
 
@@ -814,6 +844,8 @@ export async function callAPIStreaming(userMessage, attachments = []) {
             err.details = provErr.type ? { providerErrorType: provErr.type } : undefined;
             throw err;
         }
+
+        extractStreamUsageDelta(params.provider, payload, streamUsage);
 
         if (params.provider === 'anthropic') {
             // Anthropic uses named SSE events; we dispatch on payload.type
@@ -848,11 +880,29 @@ export async function callAPIStreaming(userMessage, attachments = []) {
         }
     });
 
+    const hasUsage = Object.keys(streamUsage).length > 0;
+    const completedToolCount = Array.isArray(state.streamingToolEvents)
+        ? state.streamingToolEvents.filter(e => e && e.status !== 'running').length
+        : 0;
+    const meta = {
+        provider: streamServerMeta?.provider || params.provider,
+        model: streamServerMeta?.model || params.model,
+        latencyMs: Number.isFinite(streamServerMeta?.latencyMs)
+            ? streamServerMeta.latencyMs
+            : Math.max(0, Date.now() - (reqMeta.startedAt || Date.now())),
+        ...(reqMeta.thinking ? { thinking: reqMeta.thinking } : {}),
+        ...(streamServerMeta?.usage ? { usage: streamServerMeta.usage } : hasUsage ? { usage: streamUsage } : {}),
+        ...(Number.isInteger(streamServerMeta?.toolCount)
+            ? { toolCount: streamServerMeta.toolCount }
+            : completedToolCount > 0 ? { toolCount: completedToolCount } : {}),
+    };
+
     return {
         text: state.streamingAccumulator,
         generatedImages: state.streamingGeneratedImages,
         toolEvents: state.streamingToolEvents,
         sources: state.streamingSources,
+        meta,
     };
 }
 
@@ -956,13 +1006,17 @@ export function appendStreamChunk(text) {
  *   assistant reply to be written to the wrong conversation server-side.
  *   Falls back to active for callers that don't pass it.
  */
-export async function finalizeStreamingMessage(fullText, generatedImages = [], targetConvoId = null, sources = null) {
+export async function finalizeStreamingMessage(fullText, generatedImages = [], targetConvoId = null, sources = null, meta = null) {
     // F-03: `bubble` may be null because the user navigated away mid-response.
     // That must NOT stop the reply being assembled, persisted and pushed into
     // state — only the DOM work below is skipped, and renderChatThread() paints
     // the finished message when they come back.
     const bubble = streamingBubble();
     if (bubble) bubble.classList.remove('streaming');
+
+    const messageModel = meta?.model || state.lastRequestModel || null;
+    const msgCreatedAt = Date.now();
+    const msgTimezone = getClientTimeZone();
 
     // Strip prefill + expression tag from the persisted/displayed text.
     const prefill = state.currentPrefill;
@@ -1019,6 +1073,26 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
     // moment in between, and when the thread is not on screen there is simply
     // no bubble to touch.)
     if (bubble) {
+        const labelDiv = bubble.querySelector(':scope > .message-label');
+        if (labelDiv) {
+            if (messageModel && !labelDiv.querySelector('.message-model-tag')) {
+                const timeEl = labelDiv.querySelector('.message-time');
+                const tag = createModelTagButton(messageModel);
+                if (timeEl) labelDiv.insertBefore(tag, timeEl);
+                else labelDiv.appendChild(tag);
+            }
+            if (!labelDiv.querySelector('.message-time')) {
+                const fmt = formatMessageTimeDisplay(msgCreatedAt, { messageTimeZone: msgTimezone });
+                if (fmt) {
+                    const timeEl = document.createElement('time');
+                    timeEl.className = 'message-time';
+                    timeEl.dateTime = fmt.iso;
+                    timeEl.title = fmt.full;
+                    timeEl.textContent = fmt.label;
+                    labelDiv.appendChild(timeEl);
+                }
+            }
+        }
         bubble.querySelectorAll('.message-attachments, .message-content, .message-sources').forEach(el => el.remove());
         if (!cleanText && imageAttachments.length > 0) {
             renderMessageBody(bubble, '', attachments).innerHTML = '<em>Generated image(s)</em>';
@@ -1032,7 +1106,7 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
 
         const actionsDiv = document.createElement('div');
         actionsDiv.className = 'message-actions';
-        actionsDiv.innerHTML = messageActionsHTML('Regenerate');
+        actionsDiv.innerHTML = messageActionsHTML('Regenerate', { showInfo: true });
         bubble.appendChild(actionsDiv);
     }
 
@@ -1045,14 +1119,15 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
         ? state.conversations[targetConvoId]
         : getActiveConversation();
     if (targetConvo) {
-        const msgTimezone = getClientTimeZone();
         const msg = {
             role: 'assistant',
             content: cleanText,
             attachments,
+            ...(messageModel ? { model: messageModel } : {}),
             ...(msgSources ? { sources: msgSources } : {}),
             ...(msgTimezone ? { timezone: msgTimezone } : {}),
-            createdAt: Date.now(),
+            ...(meta ? { meta } : {}),
+            createdAt: msgCreatedAt,
         };
         targetConvo.messages.push(msg);
         if (bubble) bubble.dataset.msgIndex = targetConvo.messages.length - 1;

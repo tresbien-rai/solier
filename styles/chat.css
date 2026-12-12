@@ -633,16 +633,26 @@
     color: var(--text-primary);
 }
 
-/* Action buttons render in a floating popover backed by --bg-secondary, NOT on
-   the colored bubble — so they must NOT inherit the bubble's white text (that
-   was invisible on light themes). They use the same theme-aware colors as the
-   assistant buttons; the only user-specific touch is the softer idle opacity. */
+/* In-flow action buttons render inside `.message.user`, so they inherit
+   `--user-bubble-text` for guaranteed contrast on light and dark themes. */
+.message.user .message-actions {
+    justify-content: flex-end;
+}
+
 .message.user .message-action-btn {
-    opacity: 0.7;
+    color: var(--user-bubble-text);
+    opacity: 0.8;
 }
 
 .message.user .message-action-btn:hover {
     opacity: 1;
+    color: var(--user-bubble-text);
+    background-color: color-mix(in srgb, var(--user-bubble-text) 16%, transparent);
+}
+
+.message.user .message-action-btn.danger:hover {
+    color: var(--error);
+    background-color: var(--bg-secondary);
 }
 
 .message.assistant {
@@ -909,27 +919,122 @@
     opacity: 0.7;
 }
 
-/* Message action buttons */
+/* Message action buttons — in-flow beneath message content (never overlaps text). */
 .message-actions {
-    display: none;
-    position: absolute;
-    bottom: -12px;
-    right: 8px;
+    display: flex;
+    align-items: center;
     gap: 2px;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    padding: 2px 4px;
-    box-shadow: var(--shadow);
-    z-index: 5;
+    margin-top: 6px;
+    margin-bottom: -4px;
+    opacity: 0;
+    transition: opacity 0.15s;
 }
 
-.message:hover .message-actions {
-    display: flex;
+.message.assistant .message-actions {
+    justify-content: flex-start;
+}
+
+.message.assistant:last-of-type .message-actions {
+    opacity: 0.65;
+}
+
+.message:hover .message-actions,
+.message:focus-within .message-actions,
+.message.has-meta-open .message-actions,
+.message.assistant:last-of-type:hover .message-actions {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .message .message-actions {
+        opacity: 0.72;
+    }
 }
 
 .message.streaming .message-actions {
     display: none !important;
+}
+
+/* On-demand per-message metadata popover (model, tokens, latency, thinking). */
+.message-meta-popover {
+    margin: 8px 0 4px;
+    padding: 10px 12px;
+    max-width: 360px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow);
+    color: var(--text-primary);
+    font-size: var(--text-xs);
+    line-height: 1.45;
+}
+
+.message-meta-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.message-meta-title {
+    font-weight: 600;
+    color: var(--text-secondary);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.message-meta-close {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 0 4px;
+    font-size: 15px;
+    line-height: 1;
+    border-radius: var(--radius-sm);
+}
+
+.message-meta-close:hover {
+    color: var(--text-primary);
+    background: var(--bg-tertiary);
+}
+
+.message-meta-list {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 12px;
+    margin: 0;
+}
+
+.message-meta-list dt {
+    color: var(--text-muted);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.message-meta-list dd {
+    margin: 0;
+    color: var(--text-primary);
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-inline-size: 0;
+    word-break: break-word;
+}
+
+.message-meta-sub {
+    font-family: var(--font-mono, monospace);
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.message-meta-empty {
+    margin: 0;
+    color: var(--text-muted);
 }
 
 .message-action-btn {

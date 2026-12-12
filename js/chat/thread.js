@@ -72,6 +72,7 @@ export async function persistMessage(conversationId, message) {
         ...(message.model ? { model: message.model } : {}),
         ...(message.sources ? { sources: message.sources } : {}),
         ...(timezone ? { timezone } : {}),
+        ...(message.meta ? { meta: message.meta } : {}),
     });
 }
 
@@ -86,6 +87,20 @@ export function modelTagLabel(modelId) {
         if (m) return m.name;
     }
     return modelId; // removed from the catalog — show the raw id
+}
+
+/** Build the interactive model badge pill beside an assistant speaker name. */
+export function createModelTagButton(modelId) {
+    const label = modelTagLabel(modelId);
+    const tag = document.createElement('button');
+    tag.type = 'button';
+    tag.className = 'message-model-tag';
+    tag.dataset.action = 'info';
+    tag.textContent = label;
+    tag.title = `${modelId} — click for details`;
+    tag.setAttribute('aria-label', `Model ${label}. Click for message details`);
+    tag.setAttribute('aria-expanded', 'false');
+    return tag;
 }
 
 /** Render the active conversation's message thread into the main area. */
@@ -273,6 +288,7 @@ export function renderChatThread() {
         appendMessage(msg.role, msg.content, false, index, msg.attachments, msg.model || null, msg.sources || null, {
             createdAt: msg.createdAt,
             timezone: msg.timezone || null,
+            meta: msg.meta || null,
         });
     });
 
@@ -376,6 +392,9 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
     const messageModel = role === 'assistant'
         ? (model || (save ? state.lastRequestModel : null))
         : null;
+    const messageMeta = role === 'assistant'
+        ? (meta?.meta || null)
+        : null;
 
     const msgCreatedAt = Number.isFinite(meta?.createdAt) ? meta.createdAt : (save ? Date.now() : null);
     const msgTimezone = meta?.timezone || (save ? getClientTimeZone() : null);
@@ -396,11 +415,7 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
         who.textContent = persona ? persona.name : CONFIG.defaults.assistantName;
         labelDiv.appendChild(who);
         if (messageModel) {
-            const tag = document.createElement('span');
-            tag.className = 'message-model-tag';
-            tag.textContent = modelTagLabel(messageModel);
-            tag.title = messageModel; // full model id on hover
-            labelDiv.appendChild(tag);
+            labelDiv.appendChild(createModelTagButton(messageModel));
         }
     }
     if ((role === 'user' || role === 'assistant') && msgCreatedAt) {
@@ -431,7 +446,7 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
         const actionsDiv = document.createElement('div');
         actionsDiv.className = 'message-actions';
         const rerunTitle = role === 'user' ? 'Resend' : 'Regenerate';
-        actionsDiv.innerHTML = messageActionsHTML(rerunTitle);
+        actionsDiv.innerHTML = messageActionsHTML(rerunTitle, { showInfo: role === 'assistant' });
         messageDiv.appendChild(actionsDiv);
     }
 
@@ -461,6 +476,7 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
                 ...(messageModel ? { model: messageModel } : {}),
                 ...(sources ? { sources } : {}),
                 ...(msgTimezone ? { timezone: msgTimezone } : {}),
+                ...(messageMeta ? { meta: messageMeta } : {}),
                 ...(msgCreatedAt ? { createdAt: msgCreatedAt } : {}),
             };
             activeConvo.messages.push(msg);

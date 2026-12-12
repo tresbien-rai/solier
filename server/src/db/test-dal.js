@@ -94,8 +94,13 @@ try {
     role: 'assistant',
     content: 'I am doing well, thank you!',
     attachments: [{ type: 'text', name: 'example.txt' }],
+    model: 'claude-sonnet-5-5',
+    meta: { provider: 'anthropic', model: 'claude-sonnet-5-5', latencyMs: 420 },
   });
   console.log(`   ✓ Created assistant message: ${assistantMessage.id}`);
+  if (!assistantMessage.meta || assistantMessage.meta.latencyMs !== 420) {
+    throw new Error('dal.createMessage did not parse meta JSON cleanly');
+  }
 
   const messages = dal.getMessagesByConversation(conversation.id, user.id);
   console.log(`   ✓ Retrieved ${messages.length} messages`);

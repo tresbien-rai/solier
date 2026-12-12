@@ -714,16 +714,17 @@ function getMessagesByConversation(conversationId, userId) {
  * @param {Object} data - Message data
  * @returns {Object} The created message record
  */
-function createMessage(conversationId, { role, content, attachments, model, sources, timezone }) {
+function createMessage(conversationId, { role, content, attachments, model, sources, timezone, meta }) {
   const db = getDb();
   const id = generateId();
   const timestamp = now();
   const cleanSources = sanitizeWebSources(sources);
   const cleanTimezone = normalizeTimeZone(timezone);
+  const cleanMeta = meta && typeof meta === 'object' && !Array.isArray(meta) ? JSON.stringify(meta) : null;
 
   const stmt = db.prepare(`
-    INSERT INTO messages (id, conversation_id, role, content, attachments, model, sources, timezone, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO messages (id, conversation_id, role, content, attachments, model, sources, timezone, meta, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   stmt.run(
@@ -735,6 +736,7 @@ function createMessage(conversationId, { role, content, attachments, model, sour
     model || null,
     cleanSources ? JSON.stringify(cleanSources) : null,
     cleanTimezone,
+    cleanMeta,
     timestamp
   );
 
@@ -801,10 +803,20 @@ function parseMessageJson(message) {
       parsedSources = null;
     }
   }
+  let parsedMeta = null;
+  if (typeof message.meta === 'string' && message.meta) {
+    try {
+      const m = JSON.parse(message.meta);
+      if (m && typeof m === 'object' && !Array.isArray(m)) parsedMeta = m;
+    } catch {
+      parsedMeta = null;
+    }
+  }
   return {
     ...message,
     attachments: JSON.parse(message.attachments || '[]'),
     sources: parsedSources,
+    meta: parsedMeta,
   };
 }
 
