@@ -28,7 +28,6 @@ import { updateStatusBar } from '../status-bar.js';
 import { renderMarkdown, messageActionsHTML } from '../util/markdown.js';
 import { escapeHtml, getFileIcon, getFileTypeLabel } from '../util/format.js';
 import { getClientTimeZone, formatMessageTimeDisplay } from '../util/time.js';
-import { showToast } from '../components/toast.js';
 import { openImageLightbox } from '../components/lightbox.js';
 import { ImageStore } from '../util/image-store.js';
 import { FilePanel } from '../file-panel/index.js';
@@ -543,12 +542,6 @@ export function hideTypingIndicator() {
     if (indicator) {
         indicator.remove();
     }
-}
-
-// Thin wrapper kept for existing call sites; delegates to the P0-17 toast
-// system. `type` accepts 'info' | 'success' | 'warning' | 'error'.
-export function showNotification(message, type = 'info') {
-    showToast(message, { type });
 }
 
 /**

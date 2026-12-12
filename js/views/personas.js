@@ -231,7 +231,7 @@ async function resetStarterPersonaPrompt(personaId) {
     if (!ok) return;
 
     try {
-        const res = await trackSave(() => API.personas.reset(personaId));
+        const res = await trackSave(API.personas.reset(personaId));
         if (res && res.id) {
             state.personas[personaId] = normalizePersonaRecord(res);
             if (state.activePersonaId === personaId) {

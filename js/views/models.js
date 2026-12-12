@@ -299,7 +299,7 @@ export function renderModelDetail(provider, modelId) {
             Object.assign(params, JSON.parse(JSON.stringify(fresh)));
             autoSaveSettings();
             renderModelDetail(provider, modelId);
-            showToast('Model settings reset to defaults', 'info');
+            showToast('Model settings reset to defaults', { type: 'info' });
         });
     }
     wireParamControls(panel, provider, modelId, params, isActive);

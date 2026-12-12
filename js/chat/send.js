@@ -382,7 +382,7 @@ export async function sendMessage() {
     // video on Gemini then switched to Claude), warn cleanly instead of dropping it.
     const unsupported = findUnsupportedPendingAttachment();
     if (unsupported) {
-        showToast(unsupported.reason || `"${unsupported.att.fileName}" isn't supported by the active model.`, 'warning');
+        showToast(unsupported.reason || `"${unsupported.att.fileName}" isn't supported by the active model.`, { type: 'warning' });
         return;
     }
 

@@ -26,8 +26,9 @@ import { getActiveConversation } from '../state.js';
 import { ImageStore } from '../util/image-store.js';
 import { confirmDialog } from '../components/dialogs.js';
 import { displayError } from '../components/errors.js';
+import { showToast } from '../components/toast.js';
 import { saveConversations, renderConversation } from '../views/chats.js';
-import { showNotification, modelTagLabel } from './thread.js';
+import { modelTagLabel } from './thread.js';
 import { rerunFromMessage } from './send.js';
 import { extractYouTubeUrls } from '../util/youtube.js';
 import { extractWebUrls } from '../util/urls.js';
@@ -199,7 +200,7 @@ export function copyMessageText(msgIndex) {
 
     const text = activeConvo.messages[msgIndex].content;
     navigator.clipboard.writeText(text).then(() => {
-        showNotification('Copied to clipboard');
+        showToast('Copied to clipboard', { type: 'success' });
     }).catch(err => {
         console.error('Failed to copy:', err);
     });

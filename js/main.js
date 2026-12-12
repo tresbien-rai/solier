@@ -60,8 +60,6 @@ import {
 import { updateStatusBar } from './status-bar.js';
 import { loadUsage, showUsagePanel } from './views/usage-panel.js';
 import {
-    showNotification, } from './chat/thread.js';
-import {
     sendMessage, stopGeneration, buildChatRequest, applyDevMode,
 } from './chat/send.js';
 import { setupMessageActions } from './chat/message-actions.js';
@@ -1329,7 +1327,7 @@ function handleFileAttachment(files) {
 
     for (let i = 0; i < files.length; i++) {
         if (state.pendingAttachments.length >= maxFiles) {
-            showNotification(`Maximum ${maxFiles} files per message`);
+            showToast(`Maximum ${maxFiles} files per message`, { type: 'warning' });
             break;
         }
 
@@ -1340,7 +1338,7 @@ function handleFileAttachment(files) {
         if (caps) {
             const support = checkAttachmentSupport(caps, mediaKind, modelLabel);
             if (!support.supported) {
-                showToast(support.reason || `"${file.name}" isn't supported by ${modelLabel}.`, 'warning');
+                showToast(support.reason || `"${file.name}" isn't supported by ${modelLabel}.`, { type: 'warning' });
                 continue;
             }
         }
@@ -1348,7 +1346,7 @@ function handleFileAttachment(files) {
         const maxSize = category === 'image' ? CONFIG.attachments.maxImageSize : CONFIG.attachments.maxFileSize;
 
         if (file.size > maxSize) {
-            showNotification(`File "${file.name}" exceeds ${Math.round(maxSize / 1024 / 1024)}MB limit`);
+            showToast(`File "${file.name}" exceeds ${Math.round(maxSize / 1024 / 1024)}MB limit`, { type: 'warning' });
             continue;
         }
 
@@ -2079,7 +2077,7 @@ async function handleAvatarUpload(file) {
         // plus a mood badge, so they're stale the moment the avatar changes.
         await renderExpressionList();
         renderRail();
-        showNotification('Avatar updated.', 'success');
+        showToast('Avatar updated.', { type: 'success' });
     } catch (error) {
         console.error('Failed to upload avatar:', error);
         displayError(error, { action: 'upload image' });
@@ -2296,7 +2294,7 @@ async function handleClearChatsClick() {
     const btn = document.getElementById('clearChatsBtn');
     if (btn) btn.disabled = true;
     try {
-        await trackSave(() => API.account.clearChats('CLEAR CHATS'));
+        await trackSave(API.account.clearChats('CLEAR CHATS'));
         await ImageStore.clear();
         window.location.href = '/';
     } catch (err) {
@@ -2319,7 +2317,7 @@ async function handleFactoryResetClick() {
     const btn = document.getElementById('factoryResetBtn');
     if (btn) btn.disabled = true;
     try {
-        await trackSave(() => API.account.reset('RESET', { keepApiKeys: Boolean(result.checked) }));
+        await trackSave(API.account.reset('RESET', { keepApiKeys: Boolean(result.checked) }));
         await ImageStore.clear();
         try {
             UiPrefs.set('activeProject', null);
