@@ -396,94 +396,146 @@
                 </div>
 
                 <!-- Persona model-settings mode & inline Fixed model picker (re-parented into #personaEditView on load) -->
-                <div class="settings-section" id="personaModelSection" data-persona-tab="defaults">
-                    <h3>Model</h3>
-                    <!-- Model-settings mode (WR-12, reshaped by model profiles):
-                         shared = persona never touches the active model;
-                         fixed = it pins a model, whose own profile loads. -->
-                    <div class="appearance-options" id="personaModelModeOptions">
-                        <button type="button" data-model-mode="shared">Shared</button>
-                        <button type="button" data-model-mode="fixed">Fixed</button>
+                <div class="settings-section setting-group" id="personaModelSection" data-persona-tab="defaults">
+                    <div class="setting-group-head">
+                        <h3>Model</h3>
                     </div>
-                    <p class="help-text" id="personaModelModeHint">Shared: this persona uses whatever model (and its saved parameters) is currently active.</p>
 
-                    <div class="persona-fixed-picker" id="personaFixedModelBox" hidden>
-                        <div class="persona-fixed-picker-top">
-                            <span class="persona-fixed-picker-title">Pinned model</span>
-                            <button type="button" class="persona-fixed-models-link" id="personaEditModelsLink">Edit model profile in Models →</button>
+                    <div class="setting-card">
+                        <div class="setting-row">
+                            <div class="setting-copy">
+                                <span class="setting-label">Model mode</span>
+                                <span class="setting-desc" id="personaModelModeHint">Shared: this persona uses whatever model (and its saved parameters) is currently active.</span>
+                            </div>
+                            <div class="setting-control">
+                                <!-- Model-settings mode (WR-12, reshaped by model profiles):
+                                     shared = persona never touches the active model;
+                                     fixed = it pins a model, whose own profile loads. -->
+                                <div class="segmented" id="personaModelModeOptions">
+                                    <button type="button" data-model-mode="shared"><span class="ui-btn-label">Shared</span></button>
+                                    <button type="button" data-model-mode="fixed"><span class="ui-btn-label">Fixed</span></button>
+                                </div>
+                            </div>
                         </div>
-                        <button type="button" class="persona-fixed-model-btn" id="personaFixedModelBtn" aria-haspopup="menu" aria-expanded="false">
-                            <span class="persona-fixed-model-left">
-                                <span class="persona-fixed-provider-badge" id="personaFixedProviderBadge">Provider</span>
-                                <span class="persona-fixed-model-name" id="personaFixedModelName">Select a model</span>
-                                <span class="model-menu-nokey" id="personaFixedModelNoKey" hidden>no key</span>
-                            </span>
-                            <svg class="persona-fixed-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <polyline points="6 9 12 15 18 9"></polyline>
-                            </svg>
-                        </button>
-                        <p class="help-text">Temperature, thinking, and streaming always come from the pinned model's own profile.</p>
+
+                        <div class="setting-row stacked persona-fixed-picker" id="personaFixedModelBox" hidden>
+                            <div class="persona-fixed-picker-top">
+                                <span class="persona-fixed-picker-title">Pinned model</span>
+                                <button type="button" class="persona-fixed-models-link" id="personaEditModelsLink">Edit model profile in Models →</button>
+                            </div>
+                            <button type="button" class="persona-fixed-model-btn" id="personaFixedModelBtn" aria-haspopup="menu" aria-expanded="false">
+                                <span class="persona-fixed-model-left">
+                                    <span class="persona-fixed-provider-badge" id="personaFixedProviderBadge">Provider</span>
+                                    <span class="persona-fixed-model-name" id="personaFixedModelName">Select a model</span>
+                                    <span class="model-menu-nokey" id="personaFixedModelNoKey" hidden>no key</span>
+                                </span>
+                                <svg class="persona-fixed-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <polyline points="6 9 12 15 18 9"></polyline>
+                                </svg>
+                            </button>
+                            <span class="setting-desc">Temperature, thinking, and streaming always come from the pinned model's own profile.</span>
+                        </div>
                     </div>
                 </div>
 
                 <!-- Persona's default prompt preset (AP-04). -->
-                <div class="settings-section" id="personaPresetSection" data-persona-tab="defaults">
-                    <h3>Prompt preset</h3>
-                    <label for="personaPresetSelect">Default for this persona's chats</label>
-                    <select id="personaPresetSelect"></select>
-                    <p class="section-note">Which platform prompt this persona's chats use. "Inherit" follows your account default in Settings.</p>
+                <div class="settings-section setting-group" id="personaPresetSection" data-persona-tab="defaults">
+                    <div class="setting-group-head">
+                        <h3>Prompt preset</h3>
+                    </div>
+
+                    <div class="setting-card">
+                        <div class="setting-row">
+                            <div class="setting-copy">
+                                <label class="setting-label" for="personaPresetSelect">Default for this persona's chats</label>
+                                <span class="setting-desc">Which platform prompt this persona's chats use. "Inherit" follows your account default in Settings.</span>
+                            </div>
+                            <div class="setting-control">
+                                <select id="personaPresetSelect" class="persona-preset-select"></select>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Persona capabilities & privacy (re-parented into #personaEditView on load) -->
-                <div class="settings-section" id="personaCapabilitiesSection" data-persona-tab="defaults">
-                    <h3>Capabilities &amp; privacy</h3>
-                    <!-- File-tools base default (Track A, P2-05b). Per-chat
-                         override lives on the composer toggle. -->
-                    <label class="checkbox-row" for="personaToolsBase">
-                        <input type="checkbox" id="personaToolsBase">
-                        <span>Enable file tools by default</span>
-                    </label>
-                    <p class="help-text">Lets this persona create, read, and list files on your Google Drive during a chat. You can override it per conversation with the toggle next to the composer.</p>
+                <div class="settings-section setting-group" id="personaCapabilitiesSection" data-persona-tab="defaults">
+                    <div class="setting-group-head">
+                        <h3>Capabilities &amp; privacy</h3>
+                    </div>
 
-                    <!-- Web search base default (WS-04). Off by default; per-chat
-                         override lives on the composer sibling pill. -->
-                    <label class="checkbox-row" for="personaWebSearchBase" style="margin-top: 12px;">
-                        <input type="checkbox" id="personaWebSearchBase">
-                        <span>Enable web search by default</span>
-                    </label>
-                    <p class="help-text">Lets this persona search the web for current information and cite sources. You can override it per conversation with the toggle next to the composer.</p>
+                    <div class="setting-card">
+                        <!-- File-tools base default (Track A, P2-05b). Per-chat
+                             override lives on the composer toggle. -->
+                        <div class="setting-row row-inline-mobile">
+                            <div class="setting-copy">
+                                <label class="setting-label" for="personaToolsBase">Enable file tools by default</label>
+                                <span class="setting-desc">Lets this persona create, read, and list files on your Google Drive during a chat. You can override it per conversation with the toggle next to the composer.</span>
+                            </div>
+                            <div class="setting-control">
+                                <input type="checkbox" role="switch" id="personaToolsBase" class="setting-switch">
+                            </div>
+                        </div>
 
-                    <!-- Image generation base default (MM-05). Off by default; requires
-                         a Dedicated Image Model configured in Models. -->
-                    <label class="checkbox-row" for="personaImageGenBase" style="margin-top: 12px;">
-                        <input type="checkbox" id="personaImageGenBase">
-                        <span>Enable image generation by default</span>
-                    </label>
-                    <p class="help-text">Lets this persona call <code>generate_image</code> using your dedicated Image model (with visual inspection and Drive storage). Override per chat from the composer.</p>
+                        <!-- Web search base default (WS-04). Off by default; per-chat
+                             override lives on the composer sibling pill. -->
+                        <div class="setting-row row-inline-mobile">
+                            <div class="setting-copy">
+                                <label class="setting-label" for="personaWebSearchBase">Enable web search by default</label>
+                                <span class="setting-desc">Lets this persona search the web for current information and cite sources. You can override it per conversation with the toggle next to the composer.</span>
+                            </div>
+                            <div class="setting-control">
+                                <input type="checkbox" role="switch" id="personaWebSearchBase" class="setting-switch">
+                            </div>
+                        </div>
 
-                    <!-- Time awareness (TL-01/TL-02). Persona-only opt-in, off by default. -->
-                    <label class="checkbox-row" for="personaTimeAwarenessBase" style="margin-top: 12px;">
-                        <input type="checkbox" id="personaTimeAwarenessBase">
-                        <span>Enable time awareness</span>
-                    </label>
-                    <p class="help-text">Lets this persona see the current clock and timestamps on your messages, so it understands time of day and gaps between chats. Off by default.</p>
+                        <!-- Image generation base default (MM-05). Off by default; requires
+                             a Dedicated Image Model configured in Models. -->
+                        <div class="setting-row row-inline-mobile">
+                            <div class="setting-copy">
+                                <label class="setting-label" for="personaImageGenBase">Enable image generation by default</label>
+                                <span class="setting-desc">Lets this persona call <code>generate_image</code> using your dedicated Image model (with visual inspection and Drive storage). Override per chat from the composer.</span>
+                            </div>
+                            <div class="setting-control">
+                                <input type="checkbox" role="switch" id="personaImageGenBase" class="setting-switch">
+                            </div>
+                        </div>
 
-                    <!-- Location awareness (TL-03). Persona-only opt-in, off by default. -->
-                    <label class="checkbox-row" for="personaLocationAwarenessBase" style="margin-top: 12px;">
-                        <input type="checkbox" id="personaLocationAwarenessBase">
-                        <span>Enable location awareness</span>
-                    </label>
-                    <p class="help-text">Lets this persona see your approximate current city when you share it for a session via the chat top bar. Never saved to chat history. Off by default.</p>
+                        <!-- Time awareness (TL-01/TL-02). Persona-only opt-in, off by default. -->
+                        <div class="setting-row row-inline-mobile">
+                            <div class="setting-copy">
+                                <label class="setting-label" for="personaTimeAwarenessBase">Enable time awareness</label>
+                                <span class="setting-desc">Lets this persona see the current clock and timestamps on your messages, so it understands time of day and gaps between chats. Off by default.</span>
+                            </div>
+                            <div class="setting-control">
+                                <input type="checkbox" role="switch" id="personaTimeAwarenessBase" class="setting-switch">
+                            </div>
+                        </div>
 
-                    <!-- Profile visibility (UP-03, D6). ON unless switched off:
-                         the profile exists to be seen, so defaulting it off
-                         would mean filling in the page and nothing happening.
-                         One switch for the whole profile, never per section. -->
-                    <label class="checkbox-row" for="personaProfileEnabled" style="margin-top: 12px;">
-                        <input type="checkbox" id="personaProfileEnabled" checked>
-                        <span>Let this persona see your profile</span>
-                    </label>
-                    <p class="help-text">Sends what you wrote in <strong>Profile</strong> to this persona, so it knows who it is talking to. Turn it off for a persona you would rather keep at arm's length.</p>
+                        <!-- Location awareness (TL-03). Persona-only opt-in, off by default. -->
+                        <div class="setting-row row-inline-mobile">
+                            <div class="setting-copy">
+                                <label class="setting-label" for="personaLocationAwarenessBase">Enable location awareness</label>
+                                <span class="setting-desc">Lets this persona see your approximate current city when you share it for a session via the chat top bar. Never saved to chat history. Off by default.</span>
+                            </div>
+                            <div class="setting-control">
+                                <input type="checkbox" role="switch" id="personaLocationAwarenessBase" class="setting-switch">
+                            </div>
+                        </div>
+
+                        <!-- Profile visibility (UP-03, D6). ON unless switched off:
+                             the profile exists to be seen, so defaulting it off
+                             would mean filling in the page and nothing happening.
+                             One switch for the whole profile, never per section. -->
+                        <div class="setting-row row-inline-mobile">
+                            <div class="setting-copy">
+                                <label class="setting-label" for="personaProfileEnabled">Let this persona see your profile</label>
+                                <span class="setting-desc">Sends what you wrote in <strong>Profile</strong> to this persona, so it knows who it is talking to. Turn it off for a persona you would rather keep at arm's length.</span>
+                            </div>
+                            <div class="setting-control">
+                                <input type="checkbox" role="switch" id="personaProfileEnabled" class="setting-switch" checked>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Persona avatar image (re-parented into #personaEditView on load — WR-08) -->
@@ -590,7 +642,7 @@
                         <!-- Expressions will be populated by JavaScript -->
                     </div>
 
-                    <button class="add-expression-btn" id="addExpressionBtn">+ Add expression</button>
+                    <button type="button" class="add-expression-btn" id="addExpressionBtn">+ Add expression</button>
                 </div>
 
                 <!-- Advanced: Automation (chat naming & aux expression picking) -->
@@ -917,7 +969,7 @@
                         rows="1"
                     ></textarea>
                     <div class="composer-controls">
-                        <button class="attach-button" id="attachButton" title="Attach files" aria-label="Attach files">
+                        <button type="button" class="attach-button" id="attachButton" title="Attach files" aria-label="Attach files">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
                             </svg>
@@ -951,17 +1003,17 @@
                             </svg>
                             <span>Images</span>
                         </button>
-                        <button class="model-button composer-model-button" id="composerModelButton" aria-haspopup="true" title="Switch model" aria-label="Switch model">
+                        <button type="button" class="model-button composer-model-button" id="composerModelButton" aria-haspopup="true" title="Switch model" aria-label="Switch model">
                             <span class="model-badge" id="composerModelName">No model set</span>
                             <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
                         </button>
-                        <button class="send-button" id="sendButton" disabled aria-label="Send message">
+                        <button type="button" class="send-button" id="sendButton" disabled aria-label="Send message">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <line x1="22" y1="2" x2="11" y2="13"></line>
                                 <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
                             </svg>
                         </button>
-                        <button class="stop-button" id="stopButton" style="display: none;" title="Stop generation">
+                        <button type="button" class="stop-button" id="stopButton" style="display: none;" title="Stop generation">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
                                 <rect x="4" y="4" width="16" height="16" rx="2"></rect>
                             </svg>
@@ -1024,10 +1076,10 @@
 
     <!-- Expression Edit Modal -->
     <div class="modal-overlay" id="expressionModal">
-        <div class="modal-content">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="expressionModalTitle">
             <div class="modal-header">
                 <h3 id="expressionModalTitle">Edit expression</h3>
-                <button class="modal-close" id="closeExpressionModal">×</button>
+                <button type="button" class="modal-close" id="closeExpressionModal" aria-label="Close">×</button>
             </div>
             <div class="modal-body">
                 <label for="expressionName">Expression name</label>
@@ -1058,8 +1110,8 @@
             <!-- .split: Delete is destructive, so it's held away from Save
                  rather than sitting next to it. -->
             <div class="modal-footer split">
-                <button class="modal-btn secondary danger-quiet" id="deleteExpressionBtn">Delete</button>
-                <button class="modal-btn primary" id="saveExpressionBtn">Save</button>
+                <button type="button" class="modal-btn secondary danger-quiet" id="deleteExpressionBtn">Delete</button>
+                <button type="button" class="modal-btn primary" id="saveExpressionBtn">Save</button>
             </div>
         </div>
     </div>
@@ -1069,10 +1121,10 @@
          model's provider. The old "Your Models" list was removed — the Models
          catalog lists and removes models. See docs/design/MODELS_TAB_REDESIGN.md §6. -->
     <div class="modal-overlay" id="modelModal">
-        <div class="modal-content modal-large add-model-modal">
+        <div class="modal-content modal-large add-model-modal" role="dialog" aria-modal="true" aria-labelledby="modelModalTitle">
             <div class="modal-header">
-                <h3>Add model</h3>
-                <button class="modal-close" id="closeModelModal" aria-label="Close">×</button>
+                <h3 id="modelModalTitle">Add model</h3>
+                <button type="button" class="modal-close" id="closeModelModal" aria-label="Close">×</button>
             </div>
             <div class="modal-body add-model-body">
                 <!-- Top strip: single-select provider chips + Refresh / Add key action -->
@@ -1150,17 +1202,17 @@
          edited inline on the container page (WR-05), so creation only asks for a
          name and then drops you onto that page. -->
     <div class="modal-overlay" id="nameModal">
-        <div class="modal-content modal-small">
+        <div class="modal-content modal-small" role="dialog" aria-modal="true" aria-labelledby="nameModalTitle">
             <div class="modal-header">
                 <h3 id="nameModalTitle">New</h3>
-                <button class="modal-close" id="closeNameModal" aria-label="Close">×</button>
+                <button type="button" class="modal-close" id="closeNameModal" aria-label="Close">×</button>
             </div>
             <div class="modal-body">
                 <label for="nameModalInput" id="nameModalLabel">Name</label>
                 <input type="text" id="nameModalInput" maxlength="100">
             </div>
             <div class="modal-footer">
-                <button class="modal-btn primary" id="nameModalSaveBtn">Create</button>
+                <button type="button" class="modal-btn primary" id="nameModalSaveBtn">Create</button>
             </div>
         </div>
     </div>
@@ -1187,10 +1239,10 @@
 
     <!-- Request Inspector Modal (developer mode) -->
     <div class="modal-overlay" id="requestInspectorModal">
-        <div class="modal-content modal-xl">
+        <div class="modal-content modal-xl" role="dialog" aria-modal="true" aria-labelledby="requestInspectorTitle">
             <div class="modal-header">
-                <h3>Request preview</h3>
-                <button class="modal-close" id="closeRequestInspector" aria-label="Close">×</button>
+                <h3 id="requestInspectorTitle">Request preview</h3>
+                <button type="button" class="modal-close" id="closeRequestInspector" aria-label="Close">×</button>
             </div>
             <div class="modal-body">
                 <p class="help-text" id="requestInspectorMeta"></p>

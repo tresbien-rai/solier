@@ -31,6 +31,7 @@ import { escapeHtml } from '../util/format.js';
 import { getModelCapabilities, isPureImageModel, isNativeImageChatModel, isImageCapableModel } from '../util/model-rules.js';
 import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
+import { activateModalFocus, deactivateModalFocus } from '../components/dialogs.js';
 import { positionPopover, attachPopoverOutsideClose } from '../components/menus.js';
 import { setupTextareaResizers } from '../components/textarea-resize.js';
 import { wireHintTooltips } from '../components/tooltips.js';
@@ -654,6 +655,10 @@ export function openModelModal(provider) {
     setModelModalTab('browse');
     renderModelModalProviders();
     elements.modelModal.classList.add('visible');
+    activateModalFocus(elements.modelModal, {
+        onClose: closeModelModal,
+        initialFocus: elements.closeModelModal,
+    });
     loadOrFetchModalProvider(modelModalProvider);
 }
 
@@ -1308,6 +1313,7 @@ export function renderAvailableModelsGrid(models, provider) {
  */
 export function closeModelModal() {
     elements.modelModal.classList.remove('visible');
+    deactivateModalFocus(elements.modelModal);
 }
 
 /**
