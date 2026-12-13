@@ -86,6 +86,7 @@ import {
 import {
     showPersonaPopover, syncPersonaSectionFields,
     setupPersonaEditor, syncPersonaEditorPreview, syncPersonaFixedModelPicker,
+    refreshPersonaEditorLocale,
 } from './views/personas.js';
 import {
     updateWorkspaceUI,
@@ -345,10 +346,18 @@ function syncPersonaModelModeControls() {
                 : null;
             const label = pinnedEntry
                 ? pinnedEntry.name
-                : (pinnedModel ? getModelDisplayName(pinnedModel) : 'its pinned model');
-            hint.textContent = `Fixed: activating this persona always loads ${label} and that model's saved parameters.`;
+                : (pinnedModel ? getModelDisplayName(pinnedModel) : t('persona.model.pinnedFallback', {}, 'its pinned model'));
+            hint.textContent = t(
+                'persona.model.modeFixedDesc',
+                { model: label },
+                `Fixed: activating this persona always loads ${label} and that model's saved parameters.`,
+            );
         } else {
-            hint.textContent = 'Shared: this persona uses whatever model (and its saved parameters) is currently active.';
+            hint.textContent = t(
+                'persona.model.modeSharedDesc',
+                {},
+                'Shared: this persona uses whatever model (and its saved parameters) is currently active.',
+            );
         }
     }
     syncPersonaFixedModelPicker();
@@ -1044,7 +1053,7 @@ async function renderExpressionList() {
         item.className = `expression-slot${fallbackClass}`;
         item.setAttribute('role', 'button');
         item.tabIndex = 0;
-        item.title = `Edit "${name}"`;
+        item.title = t('expression.editItemTitle', { name }, `Edit "${name}"`);
         item.onclick = () => openExpressionModal(name);
         item.onkeydown = (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -1069,7 +1078,7 @@ async function renderExpressionList() {
         item.innerHTML = `
             <div class="expression-slot-face">${face}</div>
             <span class="expression-slot-name">${escapeHtml(name)}</span>
-            ${name === CONFIG.generatingExpression ? '<span class="expression-slot-tag">auto</span>' : ''}
+            ${name === CONFIG.generatingExpression ? `<span class="expression-slot-tag">${escapeHtml(t('expression.autoSlotTag', {}, 'auto'))}</span>` : ''}
         `;
 
         list.appendChild(item);
@@ -1094,7 +1103,7 @@ async function openExpressionModal(name = null) {
 
     if (name && expressions[name]) {
         const expr = expressions[name];
-        elements.expressionModalTitle.textContent = 'Edit expression';
+        elements.expressionModalTitle.textContent = t('expression.editTitle', {}, 'Edit expression');
         elements.expressionName.value = name;
         elements.expressionEmoji.value = expr.emoji;
         // The generating slot is the UI's own state, not a declarable mood —
@@ -1106,16 +1115,16 @@ async function openExpressionModal(name = null) {
         if (persona && expr.imageKey) {
             const cacheBust = persona.updatedAt ? `?v=${persona.updatedAt}` : '';
             const imageUrl = `${API.avatars.getExpressionUrl(persona.id, name)}${cacheBust}`;
-            elements.expressionImagePreview.innerHTML = `<img src="${imageUrl}" alt="${name}">`;
+            elements.expressionImagePreview.innerHTML = `<img src="${imageUrl}" alt="${escapeHtml(name)}">`;
         } else {
-            elements.expressionImagePreview.innerHTML = '<span class="preview-placeholder">No image</span>';
+            elements.expressionImagePreview.innerHTML = `<span class="preview-placeholder">${escapeHtml(t('common.noImage', {}, 'No image'))}</span>`;
         }
     } else {
-        elements.expressionModalTitle.textContent = 'Add expression';
+        elements.expressionModalTitle.textContent = t('expression.addTitle', {}, 'Add expression');
         elements.expressionName.value = '';
         elements.expressionEmoji.value = '';
         elements.deleteExpressionBtn.style.display = 'none';
-        elements.expressionImagePreview.innerHTML = '<span class="preview-placeholder">No image</span>';
+        elements.expressionImagePreview.innerHTML = `<span class="preview-placeholder">${escapeHtml(t('common.noImage', {}, 'No image'))}</span>`;
     }
 
     elements.expressionModal.classList.add('visible');
@@ -1144,7 +1153,7 @@ async function saveExpression() {
     const emoji = elements.expressionEmoji.value.trim() || '😊';
 
     if (!name) {
-        showToast('Enter an expression name.', { type: 'warning' });
+        showToast(t('expression.enterNameToast', {}, 'Enter an expression name.'), { type: 'warning' });
         return;
     }
     // The name is interpolated into the model's expression protocol AND used as
@@ -1152,17 +1161,17 @@ async function saveExpression() {
     // charset. No spaces: the image endpoints reject them, which would leave the
     // expression permanently unable to hold art.
     if (!/^[a-z0-9][a-z0-9_-]{0,30}$/.test(name)) {
-        showToast('Use letters, numbers, hyphens, or underscores (no spaces, up to 31 characters).', { type: 'warning' });
+        showToast(t('expression.invalidNameToast', {}, 'Use letters, numbers, hyphens, or underscores (no spaces, up to 31 characters).'), { type: 'warning' });
         return;
     }
     if (name === CONFIG.generatingExpression && editingExpression !== CONFIG.generatingExpression) {
-        showToast(`"${CONFIG.generatingExpression}" is reserved for the live response state.`, { type: 'warning' });
+        showToast(t('expression.reservedNameToast', { name: CONFIG.generatingExpression }, `"${CONFIG.generatingExpression}" is reserved for the live response state.`), { type: 'warning' });
         return;
     }
 
     const persona = getActivePersona();
     if (!persona) {
-        showToast('No active persona', { type: 'warning' });
+        showToast(t('expression.noActivePersonaToast', {}, 'No active persona'), { type: 'warning' });
         return;
     }
 
@@ -1213,7 +1222,7 @@ async function saveExpression() {
         };
     } catch (err) {
         console.error('Failed to save expression:', err);
-        displayError(err, { action: 'save expression' });
+        displayError(err, { action: t('errors.actions.saveExpression', {}, 'save expression') });
         return;
     }
 
@@ -1232,7 +1241,7 @@ async function deleteExpression() {
     if (!persona) return;
 
     if (Object.keys(persona.expressions).length <= 1) {
-        showToast('A persona needs at least one expression.', { type: 'warning' });
+        showToast(t('expression.minOneToast', {}, 'A persona needs at least one expression.'), { type: 'warning' });
         return;
     }
 
@@ -1242,11 +1251,11 @@ async function deleteExpression() {
     const expr = persona.expressions[name];
 
     const ok = await confirmDialog({
-        title: 'Delete expression?',
+        title: t('expression.deleteTitle', {}, 'Delete expression?'),
         body: expr?.imageKey
-            ? `"${name}" and its uploaded image will be removed from this persona. This can't be undone.`
-            : `"${name}" will be removed from this persona. This can't be undone.`,
-        confirmLabel: 'Delete',
+            ? t('expression.deleteBodyWithImage', { name }, `"${name}" and its uploaded image will be removed from this persona. This can't be undone.`)
+            : t('expression.deleteBody', { name }, `"${name}" will be removed from this persona. This can't be undone.`),
+        confirmLabel: t('common.delete', {}, 'Delete'),
         danger: true,
     });
     if (!ok) return;
@@ -1269,7 +1278,7 @@ async function deleteExpression() {
         persona.updatedAt = Date.now();
     } catch (err) {
         console.error('Failed to delete expression:', err);
-        displayError(err, { action: 'delete expression' });
+        displayError(err, { action: t('errors.actions.deleteExpression', {}, 'delete expression') });
         return;
     }
 
@@ -1720,6 +1729,8 @@ function setupEventListeners() {
         syncAutoTitleSource();
         syncAuxExpressionsSource();
         refreshSettingsLocale();
+        refreshPersonaEditorLocale();
+        renderExpressionList();
         syncPersonaModelModeControls();
         syncPersonaEditTitle();
         const activeView = state.ui.mainView?.type;
@@ -2228,19 +2239,19 @@ function setupEventListeners() {
  */
 async function handleAvatarUpload(file) {
     if (!file.type.startsWith('image/')) {
-        showToast('Please select an image file.', { type: 'warning' });
+        showToast(t('expression.selectImageToast', {}, 'Please select an image file.'), { type: 'warning' });
         return;
     }
     // Backend enforces 5MB — match client-side for fast feedback.
     const maxSize = 5 * 1024 * 1024;
     if (file.size > maxSize) {
-        showToast('Image is too large. Choose an image under 5 MB.', { type: 'warning' });
+        showToast(t('expression.avatarTooLargeToast', {}, 'Image is too large. Choose an image under 5 MB.'), { type: 'warning' });
         return;
     }
 
     const persona = getActivePersona();
     if (!persona) {
-        showToast('No active persona', { type: 'warning' });
+        showToast(t('expression.noActivePersonaToast', {}, 'No active persona'), { type: 'warning' });
         return;
     }
 
@@ -2257,10 +2268,10 @@ async function handleAvatarUpload(file) {
         // plus a mood badge, so they're stale the moment the avatar changes.
         await renderExpressionList();
         renderRail();
-        showToast('Avatar updated', { type: 'success' });
+        showToast(t('expression.avatarUpdatedToast', {}, 'Avatar updated'), { type: 'success' });
     } catch (error) {
         console.error('Failed to upload avatar:', error);
-        displayError(error, { action: 'upload image' });
+        displayError(error, { action: t('errors.actions.uploadImage', {}, 'upload image') });
     }
 }
 
@@ -2279,7 +2290,7 @@ async function clearAvatarImage() {
         persona.updatedAt = Date.now();
     } catch (err) {
         console.error('Failed to delete avatar:', err);
-        displayError(err, { action: 'remove avatar' });
+        displayError(err, { action: t('errors.actions.removeAvatar', {}, 'remove avatar') });
         return;
     }
 
@@ -2296,14 +2307,14 @@ async function clearAvatarImage() {
 async function handleExpressionImageUpload(file) {
     // Validate file type
     if (!file.type.startsWith('image/')) {
-        showToast('Please select an image file.', { type: 'warning' });
+        showToast(t('expression.selectImageToast', {}, 'Please select an image file.'), { type: 'warning' });
         return;
     }
 
     // Validate file size (max 2MB for expressions with IndexedDB)
     const maxSize = 2 * 1024 * 1024;
     if (file.size > maxSize) {
-        showToast('Image is too large. Choose an image under 2 MB.', { type: 'warning' });
+        showToast(t('expression.imageTooLargeToast', {}, 'Image is too large. Choose an image under 2 MB.'), { type: 'warning' });
         return;
     }
 
@@ -2318,11 +2329,11 @@ async function handleExpressionImageUpload(file) {
         state.tempExpressionPreviewUrl = URL.createObjectURL(blob);
 
         // Update preview in modal
-        elements.expressionImagePreview.innerHTML = `<img src="${state.tempExpressionPreviewUrl}" alt="Expression preview">`;
+        elements.expressionImagePreview.innerHTML = `<img src="${state.tempExpressionPreviewUrl}" alt="${escapeHtml(t('expression.previewAlt', {}, 'Expression preview'))}">`;
 
     } catch (error) {
         console.error('Failed to upload expression image:', error);
-        displayError(error, { action: 'upload image' });
+        displayError(error, { action: t('errors.actions.uploadImage', {}, 'upload image') });
     }
 }
 
@@ -2338,7 +2349,7 @@ function clearExpressionImage() {
     state.tempExpressionPreviewUrl = '';
     // Mark that user explicitly cleared the image (use special marker)
     state.tempExpressionCleared = true;
-    elements.expressionImagePreview.innerHTML = '<span class="preview-placeholder">No image</span>';
+    elements.expressionImagePreview.innerHTML = `<span class="preview-placeholder">${escapeHtml(t('common.noImage', {}, 'No image'))}</span>`;
 }
 
 // `clearConversation()` lived here with no caller. It is now

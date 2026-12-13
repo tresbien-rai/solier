@@ -30,7 +30,14 @@ import {
     sectionText,
     profileFieldValue,
     profileFieldCount,
+    getProfileFieldLabel,
+    getProfileFieldHint,
+    getProfileFieldPlaceholder,
+    getPersonaSectionLabel,
+    getPersonaSectionHelp,
+    getPersonaSectionPlaceholder,
 } from '../persona-sections.js';
+import { t, tp, formatLocaleNumber, getLocale } from '../i18n.js';
 import { wireTraitEditor, syncTraitEditors } from './persona-traits-editor.js';
 import { renderConversationList, renderConversation, startNewConversation } from './chats.js';
 import { setActiveConversation, forgetConversationDraft } from '../active-conversation.js';
@@ -95,24 +102,24 @@ export function showPersonaPopover(anchorEl) {
 
     const activePersona = state.activePersonaId ? state.personas[state.activePersonaId] : null;
     let html = '';
-    html += `<button class="context-menu-item" data-action="edit">Edit persona</button>`;
-    html += `<button class="context-menu-item" data-action="new">+ New persona</button>`;
+    html += `<button class="context-menu-item" data-action="edit">${escapeHtml(t('persona.popover.edit', {}, 'Edit persona'))}</button>`;
+    html += `<button class="context-menu-item" data-action="new">${escapeHtml(t('persona.popover.new', {}, '+ New persona'))}</button>`;
     if (state.activePersonaId) {
         if (activePersona?.isStarter) {
-            html += `<button class="context-menu-item danger" data-action="reset">Reset to defaults…</button>`;
+            html += `<button class="context-menu-item danger" data-action="reset">${escapeHtml(t('persona.popover.resetDefaults', {}, 'Reset to defaults…'))}</button>`;
         } else {
-            html += `<button class="context-menu-item danger" data-action="delete">Delete persona</button>`;
+            html += `<button class="context-menu-item danger" data-action="delete">${escapeHtml(t('persona.popover.delete', {}, 'Delete persona'))}</button>`;
         }
     }
 
     const personas = Object.values(state.personas)
-        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        .sort((a, b) => (a.name || '').localeCompare(b.name || '', getLocale()));
     if (personas.length > 0) {
         html += `<div class="context-menu-separator"></div>`;
-        html += `<div class="context-menu-label">Switch persona</div>`;
+        html += `<div class="context-menu-label">${escapeHtml(t('persona.popover.switchHeading', {}, 'Switch persona'))}</div>`;
         personas.forEach(p => {
             const active = p.id === state.activePersonaId ? ' active' : '';
-            html += `<button class="context-menu-item${active}" data-persona-id="${escapeHtml(p.id)}">${escapeHtml(p.name || 'Untitled')}</button>`;
+            html += `<button class="context-menu-item${active}" data-persona-id="${escapeHtml(p.id)}">${escapeHtml(p.name || t('common.untitled', {}, 'Untitled'))}</button>`;
         });
     }
     menu.innerHTML = html;
@@ -151,16 +158,17 @@ async function deletePersonaPrompt(personaId) {
     // Count linked conversations
     const linkedConvos = Object.values(state.conversations).filter(c => c.personaId === personaId);
 
-    let body = `"${persona.name}", its avatar, and its expressions will be deleted.`;
-    if (linkedConvos.length > 0) {
-        body += ` This also deletes ${linkedConvos.length} linked chat${linkedConvos.length !== 1 ? 's' : ''}.`;
-    }
-    body += " This can't be undone.";
+    const body = linkedConvos.length > 0
+        ? tp('persona.delete.bodyWithChats', linkedConvos.length, { name: persona.name }, {
+            one: `"${persona.name}", its avatar, and its expressions will be deleted. This also deletes ${linkedConvos.length} linked chat. This can't be undone.`,
+            other: `"${persona.name}", its avatar, and its expressions will be deleted. This also deletes ${linkedConvos.length} linked chats. This can't be undone.`,
+        })
+        : t('persona.delete.body', { name: persona.name }, `"${persona.name}", its avatar, and its expressions will be deleted. This can't be undone.`);
 
     const ok = await confirmDialog({
-        title: 'Delete persona?',
+        title: t('persona.delete.title', {}, 'Delete persona?'),
         body,
-        confirmLabel: 'Delete',
+        confirmLabel: t('common.delete', {}, 'Delete'),
         danger: true,
     });
     if (!ok) return;
@@ -172,7 +180,7 @@ async function deletePersonaPrompt(personaId) {
         await API.personas.delete(personaId);
     } catch (err) {
         console.error('Failed to delete persona:', err);
-        displayError(err, { action: 'delete persona' });
+        displayError(err, { action: t('errors.actions.deletePersona', {}, 'delete persona') });
         return;
     }
 
@@ -222,10 +230,14 @@ async function resetStarterPersonaPrompt(personaId) {
     if (!persona || !persona.isStarter) return;
 
     const ok = await confirmDialog({
-        title: `Reset ${persona.name} to defaults?`,
-        body: `This restores ${persona.name}'s name, avatar, expressions, traits, prompt, and model settings to the latest Solier defaults. Your existing chats and files will stay intact.`,
-        confirmLabel: 'Reset to defaults',
-        cancelLabel: 'Cancel',
+        title: t('persona.reset.title', { name: persona.name }, `Reset ${persona.name} to defaults?`),
+        body: t(
+            'persona.reset.body',
+            { name: persona.name, brand: CONFIG.brand },
+            `This restores ${persona.name}'s name, avatar, expressions, traits, prompt, and model settings to the latest ${CONFIG.brand} defaults. Your existing chats and files will stay intact.`,
+        ),
+        confirmLabel: t('persona.reset.confirmBtn', {}, 'Reset to defaults'),
+        cancelLabel: t('common.cancel', {}, 'Cancel'),
         danger: true,
     });
     if (!ok) return;
@@ -245,11 +257,11 @@ async function resetStarterPersonaPrompt(personaId) {
             if ((state.ui.mainView || {}).type === 'personas') {
                 renderPersonasListMain();
             }
-            showToast(`${state.personas[personaId].name} reset to defaults`);
+            showToast(t('persona.reset.doneToast', { name: state.personas[personaId].name }, `${state.personas[personaId].name} reset to defaults`));
         }
     } catch (err) {
         console.error('Failed to reset starter persona:', err);
-        displayError(err, { action: 'reset persona' });
+        displayError(err, { action: t('errors.actions.resetPersona', {}, 'reset persona') });
     }
 }
 
@@ -259,7 +271,7 @@ async function resetStarterPersonaPrompt(personaId) {
 async function startNewPersona() {
     let id;
     try {
-        id = await createPersona('New Persona');
+        id = await createPersona(t('persona.newDefaultName', {}, 'New Persona'));
     } catch (err) {
         console.error('Failed to create persona:', err);
         return;
@@ -279,7 +291,14 @@ export function renderPersonasListMain() {
         ? document.activeElement.closest('[data-persona-open]')?.dataset.personaOpen
         : null;
     const personas = Object.values(state.personas)
-        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        .sort((a, b) => (a.name || '').localeCompare(b.name || '', getLocale()));
+
+    const activeBadge = escapeHtml(t('common.active', {}, 'Active'));
+    const untitled = t('common.untitled', {}, 'Untitled');
+    const addTagline = escapeHtml(t('persona.list.addTagline', {}, 'Add a tagline'));
+    const chatLabel = escapeHtml(t('persona.list.chatBtn', {}, 'Chat'));
+    const editLabel = escapeHtml(t('common.edit', {}, 'Edit'));
+    const optionsTitle = escapeHtml(t('chat.personaOptions', {}, 'Persona options'));
 
     const cards = personas.map(p => {
         const active = p.id === state.activePersonaId;
@@ -290,19 +309,19 @@ export function renderPersonasListMain() {
                 <div class="persona-tile-open" data-persona-open="${escapeHtml(p.id)}" role="button" tabindex="0">
                     <div class="persona-tile-portrait">
                         ${personaAvatarHTML(p)}
-                        ${active ? '<span class="persona-tile-active">Active</span>' : ''}
+                        ${active ? `<span class="persona-tile-active">${activeBadge}</span>` : ''}
                     </div>
                     <div class="persona-tile-caption">
-                        <span class="persona-tile-name">${escapeHtml(p.name || 'Untitled')}</span>
+                        <span class="persona-tile-name">${escapeHtml(p.name || untitled)}</span>
                         ${role ? `<span class="persona-tile-role">${escapeHtml(role)}</span>` : ''}
-                        <span class="persona-tile-tagline${tagline ? '' : ' empty'}">${tagline ? escapeHtml(tagline) : 'Add a tagline'}</span>
+                        <span class="persona-tile-tagline${tagline ? '' : ' empty'}">${tagline ? escapeHtml(tagline) : addTagline}</span>
                     </div>
                 </div>
                 <div class="persona-tile-actions">
-                    <button type="button" class="btn btn-sm btn-pill btn-soft-accent persona-tile-btn" data-persona-chat="${escapeHtml(p.id)}">Chat</button>
-                    <button type="button" class="btn btn-sm btn-pill btn-secondary persona-tile-btn" data-persona-edit="${escapeHtml(p.id)}">Edit</button>
+                    <button type="button" class="btn btn-sm btn-pill btn-soft-accent persona-tile-btn" data-persona-chat="${escapeHtml(p.id)}">${chatLabel}</button>
+                    <button type="button" class="btn btn-sm btn-pill btn-secondary persona-tile-btn" data-persona-edit="${escapeHtml(p.id)}">${editLabel}</button>
                 </div>
-                <button type="button" class="project-menu-btn persona-tile-menu" data-persona-menu="${escapeHtml(p.id)}" title="Persona options" aria-label="Persona options">⋯</button>
+                <button type="button" class="project-menu-btn persona-tile-menu" data-persona-menu="${escapeHtml(p.id)}" title="${optionsTitle}" aria-label="${optionsTitle}">⋯</button>
             </div>`;
     }).join('');
 
@@ -311,14 +330,14 @@ export function renderPersonasListMain() {
             <div class="section-head">
                 <div class="section-head-left">
                     ${mobileMenuButtonHTML()}
-                    <h1 class="section-title">Personas</h1>
+                    <h1 class="section-title">${escapeHtml(t('nav.personas', {}, 'Personas'))}</h1>
                 </div>
                 <div class="section-head-actions">
-                    <button class="section-secondary-btn" id="personaImportBtn" type="button">Import…</button>
-                    <button class="section-new-btn" id="personaNewBtn" type="button">+ New persona</button>
+                    <button class="section-secondary-btn" id="personaImportBtn" type="button">${escapeHtml(t('persona.list.importBtn', {}, 'Import…'))}</button>
+                    <button class="section-new-btn" id="personaNewBtn" type="button">${escapeHtml(t('persona.list.newBtn', {}, '+ New persona'))}</button>
                 </div>
             </div>
-            ${personas.length ? `<div class="persona-tile-grid">${cards}</div>` : `<p class="empty-state small">No personas yet.</p>`}
+            ${personas.length ? `<div class="persona-tile-grid">${cards}</div>` : `<p class="empty-state small">${escapeHtml(t('persona.list.empty', {}, 'No personas yet.'))}</p>`}
         </div>`;
 
     const nb = c.querySelector('#personaNewBtn');
@@ -436,7 +455,7 @@ async function exportPersona(personaId, opts = {}) {
     if (!persona) return;
     const fullQuality = !!opts.fullQuality;
 
-    showToast(`Preparing ${persona.name}…`);
+    showToast(t('persona.export.preparingToast', { name: persona.name }, `Preparing ${persona.name}…`));
     try {
         const cacheBust = persona.updatedAt ? `?v=${persona.updatedAt}` : '';
         const avatar = persona.avatarFilename
@@ -475,10 +494,10 @@ async function exportPersona(personaId, opts = {}) {
         const json = JSON.stringify(bundle, null, 2);
         const filename = `${(persona.name || 'persona').replace(/[^\w-]+/g, '_')}.tessera`;
         downloadBlob(new Blob([json], { type: 'application/json' }), filename);
-        showToast(`Exported ${filename} (${formatFileSize(json.length)})`, { type: 'success' });
+        showToast(t('persona.export.exportedToast', { filename, size: formatFileSize(json.length) }, `Exported ${filename} (${formatFileSize(json.length)})`), { type: 'success' });
     } catch (err) {
         console.error('Failed to export persona:', err);
-        displayError(err, { action: 'export persona' });
+        displayError(err, { action: t('errors.actions.exportPersona', {}, 'export persona') });
     }
 }
 
@@ -494,7 +513,7 @@ async function importPersonaFromFile(file) {
     try {
         bundle = JSON.parse(await file.text());
     } catch {
-        showToast(`That file isn't a readable ${CONFIG.brand} bundle`, { type: 'warning' });
+        showToast(t('persona.import.unreadableToast', { brand: CONFIG.brand }, `That file isn't a readable ${CONFIG.brand} bundle`), { type: 'warning' });
         return;
     }
 
@@ -502,10 +521,10 @@ async function importPersonaFromFile(file) {
         const created = await API.personas.import(bundle);
         hydratePersonas(await API.personas.list());
         renderPersonasListMain();
-        showToast(`Imported "${created.name}"`, { type: 'success' });
+        showToast(t('persona.import.importedToast', { name: created.name }, `Imported "${created.name}"`), { type: 'success' });
     } catch (err) {
         console.error('Failed to import persona:', err);
-        displayError(err, { action: 'import persona' });
+        displayError(err, { action: t('errors.actions.importPersona', {}, 'import persona') });
     }
 }
 
@@ -527,14 +546,14 @@ function showPersonaCardMenu(anchorEl, personaId) {
 
     const persona = state.personas[personaId];
     const dangerAction = persona?.isStarter
-        ? '<button class="context-menu-item danger" data-action="reset">Reset to defaults…</button>'
-        : '<button class="context-menu-item danger" data-action="delete">Delete</button>';
+        ? `<button class="context-menu-item danger" data-action="reset">${escapeHtml(t('persona.popover.resetDefaults', {}, 'Reset to defaults…'))}</button>`
+        : `<button class="context-menu-item danger" data-action="delete">${escapeHtml(t('common.delete', {}, 'Delete'))}</button>`;
 
     const menu = document.createElement('div');
     menu.className = 'context-menu';
     menu.innerHTML = `
-        <button class="context-menu-item" data-action="export">Export</button>
-        <button class="context-menu-item" data-action="export-full">Export (full quality)</button>
+        <button class="context-menu-item" data-action="export">${escapeHtml(t('persona.menu.export', {}, 'Export'))}</button>
+        <button class="context-menu-item" data-action="export-full">${escapeHtml(t('persona.menu.exportFullQuality', {}, 'Export (full quality)'))}</button>
         ${dangerAction}
     `;
     positionPopover(menu, anchorEl, 'right');
@@ -585,10 +604,13 @@ function updatePersonaProfileMeta(count) {
     const meta = document.getElementById('personaProfileMeta');
     if (!meta) return;
     if (count === 0) {
-        meta.textContent = 'Optional — full name, age, gender, identity, language, appearance';
+        meta.textContent = t('persona.profile.metaEmpty', {}, 'Optional — full name, age, gender, identity, language, appearance');
         meta.classList.remove('has-values');
     } else {
-        meta.textContent = count === 1 ? '1 field' : `${count} fields`;
+        meta.textContent = tp('persona.profile.metaCount', count, {}, {
+            one: '{count} field',
+            other: '{count} fields',
+        });
         meta.classList.add('has-values');
     }
 }
@@ -613,22 +635,26 @@ function buildPersonaSectionFields() {
     const host = elements.personaSectionFields;
     if (!host) return;
 
+    const dragTitle = escapeHtml(t('common.dragToResize', {}, 'Drag to resize'));
     const profileFieldsMarkup = PERSONA_PROFILE_FIELDS.map((field) => {
         const fid = escapeHtml(field.id);
         const spanClass = field.width === 'full' ? ' persona-profile-field-full' : '';
-        const titleAttr = field.hint ? ` title="${escapeHtml(field.hint)}"` : '';
+        const hint = getProfileFieldHint(field);
+        const titleAttr = hint ? ` title="${escapeHtml(hint)}"` : '';
+        const placeholder = getProfileFieldPlaceholder(field);
+        const label = getProfileFieldLabel(field);
         const control = field.type === 'textarea'
             ? `<div class="textarea-resizable">
                     <textarea id="personaProfile_${fid}" class="persona-profile-input"
                               data-profile-field="${fid}" rows="${field.rows || 2}"
-                              placeholder="${escapeHtml(field.placeholder)}"></textarea>
-                    <div class="textarea-resize-handle" aria-hidden="true" title="Drag to resize"></div>
+                              placeholder="${escapeHtml(placeholder)}"></textarea>
+                    <div class="textarea-resize-handle" aria-hidden="true" title="${dragTitle}"></div>
                </div>`
             : `<input type="text" id="personaProfile_${fid}" class="persona-profile-input"
-                      data-profile-field="${fid}" placeholder="${escapeHtml(field.placeholder)}"${titleAttr}>`;
+                      data-profile-field="${fid}" placeholder="${escapeHtml(placeholder)}"${titleAttr}>`;
         return `
-            <div class="persona-profile-field${spanClass}">
-                <label for="personaProfile_${fid}"${titleAttr}>${escapeHtml(field.label)}</label>
+            <div class="persona-profile-field${spanClass}" data-profile-field-wrap="${fid}">
+                <label for="personaProfile_${fid}"${titleAttr}>${escapeHtml(label)}</label>
                 ${control}
             </div>`;
     }).join('');
@@ -638,12 +664,12 @@ function buildPersonaSectionFields() {
             <summary class="persona-profile-summary">
                 <span class="persona-profile-summary-main">
                     <span class="persona-profile-chevron" aria-hidden="true">▸</span>
-                    <span class="persona-profile-title">Profile</span>
+                    <span class="persona-profile-title">${escapeHtml(t('persona.profile.title', {}, 'Profile'))}</span>
                 </span>
-                <span class="persona-profile-meta" id="personaProfileMeta">Optional — full name, age, gender, identity, language, appearance</span>
+                <span class="persona-profile-meta" id="personaProfileMeta">${escapeHtml(t('persona.profile.metaEmpty', {}, 'Optional — full name, age, gender, identity, language, appearance'))}</span>
             </summary>
             <div class="persona-profile-body">
-                <p class="help-text">Optional character details sent at the top of the prompt — useful for tying the persona to its avatar and cultural lens. Empty fields are left out.</p>
+                <p class="help-text">${escapeHtml(t('persona.profile.help', {}, 'Optional character details sent at the top of the prompt — useful for tying the persona to its avatar and cultural lens. Empty fields are left out.'))}</p>
                 <div class="persona-profile-grid">${profileFieldsMarkup}</div>
             </div>
         </details>`;
@@ -653,22 +679,23 @@ function buildPersonaSectionFields() {
     // section's own textarea underneath as its next paragraph. The tags and
     // lines are rendered by views/persona-traits-editor.js into the two
     // `data-trait-*` containers; the textarea stays here, untouched by it.
+    const promptTextLabel = escapeHtml(t('persona.section.promptText', {}, 'Prompt text'));
     const sectionsMarkup = AUTHORED_SECTION_IDS.map((id) => {
         const section = PERSONA_SECTIONS.find((s) => s.id === id);
         const sid = escapeHtml(id);
         return `
-            <div class="persona-section">
-                <label for="personaSection_${sid}">${escapeHtml(section.label)}</label>
-                <p class="help-text">${escapeHtml(section.help)}</p>
+            <div class="persona-section" data-persona-section-block="${sid}">
+                <label for="personaSection_${sid}">${escapeHtml(getPersonaSectionLabel(section))}</label>
+                <p class="help-text">${escapeHtml(getPersonaSectionHelp(section))}</p>
                 <div class="trait-tags" data-trait-tags="${sid}"></div>
                 <div class="trait-panel">
-                    <div class="trait-panel-cap">Prompt text</div>
+                    <div class="trait-panel-cap">${promptTextLabel}</div>
                     <div class="trait-text" data-trait-text="${sid}"></div>
                     <div class="textarea-resizable">
                         <textarea id="personaSection_${sid}" class="persona-section-field"
                                   data-section-id="${sid}" rows="2"
-                                  placeholder="${escapeHtml(section.placeholder)}"></textarea>
-                        <div class="textarea-resize-handle" aria-hidden="true" title="Drag to resize"></div>
+                                  placeholder="${escapeHtml(getPersonaSectionPlaceholder(section))}"></textarea>
+                        <div class="textarea-resize-handle" aria-hidden="true" title="${dragTitle}"></div>
                     </div>
                 </div>
             </div>`;
@@ -731,9 +758,9 @@ export function syncPersonaSectionFields(persona) {
 // ===== Persona editor layout: 3-tab strip, live WYSIWYG card & fixed-model picker (UIP-05) =====
 
 const PERSONA_TABS = [
-    { id: 'identity', label: 'Identity & prompt' },
-    { id: 'avatar', label: 'Avatar & expressions' },
-    { id: 'defaults', label: 'Defaults & capabilities' },
+    { id: 'identity', label: 'Identity & prompt', labelKey: 'persona.editor.tabIdentity' },
+    { id: 'avatar', label: 'Avatar & expressions', labelKey: 'persona.editor.tabAvatar' },
+    { id: 'defaults', label: 'Defaults & capabilities', labelKey: 'persona.editor.tabDefaults' },
 ];
 
 const DEFAULT_PERSONA_TAB = 'identity';
@@ -751,8 +778,8 @@ function liveCardMarkup({ withAvatarAction = false } = {}) {
     return `
         <div class="persona-live-card">
             <div class="persona-live-card-head">
-                <span>Live card preview</span>
-                <span class="persona-live-art-type">Emoji</span>
+                <span>${escapeHtml(t('persona.editor.liveCardHeading', {}, 'Live card preview'))}</span>
+                <span class="persona-live-art-type">${escapeHtml(t('persona.editor.artTypeEmoji', {}, 'Emoji'))}</span>
             </div>
             <div class="persona-tile-portrait"></div>
             <div class="persona-tile-caption">
@@ -760,7 +787,7 @@ function liveCardMarkup({ withAvatarAction = false } = {}) {
                 <span class="persona-tile-role" hidden></span>
                 <span class="persona-tile-tagline"></span>
             </div>
-            ${withAvatarAction ? '<button type="button" class="persona-live-card-btn" data-jump-avatar="1">Change portrait →</button>' : ''}
+            ${withAvatarAction ? `<button type="button" class="persona-live-card-btn" data-jump-avatar="1">${escapeHtml(t('persona.editor.changePortraitBtn', {}, 'Change portrait →'))}</button>` : ''}
         </div>`;
 }
 
@@ -783,17 +810,17 @@ export function setupPersonaEditor() {
     const capabilitiesSection = document.getElementById('personaCapabilitiesSection');
 
     view.innerHTML = `
-        <div class="settings-view-crumb">${mobileMenuButtonHTML()}<button type="button" class="cp-crumb" id="personaEditBack">‹ Personas</button></div>
-        <h1 class="settings-view-title" id="personaEditTitle">Persona</h1>
+        <div class="settings-view-crumb">${mobileMenuButtonHTML()}<button type="button" class="cp-crumb" id="personaEditBack">${escapeHtml(t('persona.editor.backToPersonas', {}, '‹ Personas'))}</button></div>
+        <h1 class="settings-view-title" id="personaEditTitle">${escapeHtml(t('persona.defaultLabel', {}, 'Persona'))}</h1>
         <div class="persona-strip" id="personaPhoneStrip">
             <div class="persona-strip-port-col">
                 <div class="persona-strip-port" id="personaStripPortrait"></div>
-                <button type="button" class="persona-strip-edit-btn" id="personaStripActionBtn">Edit art →</button>
+                <button type="button" class="persona-strip-edit-btn" id="personaStripActionBtn">${escapeHtml(t('persona.editor.stripEditArtBtn', {}, 'Edit art →'))}</button>
             </div>
             <div class="persona-strip-info-col">
                 <div class="persona-strip-eyebrow">
-                    <span>Live preview</span>
-                    <span id="personaStripArtType">Emoji</span>
+                    <span>${escapeHtml(t('persona.editor.livePreviewHeading', {}, 'Live preview'))}</span>
+                    <span id="personaStripArtType">${escapeHtml(t('persona.editor.artTypeEmoji', {}, 'Emoji'))}</span>
                 </div>
                 <div class="persona-strip-title-row">
                     <span class="persona-strip-name" id="personaStripName"></span>
@@ -802,14 +829,14 @@ export function setupPersonaEditor() {
                 <span class="persona-tile-tagline" id="personaStripTagline"></span>
                 <div class="persona-strip-model-foot" id="personaStripModelFoot">
                     <span class="persona-strip-model-dot"></span>
-                    <span id="personaStripModelLabel">Shared model</span>
+                    <span id="personaStripModelLabel">${escapeHtml(t('persona.model.sharedModel', {}, 'Shared model'))}</span>
                 </div>
             </div>
         </div>
         <div class="settings-tabs" id="personaEditTabs" role="tablist">
-            ${PERSONA_TABS.map((t) => `
-                <button type="button" class="settings-tab" role="tab" data-tab="${t.id}"
-                        aria-selected="false">${escapeHtml(t.label)}</button>`).join('')}
+            ${PERSONA_TABS.map((tab) => `
+                <button type="button" class="settings-tab" role="tab" data-tab="${tab.id}"
+                        aria-selected="false">${escapeHtml(t(tab.labelKey, {}, tab.label))}</button>`).join('')}
         </div>`;
 
     const editorBody = document.createElement('div');
@@ -920,7 +947,9 @@ export function showPersonaEditorTab(tabId) {
 
     const actionBtn = document.getElementById('personaStripActionBtn');
     if (actionBtn) {
-        actionBtn.textContent = activePersonaTab === 'avatar' ? 'Identity →' : 'Edit art →';
+        actionBtn.textContent = activePersonaTab === 'avatar'
+            ? t('persona.editor.stripIdentityBtn', {}, 'Identity →')
+            : t('persona.editor.stripEditArtBtn', {}, 'Edit art →');
     }
 
     closePersonaFixedModelMenu();
@@ -948,12 +977,16 @@ export function syncPersonaEditorPreview({ fromInputs = false } = {}) {
 
     const isActive = !!(persona && persona.id === state.activePersonaId);
     const hasCustom = !!(persona && persona.avatarFilename);
-    const artTypeLabel = hasCustom ? 'Custom' : 'Emoji';
+    const artTypeLabel = hasCustom
+        ? t('persona.editor.artTypeCustom', {}, 'Custom')
+        : t('persona.editor.artTypeEmoji', {}, 'Emoji');
     const firstEmoji = Object.values(persona?.expressions || {})[0]?.emoji || '';
+    const locale = getLocale();
     const avatarKey = persona
-        ? `${persona.id}|${persona.avatarFilename || ''}|${persona.updatedAt || 0}|${firstEmoji}|${isActive ? 1 : 0}`
-        : 'none';
-    const portraitInner = `${personaAvatarHTML(persona)}${isActive ? '<span class="persona-tile-active">Active</span>' : ''}`;
+        ? `${persona.id}|${persona.avatarFilename || ''}|${persona.updatedAt || 0}|${firstEmoji}|${isActive ? 1 : 0}|${locale}`
+        : `none|${locale}`;
+    const portraitInner = `${personaAvatarHTML(persona)}${isActive ? `<span class="persona-tile-active">${escapeHtml(t('common.active', {}, 'Active'))}</span>` : ''}`;
+    const addTaglineText = t('persona.list.addTagline', {}, 'Add a tagline');
 
     document.querySelectorAll('#personaEditView .persona-live-card').forEach((card) => {
         const typeEl = card.querySelector('.persona-live-art-type');
@@ -976,7 +1009,7 @@ export function syncPersonaEditorPreview({ fromInputs = false } = {}) {
 
         const tagEl = card.querySelector('.persona-tile-tagline');
         if (tagEl) {
-            tagEl.textContent = tagline || 'Add a tagline';
+            tagEl.textContent = tagline || addTaglineText;
             tagEl.classList.toggle('empty', !tagline);
         }
     });
@@ -997,7 +1030,7 @@ export function syncPersonaEditorPreview({ fromInputs = false } = {}) {
     }
     const stripTag = document.getElementById('personaStripTagline');
     if (stripTag) {
-        stripTag.textContent = tagline || 'Add a tagline';
+        stripTag.textContent = tagline || addTaglineText;
         stripTag.classList.toggle('empty', !tagline);
     }
 
@@ -1009,9 +1042,11 @@ export function syncPersonaEditorPreview({ fromInputs = false } = {}) {
         if (mode === 'fixed') {
             const pin = persona?.modelConfig || {};
             const label = resolveModelDisplayName(pin.provider || getActiveModelConfig().provider, pin.model);
-            stripModelLabel.textContent = label ? `Fixed · ${label}` : 'Fixed model';
+            stripModelLabel.textContent = label
+                ? t('persona.model.fixedWithName', { name: label }, `Fixed · ${label}`)
+                : t('persona.model.fixedModel', {}, 'Fixed model');
         } else {
-            stripModelLabel.textContent = 'Shared model';
+            stripModelLabel.textContent = t('persona.model.sharedModel', {}, 'Shared model');
         }
     }
 }
@@ -1049,12 +1084,12 @@ export function syncPersonaFixedModelPicker() {
     const modelId = persona?.modelConfig?.model || fallbackLayer.model;
 
     if (elements.personaFixedProviderBadge) {
-        elements.personaFixedProviderBadge.textContent = PROVIDERS[provider]?.label || provider || 'Model';
+        elements.personaFixedProviderBadge.textContent = PROVIDERS[provider]?.label || provider || t('meta.model', {}, 'Model');
     }
     if (elements.personaFixedModelName) {
         elements.personaFixedModelName.textContent = modelId
             ? resolveModelDisplayName(provider, modelId)
-            : 'Pick a model';
+            : t('persona.model.pickModelFallback', {}, 'Pick a model');
     }
     if (elements.personaFixedModelNoKey) {
         const hasKey = !!(provider && state.apiKeyStatus[provider]?.hasKey);
@@ -1110,6 +1145,7 @@ export function showPersonaFixedModelMenu(anchorEl, { showAll = false, toggle = 
     menu.setAttribute('role', 'menu');
 
     let groups = '';
+    const noKeyBadge = escapeHtml(t('persona.model.noKeyBadge', {}, 'no key'));
     for (const provider of visible) {
         const { label } = PROVIDERS[provider];
         const hasKey = !!state.apiKeyStatus[provider]?.hasKey;
@@ -1118,7 +1154,7 @@ export function showPersonaFixedModelMenu(anchorEl, { showAll = false, toggle = 
         if (chatModels.length === 0) continue;
         groups += `<div class="context-menu-label">
             ${providerIconHtml(provider)}<span class="model-menu-provider">${escapeHtml(label)}</span>
-            ${hasKey ? '' : '<span class="model-menu-nokey">no key</span>'}
+            ${hasKey ? '' : `<span class="model-menu-nokey">${noKeyBadge}</span>`}
         </div>`;
         for (const m of chatModels) {
             const active = provider === pinnedProvider && m.id === pinnedModel;
@@ -1130,12 +1166,12 @@ export function showPersonaFixedModelMenu(anchorEl, { showAll = false, toggle = 
 
     let html = visible.length > 0
         ? `<div class="model-menu-scroll">${groups}</div>`
-        : `<div class="context-menu-empty">No models configured</div>`;
+        : `<div class="context-menu-empty">${escapeHtml(t('models.noModelsConfigured', {}, 'No models configured'))}</div>`;
     html += `<div class="context-menu-separator"></div>`;
     if (hiddenCount > 0) {
-        html += `<button type="button" class="context-menu-item model-menu-more" role="menuitem" data-action="showall">Show all providers (${hiddenCount} more)</button>`;
+        html += `<button type="button" class="context-menu-item model-menu-more" role="menuitem" data-action="showall">${escapeHtml(t('models.showMoreProviders', { count: formatLocaleNumber(hiddenCount) }, `Show all providers (${hiddenCount} more)`))}</button>`;
     }
-    html += `<button type="button" class="context-menu-item" role="menuitem" data-action="manage">Manage models…</button>`;
+    html += `<button type="button" class="context-menu-item" role="menuitem" data-action="manage">${escapeHtml(t('models.manageModelsItem', {}, 'Manage models…'))}</button>`;
     menu.innerHTML = html;
 
     positionPopover(menu, anchorEl, 'left');
@@ -1202,6 +1238,80 @@ export function showPersonaFixedModelMenu(anchorEl, { showAll = false, toggle = 
 
     const initialFocus = menu.querySelector('.context-menu-item.active') || menu.querySelector('.context-menu-item');
     if (initialFocus) initialFocus.focus({ preventScroll: true });
+}
+
+/** Refresh dynamic Persona Editor chrome and field labels after a live locale switch. */
+export function refreshPersonaEditorLocale() {
+    if (sectionFieldsBuilt) {
+        const dragTitle = t('common.dragToResize', {}, 'Drag to resize');
+        const profileTitle = document.querySelector('#personaProfileDisclosure .persona-profile-title');
+        if (profileTitle) profileTitle.textContent = t('persona.profile.title', {}, 'Profile');
+        updatePersonaProfileMeta(countDomProfileFields());
+        const profileHelp = document.querySelector('#personaProfileDisclosure .persona-profile-body > p.help-text');
+        if (profileHelp) {
+            profileHelp.textContent = t('persona.profile.help', {}, 'Optional character details sent at the top of the prompt — useful for tying the persona to its avatar and cultural lens. Empty fields are left out.');
+        }
+        for (const field of PERSONA_PROFILE_FIELDS) {
+            const wrap = document.querySelector(`[data-profile-field-wrap="${field.id}"]`);
+            const input = profileFieldEl(field.id);
+            const labelEl = document.querySelector(`label[for="personaProfile_${field.id}"]`);
+            const hint = getProfileFieldHint(field);
+            if (labelEl) {
+                labelEl.textContent = getProfileFieldLabel(field);
+                if (hint) labelEl.setAttribute('title', hint);
+                else labelEl.removeAttribute('title');
+            }
+            if (input) {
+                input.placeholder = getProfileFieldPlaceholder(field);
+                if (field.type !== 'textarea') {
+                    if (hint) input.setAttribute('title', hint);
+                    else input.removeAttribute('title');
+                }
+            }
+            const handle = wrap?.querySelector('.textarea-resize-handle');
+            if (handle) handle.setAttribute('title', dragTitle);
+        }
+        const promptTextLabel = t('persona.section.promptText', {}, 'Prompt text');
+        for (const id of AUTHORED_SECTION_IDS) {
+            const section = PERSONA_SECTIONS.find((s) => s.id === id);
+            const block = document.querySelector(`[data-persona-section-block="${id}"]`);
+            if (!section || !block) continue;
+            const labelEl = block.querySelector(`label[for="personaSection_${id}"]`);
+            if (labelEl) labelEl.textContent = getPersonaSectionLabel(section);
+            const helpEl = block.querySelector('.help-text');
+            if (helpEl) helpEl.textContent = getPersonaSectionHelp(section);
+            const capEl = block.querySelector('.trait-panel-cap');
+            if (capEl) capEl.textContent = promptTextLabel;
+            const fieldEl = sectionField(id);
+            if (fieldEl) fieldEl.placeholder = getPersonaSectionPlaceholder(section);
+            const handle = block.querySelector('.textarea-resize-handle');
+            if (handle) handle.setAttribute('title', dragTitle);
+        }
+        syncTraitEditors(getActivePersona());
+    }
+
+    if (!personaEditorBuilt) return;
+    const backBtn = document.getElementById('personaEditBack');
+    if (backBtn) backBtn.textContent = t('persona.editor.backToPersonas', {}, '‹ Personas');
+    const stripHeading = document.querySelector('#personaPhoneStrip .persona-strip-eyebrow > span:first-child');
+    if (stripHeading) stripHeading.textContent = t('persona.editor.livePreviewHeading', {}, 'Live preview');
+    const actionBtn = document.getElementById('personaStripActionBtn');
+    if (actionBtn) {
+        actionBtn.textContent = activePersonaTab === 'avatar'
+            ? t('persona.editor.stripIdentityBtn', {}, 'Identity →')
+            : t('persona.editor.stripEditArtBtn', {}, 'Edit art →');
+    }
+    document.querySelectorAll('#personaEditView .persona-live-card-head > span:first-child').forEach((el) => {
+        el.textContent = t('persona.editor.liveCardHeading', {}, 'Live card preview');
+    });
+    const jumpBtn = document.querySelector('#personaEditView [data-jump-avatar]');
+    if (jumpBtn) jumpBtn.textContent = t('persona.editor.changePortraitBtn', {}, 'Change portrait →');
+    for (const tab of PERSONA_TABS) {
+        const btn = document.querySelector(`#personaEditTabs .settings-tab[data-tab="${tab.id}"]`);
+        if (btn) btn.textContent = t(tab.labelKey, {}, tab.label);
+    }
+    syncPersonaEditorPreview();
+    syncPersonaFixedModelPicker();
 }
 
 registerShell({ showPersonaPopover });
