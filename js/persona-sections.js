@@ -32,7 +32,8 @@
  * which is the opposite of what a block about embodiment wants.
  */
 
-import { traitLines } from './persona-traits.js';
+import { t } from './i18n.js';
+import { traitLines, findTrait } from './persona-traits.js';
 
 /**
  * Optional character-sheet profile fields, assembled into `## Profile` at the
@@ -43,55 +44,70 @@ export const PERSONA_PROFILE_FIELDS = [
     {
         id: 'fullName',
         label: 'Full name',
+        labelKey: 'persona.profileField.fullNameLabel',
         width: 'half',
         type: 'text',
         placeholder: 'e.g., Solier, Dr. Clara Vance',
+        placeholderKey: 'persona.profileField.fullNamePlaceholder',
     },
     {
         id: 'age',
         label: 'Age',
+        labelKey: 'persona.profileField.ageLabel',
         width: 'half',
         type: 'text',
         placeholder: 'e.g., 28, late 30s, ageless',
+        placeholderKey: 'persona.profileField.agePlaceholder',
     },
     {
         id: 'gender',
         label: 'Gender / Sex',
+        labelKey: 'persona.profileField.genderLabel',
         width: 'half',
         type: 'text',
         placeholder: 'e.g., Woman (she/her), Male, Non-binary',
+        placeholderKey: 'persona.profileField.genderPlaceholder',
     },
     {
         id: 'identity',
         label: 'Identity',
+        labelKey: 'persona.profileField.identityLabel',
         width: 'half',
         type: 'text',
         hint: 'Species, nature, nationality, or what they are.',
+        hintKey: 'persona.profileField.identityHint',
         placeholder: 'e.g., Human, Android, Talking black cat',
+        placeholderKey: 'persona.profileField.identityPlaceholder',
     },
     {
         id: 'language',
         label: 'Language & culture',
+        labelKey: 'persona.profileField.languageLabel',
         width: 'full',
         type: 'text',
         placeholder: 'e.g., Speaks English with occasional Korean idioms; Seoul café sensibility',
+        placeholderKey: 'persona.profileField.languagePlaceholder',
     },
     {
         id: 'appearance',
         label: 'Appearance',
+        labelKey: 'persona.profileField.appearanceLabel',
         width: 'full',
         type: 'textarea',
         rows: 2,
         placeholder: 'Visual details matching their avatar — e.g., Warm amber eyes, ink-stained fingers, oversized cream cardigan',
+        placeholderKey: 'persona.profileField.appearancePlaceholder',
     },
     {
         id: 'notes',
         label: 'Custom notes',
+        labelKey: 'persona.profileField.notesLabel',
         width: 'full',
         type: 'textarea',
         rows: 2,
         isNotes: true,
         placeholder: 'Anything else about who they are — height, voice pitch, custom key-value lines…',
+        placeholderKey: 'persona.profileField.notesPlaceholder',
     },
 ];
 
@@ -156,9 +172,12 @@ export const PERSONA_SECTIONS = [
     {
         id: 'personality',
         label: 'Personality',
+        labelKey: 'persona.section.personalityLabel',
         heading: 'Personality',
         help: 'Temperament, disposition, and sense of humor — how they carry themselves beneath the task.',
+        helpKey: 'persona.section.personalityHelp',
         placeholder: 'Dry and unflappable. Amused by chaos rather than alarmed by it. Notices small absurdities and lets them sit without explaining the joke.',
+        placeholderKey: 'persona.section.personalityPlaceholder',
     },
     {
         // The id stays `speech` while the label reads "Voice": the id is stored
@@ -166,23 +185,32 @@ export const PERSONA_SECTIONS = [
         // for a change nobody can see.
         id: 'speech',
         label: 'Voice',
+        labelKey: 'persona.section.speechLabel',
         heading: 'Voice',
         help: 'Cadence, phrasing, and habits on the page. Concrete rules here hold up best over a long conversation.',
+        helpKey: 'persona.section.speechHelp',
         placeholder: 'Measured, unhurried sentences. Uses plain words for hard things. Never opens with "Certainly!" or "Great question", and never hedges with "It depends" without saying on what.',
+        placeholderKey: 'persona.section.speechPlaceholder',
     },
     {
         id: 'expertise',
         label: 'Expertise',
+        labelKey: 'persona.section.expertiseLabel',
         heading: 'Expertise',
         help: 'What they know deeply, how they approach a problem, and what you come to them for.',
+        helpKey: 'persona.section.expertiseHelp',
         placeholder: 'Deep in book design and editorial structure. Comfortable with code, though they read it as craft rather than engineering. Cares about trade-offs more than textbook rules.',
+        placeholderKey: 'persona.section.expertisePlaceholder',
     },
     {
         id: 'relationship',
         label: 'Relationship',
+        labelKey: 'persona.section.relationshipLabel',
         heading: 'Relationship',
         help: 'Who they are to you and how they treat you — the counterpart to your Profile.',
+        helpKey: 'persona.section.relationshipHelp',
         placeholder: 'Treats the user as a sharp colleague, not a client. Pushes back plainly when their reasoning is thin, skips the praise, and remembers what they are trying to build.',
+        placeholderKey: 'persona.section.relationshipPlaceholder',
     },
     {
         // The id stays `backstory` while the label reads "Background" (PT-01),
@@ -191,18 +219,88 @@ export const PERSONA_SECTIONS = [
         // a setting or a plain role belongs here too.
         id: 'backstory',
         label: 'Background',
+        labelKey: 'persona.section.backstoryLabel',
         heading: 'Background',
         help: 'Where they come from — a profession, a setting, a life lived, or the world they inhabit.',
+        helpKey: 'persona.section.backstoryHelp',
         placeholder: 'Spent fifteen years running a small letterpress shop before moving to digital tools, and still judges every layout by how it would look on cotton paper.',
+        placeholderKey: 'persona.section.backstoryPlaceholder',
     },
     {
         id: 'general',
         label: 'General guidance',
+        labelKey: 'persona.section.generalLabel',
         heading: 'General guidance',
         help: 'Anything that doesn\'t fit the sections above — habits, boundaries, formatting rules — or the entire persona if you prefer writing in one place.',
+        helpKey: 'persona.section.generalHelp',
         placeholder: 'Keep replies under three paragraphs unless asked for depth. When reviewing drafts, quote the exact line before suggesting a cut.',
+        placeholderKey: 'persona.section.generalPlaceholder',
     },
 ];
+
+export function getProfileFieldLabel(f) {
+    return f?.labelKey ? t(f.labelKey, {}, f.label || '') : (f?.label || '');
+}
+
+export function getProfileFieldHint(f) {
+    return f?.hintKey ? t(f.hintKey, {}, f.hint || '') : (f?.hint || '');
+}
+
+export function getProfileFieldPlaceholder(f) {
+    return f?.placeholderKey ? t(f.placeholderKey, {}, f.placeholder || '') : (f?.placeholder || '');
+}
+
+export function getPersonaSectionLabel(s) {
+    return s?.labelKey ? t(s.labelKey, {}, s.label || '') : (s?.label || '');
+}
+
+export function getPersonaSectionHelp(s) {
+    return s?.helpKey ? t(s.helpKey, {}, s.help || '') : (s?.help || '');
+}
+
+export function getPersonaSectionPlaceholder(s) {
+    return s?.placeholderKey ? t(s.placeholderKey, {}, s.placeholder || '') : (s?.placeholder || '');
+}
+
+/**
+ * Localized group heading for the Trait Picker UI (prompt assembly stays English).
+ * @param {{ id?: string, name?: string }} group
+ * @returns {string}
+ */
+export function getTraitGroupName(group) {
+    return group?.id ? t(`traits.groups.${group.id}`, {}, group.name || '') : (group?.name || '');
+}
+
+/**
+ * Localized trait label for UI tags, edit bars, and the Trait Picker.
+ * Unknown traits keep their stored label/id untouched.
+ * @param {string|{ id?: string, label?: string, known?: boolean }} traitOrId
+ * @param {string|null} [sectionId]
+ * @returns {string}
+ */
+export function getTraitLabel(traitOrId, sectionId = null) {
+    if (traitOrId && typeof traitOrId === 'object') {
+        if (traitOrId.known === false) return traitOrId.label || traitOrId.id || '';
+        const id = traitOrId.id || '';
+        const fallback = traitOrId.label || id;
+        return id ? t(`traits.items.${id}.label`, {}, fallback) : fallback;
+    }
+    const id = typeof traitOrId === 'string' ? traitOrId : '';
+    if (!id) return '';
+    const found = sectionId ? findTrait(sectionId, id) : null;
+    const fallback = found ? found.trait.label : id;
+    return t(`traits.items.${id}.label`, {}, fallback);
+}
+
+/**
+ * Localized picker description for a trait (prompt assembly continues to use
+ * `trait.text` in English so persona prompts stay invariant).
+ * @param {{ id?: string, text?: string }} trait
+ * @returns {string}
+ */
+export function getTraitHint(trait) {
+    return trait?.id ? t(`traits.items.${trait.id}.hint`, {}, trait.text || '') : (trait?.text || '');
+}
 
 /** Every section id, for validation and iteration. */
 export const PERSONA_SECTION_IDS = PERSONA_SECTIONS.map((s) => s.id);

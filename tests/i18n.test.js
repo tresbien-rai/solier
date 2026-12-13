@@ -39,6 +39,21 @@ import {
 } from '../js/i18n.js';
 import { formatTimeAgo } from '../js/util/format.js';
 import { formatMessageTimeDisplay } from '../js/util/time.js';
+import {
+    PERSONA_PROFILE_FIELDS,
+    PERSONA_SECTIONS,
+    assemblePersonaPrompt,
+    getProfileFieldLabel,
+    getProfileFieldHint,
+    getProfileFieldPlaceholder,
+    getPersonaSectionLabel,
+    getPersonaSectionHelp,
+    getPersonaSectionPlaceholder,
+    getTraitGroupName,
+    getTraitLabel,
+    getTraitHint,
+} from '../js/persona-sections.js';
+import { TRAIT_LIBRARY } from '../js/persona-traits.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOCALES_DIR = path.resolve(__dirname, '../locales');
@@ -664,7 +679,98 @@ await check('all static data-i18n* attributes, JS i18n references, and server i1
         }
     }
 
+    for (const field of PERSONA_PROFILE_FIELDS) {
+        if (!field.labelKey || !catalogKeys.has(field.labelKey)) missing.push(`PERSONA_PROFILE_FIELDS.${field.id}.labelKey: ${field.labelKey}`);
+        if (!field.placeholderKey || !catalogKeys.has(field.placeholderKey)) missing.push(`PERSONA_PROFILE_FIELDS.${field.id}.placeholderKey: ${field.placeholderKey}`);
+        if (field.hint && (!field.hintKey || !catalogKeys.has(field.hintKey))) missing.push(`PERSONA_PROFILE_FIELDS.${field.id}.hintKey: ${field.hintKey}`);
+    }
+    for (const sec of PERSONA_SECTIONS) {
+        if (!sec.labelKey || !catalogKeys.has(sec.labelKey)) missing.push(`PERSONA_SECTIONS.${sec.id}.labelKey: ${sec.labelKey}`);
+        if (sec.help && (!sec.helpKey || !catalogKeys.has(sec.helpKey))) missing.push(`PERSONA_SECTIONS.${sec.id}.helpKey: ${sec.helpKey}`);
+        if (sec.placeholder && (!sec.placeholderKey || !catalogKeys.has(sec.placeholderKey))) missing.push(`PERSONA_SECTIONS.${sec.id}.placeholderKey: ${sec.placeholderKey}`);
+    }
+    for (const [secId, groups] of Object.entries(TRAIT_LIBRARY)) {
+        for (const group of groups) {
+            const gKey = `traits.groups.${group.id}`;
+            if (!group.id || !catalogKeys.has(gKey)) missing.push(`TRAIT_LIBRARY.${secId}: missing ${gKey}`);
+            for (const trait of group.traits) {
+                const lKey = `traits.items.${trait.id}.label`;
+                const hKey = `traits.items.${trait.id}.hint`;
+                if (!catalogKeys.has(lKey)) missing.push(`TRAIT_LIBRARY.${secId}.${group.id}: missing ${lKey}`);
+                if (!catalogKeys.has(hKey)) missing.push(`TRAIT_LIBRARY.${secId}.${group.id}: missing ${hKey}`);
+            }
+        }
+    }
+
     assert.deepEqual(missing, [], `Unresolved i18n references:\n${missing.join('\n')}`);
+});
+
+await check('Persona UI helpers match en.json and keep assembled prompts invariant across locales', async () => {
+    clearCatalogs();
+    const enCatalog = JSON.parse(fs.readFileSync(path.join(LOCALES_DIR, 'en.json'), 'utf8'));
+    registerCatalog('en', enCatalog);
+    registerCatalog('ko', {
+        'persona.profileField.fullNameLabel': '전체 이름',
+        'persona.profileField.fullNamePlaceholder': '예: 한지우',
+        'persona.profileField.identityHint': '문화·언어적 배경 설명',
+        'persona.section.personalityLabel': '성격',
+        'persona.section.personalityHelp': '성격 도움말',
+        'persona.section.personalityPlaceholder': '성격 직접 입력',
+        'traits.groups.energy': '에너지',
+        'traits.items.calm.label': '차분함',
+        'traits.items.calm.hint': '신중하고 안정적인 어조',
+    });
+
+    await setLocale('en', { cache: false, notify: false });
+    for (const field of PERSONA_PROFILE_FIELDS) {
+        assert.equal(getProfileFieldLabel(field), field.label, `en label mismatch for ${field.id}`);
+        assert.equal(getProfileFieldHint(field), field.hint || '', `en hint mismatch for ${field.id}`);
+        assert.equal(getProfileFieldPlaceholder(field), field.placeholder || '', `en placeholder mismatch for ${field.id}`);
+    }
+    for (const sec of PERSONA_SECTIONS) {
+        assert.equal(getPersonaSectionLabel(sec), sec.label, `en section label mismatch for ${sec.id}`);
+        assert.equal(getPersonaSectionHelp(sec), sec.help || '', `en section help mismatch for ${sec.id}`);
+        assert.equal(getPersonaSectionPlaceholder(sec), sec.placeholder || '', `en section placeholder mismatch for ${sec.id}`);
+    }
+    for (const [secId, groups] of Object.entries(TRAIT_LIBRARY)) {
+        for (const group of groups) {
+            assert.equal(getTraitGroupName(group), group.name, `en group name mismatch for ${group.id}`);
+            for (const trait of group.traits) {
+                assert.equal(getTraitLabel(trait, secId), trait.label, `en trait label mismatch for ${trait.id}`);
+                assert.equal(getTraitHint(trait), trait.text, `en trait hint mismatch for ${trait.id}`);
+            }
+        }
+    }
+
+    const samplePersona = {
+        profile: { fullName: 'Soli Park', identity: 'Korean designer' },
+        traits: { personality: [{ id: 'calm' }] },
+        sections: { personality: 'Keeps replies concise.' },
+        systemPrompt: 'Follow user instructions carefully.',
+    };
+    const promptEn = assemblePersonaPrompt(samplePersona);
+
+    await setLocale('ko', { cache: false, notify: false });
+    assert.equal(getProfileFieldLabel(PERSONA_PROFILE_FIELDS[0]), '전체 이름');
+    assert.equal(getProfileFieldPlaceholder(PERSONA_PROFILE_FIELDS[0]), '예: 한지우');
+    assert.equal(getProfileFieldHint(PERSONA_PROFILE_FIELDS.find((f) => f.id === 'identity')), '문화·언어적 배경 설명');
+    const personalitySec = PERSONA_SECTIONS.find((s) => s.id === 'personality');
+    assert.equal(getPersonaSectionLabel(personalitySec), '성격');
+    assert.equal(getPersonaSectionHelp(personalitySec), '성격 도움말');
+    assert.equal(getPersonaSectionPlaceholder(personalitySec), '성격 직접 입력');
+    const energyGroup = TRAIT_LIBRARY.personality.find((g) => g.id === 'energy');
+    const calmTrait = energyGroup.traits.find((tr) => tr.id === 'calm');
+    assert.equal(getTraitGroupName(energyGroup), '에너지');
+    assert.equal(getTraitLabel(calmTrait, 'personality'), '차분함');
+    assert.equal(getTraitHint(calmTrait), '신중하고 안정적인 어조');
+
+    // Prompt sent to LLM MUST stay invariant English regardless of active UI locale.
+    assert.equal(assemblePersonaPrompt(samplePersona), promptEn);
+    assert.match(promptEn, /^## Profile\n- Full name: Soli Park\n- Identity: Korean designer/m);
+    assert.match(promptEn, /^## Personality\n- Calm:/m);
+    assert.match(promptEn, /^## General guidance\nFollow user instructions carefully\.$/m);
+
+    await setLocale('en', { cache: false, notify: false });
 });
 
 await check('AppError.withI18n() attaches optional i18nKey/i18nParams in toJSON() without altering message', () => {

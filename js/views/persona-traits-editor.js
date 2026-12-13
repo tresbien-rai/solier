@@ -28,8 +28,12 @@
 
 import { state } from '../state.js';
 import { escapeHtml } from '../util/format.js';
+import { t, formatLocaleNumber } from '../i18n.js';
 import { autoSaveSettings } from '../settings-store.js';
-import { PERSONA_SECTIONS } from '../persona-sections.js';
+import {
+    PERSONA_SECTIONS, getPersonaSectionLabel,
+    getTraitGroupName, getTraitLabel, getTraitHint,
+} from '../persona-sections.js';
 import { TRAIT_SECTION_IDS, resolveTraits, pickerGroups, findTrait } from '../persona-traits.js';
 
 /** The persona the editor is showing. */
@@ -62,13 +66,16 @@ function afterPointer(fn) {
 }
 
 const keyOf = (sec, id) => `${sec}:${id}`;
-const sectionLabel = (sec) => (PERSONA_SECTIONS.find((s) => s.id === sec) || {}).label || sec;
+const sectionLabel = (sec) => {
+    const secObj = PERSONA_SECTIONS.find((s) => s.id === sec);
+    return secObj ? getPersonaSectionLabel(secObj) : sec;
+};
 
 // ===== Data =====
 
 /** The section's picks as they should be stored: normalized, in pick order. */
 function normalizedPicks(sec) {
-    return resolveTraits(persona, sec).map((t) => (t.customised ? { id: t.id, text: t.text } : { id: t.id }));
+    return resolveTraits(persona, sec).map((tr) => (tr.customised ? { id: tr.id, text: tr.text } : { id: tr.id }));
 }
 
 /** Replace a section's picks, save, and repaint the section. */
@@ -92,7 +99,7 @@ function toggle(sec, id) {
         const found = findTrait(sec, id);
         if (!found) return;
         if (found.group.kind === 'scale') {
-            const sameScale = new Set(found.group.traits.map((t) => t.id));
+            const sameScale = new Set(found.group.traits.map((tr) => tr.id));
             picks = picks.filter((p) => !sameScale.has(p.id));
         }
         picks.push({ id });
@@ -132,57 +139,72 @@ function finishEdit({ render = true } = {}) {
 // ===== Rendering =====
 
 function tagsHTML(sec, traits) {
-    const tags = traits.map((t) => {
-        const unknown = !t.known && !t.customised;
-        const cls = ['trait-tag', t.customised && 'is-customised', unknown && 'is-unknown'].filter(Boolean).join(' ');
-        const label = unknown ? `${t.label} (no longer available)` : t.label;
-        const title = unknown ? "This trait was removed from the library. It's left out of the prompt."
-            : `${t.customised ? 'Customized · ' : ''}Click to edit wording`;
-        return `<span class="${cls}" data-trait-key="${escapeHtml(keyOf(sec, t.id))}">`
-            + `<button type="button" class="trait-tag-label" data-trait-action="edit" data-sec="${sec}" data-id="${escapeHtml(t.id)}"`
-            + ` title="${escapeHtml(title)}"${unknown ? ' disabled' : ''}>${escapeHtml(label)}${t.customised ? ' <span aria-hidden="true">✎</span>' : ''}</button>`
-            + `<button type="button" class="trait-tag-remove" data-trait-action="remove" data-sec="${sec}" data-id="${escapeHtml(t.id)}"`
-            + ` aria-label="Remove ${escapeHtml(t.label)}">×</button></span>`;
+    const tags = traits.map((tr) => {
+        const unknown = !tr.known && !tr.customised;
+        const cls = ['trait-tag', tr.customised && 'is-customised', unknown && 'is-unknown'].filter(Boolean).join(' ');
+        const displayLabel = getTraitLabel(tr, sec);
+        const label = unknown
+            ? t('traits.ui.unavailableSuffix', { label: displayLabel }, `${displayLabel} (no longer available)`)
+            : displayLabel;
+        const title = unknown
+            ? t('traits.ui.unavailableTitle', {}, "This trait was removed from the library. It's left out of the prompt.")
+            : (tr.customised
+                ? t('traits.ui.clickToEditTagCustom', {}, 'Customized · Click to edit wording')
+                : t('traits.ui.clickToEditTag', {}, 'Click to edit wording'));
+        const removeAria = t('traits.ui.removeTraitAria', { label: displayLabel }, `Remove ${displayLabel}`);
+        return `<span class="${cls}" data-trait-key="${escapeHtml(keyOf(sec, tr.id))}">`
+            + `<button type="button" class="trait-tag-label" data-trait-action="edit" data-sec="${sec}" data-id="${escapeHtml(tr.id)}"`
+            + ` title="${escapeHtml(title)}"${unknown ? ' disabled' : ''}>${escapeHtml(label)}${tr.customised ? ' <span aria-hidden="true">✎</span>' : ''}</button>`
+            + `<button type="button" class="trait-tag-remove" data-trait-action="remove" data-sec="${sec}" data-id="${escapeHtml(tr.id)}"`
+            + ` aria-label="${escapeHtml(removeAria)}">×</button></span>`;
     }).join('');
-    return `${tags}<button type="button" class="trait-add" data-trait-action="add" data-sec="${sec}"${persona ? '' : ' disabled'}>+ Add trait</button>`;
+    return `${tags}<button type="button" class="trait-add" data-trait-action="add" data-sec="${sec}"${persona ? '' : ' disabled'}>${escapeHtml(t('traits.ui.addTraitBtn', {}, '+ Add trait'))}</button>`;
 }
 
 function textHTML(sec, traits) {
     const items = [];
-    for (const t of traits) {
-        if (!t.text) continue;
-        const key = keyOf(sec, t.id);
-        const labelPrefix = t.known ? `<span class="trait-sentence-label">${escapeHtml(t.label)}:</span> ` : '';
-        if (editing && editing.sec === sec && editing.id === t.id) {
-            const pick = ((persona.traits || {})[sec] || []).find((p) => p.id === t.id);
-            const value = pick && typeof pick.text === 'string' ? pick.text : t.text;
+    for (const tr of traits) {
+        if (!tr.text) continue;
+        const key = keyOf(sec, tr.id);
+        const displayLabel = getTraitLabel(tr, sec);
+        const labelPrefix = tr.known ? `<span class="trait-sentence-label">${escapeHtml(tr.label)}:</span> ` : '';
+        if (editing && editing.sec === sec && editing.id === tr.id) {
+            const pick = ((persona.traits || {})[sec] || []).find((p) => p.id === tr.id);
+            const value = pick && typeof pick.text === 'string' ? pick.text : tr.text;
+            const sentenceAria = t('traits.ui.sentenceAria', { label: displayLabel }, `${displayLabel} sentence`);
             items.push(`<li class="trait-list-item is-editing">
                 <div class="trait-edit" data-trait-key="${escapeHtml(key)}">
-                    ${t.known ? `<div class="trait-edit-label">${escapeHtml(t.label)}:</div>` : ''}
-                    <textarea class="trait-edit-field" rows="2" data-sec="${sec}" data-id="${escapeHtml(t.id)}"
-                              aria-label="${escapeHtml(t.label)} sentence">${escapeHtml(value)}</textarea>
-                    <div class="trait-edit-bar">${editBarHTML(sec, t.id, value)}</div>
+                    ${tr.known ? `<div class="trait-edit-label">${escapeHtml(tr.label)}:</div>` : ''}
+                    <textarea class="trait-edit-field" rows="2" data-sec="${sec}" data-id="${escapeHtml(tr.id)}"
+                              aria-label="${escapeHtml(sentenceAria)}">${escapeHtml(value)}</textarea>
+                    <div class="trait-edit-bar">${editBarHTML(sec, tr.id, value)}</div>
                 </div>
             </li>`);
             continue;
         }
-        items.push(`<li class="trait-list-item"><span class="trait-sentence${t.customised ? ' is-customised' : ''}" role="button" tabindex="0"`
-            + ` data-trait-action="edit" data-sec="${sec}" data-id="${escapeHtml(t.id)}" data-trait-key="${escapeHtml(key)}"`
-            + ` title="${escapeHtml(t.label)}${t.customised ? ' (customized)' : ''}: click to edit">${labelPrefix}${escapeHtml(t.text)}</span></li>`);
+        const editTitle = tr.customised
+            ? t('traits.ui.clickToEditSentenceCustom', { label: displayLabel }, `${displayLabel} (customized): click to edit`)
+            : t('traits.ui.clickToEditSentence', { label: displayLabel }, `${displayLabel}: click to edit`);
+        items.push(`<li class="trait-list-item"><span class="trait-sentence${tr.customised ? ' is-customised' : ''}" role="button" tabindex="0"`
+            + ` data-trait-action="edit" data-sec="${sec}" data-id="${escapeHtml(tr.id)}" data-trait-key="${escapeHtml(key)}"`
+            + ` title="${escapeHtml(editTitle)}">${labelPrefix}${escapeHtml(tr.text)}</span></li>`);
     }
     return items.length
         ? `<ul class="trait-list">${items.join('')}</ul>`
-        : '<p class="trait-text-empty">No traits chosen yet — pick from the library above, or write in your own words below.</p>';
+        : `<p class="trait-text-empty">${escapeHtml(t('traits.ui.emptySection', {}, 'No traits chosen yet — pick from the library above, or write in your own words below.'))}</p>`;
 }
 
 /** The status line under an open sentence: library text or customized, plus Reset and Done. */
 function editBarHTML(sec, id, value) {
     const found = findTrait(sec, id);
     const customised = !found || value.trim() !== found.trait.text;
-    const label = found ? found.trait.label : id;
-    return `<span class="trait-edit-state">${escapeHtml(label)} · ${customised ? '<span class="is-customised">customized</span>' : 'library text'}</span>`
-        + (customised && found ? `<button type="button" class="trait-link-btn" data-trait-action="reset" data-sec="${sec}" data-id="${escapeHtml(id)}">Reset to default</button>` : '')
-        + `<button type="button" class="trait-link-btn" data-trait-action="done">Done</button>`;
+    const label = found ? getTraitLabel(found.trait, sec) : id;
+    const stateText = customised
+        ? `<span class="is-customised">${escapeHtml(t('traits.ui.stateCustomized', {}, 'customized'))}</span>`
+        : escapeHtml(t('traits.ui.stateLibrary', {}, 'library text'));
+    return `<span class="trait-edit-state">${escapeHtml(label)} · ${stateText}</span>`
+        + (customised && found ? `<button type="button" class="trait-link-btn" data-trait-action="reset" data-sec="${sec}" data-id="${escapeHtml(id)}">${escapeHtml(t('traits.ui.resetToDefaultBtn', {}, 'Reset to default'))}</button>` : '')
+        + `<button type="button" class="trait-link-btn" data-trait-action="done">${escapeHtml(t('traits.ui.doneBtn', {}, 'Done'))}</button>`;
 }
 
 /** Repaint one section's tags and Prompt text. */
@@ -218,6 +240,21 @@ export function syncTraitEditors(p) {
         if (open && open === document.activeElement) continue;
         renderSection(sec);
     }
+    if (sheet) {
+        const count = pickerGroups(sheet.sec).reduce((n, g) => n + g.traits.length, 0);
+        const titleEl = sheet.el.querySelector('#traitSheetTitle');
+        if (titleEl) titleEl.textContent = t('traits.ui.sheetTitle', { section: sectionLabel(sheet.sec) }, `Add to ${sectionLabel(sheet.sec)}`);
+        const closeBtn = sheet.el.querySelector('.trait-sheet-close');
+        if (closeBtn) closeBtn.setAttribute('aria-label', t('common.close', {}, 'Close'));
+        const searchEl = sheet.el.querySelector('.trait-sheet-search');
+        if (searchEl) {
+            searchEl.placeholder = t('traits.ui.searchPlaceholder', { count: formatLocaleNumber(count) }, `Search ${count} traits…`);
+            searchEl.setAttribute('aria-label', t('traits.ui.searchAria', {}, 'Search traits'));
+        }
+        const doneBtn = sheet.el.querySelector('.trait-sheet-foot [data-trait-action="close"]');
+        if (doneBtn) doneBtn.textContent = t('traits.ui.doneBtn', {}, 'Done');
+        renderSheetList();
+    }
 }
 
 // ===== The picker =====
@@ -228,18 +265,21 @@ function openSheet(sec, opener) {
     const count = pickerGroups(sec).reduce((n, g) => n + g.traits.length, 0);
     const el = document.createElement('div');
     el.className = 'trait-sheet-backdrop';
+    const sheetTitle = t('traits.ui.sheetTitle', { section: sectionLabel(sec) }, `Add to ${sectionLabel(sec)}`);
+    const searchPlaceholder = t('traits.ui.searchPlaceholder', { count: formatLocaleNumber(count) }, `Search ${count} traits…`);
+    const searchAria = t('traits.ui.searchAria', {}, 'Search traits');
     el.innerHTML = `
         <div class="trait-sheet" role="dialog" aria-modal="true" aria-labelledby="traitSheetTitle">
             <div class="trait-sheet-head">
                 <div class="trait-sheet-title-row">
-                    <h3 id="traitSheetTitle">Add to ${escapeHtml(sectionLabel(sec))}</h3>
-                    <button type="button" class="trait-sheet-close" data-trait-action="close" aria-label="Close">×</button>
+                    <h3 id="traitSheetTitle">${escapeHtml(sheetTitle)}</h3>
+                    <button type="button" class="trait-sheet-close" data-trait-action="close" aria-label="${escapeHtml(t('common.close', {}, 'Close'))}">×</button>
                 </div>
-                <input type="search" class="trait-sheet-search" placeholder="Search ${count} traits…" aria-label="Search traits">
+                <input type="search" class="trait-sheet-search" placeholder="${escapeHtml(searchPlaceholder)}" aria-label="${escapeHtml(searchAria)}">
             </div>
             <div class="trait-sheet-list"></div>
             <div class="trait-sheet-foot">
-                <button type="button" class="modal-btn primary" data-trait-action="close">Done</button>
+                <button type="button" class="modal-btn primary" data-trait-action="close">${escapeHtml(t('traits.ui.doneBtn', {}, 'Done'))}</button>
             </div>
         </div>`;
     document.body.appendChild(el);
@@ -271,27 +311,40 @@ function renderSheetList() {
     if (!sheet) return;
     const list = sheet.el.querySelector('.trait-sheet-list');
     const q = sheet.query.trim().toLowerCase();
-    const picked = new Set(resolveTraits(persona, sheet.sec).map((t) => t.id));
+    const picked = new Set(resolveTraits(persona, sheet.sec).map((tr) => tr.id));
     let html = '';
     for (const g of pickerGroups(sheet.sec)) {
-        const shown = g.traits.filter((t) => !q || g.name.toLowerCase().includes(q)
-            || t.label.toLowerCase().includes(q) || t.text.toLowerCase().includes(q));
+        const groupName = getTraitGroupName(g);
+        const shown = g.traits.filter((tr) => {
+            if (!q) return true;
+            const traitLabel = getTraitLabel(tr, sheet.sec);
+            const traitHint = getTraitHint(tr);
+            return groupName.toLowerCase().includes(q)
+                || g.name.toLowerCase().includes(q)
+                || traitLabel.toLowerCase().includes(q)
+                || tr.label.toLowerCase().includes(q)
+                || traitHint.toLowerCase().includes(q)
+                || tr.text.toLowerCase().includes(q);
+        });
         if (!shown.length) continue;
         const scale = g.kind === 'scale';
-        html += `<div class="trait-group" role="group" aria-label="${escapeHtml(g.name)}">
-            <div class="trait-group-name">${escapeHtml(g.name)}${scale ? ' <span class="trait-group-kind">· pick one</span>' : ''}</div>`
-            + shown.map((t) => {
-                const on = picked.has(t.id);
+        const pickOne = scale ? ` <span class="trait-group-kind">${escapeHtml(t('traits.ui.pickOneTag', {}, '· pick one'))}</span>` : '';
+        html += `<div class="trait-group" role="group" aria-label="${escapeHtml(groupName)}">
+            <div class="trait-group-name">${escapeHtml(groupName)}${pickOne}</div>`
+            + shown.map((tr) => {
+                const on = picked.has(tr.id);
+                const traitLabel = getTraitLabel(tr, sheet.sec);
+                const traitHint = getTraitHint(tr);
                 return `<button type="button" class="trait-option${scale ? ' is-radio' : ''}${on ? ' is-on' : ''}" aria-pressed="${on}"
-                        data-trait-action="toggle" data-sec="${sheet.sec}" data-id="${escapeHtml(t.id)}">
+                        data-trait-action="toggle" data-sec="${sheet.sec}" data-id="${escapeHtml(tr.id)}">
                     <span class="trait-option-check" aria-hidden="true">${on ? '✓' : ''}</span>
-                    <span class="trait-option-body"><span class="trait-option-label">${escapeHtml(t.label)}</span>
-                    <span class="trait-option-text">${escapeHtml(t.text)}</span></span>
+                    <span class="trait-option-body"><span class="trait-option-label">${escapeHtml(traitLabel)}</span>
+                    <span class="trait-option-text">${escapeHtml(traitHint)}</span></span>
                 </button>`;
             }).join('') + '</div>';
     }
     const top = list.scrollTop;
-    list.innerHTML = html || '<p class="trait-text-empty">No matching traits — you can write this in your own words in the section below.</p>';
+    list.innerHTML = html || `<p class="trait-text-empty">${escapeHtml(t('traits.ui.emptySearch', {}, 'No matching traits — you can write this in your own words in the section below.'))}</p>`;
     list.scrollTop = top;
 }
 

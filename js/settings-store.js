@@ -26,6 +26,7 @@ import { confirmDialog } from './components/dialogs.js';
 import { updateSettingsUI, renderModelsCatalog, refreshAddModelModal } from './shell.js';
 import { displayError } from './components/errors.js';
 import { trackSave } from './components/save-indicator.js';
+import { t } from './i18n.js';
 // The pure vocabulary leaf. Deliberately NOT views/personas.js, which owns the
 // rendering side: that module already imports this one, and importing it back
 // would be the dependency cycle docs/design/REFACTOR_PLAN.md rule 3 forbids.
@@ -229,7 +230,7 @@ export async function saveProviderKey(provider, value) {
     try {
         const result = await trackSave(
             API.apiKeys.set(provider, value),
-            { savedLabel: `${providerLabel} API key saved` }
+            { savedLabel: t('models.apiKeySavedToast', { provider: providerLabel }, `${providerLabel} API key saved`) }
         );
         state.apiKeyStatus[provider] = {
             hasKey: true,
@@ -247,7 +248,7 @@ export async function saveProviderKey(provider, value) {
         } catch (refetchErr) {
             console.error('Failed to refetch apiKeyStatus:', refetchErr);
         }
-        displayError(err, { action: `save your ${providerLabel} API key` });
+        displayError(err, { action: t('errors.actions.saveProviderApiKey', { provider: providerLabel }, `save your ${providerLabel} API key`) });
     }
     renderModelsCatalog();
     refreshAddModelModal(); // the key popover can be opened from inside the modal
@@ -264,9 +265,13 @@ export async function clearStoredApiKey(provider) {
 
     const providerLabel = PROVIDERS[provider]?.label || provider;
     const ok = await confirmDialog({
-        title: 'Clear stored API key?',
-        body: `Your saved ${providerLabel} key will be removed from the server. You'll need to re-enter it to use ${providerLabel} models again.`,
-        confirmLabel: 'Clear key',
+        title: t('models.clearKeyConfirmTitle', {}, 'Clear stored API key?'),
+        body: t(
+            'models.clearKeyConfirmBody',
+            { provider: providerLabel },
+            `Your saved ${providerLabel} key will be removed from the server. You'll need to re-enter it to use ${providerLabel} models again.`,
+        ),
+        confirmLabel: t('models.clearKeyConfirmBtn', {}, 'Clear key'),
         danger: true,
     });
     if (!ok) return;
@@ -274,11 +279,11 @@ export async function clearStoredApiKey(provider) {
     try {
         await trackSave(
             API.apiKeys.delete(provider),
-            { savedLabel: `${providerLabel} API key cleared` }
+            { savedLabel: t('models.apiKeyClearedToast', { provider: providerLabel }, `${providerLabel} API key cleared`) }
         );
     } catch (err) {
         console.error(`Failed to delete API key for ${provider}:`, err);
-        displayError(err, { action: 'clear saved key' });
+        displayError(err, { action: t('errors.actions.clearSavedKey', {}, 'clear saved key') });
         return;
     }
 
