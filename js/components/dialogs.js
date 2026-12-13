@@ -9,6 +9,7 @@
 import { elements } from '../dom.js';
 import { closeSidebar } from '../sidebar.js';
 import { TEXT_FILE_EXTENSION_GROUPS, resolveNewTextFilename } from '../util/file-names.js';
+import { t, renderInlineTemplate } from '../i18n.js';
 
 // ===== Confirm dialog =====
 // Replaces window.confirm(). Browsers let users permanently suppress native
@@ -27,10 +28,10 @@ let _confirmPrevOverflow = '';
  * @returns {Promise<boolean>}
  */
 export function confirmDialog({
-    title = 'Are you sure?',
+    title = t('dialogs.confirmTitle', {}, 'Are you sure?'),
     body = '',
-    confirmLabel = 'Confirm',
-    cancelLabel = 'Cancel',
+    confirmLabel = t('common.confirm', {}, 'Confirm'),
+    cancelLabel = t('common.cancel', {}, 'Cancel'),
     danger = false,
 } = {}) {
     // Never stack: a second call cancels whatever is already on screen.
@@ -248,7 +249,13 @@ let _namePromptResolve = null;
  * @param {{title?:string, label?:string, placeholder?:string, value?:string, confirmLabel?:string}} [opts]
  * @returns {Promise<string|null>}
  */
-export function promptName({ title = 'New', label = 'Name', placeholder = '', value = '', confirmLabel = 'Create' } = {}) {
+export function promptName({
+    title = t('dialogs.promptNewTitle', {}, 'New'),
+    label = t('dialogs.promptNameLabel', {}, 'Name'),
+    placeholder = '',
+    value = '',
+    confirmLabel = t('dialogs.promptCreateLabel', {}, 'Create'),
+} = {}) {
     // If one is somehow already open, cancel it before reusing the modal.
     if (_namePromptResolve) closeNameModal(null);
     return new Promise(resolve => {
@@ -310,7 +317,7 @@ export function confirmTypedDialog({
     title,
     body,
     phrase,
-    confirmLabel = 'Confirm',
+    confirmLabel = t('common.confirm', {}, 'Confirm'),
     checkboxLabel = '',
     checkboxChecked = true,
 }) {
@@ -331,11 +338,11 @@ export function confirmTypedDialog({
     const header = document.createElement('div');
     header.className = 'modal-header';
     const heading = document.createElement('h3');
-    heading.textContent = title || 'Confirm action';
+    heading.textContent = title || t('dialogs.confirmActionTitle', {}, 'Confirm action');
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'modal-close';
-    closeBtn.setAttribute('aria-label', 'Close');
+    closeBtn.setAttribute('aria-label', t('common.close', {}, 'Close'));
     closeBtn.textContent = '×';
     header.append(heading, closeBtn);
 
@@ -366,7 +373,11 @@ export function confirmTypedDialog({
     const code = document.createElement('code');
     code.className = 'typed-confirm-phrase';
     code.textContent = targetPhrase;
-    promptLabel.append('Type ', code, ' to confirm');
+    renderInlineTemplate(
+        promptLabel,
+        t('dialogs.typePhrasePrompt', {}, 'Type {phrase} to confirm'),
+        { phrase: () => code }
+    );
 
     const input = document.createElement('input');
     input.type = 'text';
@@ -383,7 +394,7 @@ export function confirmTypedDialog({
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'modal-btn secondary';
-    cancelBtn.textContent = 'Cancel';
+    cancelBtn.textContent = t('common.cancel', {}, 'Cancel');
     const confirmBtn = document.createElement('button');
     confirmBtn.type = 'button';
     confirmBtn.className = 'modal-btn danger';
@@ -485,16 +496,18 @@ let activeNewFileDialogCleanup = null;
  * @returns {Promise<string|null>}
  */
 export function promptNewFileName({
-    title = 'New file',
+    title = t('files.newFile', {}, 'New file'),
     subtitle = '',
-    confirmLabel = 'Start writing',
+    confirmLabel = t('files.startWriting', {}, 'Start writing'),
+    actionMode = '',
     actionVerb = 'created',
-    placeholder = 'e.g., outline or notes.md',
+    placeholder = t('files.namePlaceholder', {}, 'e.g., outline or notes.md'),
     initialValue = '',
     existingNames = [],
 } = {}) {
     if (activeNewFileDialogCleanup) activeNewFileDialogCleanup(null);
     closeSidebar();
+    const isSaveMode = actionMode === 'save' || actionVerb === 'saved';
 
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay new-file-modal-overlay';
@@ -513,7 +526,7 @@ export function promptNewFileName({
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'modal-close';
-    closeBtn.setAttribute('aria-label', 'Close');
+    closeBtn.setAttribute('aria-label', t('common.close', {}, 'Close'));
     closeBtn.textContent = '×';
     header.append(heading, closeBtn);
 
@@ -532,7 +545,7 @@ export function promptNewFileName({
 
     const label = document.createElement('label');
     label.setAttribute('for', 'newFileNameInput');
-    label.textContent = 'File name';
+    label.textContent = t('files.fileNameLabel', {}, 'File name');
 
     const inputWrap = document.createElement('div');
     inputWrap.className = 'new-file-input-wrap';
@@ -549,7 +562,7 @@ export function promptNewFileName({
     const extBadge = document.createElement('span');
     extBadge.className = 'new-file-ext-badge';
     extBadge.textContent = '.txt';
-    extBadge.title = 'Default extension when none is typed';
+    extBadge.title = t('files.defaultExtTitle', {}, 'Default extension when none is typed');
     extBadge.setAttribute('aria-hidden', 'true');
 
     inputWrap.append(input, extBadge);
@@ -564,7 +577,7 @@ export function promptNewFileName({
     const details = document.createElement('details');
     details.className = 'new-file-types';
     const summary = document.createElement('summary');
-    summary.textContent = 'Supported file types';
+    summary.textContent = t('files.supportedTypesLabel', {}, 'Supported file types');
     const typesList = document.createElement('div');
     typesList.className = 'new-file-types-body';
     for (const group of TEXT_FILE_EXTENSION_GROUPS) {
@@ -572,7 +585,7 @@ export function promptNewFileName({
         row.className = 'new-file-types-group';
         const grpLabel = document.createElement('span');
         grpLabel.className = 'new-file-types-label';
-        grpLabel.textContent = group.label;
+        grpLabel.textContent = group.labelKey ? t(group.labelKey, {}, group.label) : group.label;
         const grpExts = document.createElement('span');
         grpExts.className = 'new-file-types-exts';
         grpExts.textContent = group.extensions.join('  ');
@@ -587,7 +600,7 @@ export function promptNewFileName({
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'modal-btn secondary';
-    cancelBtn.textContent = 'Cancel';
+    cancelBtn.textContent = t('common.cancel', {}, 'Cancel');
     const confirmBtn = document.createElement('button');
     confirmBtn.type = 'button';
     confirmBtn.className = 'modal-btn primary';
@@ -614,12 +627,17 @@ export function promptNewFileName({
 
             statusLine.classList.toggle('is-error', !check.ok && !check.empty);
             if (check.empty) {
-                statusLine.textContent = 'Defaults to .txt if no extension is given.';
+                statusLine.textContent = t('files.defaultsToTxt', {}, 'Defaults to .txt if no extension is given.');
             } else if (check.ok) {
-                statusLine.textContent = '';
                 const code = document.createElement('code');
                 code.textContent = check.resolved;
-                statusLine.append(`Will be ${actionVerb} as `, code);
+                renderInlineTemplate(
+                    statusLine,
+                    isSaveMode
+                        ? t('files.willSaveAs', {}, 'Will be saved as {filename}')
+                        : t('files.willCreateAs', {}, 'Will be created as {filename}'),
+                    { filename: () => code }
+                );
             } else {
                 statusLine.textContent = check.reason;
             }

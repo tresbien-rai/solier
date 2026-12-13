@@ -44,6 +44,7 @@ import { CONFIG } from './config.js';
 import { UiPrefs } from './ui-prefs.js';
 import { personaAvatarHTML } from './persona-helpers.js';
 import { getSessionLocationState } from './location-store.js';
+import { t } from './i18n.js';
 
 /**
  * The persona's base file-tools setting (its default for new chats). Stored in
@@ -96,8 +97,12 @@ export function syncToolsToggle() {
     const overridden = toolsOverrideActive();
     btn.classList.toggle('on', on);
     btn.setAttribute('aria-pressed', String(on));
-    const source = overridden ? 'this chat' : 'persona default';
-    btn.title = `File tools ${on ? 'on' : 'off'} (${source}) — click to turn ${on ? 'off' : 'on'}`;
+    const source = overridden
+        ? t('composer.sourceThisChat', {}, 'this chat')
+        : t('composer.sourcePersonaDefault', {}, 'persona default');
+    btn.title = on
+        ? t('composer.toolsTitleOn', { source }, `File tools on (${source}) — click to turn off`)
+        : t('composer.toolsTitleOff', { source }, `File tools off (${source}) — click to turn on`);
 }
 
 /**
@@ -147,8 +152,12 @@ export function syncWebSearchToggle() {
     const overridden = webSearchOverrideActive();
     btn.classList.toggle('on', on);
     btn.setAttribute('aria-pressed', String(on));
-    const source = overridden ? 'this chat' : 'persona default';
-    btn.title = `Web search ${on ? 'on' : 'off'} (${source}) — click to turn ${on ? 'off' : 'on'}`;
+    const source = overridden
+        ? t('composer.sourceThisChat', {}, 'this chat')
+        : t('composer.sourcePersonaDefault', {}, 'persona default');
+    btn.title = on
+        ? t('composer.webSearchTitleOn', { source }, `Web search on (${source}) — click to turn off`)
+        : t('composer.webSearchTitleOff', { source }, `Web search off (${source}) — click to turn on`);
 }
 
 /** Persona's base image-generation setting (MM-05). Absent = off. */
@@ -192,8 +201,12 @@ export function syncImageGenToggle() {
     const overridden = imageGenOverrideActive();
     btn.classList.toggle('on', on);
     btn.setAttribute('aria-pressed', String(on));
-    const source = overridden ? 'this chat' : 'persona default';
-    btn.title = `Image generation ${on ? 'on' : 'off'} (${source}) — click to turn ${on ? 'off' : 'on'}`;
+    const source = overridden
+        ? t('composer.sourceThisChat', {}, 'this chat')
+        : t('composer.sourcePersonaDefault', {}, 'persona default');
+    btn.title = on
+        ? t('composer.imageGenTitleOn', { source }, `Image generation on (${source}) — click to turn off`)
+        : t('composer.imageGenTitleOff', { source }, `Image generation off (${source}) — click to turn on`);
 }
 
 /**
@@ -232,26 +245,33 @@ export function syncLocationIndicator() {
     if (elements.locationActiveDot) elements.locationActiveDot.hidden = !active;
 
     if (active) {
-        const kind = loc.source === 'device' ? 'approximate' : 'manual';
-        btn.title = `Sharing location: ${loc.label} (${kind}) — click to change`;
+        btn.title = loc.source === 'device'
+            ? t('location.tooltipActiveApprox', { label: loc.label }, `Sharing location: ${loc.label} (approximate) — click to change`)
+            : t('location.tooltipActiveManual', { label: loc.label }, `Sharing location: ${loc.label} (manual) — click to change`);
     } else {
-        btn.title = 'Location awareness enabled (off for this session) — click to share';
+        btn.title = t('location.tooltipInactive', {}, 'Location awareness enabled (off for this session) — click to share');
     }
 
     if (elements.locationStatusBadge) {
         elements.locationStatusBadge.textContent = !active
-            ? 'Off'
-            : (loc.source === 'device' ? 'Approximate' : 'Manual');
+            ? t('location.badgeOff', {}, 'Off')
+            : (loc.source === 'device'
+                ? t('location.badgeApprox', {}, 'Approximate')
+                : t('location.badgeManual', {}, 'Manual'));
         elements.locationStatusBadge.classList.toggle('active', active);
     }
     if (elements.locationCurrentReadout) {
         elements.locationCurrentReadout.textContent = active
-            ? `Sharing: ${loc.label}`
-            : 'Not shared in this session.';
+            ? t('location.sharing', { label: loc.label }, `Sharing: ${loc.label}`)
+            : t('location.notShared', {}, 'Not shared in this session.');
     }
     if (elements.locationUseDeviceBtn) {
         const lbl = elements.locationUseDeviceBtn.querySelector('.ui-btn-label');
-        if (lbl) lbl.textContent = loc.mode === 'device' ? 'Refresh device location' : 'Use device location';
+        if (lbl) {
+            lbl.textContent = loc.mode === 'device'
+                ? t('location.refreshDevice', {}, 'Refresh device location')
+                : t('location.useDevice', {}, 'Use device location');
+        }
     }
     if (elements.locationPauseBtn) {
         elements.locationPauseBtn.hidden = !active;
@@ -263,7 +283,9 @@ export function syncPersonaEditTitle() {
     const title = document.getElementById('personaEditTitle');
     if (!title) return;
     const persona = getActivePersona();
-    title.textContent = persona ? (persona.name || 'Untitled') : 'Persona';
+    title.textContent = persona
+        ? (persona.name || t('common.untitled', {}, 'Untitled'))
+        : t('persona.defaultLabel', {}, 'Persona');
 }
 
 /** Repaint the navigation shell: rail highlight + contextual top bar + chrome. */
@@ -416,9 +438,11 @@ export function renderTopBar() {
     if (!inChat) return;
 
     const convo = state.conversations[v.id];
-    const title = (convo && convo.title) || 'New Chat';
+    const title = (convo && convo.title && convo.title !== 'New Chat')
+        ? convo.title
+        : t('chat.defaultTitle', {}, 'New Chat');
     if (elements.chatTitleDisplay) elements.chatTitleDisplay.textContent = title;
-    if (elements.chatTitleBtn) elements.chatTitleBtn.title = `${title} — click to rename`;
+    if (elements.chatTitleBtn) elements.chatTitleBtn.title = t('chat.renameChatWithTitle', { title }, `${title} — click to rename`);
 
     const persona = (convo && convo.personaId && state.personas[convo.personaId]) || getActivePersona();
     if (elements.headerAssistantName) {

@@ -8,6 +8,7 @@
  */
 
 import { escapeHtml } from '../util/format.js';
+import { t } from '../i18n.js';
 
 let activeLightbox = null;
 const MIN_ZOOM = 0.5;
@@ -36,8 +37,17 @@ export function openImageLightbox(src, opts = {}) {
     closeImageLightbox();
 
     const prevFocus = document.activeElement;
-    const filename = opts.filename || opts.alt || 'Image';
+    const filename = opts.filename || opts.alt || t('lightbox.imageFallback', {}, 'Image');
     const downloadHref = opts.downloadUrl || src;
+    const zoomControlsAria = escapeHtml(t('lightbox.zoomControlsAria', {}, 'Zoom controls'));
+    const zoomOutTitle = escapeHtml(t('lightbox.zoomOutTitle', {}, 'Zoom out (−)'));
+    const zoomOutAria = escapeHtml(t('lightbox.zoomOutAria', {}, 'Zoom out'));
+    const resetZoomTitle = escapeHtml(t('lightbox.resetZoomTitle', {}, 'Reset zoom (0)'));
+    const resetZoomAria = escapeHtml(t('lightbox.resetZoomAria', {}, 'Reset zoom'));
+    const zoomInTitle = escapeHtml(t('lightbox.zoomInTitle', {}, 'Zoom in (+)'));
+    const zoomInAria = escapeHtml(t('lightbox.zoomInAria', {}, 'Zoom in'));
+    const downloadLabel = escapeHtml(t('common.download', {}, 'Download'));
+    const closeLabel = escapeHtml(t('common.close', {}, 'Close'));
 
     const overlay = document.createElement('div');
     overlay.className = 'media-lightbox';
@@ -48,13 +58,13 @@ export function openImageLightbox(src, opts = {}) {
         <div class="media-lightbox-bar">
             <span class="media-lightbox-title">${escapeHtml(filename)}</span>
             <div class="media-lightbox-actions">
-                <div class="media-lightbox-zoom-group" role="group" aria-label="Zoom controls">
-                    <button type="button" class="media-lightbox-btn media-lightbox-zoom-out" title="Zoom out (−)" aria-label="Zoom out">−</button>
-                    <button type="button" class="media-lightbox-btn media-lightbox-zoom-reset" title="Reset zoom (0)" aria-label="Reset zoom">100%</button>
-                    <button type="button" class="media-lightbox-btn media-lightbox-zoom-in" title="Zoom in (+)" aria-label="Zoom in">+</button>
+                <div class="media-lightbox-zoom-group" role="group" aria-label="${zoomControlsAria}">
+                    <button type="button" class="media-lightbox-btn media-lightbox-zoom-out" title="${zoomOutTitle}" aria-label="${zoomOutAria}">−</button>
+                    <button type="button" class="media-lightbox-btn media-lightbox-zoom-reset" title="${resetZoomTitle}" aria-label="${resetZoomAria}">100%</button>
+                    <button type="button" class="media-lightbox-btn media-lightbox-zoom-in" title="${zoomInTitle}" aria-label="${zoomInAria}">+</button>
                 </div>
-                <a class="media-lightbox-btn" href="${escapeHtml(downloadHref)}" download="${escapeHtml(filename)}">Download</a>
-                <button type="button" class="media-lightbox-btn media-lightbox-close" title="Close" aria-label="Close">×</button>
+                <a class="media-lightbox-btn" href="${escapeHtml(downloadHref)}" download="${escapeHtml(filename)}">${downloadLabel}</a>
+                <button type="button" class="media-lightbox-btn media-lightbox-close" title="${closeLabel}" aria-label="${closeLabel}">×</button>
             </div>
         </div>
         <div class="media-lightbox-stage">

@@ -299,7 +299,7 @@ export function isImageCapableModel(provider, modelId) {
  * @param {ReturnType<typeof getModelCapabilities>} caps
  * @param {string} mediaKind
  * @param {string} [modelLabel]
- * @returns {{ supported: boolean, reason?: string }}
+ * @returns {{ supported: boolean, reasonKey?: string, reason?: string }}
  */
 export function checkAttachmentSupport(caps, mediaKind, modelLabel = 'the current model') {
     if (!caps || mediaKind === 'code' || mediaKind === 'document' || mediaKind === 'web_link') {
@@ -308,22 +308,38 @@ export function checkAttachmentSupport(caps, mediaKind, modelLabel = 'the curren
     if (mediaKind === 'image') {
         return caps.vision
             ? { supported: true }
-            : { supported: false, reason: `Images aren't supported by ${modelLabel}.` };
+            : {
+                supported: false,
+                reasonKey: 'modelRules.unsupportedImage',
+                reason: `Images aren't supported by ${modelLabel}.`,
+            };
     }
     if (mediaKind === 'pdf') {
         return caps.pdf
             ? { supported: true }
-            : { supported: false, reason: `PDF files aren't supported by ${modelLabel}.` };
+            : {
+                supported: false,
+                reasonKey: 'modelRules.unsupportedPdf',
+                reason: `PDF files aren't supported by ${modelLabel}.`,
+            };
     }
     if (mediaKind === 'video') {
         return caps.video
             ? { supported: true }
-            : { supported: false, reason: `Video attachments aren't supported by ${modelLabel}. Switch to a Gemini model to attach video.` };
+            : {
+                supported: false,
+                reasonKey: 'modelRules.unsupportedVideo',
+                reason: `Video attachments aren't supported by ${modelLabel}. Switch to a Gemini model to attach video.`,
+            };
     }
     if (mediaKind === 'audio') {
         return caps.audio
             ? { supported: true }
-            : { supported: false, reason: `Audio attachments aren't supported by ${modelLabel}. Switch to a Gemini model to attach audio.` };
+            : {
+                supported: false,
+                reasonKey: 'modelRules.unsupportedAudio',
+                reason: `Audio attachments aren't supported by ${modelLabel}. Switch to a Gemini model to attach audio.`,
+            };
     }
     return { supported: true };
 }

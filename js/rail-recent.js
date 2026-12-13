@@ -14,6 +14,7 @@ import { UiPrefs } from './ui-prefs.js';
 import { closeSidebar } from './sidebar.js';
 import { personaAvatarHTML } from './persona-helpers.js';
 import { escapeHtml } from './util/format.js';
+import { t } from './i18n.js';
 import { switchConversation, conversationActivityAt, showConversationMenu } from './views/chats.js';
 
 const RECENT_LIMIT = 8;
@@ -32,10 +33,14 @@ function resolveContainer(convo) {
 function conversationHomeLabel(convo) {
     const { workspace, project } = resolveContainer(convo);
     if (workspace) {
-        const wsName = workspace.name || 'Untitled workspace';
-        return project ? `${wsName} › ${project.name || 'Untitled project'}` : wsName;
+        const wsName = workspace.name || t('rail.untitledWorkspace', {}, 'Untitled workspace');
+        return project
+            ? `${wsName} › ${project.name || t('rail.untitledProject', {}, 'Untitled project')}`
+            : wsName;
     }
-    return project ? (project.name || 'Untitled project') : 'Unfiled';
+    return project
+        ? (project.name || t('rail.untitledProject', {}, 'Untitled project'))
+        : t('rail.unfiled', {}, 'Unfiled');
 }
 
 function compareByActivityDesc(a, b) {
@@ -55,7 +60,9 @@ function escapeAttr(str) {
 }
 
 function recentRowHTML(convo, { inPinnedGroup = false } = {}) {
-    const title = convo.title || 'New Chat';
+    const title = (convo.title && convo.title !== 'New Chat')
+        ? convo.title
+        : t('chat.defaultTitle', {}, 'New Chat');
     const home = conversationHomeLabel(convo);
     const open = convo.id === state.activeConversationId;
     const v = state.ui.mainView || {};
@@ -64,6 +71,7 @@ function recentRowHTML(convo, { inPinnedGroup = false } = {}) {
     const persona = state.personas[convo.personaId];
     const pinnedClass = convo.pinnedAt ? ' is-pinned' : '';
     const flatPinClass = inPinnedGroup ? ' in-pinned-group' : '';
+    const chatOptionsLabel = escapeAttr(t('rail.chatOptions', {}, 'Chat options'));
     return `
         <div class="rail-chat-row${open ? ' open' : ''}${pinnedClass}${flatPinClass}" data-conversation-id="${escapeAttr(convo.id)}">
             <button
@@ -81,8 +89,8 @@ function recentRowHTML(convo, { inPinnedGroup = false } = {}) {
                 class="rail-chat-menu-btn"
                 type="button"
                 data-rail-chat-menu="${escapeAttr(convo.id)}"
-                title="Chat options"
-                aria-label="Chat options">⋯</button>
+                title="${chatOptionsLabel}"
+                aria-label="${chatOptionsLabel}">⋯</button>
         </div>`;
 }
 
@@ -146,13 +154,15 @@ export function renderRailRecent() {
     if (elements.railRecentTitle) {
         elements.railRecentTitle.hidden = hasPinned;
     }
-    list.setAttribute('aria-label', hasPinned ? 'Pinned and recent chats' : 'Recent chats');
+    list.setAttribute('aria-label', hasPinned
+        ? t('rail.pinnedAndRecentAria', {}, 'Pinned and recent chats')
+        : t('rail.recentAria', {}, 'Recent chats'));
 
     if (hasPinned) {
-        html += `<div class="rail-recent-section-title rail-recent-pinned-title">${PIN_SVG}<span>Pinned</span></div>`;
+        html += `<div class="rail-recent-section-title rail-recent-pinned-title">${PIN_SVG}<span>${escapeHtml(t('rail.pinned', {}, 'Pinned'))}</span></div>`;
         html += pinned.map(c => recentRowHTML(c, { inPinnedGroup: true })).join('');
         if (pool.length > 0) {
-            html += `<div class="rail-recent-section-title rail-recent-unpinned-title">Recent</div>`;
+            html += `<div class="rail-recent-section-title rail-recent-unpinned-title">${escapeHtml(t('rail.recent', {}, 'Recent'))}</div>`;
         }
     }
 
@@ -176,7 +186,9 @@ export function renderRailRecent() {
         const key = workspace ? `ws:${workspace.id}` : '__unfiled__';
         if (!groups.has(key)) {
             groups.set(key, {
-                name: workspace ? (workspace.name || 'Untitled workspace') : 'Unfiled',
+                name: workspace
+                    ? (workspace.name || t('rail.untitledWorkspace', {}, 'Untitled workspace'))
+                    : t('rail.unfiled', {}, 'Unfiled'),
                 unfiled: !workspace,
                 direct: [],
                 projects: new Map(),
@@ -191,7 +203,7 @@ export function renderRailRecent() {
             const pKey = project.id;
             if (!g.projects.has(pKey)) {
                 g.projects.set(pKey, {
-                    name: project.name || 'Untitled project',
+                    name: project.name || t('rail.untitledProject', {}, 'Untitled project'),
                     items: [],
                     latest: 0,
                 });

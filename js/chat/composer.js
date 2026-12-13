@@ -23,6 +23,7 @@ import {
     updateSendButtonState, getActiveModelConfig, getActiveModelCapabilities, getModelDisplayName,
 } from '../model-layer.js';
 import { checkAttachmentSupport } from '../util/model-rules.js';
+import { t } from '../i18n.js';
 
 /**
  * Per-conversation composer drafts (F-04).
@@ -266,12 +267,12 @@ export function syncYouTubeDetectBar() {
 
             const label = document.createElement('span');
             label.className = 'youtube-detect-label';
-            label.textContent = `YouTube link detected (${detected.videoId})`;
+            label.textContent = t('composer.ytLinkDetected', { videoId: detected.videoId }, `YouTube link detected (${detected.videoId})`);
 
             const attachBtn = document.createElement('button');
             attachBtn.type = 'button';
             attachBtn.className = 'youtube-detect-btn primary';
-            attachBtn.textContent = 'Attach as video';
+            attachBtn.textContent = t('composer.attachAsVideo', {}, 'Attach as video');
             attachBtn.addEventListener('click', () => {
                 attachYouTubeDescriptor(detected);
                 lastAutoAttachedYouTube = null;
@@ -283,7 +284,7 @@ export function syncYouTubeDetectBar() {
             const dismissBtn = document.createElement('button');
             dismissBtn.type = 'button';
             dismissBtn.className = 'youtube-detect-btn';
-            dismissBtn.textContent = 'Keep as text';
+            dismissBtn.textContent = t('composer.keepAsText', {}, 'Keep as text');
             dismissBtn.addEventListener('click', () => {
                 dismissedYouTubeIds.add(detected.videoId);
                 syncYouTubeDetectBar();
@@ -299,12 +300,12 @@ export function syncYouTubeDetectBar() {
 
             const label = document.createElement('span');
             label.className = 'youtube-detect-label';
-            label.textContent = `Attached YouTube video (${info.videoId})`;
+            label.textContent = t('composer.ytAttached', { videoId: info.videoId }, `Attached YouTube video (${info.videoId})`);
 
             const undoBtn = document.createElement('button');
             undoBtn.type = 'button';
             undoBtn.className = 'youtube-detect-btn';
-            undoBtn.textContent = 'Keep as text';
+            undoBtn.textContent = t('composer.keepAsText', {}, 'Keep as text');
             undoBtn.addEventListener('click', () => {
                 dismissedYouTubeIds.add(info.videoId);
                 lastAutoAttachedYouTube = null;
@@ -323,8 +324,8 @@ export function syncYouTubeDetectBar() {
             closeBtn.type = 'button';
             closeBtn.className = 'youtube-detect-btn';
             closeBtn.textContent = '×';
-            closeBtn.title = 'Dismiss';
-            closeBtn.setAttribute('aria-label', 'Dismiss notice');
+            closeBtn.title = t('common.dismiss', {}, 'Dismiss');
+            closeBtn.setAttribute('aria-label', t('composer.dismissNotice', {}, 'Dismiss notice'));
             closeBtn.addEventListener('click', () => {
                 lastAutoAttachedYouTube = null;
                 syncYouTubeDetectBar();
@@ -341,12 +342,12 @@ export function syncYouTubeDetectBar() {
 
         const label = document.createElement('span');
         label.className = 'youtube-detect-label';
-        label.textContent = `Attached link (${info.host})`;
+        label.textContent = t('composer.linkAttached', { host: info.host }, `Attached link (${info.host})`);
 
         const undoBtn = document.createElement('button');
         undoBtn.type = 'button';
         undoBtn.className = 'youtube-detect-btn';
-        undoBtn.textContent = 'Keep as text';
+        undoBtn.textContent = t('composer.keepAsText', {}, 'Keep as text');
         undoBtn.addEventListener('click', () => {
             dismissedWebUrls.add(info.url);
             lastAutoAttachedLink = null;
@@ -365,8 +366,8 @@ export function syncYouTubeDetectBar() {
         closeBtn.type = 'button';
         closeBtn.className = 'youtube-detect-btn';
         closeBtn.textContent = '×';
-        closeBtn.title = 'Dismiss';
-        closeBtn.setAttribute('aria-label', 'Dismiss notice');
+        closeBtn.title = t('common.dismiss', {}, 'Dismiss');
+        closeBtn.setAttribute('aria-label', t('composer.dismissNotice', {}, 'Dismiss notice'));
         closeBtn.addEventListener('click', () => {
             lastAutoAttachedLink = null;
             syncYouTubeDetectBar();
@@ -392,12 +393,12 @@ export function syncYouTubeDetectBar() {
 
         const label = document.createElement('span');
         label.className = 'youtube-detect-label';
-        label.textContent = `Link detected (${detectedLink.host})`;
+        label.textContent = t('composer.linkDetected', { host: detectedLink.host }, `Link detected (${detectedLink.host})`);
 
         const attachBtn = document.createElement('button');
         attachBtn.type = 'button';
         attachBtn.className = 'youtube-detect-btn primary';
-        attachBtn.textContent = 'Attach link';
+        attachBtn.textContent = t('composer.attachLink', {}, 'Attach link');
         attachBtn.addEventListener('click', () => {
             attachWebLinkDescriptor(detectedLink);
             lastAutoAttachedLink = null;
@@ -409,7 +410,7 @@ export function syncYouTubeDetectBar() {
         const dismissBtn = document.createElement('button');
         dismissBtn.type = 'button';
         dismissBtn.className = 'youtube-detect-btn';
-        dismissBtn.textContent = 'Keep as text';
+        dismissBtn.textContent = t('composer.keepAsText', {}, 'Keep as text');
         dismissBtn.addEventListener('click', () => {
             dismissedWebUrls.add(detectedLink.url);
             syncYouTubeDetectBar();
@@ -489,11 +490,14 @@ export function findUnsupportedPendingAttachment() {
     const caps = getActiveModelCapabilities();
     if (!caps) return null;
     const modelCfg = getActiveModelConfig();
-    const modelLabel = getModelDisplayName(modelCfg.model) || 'the current model';
+    const modelLabel = getModelDisplayName(modelCfg.model) || t('common.currentModel', {}, 'the current model');
     for (const att of state.pendingAttachments || []) {
         const kind = att.mediaKind || getAttachmentMediaKind(att.fileName, att.mimeType);
         const res = checkAttachmentSupport(caps, kind, modelLabel);
-        if (!res.supported) return { att, reason: res.reason };
+        if (!res.supported) {
+            const reason = res.reasonKey ? t(res.reasonKey, { model: modelLabel }, res.reason) : res.reason;
+            return { att, reason };
+        }
     }
     return null;
 }
@@ -512,7 +516,7 @@ export function renderAttachmentPreviews() {
     area.style.display = 'flex';
     const caps = getActiveModelCapabilities();
     const modelCfg = getActiveModelConfig();
-    const modelLabel = getModelDisplayName(modelCfg.model) || 'the current model';
+    const modelLabel = getModelDisplayName(modelCfg.model) || t('common.currentModel', {}, 'the current model');
 
     state.pendingAttachments.forEach(att => {
         const kind = att.mediaKind || getAttachmentMediaKind(att.fileName, att.mimeType);
@@ -520,8 +524,10 @@ export function renderAttachmentPreviews() {
 
         const item = document.createElement('div');
         item.className = `attachment-preview-item${support.supported ? '' : ' is-unsupported'}`;
-        if (!support.supported && support.reason) {
-            item.title = support.reason;
+        if (!support.supported && (support.reasonKey || support.reason)) {
+            item.title = support.reasonKey
+                ? t(support.reasonKey, { model: modelLabel }, support.reason)
+                : support.reason;
         }
 
         const badge = document.createElement('span');
@@ -539,7 +545,7 @@ export function renderAttachmentPreviews() {
         } else if (att.type === 'youtube' && att.thumbnailUrl) {
             const img = document.createElement('img');
             img.src = att.thumbnailUrl;
-            img.alt = att.fileName || 'YouTube video';
+            img.alt = att.fileName || t('chat.youtubeVideo', {}, 'YouTube video');
             item.appendChild(img);
         } else if (att.type === 'web_link') {
             const iconDiv = document.createElement('div');
@@ -562,8 +568,9 @@ export function renderAttachmentPreviews() {
         const removeBtn = document.createElement('button');
         removeBtn.className = 'remove-attachment';
         removeBtn.textContent = '\u00D7';
-        removeBtn.title = 'Remove attachment';
-        removeBtn.setAttribute('aria-label', 'Remove attachment');
+        const removeTitle = t('composer.removeAttachment', {}, 'Remove attachment');
+        removeBtn.title = removeTitle;
+        removeBtn.setAttribute('aria-label', removeTitle);
         removeBtn.addEventListener('click', () => removeAttachment(att.id));
         item.appendChild(removeBtn);
 

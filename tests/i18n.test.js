@@ -27,6 +27,7 @@ import {
     onLocaleChange,
     t,
     tp,
+    renderInlineTemplate,
     applyTranslations,
     populateLanguageSelect,
     formatLocaleNumber,
@@ -384,6 +385,250 @@ await check('DOM helpers sync <html lang>, CJK font <link>, select options, and 
             Object.defineProperty(globalThis, 'navigator', { value: prevNavigator, configurable: true });
         }
     }
+});
+
+await check('tp() supports inline fallback objects and string fallbacks without loaded catalogs', async () => {
+    clearCatalogs();
+    registerCatalog('en', {});
+    await setLocale('en', { cache: false, notify: false });
+
+    const fb = { zero: 'No files', one: '{count} file', other: '{count} files' };
+    assert.equal(tp('unloaded.files', 0, {}, fb), 'No files');
+    assert.equal(tp('unloaded.files', 1, {}, fb), '1 file');
+    assert.equal(tp('unloaded.files', 4, {}, fb), '4 files');
+    assert.equal(tp('unloaded.files', 1200, {}, fb), '1,200 files');
+    assert.equal(tp('unloaded.files', 7, {}, '{count} items fallback'), '7 items fallback');
+    assert.equal(tp('unloaded.files', 2), 'unloaded.files');
+});
+
+await check('renderInlineTemplate() renders pure DOM, supports SOV reordering, and prevents innerHTML XSS', () => {
+    const createNodeStub = (kind, extra = {}) => {
+        const node = {
+            nodeType: kind === 'text' ? 3 : 1,
+            tagName: extra.tagName || '',
+            childNodes: [],
+            ownerDocument: null,
+            _text: extra.text || '',
+            get textContent() {
+                if (this.nodeType === 3) return this._text;
+                return this.childNodes.map((c) => c.textContent).join('');
+            },
+            set textContent(v) {
+                if (this.nodeType === 3) {
+                    this._text = String(v ?? '');
+                    return;
+                }
+                const str = String(v ?? '');
+                this.childNodes = str === '' ? [] : [createNodeStub('text', { text: str })];
+            },
+            appendChild(child) {
+                this.childNodes.push(child);
+                return child;
+            },
+            append(...items) {
+                for (const item of items) {
+                    if (typeof item === 'string') {
+                        this.appendChild(createNodeStub('text', { text: item }));
+                    } else if (item) {
+                        this.appendChild(item);
+                    }
+                }
+            },
+        };
+        return node;
+    };
+
+    const fakeDoc = {
+        createTextNode(text) { return createNodeStub('text', { text: String(text) }); },
+        createElement(tag) {
+            const n = createNodeStub('el', { tagName: tag.toUpperCase() });
+            n.ownerDocument = fakeDoc;
+            return n;
+        },
+    };
+
+    const el = fakeDoc.createElement('p');
+    Object.defineProperty(el, 'innerHTML', {
+        set() { throw new Error('renderInlineTemplate must never assign innerHTML'); },
+    });
+
+    const makeCode = (name) => {
+        const code = fakeDoc.createElement('code');
+        code.textContent = name;
+        return code;
+    };
+
+    // SOV clause reordering puts the node first
+    renderInlineTemplate(el, '{filename}로 저장됩니다', {
+        filename: () => makeCode('notes.md'),
+    });
+    assert.equal(el.childNodes.length, 2);
+    assert.equal(el.childNodes[0].tagName, 'CODE');
+    assert.equal(el.childNodes[0].textContent, 'notes.md');
+    assert.equal(el.childNodes[1].nodeType, 3);
+    assert.equal(el.childNodes[1].textContent, '로 저장됩니다');
+
+    // Missing builder preserves literal {token}; HTML-like template text stays a TextNode
+    renderInlineTemplate(el, 'Prefix {unknown} <script>alert(1)</script> {code}', {
+        code: () => makeCode('ok.txt'),
+    });
+    assert.equal(el.childNodes.filter((n) => n.tagName === 'SCRIPT').length, 0);
+    assert.equal(el.textContent, 'Prefix {unknown} <script>alert(1)</script> ok.txt');
+});
+
+await check('applyTranslations() handles [data-i18n-alt], [data-i18n-code], [data-i18n-strong-key], and [data-i18n-em]', async () => {
+    const createRichEl = (attrs = {}) => {
+        const attrMap = new Map(Object.entries(attrs));
+        const node = {
+            tagName: 'DIV',
+            childNodes: [],
+            ownerDocument: null,
+            _text: '',
+            get textContent() {
+                return this.childNodes.length > 0
+                    ? this.childNodes.map((c) => c.textContent).join('')
+                    : this._text;
+            },
+            set textContent(v) {
+                this._text = String(v ?? '');
+                this.childNodes = [];
+            },
+            appendChild(child) {
+                this.childNodes.push(child);
+                return child;
+            },
+            getAttribute(k) { return attrMap.has(k) ? attrMap.get(k) : null; },
+            setAttribute(k, v) { attrMap.set(k, String(v)); },
+        };
+        return node;
+    };
+
+    const altEl = createRichEl({ 'data-i18n-alt': 'avatarMenu.floatingAlt' });
+    const codeEl = createRichEl({
+        'data-i18n': 'settings.account.clearChatsDesc',
+        'data-i18n-code': 'folder:Chats',
+    });
+    const strongEl = createRichEl({
+        'data-i18n': 'chat.welcomeSetupBoth',
+        'data-i18n-strong-key': 'models:nav.models',
+    });
+    const emEl = createRichEl({
+        'data-i18n': 'expression.nameHelp',
+        'data-i18n-em': 'a:smug,b:delighted,c:wary',
+    });
+
+    const richDoc = {
+        documentElement: { lang: 'en', dataset: {} },
+        head: null,
+        getElementById() { return null; },
+        createTextNode(text) { return { nodeType: 3, textContent: String(text) }; },
+        createElement(tag) {
+            const el = createRichEl();
+            el.tagName = tag.toUpperCase();
+            el.ownerDocument = richDoc;
+            return el;
+        },
+        querySelectorAll(sel) {
+            if (sel === '[data-i18n]') return [codeEl, strongEl, emEl];
+            if (sel === '[data-i18n-alt]') return [altEl];
+            return [];
+        },
+    };
+    for (const el of [altEl, codeEl, strongEl, emEl]) el.ownerDocument = richDoc;
+
+    const prevDocument = globalThis.document;
+    globalThis.document = richDoc;
+    try {
+        clearCatalogs();
+        const enCatalog = JSON.parse(fs.readFileSync(path.join(LOCALES_DIR, 'en.json'), 'utf8'));
+        registerCatalog('en', enCatalog);
+        registerCatalog('ko', {
+            'avatarMenu.floatingAlt': '아바타',
+            'nav.models': '모델',
+            'chat.welcomeSetupBoth': '시작하려면 {models}에서 API 키를 추가하고 모델을 선택하세요.',
+        });
+
+        await setLocale('ko', { cache: false, notify: false });
+        applyTranslations(richDoc);
+
+        assert.equal(altEl.getAttribute('alt'), '아바타');
+        assert.ok(codeEl.childNodes.some((c) => c.tagName === 'CODE' && c.textContent === 'Chats'));
+        assert.ok(strongEl.childNodes.some((c) => c.tagName === 'STRONG' && c.textContent === '모델'));
+        assert.equal(strongEl.textContent, '시작하려면 모델에서 API 키를 추가하고 모델을 선택하세요.');
+        assert.deepEqual(
+            emEl.childNodes.filter((c) => c.tagName === 'EM').map((c) => c.textContent),
+            ['smug', 'delighted', 'wary']
+        );
+    } finally {
+        if (prevDocument === undefined) {
+            delete globalThis.document;
+        } else {
+            globalThis.document = prevDocument;
+        }
+    }
+});
+
+await check('all static data-i18n* attributes and JS t()/tp() keys exist in locales/en.json', () => {
+    const rootDir = path.resolve(__dirname, '..');
+    const enCatalog = JSON.parse(fs.readFileSync(path.join(LOCALES_DIR, 'en.json'), 'utf8'));
+    const catalogKeys = new Set(Object.keys(enCatalog));
+
+    const htmlPath = path.join(rootDir, 'index.html');
+    const html = fs.readFileSync(htmlPath, 'utf8');
+    const missing = [];
+
+    const directAttrRe = /\bdata-i18n(?:-(?:placeholder|title|aria-label|alt))?="([^"]+)"/g;
+    let m;
+    while ((m = directAttrRe.exec(html)) !== null) {
+        if (!catalogKeys.has(m[1])) missing.push(`index.html: ${m[1]}`);
+    }
+
+    const strongAttrRe = /\bdata-i18n-strong-key="([^"]+)"/g;
+    while ((m = strongAttrRe.exec(html)) !== null) {
+        for (const pair of m[1].split(',')) {
+            const idx = pair.indexOf(':');
+            if (idx <= 0) continue;
+            const key = pair.slice(idx + 1).trim();
+            if (!catalogKeys.has(key)) missing.push(`index.html[strong-key]: ${key}`);
+        }
+    }
+
+    const walkJs = (dir) => {
+        const files = [];
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) files.push(...walkJs(full));
+            else if (entry.name.endsWith('.js')) files.push(full);
+        }
+        return files;
+    };
+
+    const stripComments = (src) => src
+        .replace(/\/\*[\s\S]*?\*\//g, ' ')
+        .replace(/^[ \t]*\/\/.*$/gm, ' ');
+
+    const jsRoot = path.join(rootDir, 'js');
+    for (const filePath of walkJs(jsRoot)) {
+        const rel = path.relative(rootDir, filePath);
+        const src = stripComments(fs.readFileSync(filePath, 'utf8'));
+
+        const tCall = /\bt\(\s*(['"])([^'"\\]+)\1/g;
+        while ((m = tCall.exec(src)) !== null) {
+            if (!catalogKeys.has(m[2])) missing.push(`${rel}: t('${m[2]}')`);
+        }
+
+        const tpCall = /\btp\(\s*(['"])([^'"\\]+)\1/g;
+        while ((m = tpCall.exec(src)) !== null) {
+            if (!catalogKeys.has(`${m[2]}.other`)) missing.push(`${rel}: tp('${m[2]}') -> ${m[2]}.other`);
+        }
+
+        const labelKeyProp = /\b(?:labelKey|reasonKey)\s*:\s*(['"])([^'"\\]+)\1/g;
+        while ((m = labelKeyProp.exec(src)) !== null) {
+            if (!catalogKeys.has(m[2])) missing.push(`${rel}: ${m[2]}`);
+        }
+    }
+
+    assert.deepEqual(missing, [], `Unresolved i18n references:\n${missing.join('\n')}`);
 });
 
 console.log('');

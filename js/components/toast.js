@@ -9,6 +9,7 @@
  */
 
 import { elements } from '../dom.js';
+import { t } from '../i18n.js';
 
 // ===== Error Display System (P0-17): the two chrome-level surfaces =====
 //
@@ -94,7 +95,7 @@ export function showToast(message, opts = {}) {
     const dismiss = document.createElement('button');
     dismiss.className = 'toast-dismiss';
     dismiss.type = 'button';
-    dismiss.setAttribute('aria-label', 'Dismiss notification');
+    dismiss.setAttribute('aria-label', t('dialogs.dismissNotification', {}, 'Dismiss notification'));
     dismiss.textContent = '×';
 
     let timer = null;

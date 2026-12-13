@@ -14,6 +14,7 @@
  */
 
 import { escapeHtml } from '../util/format.js';
+import { t, tp } from '../i18n.js';
 
 const ICONS = {
     search: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
@@ -56,7 +57,7 @@ function formatUrlTarget(rawUrl) {
  */
 export function describeToolStep(step) {
     const s = step || {};
-    const tool = s.tool || 'tool';
+    const tool = s.tool || t('tools.genericTool', {}, 'tool');
     const running = s.status === 'running';
     const ok = running ? true : s.ok !== false;
     const filename = s.fileName || s.filename || '';
@@ -66,84 +67,84 @@ export function describeToolStep(step) {
         : (tool === 'fetch_url' && typeof s.url === 'string' ? s.url.trim() : '');
 
     let category = 'other';
-    let activeVerb = 'Running';
-    let doneVerb = 'Ran';
+    let activeVerb = t('tools.progress.verbRunning', {}, 'Running');
+    let doneVerb = t('tools.progress.verbRan', {}, 'Ran');
     let target = tool;
     let mono = true;
 
     if (tool === 'web_search') {
         category = 'search';
-        activeVerb = 'Searching';
-        doneVerb = 'Searched';
-        target = query ? `"${query}"` : 'the web';
+        activeVerb = t('tools.progress.searching', {}, 'Searching');
+        doneVerb = t('tools.progress.searched', {}, 'Searched');
+        target = query ? `"${query}"` : t('tools.progress.webTarget', {}, 'the web');
         mono = false;
     } else if (tool === 'fetch_url') {
         category = 'fetch';
-        activeVerb = 'Fetching';
-        doneVerb = 'Fetched';
-        target = formatUrlTarget(pageUrl) || 'page';
+        activeVerb = t('tools.progress.fetching', {}, 'Fetching');
+        doneVerb = t('tools.progress.fetched', {}, 'Fetched');
+        target = formatUrlTarget(pageUrl) || t('tools.progress.pageTarget', {}, 'page');
         mono = false;
     } else if (tool === 'generate_image') {
         category = 'image';
-        activeVerb = 'Generating';
-        doneVerb = 'Generated';
-        target = filename || 'image';
+        activeVerb = t('tools.progress.generating', {}, 'Generating');
+        doneVerb = t('tools.progress.generated', {}, 'Generated');
+        target = filename || t('tools.progress.imageTarget', {}, 'image');
         mono = Boolean(filename);
     } else if (tool === 'read_file') {
         category = 'files';
-        activeVerb = 'Reading';
-        doneVerb = 'Read';
-        target = filename || 'a file';
+        activeVerb = t('tools.progress.reading', {}, 'Reading');
+        doneVerb = t('tools.progress.read', {}, 'Read');
+        target = filename || t('tools.fileFallback', {}, 'a file');
         mono = Boolean(filename);
     } else if (tool === 'list_files') {
         category = 'files';
-        activeVerb = 'Listing';
-        doneVerb = 'Listed';
-        target = 'files';
+        activeVerb = t('tools.progress.listing', {}, 'Listing');
+        doneVerb = t('tools.progress.listed', {}, 'Listed');
+        target = t('tools.progress.filesTarget', {}, 'files');
         mono = false;
     } else if (tool === 'create_file') {
         category = 'files';
-        activeVerb = 'Creating';
-        doneVerb = 'Created';
-        target = filename || 'a file';
+        activeVerb = t('tools.progress.creating', {}, 'Creating');
+        doneVerb = t('tools.progress.created', {}, 'Created');
+        target = filename || t('tools.fileFallback', {}, 'a file');
         mono = Boolean(filename);
     } else if (tool === 'edit_file') {
         category = 'files';
-        activeVerb = 'Editing';
-        doneVerb = 'Edited';
-        target = filename || 'a file';
+        activeVerb = t('tools.progress.editing', {}, 'Editing');
+        doneVerb = t('tools.progress.edited', {}, 'Edited');
+        target = filename || t('tools.fileFallback', {}, 'a file');
         mono = Boolean(filename);
     } else if (tool === 'move_file') {
         category = 'files';
-        activeVerb = 'Moving';
-        doneVerb = 'Moved';
+        activeVerb = t('tools.progress.moving', {}, 'Moving');
+        doneVerb = t('tools.progress.moved', {}, 'Moved');
         target = filename
             ? (s.destination ? `${filename} → ${s.destination}` : filename)
-            : 'a file';
+            : t('tools.fileFallback', {}, 'a file');
         mono = Boolean(filename);
     } else if (tool === 'write_scratchpad') {
         category = 'scratchpad';
-        activeVerb = 'Updating';
-        doneVerb = 'Updated';
-        target = 'scratchpad';
+        activeVerb = t('tools.progress.updating', {}, 'Updating');
+        doneVerb = t('tools.progress.updated', {}, 'Updated');
+        target = t('tools.progress.scratchpadTarget', {}, 'scratchpad');
         mono = false;
     } else if (tool === 'edit_scratchpad') {
         category = 'scratchpad';
-        activeVerb = 'Editing';
-        doneVerb = 'Edited';
-        target = 'scratchpad';
+        activeVerb = t('tools.progress.editing', {}, 'Editing');
+        doneVerb = t('tools.progress.edited', {}, 'Edited');
+        target = t('tools.progress.scratchpadTarget', {}, 'scratchpad');
         mono = false;
     }
 
     let meta = '';
     if (running) {
-        meta = 'running…';
+        meta = t('tools.progress.runningEllipsis', {}, 'running…');
     } else if (!ok) {
-        meta = 'failed';
+        meta = t('tools.progress.failed', {}, 'failed');
     } else if (typeof s.meta === 'string' && s.meta.trim()) {
         meta = s.meta.trim();
     } else if (Number.isInteger(s.resultCount) && s.resultCount > 0) {
-        meta = `${s.resultCount} ${s.resultCount === 1 ? 'source' : 'sources'}`;
+        meta = tp('tools.progress.sources', s.resultCount, {}, { one: '{count} source', other: '{count} sources' });
     } else if (Number.isFinite(s.sizeBytes) && s.sizeBytes > 0) {
         meta = formatCompactBytes(s.sizeBytes);
     }
@@ -189,22 +190,22 @@ export function summarizeToolRun(steps) {
 
     const chips = [];
     if (counts.search > 0) {
-        chips.push({ category: 'search', label: counts.search === 1 ? '1 search' : `${counts.search} searches` });
+        chips.push({ category: 'search', label: tp('tools.progress.chipSearch', counts.search, {}, { one: '{count} search', other: '{count} searches' }) });
     }
     if (counts.fetch > 0) {
-        chips.push({ category: 'fetch', label: counts.fetch === 1 ? '1 page' : `${counts.fetch} pages` });
+        chips.push({ category: 'fetch', label: tp('tools.progress.chipFetch', counts.fetch, {}, { one: '{count} page', other: '{count} pages' }) });
     }
     if (counts.image > 0) {
-        chips.push({ category: 'image', label: counts.image === 1 ? '1 image' : `${counts.image} images` });
+        chips.push({ category: 'image', label: tp('tools.progress.chipImage', counts.image, {}, { one: '{count} image', other: '{count} images' }) });
     }
     if (counts.files > 0) {
-        chips.push({ category: 'files', label: counts.files === 1 ? '1 file action' : `${counts.files} file actions` });
+        chips.push({ category: 'files', label: tp('tools.progress.chipFiles', counts.files, {}, { one: '{count} file action', other: '{count} file actions' }) });
     }
     if (counts.scratchpad > 0) {
-        chips.push({ category: 'scratchpad', label: counts.scratchpad === 1 ? 'Scratchpad' : `Scratchpad (${counts.scratchpad})` });
+        chips.push({ category: 'scratchpad', label: tp('tools.progress.chipScratchpad', counts.scratchpad, {}, { one: 'Scratchpad', other: 'Scratchpad ({count})' }) });
     }
     if (counts.other > 0) {
-        chips.push({ category: 'other', label: counts.other === 1 ? '1 tool' : `${counts.other} tools` });
+        chips.push({ category: 'other', label: tp('tools.progress.chipOther', counts.other, {}, { one: '{count} tool', other: '{count} tools' }) });
     }
 
     return { mode: 'categories', chips, failedCount };
@@ -216,8 +217,13 @@ function renderSummaryHTML(summary) {
         const countBadge = summary.total > 1
             ? `<span class="tool-run-live-count">${summary.activeIndex + 1}/${summary.total}</span>`
             : '';
+        const label = t(
+            'tools.progress.summaryRunning',
+            { verb: s.activeVerb, target: s.target },
+            `${s.activeVerb} ${s.target}…`
+        );
         return `<span class="tool-run-spinner" aria-hidden="true"></span>`
-            + `<span class="tool-run-live-label">${escapeHtml(s.activeVerb)} ${escapeHtml(s.target)}…</span>`
+            + `<span class="tool-run-live-label">${escapeHtml(label)}</span>`
             + countBadge;
     }
 
@@ -225,9 +231,14 @@ function renderSummaryHTML(summary) {
         const s = summary.step;
         const icon = ICONS[s.category] || ICONS.other;
         const failChip = !s.ok
-            ? `<span class="tool-run-cat-sep" aria-hidden="true">·</span><span class="tool-run-cat-chip is-error">failed</span>`
+            ? `<span class="tool-run-cat-sep" aria-hidden="true">·</span><span class="tool-run-cat-chip is-error">${escapeHtml(t('tools.progress.failed', {}, 'failed'))}</span>`
             : '';
-        return `${ICONS.chevRight}<span class="tool-run-cat-chip">${icon}<span>${escapeHtml(s.doneVerb)} ${escapeHtml(s.target)}</span></span>${failChip}`;
+        const label = t(
+            'tools.progress.summaryDone',
+            { verb: s.doneVerb, target: s.target },
+            `${s.doneVerb} ${s.target}`
+        );
+        return `${ICONS.chevRight}<span class="tool-run-cat-chip">${icon}<span>${escapeHtml(label)}</span></span>${failChip}`;
     }
 
     if (summary.mode === 'categories') {
@@ -236,7 +247,12 @@ function renderSummaryHTML(summary) {
             return `<span class="tool-run-cat-chip">${icon}<span>${escapeHtml(c.label)}</span></span>`;
         });
         if (summary.failedCount > 0) {
-            parts.push(`<span class="tool-run-cat-chip is-error">${summary.failedCount} failed</span>`);
+            const failedLabel = t(
+                'tools.progress.failedCount',
+                { count: summary.failedCount },
+                `${summary.failedCount} failed`
+            );
+            parts.push(`<span class="tool-run-cat-chip is-error">${escapeHtml(failedLabel)}</span>`);
         }
         return ICONS.chevRight + parts.join('<span class="tool-run-cat-sep" aria-hidden="true">·</span>');
     }

@@ -95,7 +95,7 @@ import {
     autoSaveSettings, savePersonas, hydrateApiKeyStatus,
 } from './settings-store.js';
 import { openModelModal, setupModelsEvents } from './views/models.js';
-import { navigate, registerShell, renderRail, renderMainView, renderModelsCatalog, mobileMenuButtonHTML } from './shell.js';
+import { navigate, registerShell, renderShell, renderRail, renderMainView, renderModelsCatalog, mobileMenuButtonHTML } from './shell.js';
 import {
     initI18n, setLocale, getLanguagePref, getLocale,
     populateLanguageSelect, onLocaleChange, t, tp, LOGIN_LANGUAGE_CHOSEN_KEY,
@@ -521,7 +521,11 @@ async function init() {
     } catch (err) {
         console.warn('ImageStore (IndexedDB) unavailable — image attachments disabled this session:', err);
         showToast(
-            'Image attachments are unavailable because this browser is blocking local storage (often a privacy extension or private mode). The rest of the app works normally.',
+            t(
+                'chat.indexedDbBlockedWarning',
+                {},
+                'Image attachments are unavailable because this browser is blocking local storage (often a privacy extension or private mode). The rest of the app works normally.'
+            ),
             { type: 'warning', duration: 9000, key: 'imagestore-unavailable' }
         );
     }
@@ -799,7 +803,11 @@ function syncActiveFileTurnsStepper(raw) {
     const unit = document.getElementById('activeFileTurnsUnit');
     if (dec) dec.disabled = v <= 0;
     if (inc) inc.disabled = v >= 20;
-    if (unit) unit.textContent = v === 0 ? 'Off' : (v === 1 ? '1 turn' : `${v} turns`);
+    if (unit) {
+        unit.textContent = v === 0
+            ? t('common.off', {}, 'Off')
+            : tp('common.turn', v, {}, { one: '{count} turn', other: '{count} turns' });
+    }
     return v;
 }
 
@@ -815,7 +823,11 @@ function syncActiveMediaTurnsStepper(raw) {
     const unit = document.getElementById('activeMediaTurnsUnit');
     if (dec) dec.disabled = v <= 0;
     if (inc) inc.disabled = v >= 10;
-    if (unit) unit.textContent = v === 0 ? 'Off' : (v === 1 ? '1 turn' : `${v} turns`);
+    if (unit) {
+        unit.textContent = v === 0
+            ? t('common.off', {}, 'Off')
+            : tp('common.turn', v, {}, { one: '{count} turn', other: '{count} turns' });
+    }
     return v;
 }
 
@@ -1249,29 +1261,39 @@ function showAvatarMenu(anchorEl) {
     const existing = document.querySelector('.context-menu');
     if (existing) existing.remove();
 
-    const sizes = [['small', 'S'], ['medium', 'M'], ['large', 'L'], ['xlarge', 'XL']];
-    const corners = [['top-left', '↖'], ['top-right', '↗'], ['bottom-left', '↙'], ['bottom-right', '↘']];
+    const sizes = [
+        ['small', t('avatarMenu.sizeSmall', {}, 'S')],
+        ['medium', t('avatarMenu.sizeMedium', {}, 'M')],
+        ['large', t('avatarMenu.sizeLarge', {}, 'L')],
+        ['xlarge', t('avatarMenu.sizeXLarge', {}, 'XL')],
+    ];
+    const corners = [
+        ['top-left', '↖', t('avatarMenu.posTopLeft', {}, 'Position top left')],
+        ['top-right', '↗', t('avatarMenu.posTopRight', {}, 'Position top right')],
+        ['bottom-left', '↙', t('avatarMenu.posBottomLeft', {}, 'Position bottom left')],
+        ['bottom-right', '↘', t('avatarMenu.posBottomRight', {}, 'Position bottom right')],
+    ];
 
     const menu = document.createElement('div');
     menu.className = 'context-menu avatar-menu';
     menu.innerHTML = `
         <button class="context-menu-item avatar-menu-toggle" data-avatar-show type="button">
-            <span>Show floating avatar</span>
+            <span>${escapeHtml(t('avatarMenu.showFloating', {}, 'Show floating avatar'))}</span>
             <span class="avatar-menu-check${state.settings.showAvatar ? '' : ' off'}">✓</span>
         </button>
         <div class="context-menu-separator"></div>
-        <div class="context-menu-label">Size</div>
+        <div class="context-menu-label">${escapeHtml(t('avatarMenu.size', {}, 'Size'))}</div>
         <div class="avatar-menu-row size-preset-buttons">
             ${sizes.map(([s, label]) =>
-                `<button class="size-preset-btn${state.settings.avatarSize === s ? ' active' : ''}" data-size="${s}" type="button">${label}</button>`).join('')}
+                `<button class="size-preset-btn${state.settings.avatarSize === s ? ' active' : ''}" data-size="${s}" type="button">${escapeHtml(label)}</button>`).join('')}
         </div>
-        <div class="context-menu-label">Position</div>
+        <div class="context-menu-label">${escapeHtml(t('avatarMenu.position', {}, 'Position'))}</div>
         <div class="avatar-menu-row position-preset-buttons">
-            ${corners.map(([pos, glyph]) =>
-                `<button class="position-preset-btn${state.settings.avatarPosition === pos ? ' active' : ''}" data-position="${pos}" type="button" aria-label="Position ${pos.replace('-', ' ')}">${glyph}</button>`).join('')}
+            ${corners.map(([pos, glyph, ariaLabel]) =>
+                `<button class="position-preset-btn${state.settings.avatarPosition === pos ? ' active' : ''}" data-position="${pos}" type="button" aria-label="${escapeHtml(ariaLabel).replace(/"/g, '&quot;')}">${glyph}</button>`).join('')}
         </div>
         <div class="context-menu-separator"></div>
-        <button class="context-menu-item" data-avatar-settings type="button">All avatar settings…</button>
+        <button class="context-menu-item" data-avatar-settings type="button">${escapeHtml(t('avatarMenu.allSettings', {}, 'All avatar settings…'))}</button>
     `;
     positionPopover(menu, anchorEl, 'right');
 
@@ -1320,7 +1342,7 @@ function buildPreviewParams() {
  */
 async function previewCurrentRequest() {
     if (!hasActiveModel()) {
-        showToast('Pick a model in Models before previewing a request.', { type: 'warning' });
+        showToast(t('requestPreview.pickModelFirst', {}, 'Pick a model in Models before previewing a request.'), { type: 'warning' });
         return;
     }
     let result;
@@ -1328,14 +1350,22 @@ async function previewCurrentRequest() {
         result = await API.chat.preview(buildPreviewParams());
     } catch (err) {
         console.error('Failed to preview request:', err);
-        displayError(err, { action: 'preview request' });
+        displayError(err, { action: t('errors.actions.previewRequest', {}, 'preview request') });
         return;
     }
 
     if (elements.requestInspectorMeta) {
         const warn = result.contextWarning ? ` · ⚠ ${result.contextWarning}` : '';
-        elements.requestInspectorMeta.textContent =
-            `POST to ${result.provider} · model ${result.model} · key ${result.apiKeyLocation}${warn}`;
+        elements.requestInspectorMeta.textContent = t(
+            'requestPreview.metaSummary',
+            {
+                provider: result.provider,
+                model: result.model,
+                apiKeyLocation: result.apiKeyLocation,
+                warning: warn,
+            },
+            `POST to ${result.provider} · model ${result.model} · key ${result.apiKeyLocation}${warn}`
+        );
     }
     if (elements.requestInspectorJson) {
         elements.requestInspectorJson.textContent = JSON.stringify(result.body, null, 2);
@@ -1361,11 +1391,15 @@ function closeRequestInspectorModal() {
 function handleFileAttachment(files) {
     const maxFiles = CONFIG.attachments.maxAttachments;
     const caps = getActiveModelCapabilities();
-    const modelLabel = getModelDisplayName(getActiveModelConfig().model) || 'the current model';
+    const modelLabel = getModelDisplayName(getActiveModelConfig().model)
+        || t('common.currentModel', {}, 'the current model');
 
     for (let i = 0; i < files.length; i++) {
         if (state.pendingAttachments.length >= maxFiles) {
-            showToast(`You can attach up to ${maxFiles} files per message.`, { type: 'warning' });
+            showToast(
+                t('chat.attachLimitToast', { count: maxFiles }, `You can attach up to ${maxFiles} files per message.`),
+                { type: 'warning' }
+            );
             break;
         }
 
@@ -1376,7 +1410,13 @@ function handleFileAttachment(files) {
         if (caps) {
             const support = checkAttachmentSupport(caps, mediaKind, modelLabel);
             if (!support.supported) {
-                showToast(support.reason || `"${file.name}" isn't supported by ${modelLabel}.`, { type: 'warning' });
+                const reason = support.reasonKey
+                    ? t(support.reasonKey, { model: modelLabel }, support.reason)
+                    : support.reason;
+                showToast(
+                    reason || t('chat.fileUnsupportedByModel', { fileName: file.name, model: modelLabel }, `"${file.name}" isn't supported by ${modelLabel}.`),
+                    { type: 'warning' }
+                );
                 continue;
             }
         }
@@ -1384,7 +1424,11 @@ function handleFileAttachment(files) {
         const maxSize = category === 'image' ? CONFIG.attachments.maxImageSize : CONFIG.attachments.maxFileSize;
 
         if (file.size > maxSize) {
-            showToast(`"${file.name}" exceeds the ${Math.round(maxSize / 1024 / 1024)} MB limit.`, { type: 'warning' });
+            const maxMb = Math.round(maxSize / 1024 / 1024);
+            showToast(
+                t('chat.fileTooLargeMb', { fileName: file.name, maxMb }, `"${file.name}" exceeds the ${maxMb} MB limit.`),
+                { type: 'warning' }
+            );
             continue;
         }
 
@@ -1483,7 +1527,7 @@ function setupEventListeners() {
     if (settingsBody && elements.settingsView) {
         const head = document.createElement('div');
         head.className = 'section-head';
-        head.innerHTML = `<div class="section-head-left">${mobileMenuButtonHTML()}<h1 class="section-title">Settings</h1></div>`;
+        head.innerHTML = `<div class="section-head-left">${mobileMenuButtonHTML()}<h1 class="section-title" data-i18n="nav.settings">${escapeHtml(t('nav.settings', {}, 'Settings'))}</h1></div>`;
         elements.settingsView.appendChild(head);
         elements.settingsView.appendChild(settingsBody);
         if (elements.settingsModal) elements.settingsModal.remove(); // discard the empty modal shell
@@ -1524,9 +1568,9 @@ function setupEventListeners() {
                 <div class="models-head">
                     <div class="section-head-left">
                         ${mobileMenuButtonHTML()}
-                        <h1 class="section-title">Models</h1>
+                        <h1 class="section-title" data-i18n="nav.models">${escapeHtml(t('nav.models', {}, 'Models'))}</h1>
                     </div>
-                    <button class="section-new-btn" id="modelsAddBtn" type="button">+ Add model</button>
+                    <button class="section-new-btn" id="modelsAddBtn" type="button" data-i18n="models.addModelBtn">${escapeHtml(t('models.addModelBtn', {}, '+ Add model'))}</button>
                 </div>
                 <div class="provider-chips" id="providerChips"></div>
                 <div class="model-roles" id="modelRoles"></div>
@@ -1613,7 +1657,7 @@ function setupEventListeners() {
                 state.settings.uiLanguage = prev;
                 await setLocale(prev || 'auto');
                 populateLanguageSelect(elements.uiLanguageSelect, prev || 'auto');
-                displayError(err, { action: 'save language' });
+                displayError(err, { action: t('errors.actions.saveLanguage', {}, 'save language') });
             }
         });
     }
@@ -1625,11 +1669,27 @@ function setupEventListeners() {
         if (elements.loginLanguageSelect) {
             populateLanguageSelect(elements.loginLanguageSelect, getLanguagePref());
         }
+        renderShell();
         updateStatusBar();
-        renderRail();
+        updateAccountInfo();
+        syncAppearanceControls();
+        syncActiveFileTurnsStepper(state.settings.activeFileTurns);
+        syncActiveMediaTurnsStepper(state.settings.activeMediaTurns);
+        syncAutoTitleSource();
+        syncAuxExpressionsSource();
+        syncPersonaModelModeControls();
+        syncPersonaEditTitle();
         const activeView = state.ui.mainView?.type;
         if (activeView && activeView !== 'settings') {
             renderMainView();
+        }
+        if (FilePanel.isOpen) {
+            FilePanel.renderHeader();
+            if (FilePanel.browseMode) {
+                FilePanel.loadBrowser();
+            } else if (FilePanel.historyMode) {
+                FilePanel.renderHistory();
+            }
         }
     });
 
@@ -1750,8 +1810,8 @@ function setupEventListeners() {
         elements.copyRequestBtn.addEventListener('click', () => {
             const text = elements.requestInspectorJson?.textContent || '';
             navigator.clipboard?.writeText(text).then(
-                () => showToast('Request JSON copied', { type: 'success' }),
-                () => showToast('Copy failed', { type: 'error' })
+                () => showToast(t('requestPreview.copiedToast', {}, 'Request JSON copied'), { type: 'success' }),
+                () => showToast(t('chat.copyFailedToast', {}, 'Copy failed'), { type: 'error' })
             );
         });
     }
@@ -1773,7 +1833,7 @@ function setupEventListeners() {
                 btn.classList.remove('copied');
                 btn.innerHTML = ICON_SVG.copy;
             }, 1500);
-        }, () => showToast('Copy failed', { type: 'error' }));
+        }, () => showToast(t('chat.copyFailedToast', {}, 'Copy failed'), { type: 'error' }));
     });
 
     // (The "+ New chat" button lives in the main-area Chats list, wired per
@@ -1854,11 +1914,11 @@ function setupEventListeners() {
             const lbl = btn.querySelector('.ui-btn-label');
             const prevLabel = lbl ? lbl.textContent : '';
             btn.disabled = true;
-            if (lbl) lbl.textContent = 'Locating…';
+            if (lbl) lbl.textContent = t('location.locating', {}, 'Locating…');
             try {
                 const res = await requestDeviceLocation((lat, lon) => API.location.resolve(lat, lon));
                 if (!res.ok) {
-                    setLocationError(res.error || "Couldn't resolve device location.");
+                    setLocationError(res.error || t('location.errors.resolveFailed', {}, "Couldn't resolve device location."));
                 }
             } finally {
                 btn.disabled = false;
@@ -1881,7 +1941,7 @@ function setupEventListeners() {
             const raw = elements.locationManualInput ? elements.locationManualInput.value : '';
             const saved = setManualLocation(raw);
             if (!saved) {
-                setLocationError('Enter a city or neighborhood name first.');
+                setLocationError(t('location.enterCityFirst', {}, 'Enter a city or neighborhood name first.'));
                 return;
             }
             if (elements.locationManualInput) elements.locationManualInput.value = '';
@@ -2245,15 +2305,30 @@ function clearExpressionImage() {
 // Decides whether to show the login screen or the main app on page load.
 // init() (P0-15) loads all data from the server before rendering — see init.
 
-const OAUTH_ERROR_MESSAGES = {
-    oauth_denied: 'Sign-in was canceled. Please try again to continue.',
-    invalid_state: 'Sign-in security check failed. Please try again.',
-    no_code: 'Sign-in did not complete. Please try again.',
-    oauth_failed: 'Sign-in failed. Please try again in a moment.',
-    not_allowed: 'This Google account doesn\'t have access.',
-    session_expired: 'Your session expired. Please sign in again.',
-    init_failed: 'Couldn\'t load Solier. Try refreshing the page, or clear this site\'s data and sign in again.',
-};
+function getOAuthErrorMessage(code) {
+    switch (code) {
+        case 'oauth_denied':
+            return t('login.errors.oauthDenied', {}, 'Sign-in was canceled. Please try again to continue.');
+        case 'invalid_state':
+            return t('login.errors.invalidState', {}, 'Sign-in security check failed. Please try again.');
+        case 'no_code':
+            return t('login.errors.noCode', {}, 'Sign-in did not complete. Please try again.');
+        case 'oauth_failed':
+            return t('login.errors.oauthFailed', {}, 'Sign-in failed. Please try again in a moment.');
+        case 'not_allowed':
+            return t('login.errors.notAllowed', {}, "This Google account doesn't have access.");
+        case 'session_expired':
+            return t('login.errors.sessionExpired', {}, 'Your session expired. Please sign in again.');
+        case 'init_failed':
+            return t(
+                'login.errors.initFailed',
+                { brand: CONFIG.brand },
+                `Couldn't load ${CONFIG.brand}. Try refreshing the page, or clear this site's data and sign in again.`
+            );
+        default:
+            return t('login.errors.fallback', {}, 'Sign-in failed. Please try again.');
+    }
+}
 
 function showLoginScreen(errorMessage) {
     const loginScreen = document.getElementById('loginScreen');
@@ -2290,14 +2365,14 @@ function updateAccountInfo() {
     if (state.user) {
         const rawName = (state.user.displayName || '').trim();
         const email = (state.user.email || '').trim();
-        const displayName = rawName || email || 'Account';
+        const displayName = rawName || email || t('settings.account.defaultName', {}, 'Account');
         if (nameEl) nameEl.textContent = displayName;
         if (rawName && email) {
-            infoEl.textContent = `${email} · Signed in with Google`;
+            infoEl.textContent = t('settings.account.emailWithGoogle', { email }, `${email} · Signed in with Google`);
         } else if (email) {
-            infoEl.textContent = 'Signed in with Google';
+            infoEl.textContent = t('settings.account.signedInWithGoogle', {}, 'Signed in with Google');
         } else {
-            infoEl.textContent = 'Signed in';
+            infoEl.textContent = t('settings.account.signedIn', {}, 'Signed in');
         }
         if (avatarEl) {
             const parts = displayName.split(/\s+/).filter(Boolean);
@@ -2307,8 +2382,8 @@ function updateAccountInfo() {
             avatarEl.textContent = (initials || 'S').toUpperCase();
         }
     } else {
-        if (nameEl) nameEl.textContent = 'Account';
-        infoEl.textContent = 'Signed in';
+        if (nameEl) nameEl.textContent = t('settings.account.defaultName', {}, 'Account');
+        infoEl.textContent = t('settings.account.signedIn', {}, 'Signed in');
         if (avatarEl) avatarEl.textContent = 'S';
     }
 }
@@ -2332,7 +2407,7 @@ async function handleDevLoginClick() {
     } catch (err) {
         console.error('Dev login failed:', err);
         if (btn) btn.disabled = false;
-        showLoginScreen('Dev login failed. Is ALLOW_DEV_LOGIN=true set on the server?');
+        showLoginScreen(t('login.devLoginFailed', {}, 'Dev login failed. Is ALLOW_DEV_LOGIN=true set on the server?'));
         return;
     }
     // Full navigation so bootstrap re-runs against the new session cookie.
@@ -2361,10 +2436,10 @@ async function handleLogoutClick() {
 
 async function handleClearChatsClick() {
     const result = await confirmTypedDialog({
-        title: 'Clear all chats?',
-        body: 'This permanently deletes every chat, usage history tied to those chats, and uploaded chat attachments (including the Chats folder in Google Drive). Your personas, API keys, workspaces, and projects stay intact.',
+        title: t('settings.account.clearChatsModalTitle', {}, 'Clear all chats?'),
+        body: t('settings.account.clearChatsModalBody', {}, 'This permanently deletes every chat, usage history tied to those chats, and uploaded chat attachments (including the Chats folder in Google Drive). Your personas, API keys, workspaces, and projects stay intact.'),
         phrase: 'CLEAR CHATS',
-        confirmLabel: 'Clear all chats',
+        confirmLabel: t('settings.account.clearChatsModalConfirm', {}, 'Clear all chats'),
     });
     if (!result?.confirmed) return;
 
@@ -2376,17 +2451,17 @@ async function handleClearChatsClick() {
         window.location.href = '/';
     } catch (err) {
         if (btn) btn.disabled = false;
-        displayError(err, { action: 'clear chats' });
+        displayError(err, { action: t('errors.actions.clearChats', {}, 'clear chats') });
     }
 }
 
 async function handleFactoryResetClick() {
     const result = await confirmTypedDialog({
-        title: 'Factory reset account?',
-        body: 'This erases all chats, custom personas, workspaces, projects, preferences, and moves your Solier Google Drive folder to trash, then restores a clean Soli starter setup.',
+        title: t('settings.account.factoryResetModalTitle', {}, 'Factory reset account?'),
+        body: t('settings.account.factoryResetModalBody', {}, 'This erases all chats, custom personas, workspaces, projects, preferences, and moves your Solier Google Drive folder to trash, then restores a clean Soli starter setup.'),
         phrase: 'RESET',
-        confirmLabel: 'Factory reset',
-        checkboxLabel: 'Keep saved provider API keys',
+        confirmLabel: t('settings.account.factoryResetBtn', {}, 'Factory reset'),
+        checkboxLabel: t('settings.account.factoryResetKeepKeys', {}, 'Keep saved provider API keys'),
         checkboxChecked: true,
     });
     if (!result?.confirmed) return;
@@ -2403,16 +2478,16 @@ async function handleFactoryResetClick() {
         window.location.href = '/';
     } catch (err) {
         if (btn) btn.disabled = false;
-        displayError(err, { action: 'factory reset account' });
+        displayError(err, { action: t('errors.actions.factoryResetAccount', {}, 'factory reset account') });
     }
 }
 
 async function handleDeleteAccountClick() {
     const result = await confirmTypedDialog({
-        title: 'Delete your account permanently?',
-        body: 'This permanently deletes your Solier account, stored API keys, chats, personas, workspaces, and moves your Solier Google Drive folder to trash, then signs you out.',
+        title: t('settings.account.deleteAccountModalTitle', {}, 'Delete your account permanently?'),
+        body: t('settings.account.deleteAccountModalBody', {}, 'This permanently deletes your Solier account, stored API keys, chats, personas, workspaces, and moves your Solier Google Drive folder to trash, then signs you out.'),
         phrase: 'DELETE',
-        confirmLabel: 'Delete account',
+        confirmLabel: t('settings.account.deleteAccountBtn', {}, 'Delete account'),
     });
     if (!result?.confirmed) return;
 
@@ -2425,7 +2500,7 @@ async function handleDeleteAccountClick() {
         window.location.href = '/';
     } catch (err) {
         if (btn) btn.disabled = false;
-        displayError(err, { action: 'delete account' });
+        displayError(err, { action: t('errors.actions.deleteAccount', {}, 'delete account') });
     }
 }
 
@@ -2450,7 +2525,7 @@ function consumeAuthCallbackParams() {
     window.history.replaceState({}, document.title, cleanUrl);
 
     if (error) {
-        return OAUTH_ERROR_MESSAGES[error] || 'Sign-in failed. Please try again.';
+        return getOAuthErrorMessage(error);
     }
     return null;
 }
@@ -2583,7 +2658,7 @@ async function bootstrap() {
             } catch (logoutErr) {
                 console.warn('Failed to clear session after init failure:', logoutErr);
             }
-            showLoginScreen(OAUTH_ERROR_MESSAGES.init_failed);
+            showLoginScreen(getOAuthErrorMessage('init_failed'));
         }
     } else {
         showLoginScreen(callbackError);

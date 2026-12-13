@@ -33,6 +33,8 @@
  */
 
 import { state } from './state.js';
+import { t } from './i18n.js';
+import { escapeHtml } from './util/format.js';
 import { closeSidebar } from './sidebar.js';
 
 /**
@@ -118,7 +120,8 @@ export function currentSection() {
  * and sub-page back rows (hidden at >= 768px where the desktop rail is visible).
  */
 export function mobileMenuButtonHTML() {
-    return `<button class="menu-button inline-menu-button" type="button" data-open-sidebar aria-label="Open menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg></button>`;
+    const label = escapeHtml(t('nav.openMenu', {}, 'Open menu')).replace(/"/g, '&quot;');
+    return `<button class="menu-button inline-menu-button" type="button" data-open-sidebar aria-label="${label}" data-i18n-aria-label="nav.openMenu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg></button>`;
 }
 
 /** Repaint the navigation shell: rail highlight + contextual top bar + chrome. */

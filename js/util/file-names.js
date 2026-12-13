@@ -7,21 +7,27 @@
  * Dependency-free so it can be unit-tested directly under Node.
  */
 
+import { t } from '../i18n.js';
+
 export const TEXT_FILE_EXTENSION_GROUPS = [
     {
         label: 'Text & notes',
+        labelKey: 'files.extGroupText',
         extensions: ['.txt', '.text', '.md', '.markdown', '.rst', '.log', '.tex'],
     },
     {
         label: 'Data & config',
+        labelKey: 'files.extGroupData',
         extensions: ['.csv', '.tsv', '.json', '.jsonl', '.ndjson', '.yaml', '.yml', '.toml', '.ini', '.cfg', '.conf', '.env', '.xml'],
     },
     {
         label: 'Web',
+        labelKey: 'files.extGroupWeb',
         extensions: ['.html', '.htm', '.css', '.scss', '.sass', '.less'],
     },
     {
         label: 'Code',
+        labelKey: 'files.extGroupCode',
         extensions: [
             '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx',
             '.py', '.rb', '.go', '.rs', '.java', '.kt', '.scala',
@@ -76,7 +82,7 @@ export function resolveNewTextFilename(rawInput, { existingNames = [] } = {}) {
             resolved: trimmed,
             ext: '',
             appendedDefault: false,
-            reason: 'Use a plain filename without folders or path separators.',
+            reason: t('files.validation.noFolders', {}, 'Use a plain filename without folders or path separators.'),
         };
     }
 
@@ -86,7 +92,7 @@ export function resolveNewTextFilename(rawInput, { existingNames = [] } = {}) {
             resolved: trimmed,
             ext: '',
             appendedDefault: false,
-            reason: 'Finish the extension (e.g., .md) or remove the trailing dot.',
+            reason: t('files.validation.trailingDot', {}, 'Finish the extension (e.g., .md) or remove the trailing dot.'),
         };
     }
 
@@ -96,7 +102,7 @@ export function resolveNewTextFilename(rawInput, { existingNames = [] } = {}) {
             resolved: trimmed,
             ext: '',
             appendedDefault: false,
-            reason: 'Start with a filename before the dot (e.g., config.env).',
+            reason: t('files.validation.leadingDot', {}, 'Start with a filename before the dot (e.g., config.env).'),
         };
     }
 
@@ -111,7 +117,7 @@ export function resolveNewTextFilename(rawInput, { existingNames = [] } = {}) {
             resolved,
             ext,
             appendedDefault,
-            reason: 'Filename is too long (max 200 characters).',
+            reason: t('files.validation.tooLong', { max: 200 }, 'Filename is too long (max 200 characters).'),
         };
     }
 
@@ -121,7 +127,7 @@ export function resolveNewTextFilename(rawInput, { existingNames = [] } = {}) {
             resolved,
             ext,
             appendedDefault,
-            reason: `"${ext}" isn't a supported text file type. Check "Supported file types" below.`,
+            reason: t('files.validation.unsupportedExt', { ext }, `"${ext}" isn't a supported text file type. Check "Supported file types" below.`),
         };
     }
 
@@ -135,7 +141,7 @@ export function resolveNewTextFilename(rawInput, { existingNames = [] } = {}) {
             resolved,
             ext,
             appendedDefault,
-            reason: `A file named "${conflict}" already exists in this chat.`,
+            reason: t('files.validation.duplicate', { filename: conflict }, `A file named "${conflict}" already exists in this chat.`),
         };
     }
 

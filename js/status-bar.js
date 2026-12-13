@@ -17,6 +17,7 @@
 import { state } from './state.js';
 import { elements } from './dom.js';
 import { formatNumber } from './model-layer.js';
+import { t, formatLocaleNumber } from './i18n.js';
 
 /**
  * Total tokens actually billed across every recorded call, both directions,
@@ -63,7 +64,7 @@ export function updateStatusBar() {
     if (recorded === null) {
         // No usage loaded (or a chat never sent): the old estimate is all we
         // have. The tilde is doing real work here — it says "approximate".
-        const tip = 'Estimated — no usage recorded for this chat yet. Click for details.';
+        const tip = t('statusBar.usageEmptyTitle', {}, 'Estimated — no usage recorded for this chat yet. Click for details.');
         elements.statusTokens.textContent = `~${formatNumber(unrecordedEstimate())}`;
         elements.statusTokens.title = tip;
         if (elements.statusTokensBtn) elements.statusTokensBtn.title = tip;
@@ -78,13 +79,21 @@ export function updateStatusBar() {
     // used — and rates differ per model and per class, so it cannot be priced
     // as it stands. The breakdown is where a priceable figure lives.
     const models = state.usage.total.byModel.length;
-    const tip = [
-        partial
-            ? 'At least this many tokens (an interrupted turn left a count incomplete)'
-            : 'All tokens billed for this chat: input, output, and cache combined',
-        models > 1 ? `, across ${models} models` : '',
-        '. Click for the per-model breakdown.',
-    ].join('');
+    const tip = models > 1
+        ? t(
+            partial ? 'statusBar.usagePartialMulti' : 'statusBar.usageExactMulti',
+            { count: formatLocaleNumber(models) },
+            partial
+                ? `At least this many tokens (an interrupted turn left a count incomplete), across ${models} models. Click for the per-model breakdown.`
+                : `All tokens billed for this chat: input, output, and cache combined, across ${models} models. Click for the per-model breakdown.`
+        )
+        : t(
+            partial ? 'statusBar.usagePartialSingle' : 'statusBar.usageExactSingle',
+            {},
+            partial
+                ? 'At least this many tokens (an interrupted turn left a count incomplete). Click for the per-model breakdown.'
+                : 'All tokens billed for this chat: input, output, and cache combined. Click for the per-model breakdown.'
+        );
     elements.statusTokens.textContent = `${partial ? '≥' : ''}${formatNumber(recorded)}`;
     elements.statusTokens.title = tip;
     if (elements.statusTokensBtn) elements.statusTokensBtn.title = tip;

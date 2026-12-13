@@ -27,6 +27,7 @@ import { openImageLightbox } from '../components/lightbox.js';
 // column, so it tells the avatar to re-derive its position. The avatar knows
 // nothing about the panel.
 import { repositionFloatingAvatar } from '../avatar.js';
+import { t, formatDateTime, formatLocaleNumber } from '../i18n.js';
 
 // Chat working-file inject modes (CT-04). Order IS the cycle order, and matches
 // the server's INJECT_MODES so a round trip can't disagree with the UI.
@@ -38,11 +39,11 @@ const INJECT_MODE_ICONS = {
     mute: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="5.64" y1="5.64" x2="18.36" y2="18.36"/></svg>',
 };
 
-const INJECT_MODE_TITLES = {
-    auto: 'Auto — kept in context after changes, then read on demand. Click to pin.',
-    pin: 'Pinned — kept in context every turn. Click to mute.',
-    mute: 'Muted — never loaded automatically. Click for auto.',
-};
+function getInjectModeTitle(mode) {
+    if (mode === 'pin') return t('files.injectPinTitle', {}, 'Pinned — kept in context every turn. Click to mute.');
+    if (mode === 'mute') return t('files.injectMuteTitle', {}, 'Muted — never loaded automatically. Click for auto.');
+    return t('files.injectAutoTitle', {}, 'Auto — kept in context after changes, then read on demand. Click to pin.');
+}
 
 // ===== File Panel (edit-in-context slice 1: viewer) =====
 // Shows a model-created file beside the chat instead of only as a download
@@ -295,7 +296,7 @@ export const FilePanel = {
     openScratchpad() {
         if (!state.activeConversationId) return;
         this.open({
-            fileName: 'Scratchpad',
+            fileName: t('files.scratchpad', {}, 'Scratchpad'),
             url: API.conversations.scratchpad.contentUrl(state.activeConversationId),
             mimeType: 'text/markdown',
             scratchpad: true,
@@ -344,10 +345,14 @@ export const FilePanel = {
         btn.classList.toggle('on', on);
         btn.setAttribute('aria-pressed', String(on));
         const label = btn.querySelector('.scratchpad-toggle-label');
-        if (label) label.textContent = on ? 'Active' : 'Off';
+        if (label) {
+            label.textContent = on
+                ? t('common.active', {}, 'Active')
+                : t('common.off', {}, 'Off');
+        }
         btn.title = on
-            ? 'The assistant can see and edit this scratchpad — click to turn off'
-            : "The assistant can't see this scratchpad yet — click to turn on";
+            ? t('files.scratchpadOnTitle', {}, 'The assistant can see and edit this scratchpad — click to turn off')
+            : t('files.scratchpadOffTitle', {}, "The assistant can't see this scratchpad yet — click to turn on");
     },
 
     /** Flip the per-conversation scratchpad override and persist it. */
@@ -404,7 +409,10 @@ export const FilePanel = {
                 this.maybeAutoArmScratchpad(text);
             } catch (err) {
                 console.error('Auto-save scratchpad on send failed:', err);
-                showToast("Couldn't save the scratchpad before sending.", { type: 'warning' });
+                showToast(
+                    t('files.scratchpadSaveBeforeSendError', {}, "Couldn't save the scratchpad before sending."),
+                    { type: 'warning' }
+                );
             }
         }
         if (this.file === file) this.returnToView();
@@ -462,7 +470,7 @@ export const FilePanel = {
         const body = elements.filePanelBody;
         const conversationId = state.activeConversationId;
         if (!body || !conversationId) return;
-        body.innerHTML = '<p class="file-panel-empty">Loading…</p>';
+        body.innerHTML = `<p class="file-panel-empty">${escapeHtml(t('common.loading', {}, 'Loading…'))}</p>`;
         const seq = ++this._fetchSeq;
         let context;
         try {
@@ -470,7 +478,7 @@ export const FilePanel = {
         } catch (err) {
             console.error('Failed to load chat context:', err);
             if (seq === this._fetchSeq && this.browseMode && body) {
-                body.innerHTML = '<p class="file-panel-empty">Couldn\'t load files.</p>';
+                body.innerHTML = `<p class="file-panel-empty">${escapeHtml(t('files.loadError', {}, "Couldn't load files."))}</p>`;
             }
             return;
         }
@@ -513,12 +521,15 @@ export const FilePanel = {
         // assistant can see the pad meant opening the pad.
         const padRow = document.createElement('div');
         padRow.className = 'chat-file-row scratchpad-row';
+        const scratchpadTitle = escapeHtml(t('files.scratchpadTitle', {}, 'The shared scratchpad for this chat')).replace(/"/g, '&quot;');
+        const scratchpadLabel = escapeHtml(t('files.scratchpad', {}, 'Scratchpad'));
+        const offLabel = escapeHtml(t('common.off', {}, 'Off'));
         padRow.innerHTML =
             `<span class="project-file-badge">PAD</span>`
-            + `<button type="button" class="chat-file-name clickable" title="The shared scratchpad for this chat">Scratchpad</button>`
+            + `<button type="button" class="chat-file-name clickable" title="${scratchpadTitle}">${scratchpadLabel}</button>`
             + `<button type="button" class="file-panel-btn scratchpad-toggle" id="fpBrowserScratchpadToggle" aria-pressed="false">`
             + `<span class="scratchpad-toggle-dot" aria-hidden="true"></span>`
-            + `<span class="scratchpad-toggle-label">Off</span>`
+            + `<span class="scratchpad-toggle-label">${offLabel}</span>`
             + `</button>`;
         padRow.querySelector('.chat-file-name').addEventListener('click', () => this.openScratchpad());
         padRow.querySelector('#fpBrowserScratchpadToggle')
@@ -526,8 +537,8 @@ export const FilePanel = {
         list.appendChild(padRow);
 
         const knowledge = [
-            { scope: 'workspace', label: 'Workspace', data: context?.workspace },
-            { scope: 'project', label: 'Project', data: context?.project },
+            { scope: 'workspace', label: t('files.sectionWorkspace', {}, 'Workspace'), data: context?.workspace },
+            { scope: 'project', label: t('files.sectionProject', {}, 'Project'), data: context?.project },
         ].filter(s => s.data && s.data.files.length > 0);
 
         // Tools-off note (CT-06): with file tools off there is no read_file, so an
@@ -538,13 +549,18 @@ export const FilePanel = {
         if (context && context.toolsEnabled === false && hasDisabledKnowledge) {
             const note = document.createElement('p');
             note.className = 'fp-tools-off-note';
-            note.textContent = 'File tools are off, so unchecked files below are fully excluded — '
-                + 'the assistant can\'t open them on request until you turn file tools on.';
+            note.textContent = t(
+                'files.toolsOffNotice',
+                {},
+                "File tools are off, so unchecked files below are fully excluded — the assistant can't open them on request until you turn file tools on."
+            );
             list.appendChild(note);
         }
 
         knowledge.forEach(({ scope, label, data }) => {
-            list.appendChild(this.browserSectionHeader(`${label} · ${data.name}`));
+            list.appendChild(this.browserSectionHeader(
+                t('files.sectionHeaderWithName', { scopeLabel: label, name: data.name }, `${label} · ${data.name}`)
+            ));
             // Knowledge files keep their upload order: in a reference library the
             // useful question is "what is this called", the opposite of a chat's.
             data.files.forEach(f => list.appendChild(
@@ -555,7 +571,9 @@ export const FilePanel = {
         if (chatFiles.length > 0) {
             // Only label the section when there is something above it to
             // distinguish it from.
-            if (knowledge.length > 0) list.appendChild(this.browserSectionHeader('This chat'));
+            if (knowledge.length > 0) {
+                list.appendChild(this.browserSectionHeader(t('files.sectionThisChat', {}, 'This chat')));
+            }
             // Newest first: in a chat the useful question is "what were we just
             // working on", not "what is this called".
             [...chatFiles]
@@ -564,7 +582,7 @@ export const FilePanel = {
         } else if (knowledge.length === 0) {
             const note = document.createElement('p');
             note.className = 'file-panel-empty fp-browser-empty';
-            note.textContent = 'No files in this chat yet.';
+            note.textContent = t('files.emptyList', {}, 'No files in this chat yet.');
             list.appendChild(note);
         }
 
@@ -601,17 +619,25 @@ export const FilePanel = {
         const row = document.createElement('div');
         row.className = `chat-file-row knowledge-row${f.enabled ? '' : ' is-context-off'}${overridden ? ' is-overridden' : ''}`;
         row.title = f.filename || '';
+        const loadAria = escapeHtml(t('files.loadIntoChatAria', { filename: f.filename }, `Load ${f.filename} into this chat`));
+        const loadTitle = escapeHtml(t('files.loadIntoChatTitle', {}, "Load this file into this chat. Other chats aren't affected."));
+        const resetTitle = escapeHtml(scope === 'workspace'
+            ? t('files.resetWorkspaceTitle', {}, 'Reset to the workspace default')
+            : t('files.resetProjectTitle', {}, 'Reset to the project default'));
+        const resetAria = escapeHtml(scope === 'workspace'
+            ? t('files.resetWorkspaceAria', { filename: f.filename }, `Reset ${f.filename} to the workspace default`)
+            : t('files.resetProjectAria', { filename: f.filename }, `Reset ${f.filename} to the project default`));
         row.innerHTML =
             `<input type="checkbox" class="project-file-toggle" ${f.enabled ? 'checked' : ''}
-                    aria-label="Load ${escapeHtml(f.filename)} into this chat"
-                    title="Load this file into this chat. Other chats aren't affected.">`
+                    aria-label="${loadAria}"
+                    title="${loadTitle}">`
             + `<span class="project-file-badge">${escapeHtml(getFileTypeLabel(f.filename, f.mimeType))}</span>`
             + (viewable
                 ? `<button type="button" class="chat-file-name clickable">${escapeHtml(f.filename)}</button>`
                 : `<span class="chat-file-name">${escapeHtml(f.filename)}</span>`)
             + `<span class="project-file-size">${escapeHtml(formatFileSize(f.sizeBytes))}</span>`
-            + `<button type="button" class="fp-reset-btn" title="Reset to the ${scope} default"
-                       aria-label="Reset ${escapeHtml(f.filename)} to the ${scope} default"${overridden ? '' : ' hidden'}>↺</button>`;
+            + `<button type="button" class="fp-reset-btn" title="${resetTitle}"
+                       aria-label="${resetAria}"${overridden ? '' : ' hidden'}>↺</button>`;
 
         if (viewable) {
             row.querySelector('.chat-file-name').addEventListener('click', () => {
@@ -634,16 +660,20 @@ export const FilePanel = {
         const row = document.createElement('div');
         row.className = `chat-file-row${mode === 'mute' ? ' is-context-off' : ''}`;
         row.title = f.filename || '';
+        const modeTitle = getInjectModeTitle(mode);
+        const modeAria = t('files.injectAria', { filename: f.filename, status: modeTitle }, `${f.filename}: ${modeTitle}`);
+        const dlTitle = escapeHtml(t('common.download', {}, 'Download'));
+        const dlAria = escapeHtml(t('files.downloadFilenameAria', { filename: f.filename }, `Download ${f.filename}`));
         row.innerHTML =
             `<button type="button" class="fp-mode-btn mode-${mode}" data-mode="${mode}"
-                     title="${escapeHtml(INJECT_MODE_TITLES[mode])}"
-                     aria-label="${escapeHtml(f.filename)}: ${escapeHtml(INJECT_MODE_TITLES[mode])}">${INJECT_MODE_ICONS[mode]}</button>`
+                     title="${escapeHtml(modeTitle)}"
+                     aria-label="${escapeHtml(modeAria)}">${INJECT_MODE_ICONS[mode]}</button>`
             + `<span class="project-file-badge">${escapeHtml(getFileTypeLabel(f.filename, f.mimeType))}</span>`
             + (viewable
                 ? `<button type="button" class="chat-file-name clickable">${escapeHtml(f.filename)}</button>`
                 : `<span class="chat-file-name">${escapeHtml(f.filename)}</span>`)
             + `<span class="project-file-size">${escapeHtml(formatFileSize(f.sizeBytes))}</span>`
-            + `<a class="project-file-download" href="${href}" download title="Download" aria-label="Download ${escapeHtml(f.filename)}">⤓</a>`;
+            + `<a class="project-file-download" href="${href}" download title="${dlTitle}" aria-label="${dlAria}">⤓</a>`;
 
         if (viewable) {
             row.querySelector('.chat-file-name').addEventListener('click', () => {
@@ -680,7 +710,7 @@ export const FilePanel = {
             console.error('Failed to set per-chat context override:', err);
             checkbox.checked = prev.enabled;
             this.applyKnowledgeRowState(row, f, prev);
-            displayError(err, { action: 'update file' });
+            displayError(err, { action: t('errors.actions.updateFile', {}, 'update file') });
         } finally {
             checkbox.disabled = false;
         }
@@ -701,7 +731,7 @@ export const FilePanel = {
         } catch (err) {
             console.error('Failed to reset per-chat context override:', err);
             this.applyKnowledgeRowState(row, f, prev);
-            displayError(err, { action: 'reset file' });
+            displayError(err, { action: t('errors.actions.resetFile', {}, 'reset file') });
         } finally {
             if (btn) btn.disabled = false;
         }
@@ -733,7 +763,7 @@ export const FilePanel = {
         } catch (err) {
             console.error('Failed to set inject mode:', err);
             this.applyInjectMode(btn, row, f, current);
-            displayError(err, { action: 'update file' });
+            displayError(err, { action: t('errors.actions.updateFile', {}, 'update file') });
         } finally {
             btn.disabled = false;
         }
@@ -745,8 +775,9 @@ export const FilePanel = {
         btn.dataset.mode = mode;
         btn.className = `fp-mode-btn mode-${mode}`;
         btn.innerHTML = INJECT_MODE_ICONS[mode];
-        btn.title = INJECT_MODE_TITLES[mode];
-        btn.setAttribute('aria-label', `${f.filename}: ${INJECT_MODE_TITLES[mode]}`);
+        const modeTitle = getInjectModeTitle(mode);
+        btn.title = modeTitle;
+        btn.setAttribute('aria-label', t('files.injectAria', { filename: f.filename, status: modeTitle }, `${f.filename}: ${modeTitle}`));
         row.classList.toggle('is-context-off', mode === 'mute');
         this.refreshBadgeFromBrowser(); // muting/unmuting changes the count (CT-06)
     },
@@ -768,15 +799,20 @@ export const FilePanel = {
      */
     contextNotLoadedItems(context) {
         const items = [];
-        for (const [scope, label] of [['workspace', 'Workspace'], ['project', 'Project']]) {
+        const scopes = [
+            ['workspace', t('files.sectionWorkspace', {}, 'Workspace')],
+            ['project', t('files.sectionProject', {}, 'Project')],
+        ];
+        for (const [scope, label] of scopes) {
             const sec = context && context[scope];
             if (!sec) continue;
             for (const f of sec.files) {
                 if (!f.enabled) items.push({ name: f.filename, note: label });
             }
         }
+        const mutedNote = t('files.badgeMuted', {}, 'Muted');
         for (const f of (context && context.chatFiles) || []) {
-            if (f.injectMode === 'mute') items.push({ name: f.filename, note: 'Muted' });
+            if (f.injectMode === 'mute') items.push({ name: f.filename, note: mutedNote });
         }
         return items;
     },
@@ -818,8 +854,10 @@ export const FilePanel = {
         }
         const btn = elements.filesExplorerBtn;
         if (btn) {
-            const base = 'Files in this chat';
-            btn.setAttribute('aria-label', n > 0 ? `${base}, ${n} not loaded` : base);
+            const base = t('chat.filesInChat', {}, 'Files in this chat');
+            btn.setAttribute('aria-label', n > 0
+                ? t('files.unreadNotLoaded', { count: formatLocaleNumber(n) }, `${base}, ${n} not loaded`)
+                : base);
             // Drop the native title while the count popover covers the same
             // ground, so the two tooltips don't stack; restore it at zero.
             if (n > 0) btn.removeAttribute('title');
@@ -878,7 +916,7 @@ export const FilePanel = {
         const items = this._notLoaded || [];
         if (items.length === 0) { this.hideContextPopover(); return; }
         pop.innerHTML =
-            `<div class="fp-context-popover-title">Not loaded in this chat</div>`
+            `<div class="fp-context-popover-title">${escapeHtml(t('files.notLoadedTitle', {}, 'Not loaded in this chat'))}</div>`
             + items.map(it =>
                 `<div class="fp-context-popover-row">`
                 + `<span class="fp-cp-name">${escapeHtml(it.name)}</span>`
@@ -944,13 +982,17 @@ export const FilePanel = {
      */
     async confirmDiscardDraft() {
         if (!this.hasUnsavedDraft()) return true;
+        const newFallback = t('files.discardNewFallback', {}, 'this new file');
+        const existingFallback = t('files.discardExistingFallback', {}, 'this file');
         return confirmDialog({
-            title: this.isNewDraft ? 'Discard unsaved file?' : 'Discard unsaved changes?',
+            title: this.isNewDraft
+                ? t('files.discardNewTitle', {}, 'Discard unsaved file?')
+                : t('files.discardChangesTitle', {}, 'Discard unsaved changes?'),
             body: this.isNewDraft
-                ? `You have unsaved text in "${this.file?.fileName || 'this new file'}". Leaving now will discard it.`
-                : `You have unsaved edits in "${this.file?.fileName || 'this file'}". Leaving now will discard them.`,
-            confirmLabel: 'Discard',
-            cancelLabel: 'Keep editing',
+                ? t('files.discardNewBody', { filename: this.file?.fileName || newFallback }, `You have unsaved text in "${this.file?.fileName || newFallback}". Leaving now will discard it.`)
+                : t('files.discardChangesBody', { filename: this.file?.fileName || existingFallback }, `You have unsaved edits in "${this.file?.fileName || existingFallback}". Leaving now will discard them.`),
+            confirmLabel: t('files.discardConfirm', {}, 'Discard'),
+            cancelLabel: t('files.discardCancel', {}, 'Keep editing'),
             danger: true,
         });
     },
@@ -965,7 +1007,7 @@ export const FilePanel = {
         if (!this.editMode) return;
         const dirty = this.hasUnsavedDraft();
         this.exitEditMode();
-        if (dirty) showToast('Your unsaved edit was discarded.', { type: 'warning' });
+        if (dirty) showToast(t('files.discardedToast', {}, 'Your unsaved edit was discarded.'), { type: 'warning' });
     },
 
     /** Fetch or read the current chat's existing filenames for duplicate checks. */
@@ -990,16 +1032,16 @@ export const FilePanel = {
         const conversationId = state.activeConversationId;
         if (!conversationId) return;
         if (state.isLoading) {
-            showToast('Wait for the assistant to finish its turn first.', { type: 'warning' });
+            showToast(t('files.waitAssistantToast', {}, 'Wait for the assistant to finish its turn first.'), { type: 'warning' });
             return;
         }
         if (!(await this.confirmDiscardDraft())) return;
 
         const existingNames = await this._existingChatFileNames(conversationId);
         const filename = await promptNewFileName({
-            title: 'New file',
-            confirmLabel: 'Start writing',
-            actionVerb: 'created',
+            title: t('files.newFile', {}, 'New file'),
+            confirmLabel: t('files.startWriting', {}, 'Start writing'),
+            actionMode: 'create',
             existingNames,
         });
         if (!filename) return;
@@ -1032,8 +1074,8 @@ export const FilePanel = {
             const ta = document.createElement('textarea');
             ta.className = 'file-panel-editor';
             ta.id = 'filePanelEditor';
-            ta.placeholder = 'Start writing…';
-            ta.setAttribute('aria-label', `Edit ${filename}`);
+            ta.placeholder = t('files.startWritingPlaceholder', {}, 'Start writing…');
+            ta.setAttribute('aria-label', t('files.editFileAria', { filename }, `Edit ${filename}`));
             ta.value = '';
             elements.filePanelBody.appendChild(ta);
             ta.focus();
@@ -1052,21 +1094,21 @@ export const FilePanel = {
         const conversationId = state.activeConversationId;
         if (!conversationId || !this.isScratchpad() || this.editMode) return;
         if (state.isLoading) {
-            showToast('Wait for the assistant to finish its turn first.', { type: 'warning' });
+            showToast(t('files.waitAssistantToast', {}, 'Wait for the assistant to finish its turn first.'), { type: 'warning' });
             return;
         }
         const text = (this._cache && this.file && this._cache.url === this.file.url) ? this._cache.text : '';
         if (!text.trim()) {
-            showToast('The scratchpad is empty.', { type: 'warning' });
+            showToast(t('files.scratchpadEmptyToast', {}, 'The scratchpad is empty.'), { type: 'warning' });
             return;
         }
 
         const existingNames = await this._existingChatFileNames(conversationId);
         const filename = await promptNewFileName({
-            title: 'Save scratchpad as file',
-            subtitle: 'Creates a new working file in this chat with a copy of your scratchpad.',
-            confirmLabel: 'Save file',
-            actionVerb: 'saved',
+            title: t('files.saveScratchpadAsFile', {}, 'Save scratchpad as file'),
+            subtitle: t('files.saveScratchpadSubtitle', {}, 'Creates a new working file in this chat with a copy of your scratchpad.'),
+            confirmLabel: t('files.saveFile', {}, 'Save file'),
+            actionMode: 'save',
             existingNames,
         });
         if (!filename) return;
@@ -1081,7 +1123,7 @@ export const FilePanel = {
                     content: text,
                     overwrite: false,
                 }),
-                { savedLabel: `Saved as ${filename}` }
+                { savedLabel: t('files.savedAsToast', { filename }, `Saved as ${filename}`) }
             );
             const url = API.conversations.files.contentUrl(conversationId, created.id);
             this._cache = { url, text };
@@ -1098,7 +1140,7 @@ export const FilePanel = {
             }
         } catch (err) {
             console.error('Failed to save scratchpad as file:', err);
-            displayError(err, { action: 'save scratchpad as file' });
+            displayError(err, { action: t('errors.actions.saveScratchpad', {}, 'save scratchpad as file') });
         } finally {
             if (saveAsBtn) saveAsBtn.disabled = false;
         }
@@ -1189,7 +1231,7 @@ export const FilePanel = {
         if (this.browseMode) {
             if (elements.filePanelBadge) elements.filePanelBadge.hidden = true;
             if (elements.filePanelName) {
-                elements.filePanelName.textContent = 'Files in this chat';
+                elements.filePanelName.textContent = t('chat.filesInChat', {}, 'Files in this chat');
                 elements.filePanelName.title = '';
             }
             if (elements.filePanelNewBtn) {
@@ -1226,8 +1268,11 @@ export const FilePanel = {
             elements.filePanelBadge.textContent = isPad ? 'PAD' : getFileTypeLabel(f.fileName, f.mimeType);
         }
         if (elements.filePanelName) {
-            elements.filePanelName.textContent = f.fileName || 'File';
-            elements.filePanelName.title = f.fileName || 'File';
+            const displayName = isPad
+                ? t('files.scratchpad', {}, 'Scratchpad')
+                : (f.fileName || t('common.fileFallback', {}, 'File'));
+            elements.filePanelName.textContent = displayName;
+            elements.filePanelName.title = displayName;
         }
         if (elements.filePanelDownload) {
             // The scratchpad and unsaved new-file drafts aren't downloadable yet.
@@ -1310,7 +1355,7 @@ export const FilePanel = {
         this.historyMode = true;
         this.renderHeader();
         const body = elements.filePanelBody;
-        if (body) body.innerHTML = '<p class="file-panel-empty">Loading history…</p>';
+        if (body) body.innerHTML = `<p class="file-panel-empty">${escapeHtml(t('files.loadingHistory', {}, 'Loading history…'))}</p>`;
         const seq = ++this._fetchSeq;
         let revs;
         try {
@@ -1318,7 +1363,7 @@ export const FilePanel = {
         } catch (err) {
             console.error('Failed to load file history:', err);
             if (seq === this._fetchSeq && this.historyMode && body) {
-                body.innerHTML = '<p class="file-panel-empty">Couldn\'t load history.</p>';
+                body.innerHTML = `<p class="file-panel-empty">${escapeHtml(t('files.historyLoadError', {}, "Couldn't load history."))}</p>`;
             }
             return;
         }
@@ -1336,13 +1381,18 @@ export const FilePanel = {
         if (!body) return;
         const revs = this.historyRevisions;
         if (!revs.length) {
-            body.innerHTML = '<p class="file-panel-empty">No changes recorded yet.</p>';
+            body.innerHTML = `<p class="file-panel-empty">${escapeHtml(t('files.historyEmpty', {}, 'No changes recorded yet.'))}</p>`;
             return;
         }
 
         const wrap = document.createElement('div');
         wrap.className = 'fp-history';
-        const opLabels = { create: 'Created', edit: 'Edited', restore: 'Restored', move: 'Moved' };
+        const opLabels = {
+            create: t('files.opCreated', {}, 'Created'),
+            edit: t('files.opEdited', {}, 'Edited'),
+            restore: t('files.opRestored', {}, 'Restored'),
+            move: t('files.opMoved', {}, 'Moved'),
+        };
         const formatOp = (op) => opLabels[op] || op;
 
         // Version rail (newest first). Index 0 is the current version.
@@ -1353,18 +1403,18 @@ export const FilePanel = {
             btn.type = 'button';
             btn.className = 'fp-version' + (rev.id === this.selectedRevId ? ' is-selected' : '');
             const { adds, dels } = diffStats(rev.diff);
-            const who = rev.author === 'user' ? 'You' : 'Assistant';
+            const who = rev.author === 'user' ? t('common.you', {}, 'You') : t('common.assistant', {}, 'Assistant');
             btn.innerHTML =
                 `<span class="fp-version-line">`
                 + `<span class="fp-version-who">${escapeHtml(who)}</span>`
                 + `<span class="fp-version-op">${escapeHtml(formatOp(rev.op))}</span>`
-                + (i === 0 ? `<span class="fp-version-current">current</span>` : '')
+                + (i === 0 ? `<span class="fp-version-current">${escapeHtml(t('files.historyCurrentBadge', {}, 'current'))}</span>` : '')
                 + `</span>`
                 + `<span class="fp-version-line fp-version-sub">`
                 + `<span class="fp-version-when">${escapeHtml(formatTimeAgo(rev.createdAt))}</span>`
                 + `<span class="fp-version-stat">`
-                + (adds ? `<span class="fp-add">+${adds}</span>` : '')
-                + (dels ? `<span class="fp-del">−${dels}</span>` : '')
+                + (adds ? `<span class="fp-add">+${escapeHtml(formatLocaleNumber(adds))}</span>` : '')
+                + (dels ? `<span class="fp-del">−${escapeHtml(formatLocaleNumber(dels))}</span>` : '')
                 + `</span></span>`;
             btn.addEventListener('click', () => this.selectVersion(rev.id));
             rail.appendChild(btn);
@@ -1379,13 +1429,20 @@ export const FilePanel = {
 
         const head = document.createElement('div');
         head.className = 'fp-detail-head';
-        const who = rev.author === 'user' ? 'You' : 'Assistant';
-        head.innerHTML = `<span class="fp-detail-title">${escapeHtml(who)} · ${escapeHtml(formatOp(rev.op))} · ${escapeHtml(new Date(rev.createdAt).toLocaleString())}</span>`;
+        const who = rev.author === 'user' ? t('common.you', {}, 'You') : t('common.assistant', {}, 'Assistant');
+        const opText = formatOp(rev.op);
+        const dateTimeText = formatDateTime(rev.createdAt);
+        const metaText = t(
+            'files.historyMeta',
+            { author: who, operation: opText, dateTime: dateTimeText },
+            `${who} · ${opText} · ${dateTimeText}`
+        );
+        head.innerHTML = `<span class="fp-detail-title">${escapeHtml(metaText)}</span>`;
         if (!isCurrent && rev.hasSnapshot) {
             const restore = document.createElement('button');
             restore.type = 'button';
             restore.className = 'fp-restore-btn';
-            restore.textContent = 'Restore this version';
+            restore.textContent = t('files.restoreVersionBtn', {}, 'Restore this version');
             restore.addEventListener('click', () => this.restoreVersion(rev.id));
             head.appendChild(restore);
         }
@@ -1406,24 +1463,24 @@ export const FilePanel = {
     /** Restore the file to a stored version (adds a new version, FC-06b). */
     async restoreVersion(revId) {
         if (!this.file || state.isLoading) {
-            if (state.isLoading) showToast('Wait for the assistant to finish its turn first.', { type: 'warning' });
+            if (state.isLoading) showToast(t('files.waitAssistantToast', {}, 'Wait for the assistant to finish its turn first.'), { type: 'warning' });
             return;
         }
         const ok = await confirmDialog({
-            title: 'Restore this version?',
-            body: "The file's current content is replaced with this version, and the replacement is added as a new entry in the history.",
-            confirmLabel: 'Restore',
+            title: t('files.restoreConfirmTitle', {}, 'Restore this version?'),
+            body: t('files.restoreConfirmBody', {}, "The file's current content is replaced with this version, and the replacement is added as a new entry in the history."),
+            confirmLabel: t('files.restoreConfirmLabel', {}, 'Restore'),
         });
         if (!ok) return;
         try {
             const updated = await API.files.restoreRevision(this.file.url, revId);
             if (updated && typeof updated.sizeBytes === 'number') this.file.sizeBytes = updated.sizeBytes;
             this._cache = null; // content changed server-side
-            showToast('Version restored', { type: 'success' });
+            showToast(t('files.versionRestoredToast', {}, 'Version restored'), { type: 'success' });
             this.showHistory(); // refresh the log (restore appended a version)
         } catch (err) {
             console.error('Failed to restore version:', err);
-            displayError(err, { action: 'restore version' });
+            displayError(err, { action: t('errors.actions.restoreVersion', {}, 'restore version') });
         }
     },
 
@@ -1433,17 +1490,17 @@ export const FilePanel = {
     enterEdit() {
         if (this.editMode || !this.file) return;
         if (state.isLoading) {
-            showToast('Wait for the assistant to finish its turn first.', { type: 'warning' });
+            showToast(t('files.waitAssistantToast', {}, 'Wait for the assistant to finish its turn first.'), { type: 'warning' });
             return;
         }
         // The full text lives in the fetch cache; without it (load still in
         // flight or failed) there is nothing safe to edit yet.
         if (!this._cache || this._cache.url !== this.file.url) {
-            showToast('Still loading the file — try again in a moment.', { type: 'warning' });
+            showToast(t('files.stillLoadingToast', {}, 'Still loading the file — try again in a moment.'), { type: 'warning' });
             return;
         }
         if (this._cache.text.length > this.MAX_RENDER_CHARS) {
-            showToast('This file is too large to edit here. Download it instead.', { type: 'warning' });
+            showToast(t('files.tooLargeToEditToast', {}, 'This file is too large to edit here. Download it instead.'), { type: 'warning' });
             return;
         }
         this.editMode = true;
@@ -1458,7 +1515,14 @@ export const FilePanel = {
             const ta = document.createElement('textarea');
             ta.className = 'file-panel-editor';
             ta.id = 'filePanelEditor';
-            ta.setAttribute('aria-label', `Edit ${this.file.fileName || 'file'}`);
+            ta.setAttribute(
+                'aria-label',
+                t(
+                    'files.editFileAria',
+                    { filename: this.file.fileName || t('common.fileLower', {}, 'file') },
+                    `Edit ${this.file.fileName || 'file'}`
+                )
+            );
             ta.value = this._cache.text;
             elements.filePanelBody.appendChild(ta);
             ta.focus();
@@ -1511,7 +1575,7 @@ export const FilePanel = {
     async saveEdit() {
         if (!this.editMode || !this.file) return;
         if (state.isLoading) {
-            showToast('Wait for the assistant to finish its turn first.', { type: 'warning' });
+            showToast(t('files.waitAssistantToast', {}, 'Wait for the assistant to finish its turn first.'), { type: 'warning' });
             return;
         }
         const ta = document.getElementById('filePanelEditor');
@@ -1521,7 +1585,7 @@ export const FilePanel = {
         // Mirrors the server's PROJECT_FILE_MAX_BYTES default — a friendlier
         // stop than the request bouncing off the body-size limit.
         if (new TextEncoder().encode(text).length > 10 * 1024 * 1024) {
-            showToast('This file is too large to save (10 MB limit). Trim the content, or download and edit it locally.', { type: 'warning' });
+            showToast(t('files.tooLargeToSaveToast', {}, 'This file is too large to save (10 MB limit). Trim the content, or download and edit it locally.'), { type: 'warning' });
             return;
         }
 
@@ -1529,9 +1593,9 @@ export const FilePanel = {
         // choice to overwrite its version, so ask.
         if (!this.isNewDraft && this.conflict) {
             const ok = await confirmDialog({
-                title: "Overwrite the assistant's version?",
-                body: 'The assistant updated this file while you were editing. Saving replaces its version with yours.',
-                confirmLabel: 'Save anyway',
+                title: t('files.overwriteConflictTitle', {}, "Overwrite the assistant's version?"),
+                body: t('files.overwriteConflictBody', {}, 'The assistant updated this file while you were editing. Saving replaces its version with yours.'),
+                confirmLabel: t('files.overwriteConfirm', {}, 'Save anyway'),
                 danger: true,
             });
             if (!ok) return;
@@ -1544,7 +1608,7 @@ export const FilePanel = {
         const creatingNew = this.isNewDraft;
         const saveBtn = elements.filePanelSaveBtn;
         const cancelBtn = elements.filePanelCancelBtn;
-        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = t('common.saving', {}, 'Saving…'); }
         if (cancelBtn) cancelBtn.disabled = true;
         try {
             if (creatingNew) {
@@ -1554,7 +1618,7 @@ export const FilePanel = {
                         content: text,
                         overwrite: false,
                     }),
-                    { savedLabel: 'File created' }
+                    { savedLabel: t('files.fileCreatedToast', {}, 'File created') }
                 );
                 const url = API.conversations.files.contentUrl(convoId, created.id);
                 this._cache = { url, text };
@@ -1572,7 +1636,10 @@ export const FilePanel = {
                     this.syncContextBadge();
                 }
             } else {
-                const updated = await trackSave(API.files.saveText(file.url, text), { savedLabel: 'File saved' });
+                const updated = await trackSave(
+                    API.files.saveText(file.url, text),
+                    { savedLabel: t('files.fileSavedToast', {}, 'File saved') }
+                );
                 if (updated && typeof updated.sizeBytes === 'number') file.sizeBytes = updated.sizeBytes;
                 // The saved text is now the freshest content for this url — cache
                 // it under the PINNED url (url-keyed, so this can never mislabel
@@ -1588,9 +1655,13 @@ export const FilePanel = {
             }
         } catch (err) {
             console.error('Failed to save file:', err);
-            displayError(err, { action: creatingNew ? 'create file' : 'save file' });
+            displayError(err, {
+                action: creatingNew
+                    ? t('errors.actions.createFile', {}, 'create file')
+                    : t('errors.actions.saveFile', {}, 'save file'),
+            });
         } finally {
-            if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save'; }
+            if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = t('common.save', {}, 'Save'); }
             if (cancelBtn) cancelBtn.disabled = false;
         }
     },
@@ -1616,13 +1687,13 @@ export const FilePanel = {
             const frame = document.createElement('iframe');
             frame.className = 'file-panel-pdf-frame';
             frame.src = inlineUrl;
-            frame.title = this.file.fileName || 'PDF preview';
+            frame.title = this.file.fileName || t('files.pdfPreviewTitle', {}, 'PDF preview');
             wrap.appendChild(frame);
             const fallback = document.createElement('div');
             fallback.className = 'file-panel-pdf-bar';
-            fallback.innerHTML = `<a href="${escapeHtml(inlineUrl)}" target="_blank" rel="noopener">Open in new tab</a>`
+            fallback.innerHTML = `<a href="${escapeHtml(inlineUrl)}" target="_blank" rel="noopener">${escapeHtml(t('files.openInNewTab', {}, 'Open in new tab'))}</a>`
                 + `<span>·</span>`
-                + `<a href="${escapeHtml(this.file.url)}" download="${escapeHtml(this.file.fileName || 'document.pdf')}">Download PDF</a>`;
+                + `<a href="${escapeHtml(this.file.url)}" download="${escapeHtml(this.file.fileName || 'document.pdf')}">${escapeHtml(t('files.downloadPdf', {}, 'Download PDF'))}</a>`;
             wrap.appendChild(fallback);
             elements.filePanelBody.appendChild(wrap);
             return;
@@ -1634,7 +1705,7 @@ export const FilePanel = {
             const img = document.createElement('img');
             img.className = 'file-panel-image';
             img.src = inlineUrl;
-            img.alt = this.file.fileName || 'Image preview';
+            img.alt = this.file.fileName || t('files.imagePreviewAlt', {}, 'Image preview');
             img.addEventListener('click', () => openImageLightbox(inlineUrl, {
                 alt: img.alt,
                 filename: this.file.fileName,
@@ -1675,13 +1746,13 @@ export const FilePanel = {
         if (this._cache && this._cache.url === this.file.url) {
             text = this._cache.text;
         } else {
-            elements.filePanelBody.innerHTML = '<div class="file-panel-loading">Loading…</div>';
+            elements.filePanelBody.innerHTML = `<div class="file-panel-loading">${escapeHtml(t('common.loading', {}, 'Loading…'))}</div>`;
             try {
                 text = await API.files.fetchText(this.file.url);
             } catch (err) {
                 if (seq !== this._fetchSeq) return;
                 elements.filePanelBody.innerHTML =
-                    '<div class="file-panel-error">Couldn\'t load this file. It may have been deleted — try downloading it, or ask the assistant to recreate it.</div>';
+                    `<div class="file-panel-error">${escapeHtml(t('files.fileLoadError', {}, "Couldn't load this file. It may have been deleted — try downloading it, or ask the assistant to recreate it."))}</div>`;
                 return;
             }
             if (seq !== this._fetchSeq || this.editMode) return;
@@ -1691,7 +1762,7 @@ export const FilePanel = {
         // Empty scratchpad: a hint instead of a blank pane (SP-03a).
         if (this.isScratchpad() && text.trim() === '') {
             elements.filePanelBody.innerHTML =
-                '<div class="file-panel-empty scratchpad-empty">The scratchpad is empty. Use the edit button to start jotting ideas — the assistant can see and edit it too.</div>';
+                `<div class="file-panel-empty scratchpad-empty">${escapeHtml(t('files.scratchpadEmpty', {}, 'The scratchpad is empty. Use the edit button to start jotting ideas — the assistant can see and edit it too.'))}</div>`;
             this.syncScratchpadToggle();
             if (elements.filePanelSaveAsFileBtn) elements.filePanelSaveAsFileBtn.hidden = true;
             return;
@@ -1746,7 +1817,7 @@ export const FilePanel = {
         if (truncated) {
             const note = document.createElement('div');
             note.className = 'file-panel-error';
-            note.textContent = 'This file is large — showing the beginning only. Download it to view the full content.';
+            note.textContent = t('files.largeFileNotice', {}, 'This file is large — showing the beginning only. Download it to view the full content.');
             body.appendChild(note);
         }
     },

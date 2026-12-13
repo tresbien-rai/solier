@@ -11,6 +11,8 @@
  *     requiring no GPS permission.
  */
 
+import { t } from './i18n.js';
+
 export const LOCATION_STORAGE_KEY = 'solier:sessionLocation';
 export const DEVICE_LOCATION_TTL_MS = 20 * 60 * 1000; // 20 minutes
 export const MAX_MANUAL_LOCATION_CHARS = 120;
@@ -101,11 +103,11 @@ export function pauseLocation({ storage } = {}) {
 
 /** Map browser GeolocationPositionError codes into plain, helpful messages. */
 export function describeGeolocationError(err) {
-    if (!err) return "Couldn't read device location.";
-    if (err.code === 1) return 'Location permission was denied. You can still enter a city manually below.';
-    if (err.code === 2) return 'Device location is currently unavailable. Try again or enter a city manually.';
-    if (err.code === 3) return 'Location request timed out. Try again or enter a city manually.';
-    return err.message || "Couldn't resolve device location.";
+    if (!err) return t('location.errors.readFailed', {}, "Couldn't read device location.");
+    if (err.code === 1) return t('location.errors.permissionDenied', {}, 'Location permission was denied. You can still enter a city manually below.');
+    if (err.code === 2) return t('location.errors.unavailable', {}, 'Device location is currently unavailable. Try again or enter a city manually.');
+    if (err.code === 3) return t('location.errors.timedOut', {}, 'Location request timed out. Try again or enter a city manually.');
+    return err.message || t('location.errors.resolveFailed', {}, "Couldn't resolve device location.");
 }
 
 /**
@@ -122,7 +124,7 @@ export async function requestDeviceLocation(resolveFn, { geolocation, nowMs = Da
         : (typeof navigator !== 'undefined' ? navigator.geolocation : null);
 
     if (!geo || typeof geo.getCurrentPosition !== 'function') {
-        return { ok: false, error: "Device location isn't available in this browser. Enter a city manually below." };
+        return { ok: false, error: t('location.errors.browserUnsupported', {}, "Device location isn't available in this browser. Enter a city manually below.") };
     }
 
     let coords;
@@ -140,13 +142,13 @@ export async function requestDeviceLocation(resolveFn, { geolocation, nowMs = Da
     }
 
     if (!coords || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) {
-        return { ok: false, error: "Couldn't read your device location. Try again or enter a city manually." };
+        return { ok: false, error: t('location.errors.accuracyFailed', {}, "Couldn't read your device location. Try again or enter a city manually.") };
     }
 
     try {
         const res = await resolveFn(coords.latitude, coords.longitude);
         if (!res || !res.resolved || !res.location || !res.location.label) {
-            return { ok: false, error: "Couldn't match a nearby city. Enter your location manually below." };
+            return { ok: false, error: t('location.errors.noNearbyCity', {}, "Couldn't match a nearby city. Enter your location manually below.") };
         }
         const next = {
             mode: 'device',
@@ -157,7 +159,7 @@ export async function requestDeviceLocation(resolveFn, { geolocation, nowMs = Da
         writeStorage(next, storage);
         return { ok: true, state: next };
     } catch (err) {
-        return { ok: false, error: err?.message || "Couldn't resolve device location." };
+        return { ok: false, error: err?.message || t('location.errors.resolveFailed', {}, "Couldn't resolve device location.") };
     }
 }
 

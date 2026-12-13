@@ -34,6 +34,7 @@ import { FilePanel } from '../file-panel/index.js';
 import { stripExpressionTag, stripPrefillText, splitLeadingExpressionTag } from './expressions.js';
 import { buildToolRunDisclosure } from './tool-progress.js';
 import { buildSourcesDisclosure } from './sources.js';
+import { t, renderInlineTemplate } from '../i18n.js';
 
 /**
  * Generate a title from the first user message
@@ -96,8 +97,8 @@ export function createModelTagButton(modelId) {
     tag.className = 'message-model-tag';
     tag.dataset.action = 'info';
     tag.textContent = label;
-    tag.title = `${modelId} — click for details`;
-    tag.setAttribute('aria-label', `Model ${label}. Click for message details`);
+    tag.title = t('chat.modelTagTitle', { modelId }, `${modelId} — click for details`);
+    tag.setAttribute('aria-label', t('chat.modelTagAria', { model: label }, `Model ${label}. Click for message details`));
     tag.setAttribute('aria-expanded', 'false');
     return tag;
 }
@@ -266,20 +267,44 @@ export function renderChatThread() {
         const hasApiKey = hasModel && !!state.apiKeyStatus[modelConfig.provider]?.hasKey;
         const hasAnyKey = Object.values(state.apiKeyStatus || {}).some(s => s && s.hasKey);
         const ready = hasModel && hasApiKey;
-        const setupPrompt = !hasModel
-            ? (hasAnyKey
-                ? 'Pick a model in <strong>Models</strong> to start.'
-                : 'Add an API key and pick a model in <strong>Models</strong> to start.')
-            : 'Add an API key in <strong>Models</strong> to start.';
-        elements.messagesContainer.innerHTML = `
-            <div class="welcome-message">
-                <h1>${ready ? escapeHtml(assistantName) : `Welcome to ${escapeHtml(CONFIG.brand)}`}</h1>
-                <p>${ready ? `Start a conversation with ${escapeHtml(assistantName)}.` : setupPrompt}</p>
-                ${ready ? '' : '<button type="button" class="btn btn-primary btn-pill welcome-models-btn" id="welcomeModelsBtn">Go to Models</button>'}
-            </div>
-        `;
-        const modelsBtn = elements.messagesContainer.querySelector('#welcomeModelsBtn');
-        if (modelsBtn) modelsBtn.addEventListener('click', () => navigate({ type: 'models' }));
+
+        const welcomeDiv = document.createElement('div');
+        welcomeDiv.className = 'welcome-message';
+
+        const h1 = document.createElement('h1');
+        h1.textContent = ready
+            ? assistantName
+            : t('chat.welcomeHeading', { brand: CONFIG.brand }, `Welcome to ${CONFIG.brand}`);
+
+        const p = document.createElement('p');
+        if (ready) {
+            p.textContent = t('chat.welcomeSubtitle', { name: assistantName }, `Start a conversation with ${assistantName}.`);
+        } else {
+            const setupKey = !hasModel
+                ? (hasAnyKey ? 'chat.welcomeSetupModels' : 'chat.welcomeSetupBoth')
+                : 'chat.welcomeSetupApiKey';
+            const setupFallback = !hasModel
+                ? (hasAnyKey
+                    ? 'Pick a model in {models} to start.'
+                    : 'Add an API key and pick a model in {models} to start.')
+                : 'Add an API key in {models} to start.';
+            const strongModels = document.createElement('strong');
+            strongModels.textContent = t('nav.models', {}, 'Models');
+            renderInlineTemplate(p, t(setupKey, {}, setupFallback), { models: () => strongModels });
+        }
+        welcomeDiv.append(h1, p);
+
+        if (!ready) {
+            const modelsBtn = document.createElement('button');
+            modelsBtn.type = 'button';
+            modelsBtn.className = 'btn btn-primary btn-pill welcome-models-btn';
+            modelsBtn.id = 'welcomeModelsBtn';
+            modelsBtn.textContent = t('chat.welcomeCta', {}, 'Go to Models');
+            modelsBtn.addEventListener('click', () => navigate({ type: 'models' }));
+            welcomeDiv.appendChild(modelsBtn);
+        }
+
+        elements.messagesContainer.replaceChildren(welcomeDiv);
         return;
     }
 
@@ -406,7 +431,7 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
     labelDiv.className = 'message-label';
     if (role === 'user') {
         const who = document.createElement('span');
-        who.textContent = 'You';
+        who.textContent = t('common.you', {}, 'You');
         labelDiv.appendChild(who);
     } else if (role === 'assistant') {
         const persona = getActivePersona();
@@ -444,7 +469,9 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
     if (role === 'user' || role === 'assistant') {
         const actionsDiv = document.createElement('div');
         actionsDiv.className = 'message-actions';
-        const rerunTitle = role === 'user' ? 'Resend' : 'Regenerate';
+        const rerunTitle = role === 'user'
+            ? t('chat.resend', {}, 'Resend')
+            : t('chat.regenerate', {}, 'Regenerate');
         actionsDiv.innerHTML = messageActionsHTML(rerunTitle, { showInfo: role === 'assistant' });
         messageDiv.appendChild(actionsDiv);
     }
@@ -646,8 +673,9 @@ export function appendFileCardParts(el, fileName, mimeType) {
 
     const nameDiv = document.createElement('div');
     nameDiv.className = 'att-name';
-    nameDiv.textContent = fileName || 'File';
-    nameDiv.title = fileName || 'File';
+    const fallbackName = t('common.fileFallback', {}, 'File');
+    nameDiv.textContent = fileName || fallbackName;
+    nameDiv.title = fileName || fallbackName;
     el.appendChild(nameDiv);
 }
 
@@ -661,10 +689,11 @@ export function buildCreatedFileCard(att) {
     const el = document.createElement('div');
     el.className = 'message-attachment message-attachment--file tool-file-card';
 
+    const fileFallbackLower = t('common.fileLower', {}, 'file');
     const view = document.createElement('button');
     view.type = 'button';
     view.className = 'tool-file-view';
-    view.title = `View ${att.fileName || 'file'}`;
+    view.title = t('chat.viewFileTitle', { fileName: att.fileName || fileFallbackLower }, `View ${att.fileName || fileFallbackLower}`);
     appendFileCardParts(view, att.fileName, att.mimeType);
     view.addEventListener('click', () => FilePanel.open(att));
     el.appendChild(view);
@@ -673,7 +702,7 @@ export function buildCreatedFileCard(att) {
     dl.className = 'tool-file-dl';
     dl.href = att.url;
     dl.setAttribute('download', att.fileName || 'file');
-    dl.title = `Download ${att.fileName || 'file'}`;
+    dl.title = t('chat.downloadFileTitle', { fileName: att.fileName || fileFallbackLower }, `Download ${att.fileName || fileFallbackLower}`);
     dl.innerHTML = '&#8681;'; // down arrow
     el.appendChild(dl);
 
@@ -684,31 +713,58 @@ export function buildCreatedFileCard(att) {
 export function buildToolChip(att) {
     const chip = document.createElement('span');
     chip.className = 'tool-chip' + (att.ok === false ? ' is-error' : '');
-    const name = att.filename ? `<code>${escapeHtml(att.filename)}</code>` : '';
-    let label;
+    const makeCode = (text) => {
+        const c = document.createElement('code');
+        c.textContent = text;
+        return c;
+    };
+    const fileFallback = t('tools.fileFallback', {}, 'a file');
+    const targetBuilder = att.filename ? () => makeCode(att.filename) : fileFallback;
+
     if (att.ok === false) {
-        label = `${escapeHtml(att.tool || 'tool')} failed${name ? ' — ' + name : ''}`;
+        const toolName = att.tool || t('tools.genericTool', {}, 'tool');
+        if (att.filename) {
+            renderInlineTemplate(
+                chip,
+                t('tools.chipFailedWithTarget', {}, '{tool} failed — {target}'),
+                { tool: toolName, target: () => makeCode(att.filename) }
+            );
+        } else {
+            chip.textContent = t('tools.chipFailed', { tool: toolName }, `${toolName} failed`);
+        }
     } else if (att.tool === 'read_file') {
-        label = `Read ${name || 'a file'}`;
+        renderInlineTemplate(chip, t('tools.chipRead', {}, 'Read {target}'), { target: targetBuilder });
     } else if (att.tool === 'list_files') {
-        label = 'Listed files';
+        chip.textContent = t('tools.chipListed', {}, 'Listed files');
     } else if (att.tool === 'create_file') {
-        label = `Created ${name || 'a file'}`;
+        renderInlineTemplate(chip, t('tools.chipCreated', {}, 'Created {target}'), { target: targetBuilder });
     } else if (att.tool === 'edit_file') {
-        label = `Edited ${name || 'a file'}`;
+        renderInlineTemplate(chip, t('tools.chipEdited', {}, 'Edited {target}'), { target: targetBuilder });
     } else if (att.tool === 'move_file') {
-        label = `Moved ${name || 'a file'}${att.destination ? ' to ' + escapeHtml(att.destination) : ''}`;
+        if (att.destination) {
+            renderInlineTemplate(
+                chip,
+                t('tools.chipMovedTo', {}, 'Moved {target} to {destination}'),
+                { target: targetBuilder, destination: att.destination }
+            );
+        } else {
+            renderInlineTemplate(chip, t('tools.chipMoved', {}, 'Moved {target}'), { target: targetBuilder });
+        }
     } else if (att.tool === 'write_scratchpad') {
-        label = 'Updated scratchpad';
+        chip.textContent = t('tools.chipUpdatedScratchpad', {}, 'Updated scratchpad');
     } else if (att.tool === 'edit_scratchpad') {
-        label = 'Edited scratchpad';
+        chip.textContent = t('tools.chipEditedScratchpad', {}, 'Edited scratchpad');
     } else {
-        label = escapeHtml(att.tool || 'Tool used');
+        chip.textContent = att.tool || t('tools.chipUsed', {}, 'Tool used');
     }
     const chipIcon = att.ok === false
         ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
         : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
-    chip.innerHTML = `<span class="tool-chip-icon" aria-hidden="true">${chipIcon}</span> ${label}`;
+    const iconSpan = document.createElement('span');
+    iconSpan.className = 'tool-chip-icon';
+    iconSpan.setAttribute('aria-hidden', 'true');
+    iconSpan.innerHTML = chipIcon;
+    chip.prepend(iconSpan, ' ');
     return chip;
 }
 
@@ -765,12 +821,13 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
             link.target = '_blank';
             link.rel = 'noopener noreferrer';
             const thumb = att.thumbnailUrl || (att.videoId ? `https://i.ytimg.com/vi/${encodeURIComponent(att.videoId)}/hqdefault.jpg` : '');
+            const ytLabel = t('chat.youtubeVideo', {}, 'YouTube video');
             link.innerHTML = `
                 <div class="youtube-card-thumb">
-                    ${thumb ? `<img src="${escapeHtml(thumb)}" alt="YouTube video" loading="lazy">` : ''}
+                    ${thumb ? `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(ytLabel).replace(/"/g, '&quot;')}" loading="lazy">` : ''}
                     <span class="yt-play-badge" aria-hidden="true">▶</span>
                 </div>
-                <div class="att-name" title="${escapeHtml(att.url)}">${escapeHtml(att.fileName || 'YouTube video')}</div>
+                <div class="att-name" title="${escapeHtml(att.url)}">${escapeHtml(att.fileName || ytLabel)}</div>
             `;
             attEl.appendChild(link);
         } else if (isWebLink) {
@@ -792,7 +849,7 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
             if (att.type === 'generated') {
                 // Badge label comes from data-badge so i18n can translate it cleanly.
                 attEl.classList.add('generated-image');
-                attEl.dataset.badge = 'AI generated';
+                attEl.dataset.badge = t('chat.aiGenerated', {}, 'AI generated');
             } else {
                 const badge = document.createElement('span');
                 badge.className = 'att-badge';
@@ -804,7 +861,9 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
             imgWrapper.className = 'attachment-image-wrapper';
 
             const img = document.createElement('img');
-            img.alt = att.fileName || (att.type === 'generated' ? 'Generated image' : 'Attached image');
+            img.alt = att.fileName || (att.type === 'generated'
+                ? t('chat.generatedImage.one', {}, 'Generated image')
+                : t('chat.attachedImageAlt', {}, 'Attached image'));
             img.loading = 'lazy';
             img.classList.add('is-clickable');
             if (inlineUrl) {
@@ -830,7 +889,7 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
                 downloadBtn.type = 'button';
                 downloadBtn.className = 'download-btn';
                 downloadBtn.innerHTML = '&#8681;'; // Down arrow
-                downloadBtn.title = 'Download image';
+                downloadBtn.title = t('chat.downloadImageTitle', {}, 'Download image');
                 downloadBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
                     downloadGeneratedImage(att);
@@ -885,9 +944,11 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
                     || (att.mimeType || '').toLowerCase() === 'application/pdf'
                     || /\.pdf$/i.test(att.fileName || '');
                 attEl.classList.add('is-clickable');
+                const pdfFallback = t('common.pdfLower', {}, 'PDF');
+                const fileFallbackLower = t('common.fileLower', {}, 'file');
                 attEl.title = isPdfAtt
-                    ? `Preview ${att.fileName || 'PDF'}`
-                    : `Download ${att.fileName || 'file'}`;
+                    ? t('chat.previewPdfTitle', { fileName: att.fileName || pdfFallback }, `Preview ${att.fileName || pdfFallback}`)
+                    : t('chat.downloadFileTitle', { fileName: att.fileName || fileFallbackLower }, `Download ${att.fileName || fileFallbackLower}`);
                 attEl.addEventListener('click', () => {
                     if (isPdfAtt) {
                         FilePanel.open({
