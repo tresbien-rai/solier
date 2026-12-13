@@ -336,6 +336,7 @@ CREATE TABLE IF NOT EXISTS settings (
     auto_title      INTEGER DEFAULT 1,   -- name a new chat from its first exchange (AX-02, migration 013)
     aux_expressions INTEGER DEFAULT 0,   -- pick avatar expressions via aux model instead of main-model tags (migration 017)
     image_model     TEXT DEFAULT NULL,   -- JSON {provider, model}: dedicated Image model for generate_image (MM-05, migration 023)
+    ui_language     TEXT DEFAULT NULL,   -- UI display language BCP-47 tag (I18N-02, migration 028); NULL = auto-detect
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
 );

@@ -69,6 +69,10 @@
                 <span aria-hidden="true">·</span>
                 <a href="/terms">Terms of Service</a>
             </nav>
+            <div class="login-language">
+                <label class="login-language-label" for="loginLanguageSelect" data-i18n="login.languageLabel">Language</label>
+                <select id="loginLanguageSelect" name="loginLanguage" class="login-language-select"></select>
+            </div>
         </div>
     </div>
 
@@ -192,6 +196,26 @@
                                     <button type="button" data-font-scope="all"><span class="ui-btn-label">Whole app</span></button>
                                     <button type="button" data-font-scope="chat"><span class="ui-btn-label">Chat &amp; prose</span></button>
                                 </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Language (account-synced, I18N-02) -->
+                <div class="settings-section setting-group" data-settings-tab="appearance">
+                    <div class="setting-group-head">
+                        <h3 data-i18n="settings.language.heading">Language</h3>
+                        <span class="scope-pill" data-i18n="settings.language.scopeSynced">Synced</span>
+                    </div>
+
+                    <div class="setting-card">
+                        <div class="setting-row">
+                            <div class="setting-copy">
+                                <label class="setting-label" for="uiLanguageSelect" data-i18n="settings.language.label">Interface language</label>
+                                <span class="setting-desc" id="uiLanguageDesc" data-i18n="settings.language.desc">Choose the display language for menus, labels, and tooltips. AI replies follow whatever language you write in.</span>
+                            </div>
+                            <div class="setting-control">
+                                <select id="uiLanguageSelect" class="setting-select" aria-describedby="uiLanguageDesc"></select>
                             </div>
                         </div>
                     </div>

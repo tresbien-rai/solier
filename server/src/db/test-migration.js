@@ -204,6 +204,9 @@ try {
   const messageColsAfter = db.prepare('PRAGMA table_info(messages)').all().map(c => c.name);
   check('027_message_meta applied', applied.includes('027_message_meta'));
   check('messages.meta column added', messageColsAfter.includes('meta'));
+  const settingsColsAfter = db.prepare('PRAGMA table_info(settings)').all().map(c => c.name);
+  check('028_ui_language applied', applied.includes('028_ui_language'));
+  check('settings.ui_language column added', settingsColsAfter.includes('ui_language'));
   check('an existing persona keeps its prompt and sections', legacyRow.system_prompt === 'You are helpful.' && legacyRow.sections === '{}');
   check('existing chats default to NULL (inherit)',
     db.prepare('SELECT tools_enabled FROM conversations WHERE id = ?').get(cP1).tools_enabled === null);

@@ -144,7 +144,7 @@ app.use(express.static(staticPath));
 
 // Serve index.html for any non-API routes (SPA fallback)
 app.get('*', (req, res, next) => {
-  if (req.path.startsWith('/api/')) {
+  if (req.path.startsWith('/api/') || req.path.startsWith('/locales/')) {
     return next();
   }
   res.sendFile(path.join(staticPath, 'index.html'));

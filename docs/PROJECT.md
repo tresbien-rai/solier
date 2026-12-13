@@ -128,6 +128,7 @@ How we work (branches, verification, merging, wrap-up) lives in
 > 2026-12-11: built **`CF-03`** (user-created text files in chat & Save scratchpad as file): `+ New file` button in the Files panel browser header, themed filename modal with right-edge `.txt` default badge + live preview/validation + collapsible supported-types list, draft-first editing (uploads to Drive only on Save with `overwrite: false` duplicate guard), unsaved-draft navigation/close warnings, and a non-destructive `Save scratchpad as file` header button; pinned Workspace/Project text-file creation in §8.
 > 2026-12-11 (evening): designed **Multilingual UI (i18n) & Pre-i18n Copy Audit** (`docs/design/I18N_DESIGN.md`, `I18N-01`…`I18N-05`): view-by-view English label/tooltip/copy audit first (`I18N-01`), then zero-build `js/i18n.js` + synced/cached locale preference (`migration 028`) + `Intl` formatting + CJK typography (`I18N-02`), English string extraction (`I18N-03`), Wave 1 `ko`/`ja` (`I18N-04`), and Wave 2 7 additional LTR locales (`zh-Hans`, `zh-Hant`, `es`, `fr`, `de`, `pt-BR`, `it` in `I18N-05`); RTL deferred.
 > 2026-12-13: shipped **`I18N-01`** (7-batch pre-i18n English copy, label, and tooltip audit across `index.html`, `styles/chat.css`, and frontend modules: standardized US English, sentence case, natural contractions, straight punctuation & spaced byte units, fixed status-bar/preset/danger-zone copy, and moved CSS `AI generated` badge text to `data-badge`); recorded standing **UI Copy Conventions** in `CLAUDE.md`.
+> 2026-12-13: shipped **`I18N-02`** (core `js/i18n.js` engine with `t`/`tp`/`Intl` formatters, `locales/en.json` starter keys, `migration 028_ui_language.js` + `PUT /api/settings` validation + `localStorage` fast-boot cache, Language pickers on Login & Settings → Appearance, OS CJK font fallbacks + lazy Google Fonts CJK loader `#solierCjkFont`, localized `formatTimeAgo`/`formatMessageTimeDisplay`/`formatNumber`, and `tests/i18n.test.js`).
 
 ---
 
@@ -388,7 +389,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | OpenAI provider (Responses API, full parity + model controls) | ✅ live-verified | OA-01…04, #261–#265 | `OPENAI_PROVIDER_DESIGN.md` |
 | OpenAI-compatible gateways (OpenRouter, Ollama, LM Studio, custom URL) | 📐 | GW-01…04 | `OPENAI_COMPAT_GATEWAY_DESIGN.md` |
 | Time & location awareness (Stage 1 opt-in persona clock + immutable user timestamps + subtle UI timestamps; Stage 2 opt-in coarse offline location + manual override; future Maps grounding & triggers) | 🟡 (TL-01…03 shipped, live checks owed; TL-03b/04 📐) | TL-01…03 (#281–#284); TL-03b/04 later | `TIME_LOCATION_AWARENESS_DESIGN.md` |
-| App UI localisation / multilingual UI (i18n) & pre-i18n copy audit | 🟡 (`I18N-01` ✅; `I18N-02`…`05` 📐) | `I18N-01`…05 | `I18N_DESIGN.md` |
+| App UI localisation / multilingual UI (i18n) & pre-i18n copy audit | 🟡 (`I18N-01`–`02` ✅; `I18N-03`…`05` 📐) | `I18N-01`…05 | `I18N_DESIGN.md` |
 | Docs consolidation + session workflow | ✅ | DOC-01…03, #204–#206 | `PROJECT.md`, `CLAUDE.md` |
 
 ---
@@ -398,8 +399,8 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 **Next up (unless the user redirects):**
 1. **Multilingual UI (i18n) & Pre-i18n Copy Audit (`I18N-01`…`I18N-05`)** (`docs/design/I18N_DESIGN.md`):
    - `I18N-01` ✅ *(done)*: 7-batch view-by-view English label, tooltip, help note, placeholder, modal, toast, and error audit + standing **UI Copy Conventions** recorded in `CLAUDE.md`.
-   - `I18N-02` *(next)*: Zero-build `js/i18n.js` engine, synced/cached locale pref (`migration 028_ui_language.js`) + Language picker (Settings → Appearance + Login), `Intl` formatters (`format.js`, `time.js`), OS CJK fallbacks + lazy CJK webfonts, and `tests/i18n.test.js`.
-   - `I18N-03` (`I18N-03a`…`c`): Extract English UI copy into `locales/en.json` (plus server `AppError` `i18nKey` mappings and 171-trait picker labels/descriptions, keeping LLM prompt invariants in English).
+   - `I18N-02` ✅ *(done)*: Zero-build `js/i18n.js` engine, synced/cached locale pref (`migration 028_ui_language.js`) + Language picker (Settings → Appearance + Login), `Intl` formatters (`format.js`, `time.js`, `model-layer.js`), OS CJK fallbacks + lazy CJK webfonts, and `tests/i18n.test.js`.
+   - `I18N-03` (`I18N-03a`…`c`, **`I18N-03a` next**): Extract English UI copy into `locales/en.json` (plus server `AppError` `i18nKey` mappings and 171-trait picker labels/descriptions, keeping LLM prompt invariants in English).
    - `I18N-04`: Wave 1 translations (`ko`, `ja`) + desktop & `390px` phone layout/typography pass.
    - `I18N-05`: Wave 2 translations (`zh-Hans`, `zh-Hant`, `es`, `fr`, `de`, `pt-BR`, `it`) + German/French overflow pass (10 LTR languages total; RTL deferred).
 2. **Multimodal capabilities (`MM-01`…`MM-05` + Pass 1–3 QoL shipped `#287`–`#297`; live localhost checks owed)** (`docs/design/MULTIMODAL_DESIGN.md`):

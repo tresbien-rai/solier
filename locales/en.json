@@ -1,0 +1,14 @@
+{
+  "language.auto": "Auto (browser)",
+  "language.autoWithDetected": "Auto ({language})",
+  "login.languageLabel": "Language",
+  "settings.language.heading": "Language",
+  "settings.language.scopeSynced": "Synced",
+  "settings.language.label": "Interface language",
+  "settings.language.desc": "Choose the display language for menus, labels, and tooltips. AI replies follow whatever language you write in.",
+  "settings.language.saved": "Language updated",
+  "time.justNow": "Just now",
+  "time.sentIn": "sent in {timeZone}",
+  "common.turn.one": "{count} turn",
+  "common.turn.other": "{count} turns"
+}

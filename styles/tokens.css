@@ -34,10 +34,10 @@
     --surface-tint: rgba(45, 34, 20, 0.045);
     --surface-tint-strong: rgba(45, 34, 20, 0.085);
 
-    --font-main: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+    --font-main: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, 'Noto Sans KR', 'Noto Sans JP', 'Noto Sans SC', 'Noto Sans TC', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Hiragino Sans', 'Yu Gothic UI', 'PingFang SC', 'PingFang TC', 'Microsoft YaHei', sans-serif;
     --font-chat: var(--font-main);
-    --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
-    --font-brand: 'Newsreader', Georgia, serif;
+    --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', 'Noto Sans KR', 'Noto Sans JP', 'Noto Sans SC', 'Noto Sans TC', 'Malgun Gothic', 'Yu Gothic UI', 'Microsoft YaHei', monospace;
+    --font-brand: 'Newsreader', Georgia, 'Noto Serif KR', 'Noto Serif JP', 'Noto Serif SC', 'Noto Serif TC', 'AppleMyungjo', 'Hiragino Mincho ProN', serif;
     /* Normalized x-height aspect ratio (Inter ~0.545) so switching fonts keeps optical size steady (UIP-09). */
     --font-adjust: 0.54;
 

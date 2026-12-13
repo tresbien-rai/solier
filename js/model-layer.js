@@ -25,6 +25,7 @@
 import { state } from './state.js';
 import { elements } from './dom.js';
 import { getDefaultModelConfig } from './config.js';
+import { formatCompactNumber } from './i18n.js';
 import { FilePanel } from './file-panel/index.js';
 import {
     isCurrentClaude, claudeAcceptsPrefill, claudeSupportsEffort, claudeSupportsMaxEffort, isCurrentGemini,
@@ -350,10 +351,7 @@ export function getModelParamsForEdit(provider, modelId) {
 }
 
 export function formatNumber(num) {
-    if (num >= 1000) {
-        return (num / 1000).toFixed(1) + 'k';
-    }
-    return num.toString();
+    return formatCompactNumber(num);
 }
 
 export function getModelDisplayName(modelId) {

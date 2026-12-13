@@ -95,7 +95,11 @@ import {
     autoSaveSettings, savePersonas, hydrateApiKeyStatus,
 } from './settings-store.js';
 import { openModelModal, setupModelsEvents } from './views/models.js';
-import { navigate, registerShell, renderRail, renderModelsCatalog, mobileMenuButtonHTML } from './shell.js';
+import { navigate, registerShell, renderRail, renderMainView, renderModelsCatalog, mobileMenuButtonHTML } from './shell.js';
+import {
+    initI18n, setLocale, getLanguagePref, getLocale,
+    populateLanguageSelect, onLocaleChange, t, tp, LOGIN_LANGUAGE_CHOSEN_KEY,
+} from './i18n.js';
 import {
     getModelDisplayName, getActiveModelConfig, getActiveModelCapabilities, hasActiveModel, personaModelMode,
     mirrorLayerToModelProfile, mergeModelConfig, updateSendButtonState,
@@ -412,6 +416,25 @@ async function init() {
     ]);
 
     hydrateSettings(settings);
+    // I18N-02: reconcile account language preference with any choice made on the
+    // login screen before authentication.
+    let loginLanguageChosen = false;
+    try {
+        loginLanguageChosen = sessionStorage.getItem(LOGIN_LANGUAGE_CHOSEN_KEY) === '1';
+        sessionStorage.removeItem(LOGIN_LANGUAGE_CHOSEN_KEY);
+    } catch { /* ignore private-browsing storage errors */ }
+    if (loginLanguageChosen && state.settings.uiLanguage == null) {
+        const chosenPref = getLanguagePref();
+        const adopted = chosenPref === 'auto' ? null : chosenPref;
+        state.settings.uiLanguage = adopted;
+        if (adopted) {
+            API.settings.update({ uiLanguage: adopted }).catch(err => {
+                console.warn('Failed to persist login language selection:', err);
+            });
+        }
+    } else {
+        await setLocale(state.settings.uiLanguage || 'auto', { notify: false });
+    }
     hydratePersonas(personas);
     hydrateConversations(conversations);
     hydrateApiKeyStatus(apiKeyStatus);
@@ -549,6 +572,7 @@ function hydrateSettings(settings) {
     // AX-02: on unless the server says otherwise, matching the server default.
     state.settings.autoTitle = settings.autoTitle !== false;
     state.settings.auxExpressions = Boolean(settings.auxExpressions);
+    state.settings.uiLanguage = settings.uiLanguage || null;
     // The active model layer (WR-12). NULL sentinel = not yet seeded (first
     // load after the de-sync upgrade) — init() seeds it from the active
     // persona once personas are hydrated.
@@ -862,6 +886,9 @@ async function updateUI() {
 
     // Reflect appearance prefs (theme / accent / chat width) into the controls.
     syncAppearanceControls();
+    if (elements.uiLanguageSelect) {
+        populateLanguageSelect(elements.uiLanguageSelect, state.settings.uiLanguage || 'auto');
+    }
 
     // Reflect the active persona's model-settings mode (persona editor toggle).
     syncPersonaModelModeControls();
@@ -1567,6 +1594,43 @@ function setupEventListeners() {
             UiPrefs.set('enterToSend', btn.dataset.enterBehaviour === 'enter');
             syncAppearanceControls();
         });
+    });
+
+    // I18N-02: synced UI language preference selector in Settings → Appearance.
+    if (elements.uiLanguageSelect) {
+        elements.uiLanguageSelect.addEventListener('change', async (e) => {
+            const pref = e.target.value;
+            const prev = state.settings.uiLanguage;
+            const nextPref = pref === 'auto' ? null : pref;
+            state.settings.uiLanguage = nextPref;
+            await setLocale(pref);
+            try {
+                await trackSave(
+                    API.settings.update({ uiLanguage: nextPref }),
+                    { savedLabel: t('settings.language.saved') }
+                );
+            } catch (err) {
+                state.settings.uiLanguage = prev;
+                await setLocale(prev || 'auto');
+                populateLanguageSelect(elements.uiLanguageSelect, prev || 'auto');
+                displayError(err, { action: 'save language' });
+            }
+        });
+    }
+
+    onLocaleChange(() => {
+        if (elements.uiLanguageSelect) {
+            populateLanguageSelect(elements.uiLanguageSelect, state.settings.uiLanguage || 'auto');
+        }
+        if (elements.loginLanguageSelect) {
+            populateLanguageSelect(elements.loginLanguageSelect, getLanguagePref());
+        }
+        updateStatusBar();
+        renderRail();
+        const activeView = state.ui.mainView?.type;
+        if (activeView && activeView !== 'settings') {
+            renderMainView();
+        }
     });
 
     // File panel (viewer): close, raw/rendered toggle, and the edge tab.
@@ -2421,6 +2485,23 @@ async function bootstrap() {
     // without a flash of the default.
     UiPrefs.apply();
 
+    // I18N-02: initialize locale engine early so the login screen renders with
+    // synced <html lang>, cached locale catalog, and CJK font fallbacks.
+    await initI18n();
+    if (elements.loginLanguageSelect) {
+        populateLanguageSelect(elements.loginLanguageSelect, getLanguagePref());
+        elements.loginLanguageSelect.addEventListener('change', async (e) => {
+            const pref = e.target.value;
+            try {
+                sessionStorage.setItem(LOGIN_LANGUAGE_CHOSEN_KEY, '1');
+            } catch { /* ignore private-browsing storage errors */ }
+            await setLocale(pref);
+            if (elements.uiLanguageSelect) {
+                populateLanguageSelect(elements.uiLanguageSelect, getLanguagePref());
+            }
+        });
+    }
+
     // Wire static event listeners that exist regardless of auth state.
     const loginBtn = document.getElementById('googleSignInBtn');
     if (loginBtn) loginBtn.addEventListener('click', handleLoginClick);
@@ -2528,6 +2609,7 @@ window.__tessera = {
     get switchConversation() { return switchConversation; },
     get navigate() { return navigate; },
     get getActiveModelConfig() { return getActiveModelConfig; },
+    i18n: { getLocale, setLocale, t, tp },
 };
 
 // ===== Start the App =====
