@@ -34,7 +34,7 @@ export const LOGIN_LANGUAGE_CHOSEN_KEY = 'solier_login_lang_chosen';
  * Populated incrementally in I18N-04 (ko/ja) and I18N-05 (Wave 2) so
  * switching to a not-yet-translated locale never fires a 404 fetch.
  */
-export const BUNDLED_LOCALE_FILES = new Set(['en']);
+export const BUNDLED_LOCALE_FILES = new Set(['en', 'ko', 'ja']);
 
 export const CJK_FONT_STYLESHEETS = Object.freeze({
     ko: 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@400;500;600&display=swap',
