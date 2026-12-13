@@ -25,7 +25,7 @@
 import { state } from './state.js';
 import { elements } from './dom.js';
 import { getDefaultModelConfig } from './config.js';
-import { formatCompactNumber } from './i18n.js';
+import { formatCompactNumber, t } from './i18n.js';
 import { FilePanel } from './file-panel/index.js';
 import {
     isCurrentClaude, claudeAcceptsPrefill, claudeSupportsEffort, claudeSupportsMaxEffort, isCurrentGemini,
@@ -220,11 +220,13 @@ export function modelParamRules(provider, modelId, params = null) {
         const maxEffortOk = claudeSupportsMaxEffort(modelId);
         if (current) {
             rules.notes.push({ group: 'sampling', paths: ['temperature', 'topP', 'topK'],
+                noteKey: 'models.rules.claudeCurrentSampling',
                 note: "Temperature, Top P, and Top K aren't available on Claude 4.7 and later — the model sets its own sampling." });
             rules.hidden.push('anthropic.thinkingBudget');
         }
         if (!claudeAcceptsPrefill(modelId)) {
             rules.notes.push({ group: 'sampling', paths: ['prefill'],
+                noteKey: 'models.rules.claudeNoPrefill',
                 note: "Response prefill isn't supported on Claude 4.6 and later, so it isn't sent." });
         }
         if (!effortOk) {
@@ -232,27 +234,35 @@ export function modelParamRules(provider, modelId, params = null) {
         } else if (!maxEffortOk) {
             rules.overrides['anthropic.effort'] = {
                 options: [
-                    { value: 'default', label: 'Model default' },
-                    { value: 'low',     label: 'Low' },
-                    { value: 'medium',  label: 'Medium' },
-                    { value: 'high',    label: 'High' },
-                    { value: 'xhigh',   label: 'Extra high' },
+                    { value: 'default', label: 'Model default', labelKey: 'models.options.modelDefault' },
+                    { value: 'low',     label: 'Low',           labelKey: 'models.options.low' },
+                    { value: 'medium',  label: 'Medium',        labelKey: 'models.options.medium' },
+                    { value: 'high',    label: 'High',          labelKey: 'models.options.high' },
+                    { value: 'xhigh',   label: 'Extra high',    labelKey: 'models.options.extraHigh' },
                 ],
             };
         }
-        rules.overrides['anthropic.thinkingEnabled'] = { help: current
-            ? 'Adaptive thinking: Claude 4.7+ decides per turn how deeply to deliberate.'
-            : 'Deeper reasoning, up to the token budget you set.' };
+        rules.overrides['anthropic.thinkingEnabled'] = current
+            ? { helpKey: 'models.rules.claudeAdaptiveThinking',
+                help: 'Adaptive thinking: Claude 4.7+ decides per turn how deeply to deliberate.' }
+            : { helpKey: 'models.rules.claudeBudgetThinking',
+                help: 'Deeper reasoning, up to the token budget you set.' };
     } else if (provider === 'google' && isCurrentGemini(modelId)) {
         rules.notes.push({ group: 'sampling', paths: ['temperature', 'topP', 'topK'],
+            noteKey: 'models.rules.geminiCurrentSampling',
             note: 'Gemini 3.5 and later ignore Temperature, Top P, and Top K — only penalties and seed apply.' });
         rules.notes.push({ group: 'sampling', paths: ['prefill'],
+            noteKey: 'models.rules.geminiNoPrefill',
             note: "Response prefill isn't supported on Gemini 3.5 and later, so it isn't sent." });
         // No budget mode: a budget stored from an older model shows as (and is
         // sent as) "Model default".
         rules.hidden.push('google.thinkingBudget');
         rules.overrides['google.thinkingApi'] = {
-            options: [{ value: 'off', label: 'Model default' }, { value: 'level', label: 'Level' }],
+            options: [
+                { value: 'off', label: 'Model default', labelKey: 'models.options.modelDefault' },
+                { value: 'level', label: 'Level', labelKey: 'models.options.level' },
+            ],
+            helpKey: 'models.rules.geminiLevelHelp',
             help: 'Gemini 3.5 and later think by level. Model default lets the model choose.',
         };
     } else if (provider === 'openai') {
@@ -268,6 +278,7 @@ export function modelParamRules(provider, modelId, params = null) {
             rules.notes.push({
                 group: 'sampling',
                 paths: ['temperature', 'topP'],
+                noteKey: canNone ? 'models.rules.openaiSamplingWhenNone' : 'models.rules.openaiSamplingDisabled',
                 note: canNone
                     ? 'Temperature and Top P are only available on this model when Reasoning effort is set to None.'
                     : "Temperature and Top P aren't supported on OpenAI reasoning models — the model controls its own sampling.",
@@ -280,12 +291,12 @@ export function modelParamRules(provider, modelId, params = null) {
             // GPT-6+ (e.g. gpt-6.2-sol) supports low..max and rejects none/minimal.
             rules.overrides['openai.reasoningEffort'] = {
                 options: [
-                    { value: 'default', label: 'Model default' },
-                    { value: 'low',     label: 'Low' },
-                    { value: 'medium',  label: 'Medium' },
-                    { value: 'high',    label: 'High' },
-                    { value: 'xhigh',   label: 'Extra high' },
-                    { value: 'max',     label: 'Max' },
+                    { value: 'default', label: 'Model default', labelKey: 'models.options.modelDefault' },
+                    { value: 'low',     label: 'Low',           labelKey: 'models.options.low' },
+                    { value: 'medium',  label: 'Medium',        labelKey: 'models.options.medium' },
+                    { value: 'high',    label: 'High',          labelKey: 'models.options.high' },
+                    { value: 'xhigh',   label: 'Extra high',    labelKey: 'models.options.extraHigh' },
+                    { value: 'max',     label: 'Max',           labelKey: 'models.options.max' },
                 ],
             };
         } else if (!canNone) {
@@ -293,17 +304,17 @@ export function modelParamRules(provider, modelId, params = null) {
             rules.overrides['openai.reasoningEffort'] = {
                 options: gpt5Plus
                     ? [
-                        { value: 'default', label: 'Model default' },
-                        { value: 'minimal', label: 'Minimal' },
-                        { value: 'low',     label: 'Low' },
-                        { value: 'medium',  label: 'Medium' },
-                        { value: 'high',    label: 'High' },
+                        { value: 'default', label: 'Model default', labelKey: 'models.options.modelDefault' },
+                        { value: 'minimal', label: 'Minimal',       labelKey: 'models.options.minimal' },
+                        { value: 'low',     label: 'Low',           labelKey: 'models.options.low' },
+                        { value: 'medium',  label: 'Medium',        labelKey: 'models.options.medium' },
+                        { value: 'high',    label: 'High',          labelKey: 'models.options.high' },
                     ]
                     : [
-                        { value: 'default', label: 'Model default' },
-                        { value: 'low',     label: 'Low' },
-                        { value: 'medium',  label: 'Medium' },
-                        { value: 'high',    label: 'High' },
+                        { value: 'default', label: 'Model default', labelKey: 'models.options.modelDefault' },
+                        { value: 'low',     label: 'Low',           labelKey: 'models.options.low' },
+                        { value: 'medium',  label: 'Medium',        labelKey: 'models.options.medium' },
+                        { value: 'high',    label: 'High',          labelKey: 'models.options.high' },
                     ],
             };
         }
@@ -357,7 +368,7 @@ export function formatNumber(num) {
 export function getModelDisplayName(modelId) {
     const modelConfig = getActiveModelConfig();
     const provider = modelConfig?.provider;
-    if (!modelId || !provider) return 'No model set';
+    if (!modelId || !provider) return t('models.noModelSet', {}, 'No model set');
 
     // Look up in custom models for the active provider
     const providerModels = state.settings.customModels[provider] || [];
@@ -375,8 +386,8 @@ export function getModelDisplayName(modelId) {
  */
 export function setModelIndicator(name) {
     const unset = !hasActiveModel();
-    const label = unset ? 'No model set' : name;
-    const title = unset ? 'Pick a model in Models' : 'Switch model';
+    const label = unset ? t('models.noModelSet', {}, 'No model set') : name;
+    const title = unset ? t('models.pickModelTitle', {}, 'Pick a model in Models') : t('models.switchModel', {}, 'Switch model');
     if (elements.composerModelName) elements.composerModelName.textContent = label;
     if (elements.composerModelButton) {
         elements.composerModelButton.classList.toggle('is-unset', unset);
@@ -455,15 +466,20 @@ export function providerIconHtml(provider) {
     return PROVIDERS[provider]?.icon || PROVIDER_ICON_FALLBACK;
 }
 
-export const GEMINI_SAFETY_PARAMS = ['Harassment', 'Hate', 'Sexual', 'Dangerous'].map(cat => ({
-    path: `google.safety${cat}`, label: cat, group: 'api', subgroup: 'safety',
+export const GEMINI_SAFETY_PARAMS = [
+    ['Harassment', 'models.params.safetyHarassmentLabel'],
+    ['Hate',       'models.params.safetyHateLabel'],
+    ['Sexual',     'models.params.safetySexualLabel'],
+    ['Dangerous',  'models.params.safetyDangerousLabel'],
+].map(([cat, labelKey]) => ({
+    path: `google.safety${cat}`, label: cat, labelKey, group: 'api', subgroup: 'safety',
     control: 'select', default: 'BLOCK_MEDIUM_AND_ABOVE',
     options: [
-        { value: 'BLOCK_LOW_AND_ABOVE',    label: 'Block most' },
-        { value: 'BLOCK_MEDIUM_AND_ABOVE', label: 'Block some' },
-        { value: 'BLOCK_ONLY_HIGH',        label: 'Block few'  },
-        { value: 'BLOCK_NONE',             label: 'Block none' },
-        { value: 'OFF',                    label: 'Off'        },
+        { value: 'BLOCK_LOW_AND_ABOVE',    label: 'Block most', labelKey: 'models.options.blockMost' },
+        { value: 'BLOCK_MEDIUM_AND_ABOVE', label: 'Block some', labelKey: 'models.options.blockSome' },
+        { value: 'BLOCK_ONLY_HIGH',        label: 'Block few',  labelKey: 'models.options.blockFew' },
+        { value: 'BLOCK_NONE',             label: 'Block none', labelKey: 'models.options.blockNone' },
+        { value: 'OFF',                    label: 'Off',        labelKey: 'common.off' },
     ],
 }));
 
@@ -471,69 +487,80 @@ export const GEMINI_SAFETY_PARAMS = ['Harassment', 'Hate', 'Sexual', 'Dangerous'
 // three Setting Cards (UIP-11): 'core' (Reasoning & Output), 'sampling'
 // (Sampling), and 'api' (API & Infrastructure).
 export const SAMPLING_PARAMS = [
-    { path: 'temperature', label: 'Temperature', group: 'sampling',
+    { path: 'temperature', label: 'Temperature', labelKey: 'models.params.temperatureLabel', group: 'sampling',
       control: 'range', min: 0, max: 2, step: 0.01, default: 1.0,
       enableKey: 'temperatureEnabled',
+      helpKey: 'models.params.temperatureHelp',
       help: 'Higher = more creative and varied; lower = more focused.' },
-    { path: 'topP', label: 'Top P', group: 'sampling',
+    { path: 'topP', label: 'Top P', labelKey: 'models.params.topPLabel', group: 'sampling',
       control: 'range', min: 0, max: 1, step: 0.01, default: 0.95,
       enableKey: 'topPEnabled',
+      helpKey: 'models.params.topPHelp',
       help: 'Nucleus sampling cutoff. Usually leave off when using Temperature.' },
-    { path: 'topK', label: 'Top K', group: 'sampling',
+    { path: 'topK', label: 'Top K', labelKey: 'models.params.topKLabel', group: 'sampling',
       control: 'number', min: 1, max: 100, default: 40, enableKey: 'topKEnabled',
+      helpKey: 'models.params.topKHelp',
       help: 'Limits token selection to the top K candidates.' },
-    { path: 'maxTokens', label: 'Max output tokens', group: 'core',
+    { path: 'maxTokens', label: 'Max output tokens', labelKey: 'models.params.maxTokensLabel', group: 'core',
       control: 'tokens', min: 256, max: 128000, step: 1024, default: 8192,
       presets: [[4096, '4k'], [8192, '8k'], [16384, '16k'], [32768, '32k']],
+      helpKey: 'models.params.maxTokensHelp',
       help: 'Upper cap per reply (includes internal reasoning tokens).' },
-    { path: 'stopSequences', label: 'Stop sequences', group: 'sampling',
+    { path: 'stopSequences', label: 'Stop sequences', labelKey: 'models.params.stopSequencesLabel', group: 'sampling',
       control: 'tags', default: [],
+      helpKey: 'models.params.stopSequencesHelp',
       help: 'Optional strings that stop generation immediately when produced.' },
 ];
 
 
 export const BEHAVIOUR_PARAMS = [
-    { path: 'streaming', label: 'Streaming', group: 'core',
+    { path: 'streaming', label: 'Streaming', labelKey: 'models.params.streamingLabel', group: 'core',
       control: 'toggle', default: true,
+      helpKey: 'models.params.streamingHelp',
       help: 'Show replies word-by-word as they arrive.' },
-    { path: 'prefill', label: 'Response prefill', group: 'sampling',
+    { path: 'prefill', label: 'Response prefill', labelKey: 'models.params.prefillLabel', group: 'sampling',
       control: 'textarea', default: '',
+      helpKey: 'models.params.prefillHelp',
       help: 'The model continues from this text (hidden in responses).' },
 ];
 
 
 export const ANTHROPIC_EXTRA_PARAMS = [
-    { path: 'anthropic.thinkingEnabled', label: 'Extended thinking', group: 'core',
-      control: 'toggle', default: false, help: 'Deeper reasoning (Claude 4+).' },
-    { path: 'anthropic.thinkingBudget', label: 'Thinking budget', group: 'core',
+    { path: 'anthropic.thinkingEnabled', label: 'Extended thinking', labelKey: 'models.params.anthropicThinkingLabel', group: 'core',
+      control: 'toggle', default: false, helpKey: 'models.params.anthropicThinkingHelp', help: 'Deeper reasoning (Claude 4+).' },
+    { path: 'anthropic.thinkingBudget', label: 'Thinking budget', labelKey: 'models.params.anthropicBudgetLabel', group: 'core',
       control: 'tokens', min: 1024, max: 32000, step: 1024, default: 4000,
       presets: [[2048, '2k'], [4096, '4k'], [8192, '8k'], [16384, '16k']],
+      helpKey: 'models.params.anthropicBudgetHelp',
       help: 'Token budget reserved for internal reasoning.',
       showWhen: { path: 'anthropic.thinkingEnabled', eq: true } },
-    { path: 'anthropic.effort', label: 'Effort', group: 'core',
+    { path: 'anthropic.effort', label: 'Effort', labelKey: 'models.params.anthropicEffortLabel', group: 'core',
       control: 'select', default: 'default',
+      helpKey: 'models.params.anthropicEffortHelp',
       help: 'Steers reasoning depth and response thoroughness (Claude 4.6+).',
       options: [
-        { value: 'default', label: 'Model default' },
-        { value: 'low',     label: 'Low' },
-        { value: 'medium',  label: 'Medium' },
-        { value: 'high',    label: 'High' },
-        { value: 'xhigh',   label: 'Extra high' },
-        { value: 'max',     label: 'Max' },
+        { value: 'default', label: 'Model default', labelKey: 'models.options.modelDefault' },
+        { value: 'low',     label: 'Low',           labelKey: 'models.options.low' },
+        { value: 'medium',  label: 'Medium',        labelKey: 'models.options.medium' },
+        { value: 'high',    label: 'High',          labelKey: 'models.options.high' },
+        { value: 'xhigh',   label: 'Extra high',    labelKey: 'models.options.extraHigh' },
+        { value: 'max',     label: 'Max',           labelKey: 'models.options.max' },
       ] },
-    { path: 'anthropic.speed', label: 'Speed mode', group: 'api',
+    { path: 'anthropic.speed', label: 'Speed mode', labelKey: 'models.params.anthropicSpeedLabel', group: 'api',
       control: 'segmented', default: 'standard',
+      helpKey: 'models.params.anthropicSpeedHelp',
       help: 'Fast mode delivers ~2.5× higher output speed at premium per-token pricing.',
       options: [
-        { value: 'standard', label: 'Standard' },
-        { value: 'fast',     label: 'Fast' },
+        { value: 'standard', label: 'Standard', labelKey: 'models.options.standard' },
+        { value: 'fast',     label: 'Fast',     labelKey: 'models.options.fast' },
       ] },
-    { path: 'anthropic.serviceTier', label: 'Service tier', group: 'api',
+    { path: 'anthropic.serviceTier', label: 'Service tier', labelKey: 'models.params.anthropicServiceTierLabel', group: 'api',
       control: 'segmented', default: 'auto',
+      helpKey: 'models.params.anthropicServiceTierHelp',
       help: 'Use Priority capacity when provisioned, or stay on Standard capacity only.',
       options: [
-        { value: 'auto',          label: 'Auto' },
-        { value: 'standard_only', label: 'Standard only' },
+        { value: 'auto',          label: 'Auto',          labelKey: 'models.options.auto' },
+        { value: 'standard_only', label: 'Standard only', labelKey: 'models.options.standardOnly' },
       ] },
 ];
 
@@ -543,47 +570,53 @@ export const GEMINI_EXTRA_PARAMS = [
     // user-set mode switch (the general model-variant pattern): 'level' and
     // 'budget' are mutually exclusive in the API and can't be auto-detected
     // from an arbitrary model id.
-    { path: 'google.thinkingApi', label: 'Thinking control', group: 'core',
+    { path: 'google.thinkingApi', label: 'Thinking control', labelKey: 'models.params.geminiThinkingApiLabel', group: 'core',
       control: 'segmented', default: 'off',
       options: [
-        { value: 'off',    label: 'Off' },
-        { value: 'level',  label: 'Level (3+)' },
-        { value: 'budget', label: 'Budget (2.5)' },
+        { value: 'off',    label: 'Off',          labelKey: 'common.off' },
+        { value: 'level',  label: 'Level (3+)',   labelKey: 'models.options.level3Plus' },
+        { value: 'budget', label: 'Budget (2.5)', labelKey: 'models.options.budget25' },
       ] },
-    { path: 'google.thinkingLevel', label: 'Thinking level', group: 'core',
+    { path: 'google.thinkingLevel', label: 'Thinking level', labelKey: 'models.params.geminiThinkingLevelLabel', group: 'core',
       control: 'segmented', default: 'medium',
+      helpKey: 'models.params.geminiThinkingLevelHelp',
       help: 'How much internal reasoning to spend per turn.',
       options: [
-        { value: 'minimal', label: 'Minimal' },
-        { value: 'low',     label: 'Low' },
-        { value: 'medium',  label: 'Medium' },
-        { value: 'high',    label: 'High' },
+        { value: 'minimal', label: 'Minimal', labelKey: 'models.options.minimal' },
+        { value: 'low',     label: 'Low',     labelKey: 'models.options.low' },
+        { value: 'medium',  label: 'Medium',  labelKey: 'models.options.medium' },
+        { value: 'high',    label: 'High',    labelKey: 'models.options.high' },
       ],
       showWhen: { path: 'google.thinkingApi', eq: 'level' } },
-    { path: 'google.thinkingBudget', label: 'Thinking budget', group: 'core',
-      control: 'number', min: -1, max: 32000, default: -1, unit: 'tokens',
+    { path: 'google.thinkingBudget', label: 'Thinking budget', labelKey: 'models.params.geminiThinkingBudgetLabel', group: 'core',
+      control: 'number', min: -1, max: 32000, default: -1, unit: 'tokens', unitKey: 'models.params.geminiThinkingBudgetUnit',
+      helpKey: 'models.params.geminiThinkingBudgetHelp',
       help: '0 = off, -1 = dynamic.',
       showWhen: { path: 'google.thinkingApi', eq: 'budget' } },
-    { path: 'google.presencePenalty', label: 'Presence penalty', group: 'sampling',
+    { path: 'google.presencePenalty', label: 'Presence penalty', labelKey: 'models.params.geminiPresenceLabel', group: 'sampling',
       control: 'range', min: -2, max: 2, step: 0.1, default: 0,
       enableKey: 'google.presencePenaltyEnabled',
+      helpKey: 'models.params.geminiPresenceHelp',
       help: 'Positive values encourage introducing new topics and vocabulary.' },
-    { path: 'google.frequencyPenalty', label: 'Frequency penalty', group: 'sampling',
+    { path: 'google.frequencyPenalty', label: 'Frequency penalty', labelKey: 'models.params.geminiFrequencyLabel', group: 'sampling',
       control: 'range', min: -2, max: 2, step: 0.1, default: 0,
       enableKey: 'google.frequencyPenaltyEnabled',
+      helpKey: 'models.params.geminiFrequencyHelp',
       help: 'Positive values reduce repeating the same words or phrasing.' },
-    { path: 'google.seed', label: 'Seed', group: 'sampling',
+    { path: 'google.seed', label: 'Seed', labelKey: 'models.params.geminiSeedLabel', group: 'sampling',
       control: 'number', default: 0,
       enableKey: 'google.seedEnabled',
+      helpKey: 'models.params.geminiSeedHelp',
       help: 'Optional integer for best-effort repeatable outputs.' },
-    { path: 'google.mediaResolution', label: 'Media resolution', group: 'api',
+    { path: 'google.mediaResolution', label: 'Media resolution', labelKey: 'models.params.geminiMediaResLabel', group: 'api',
       control: 'segmented', default: 'default',
+      helpKey: 'models.params.geminiMediaResHelp',
       help: 'Visual and PDF token detail (lower saves context and cost).',
       options: [
-        { value: 'default',                 label: 'Default' },
-        { value: 'MEDIA_RESOLUTION_LOW',    label: 'Low' },
-        { value: 'MEDIA_RESOLUTION_MEDIUM', label: 'Medium' },
-        { value: 'MEDIA_RESOLUTION_HIGH',   label: 'High' },
+        { value: 'default',                 label: 'Default', labelKey: 'models.options.default' },
+        { value: 'MEDIA_RESOLUTION_LOW',    label: 'Low',     labelKey: 'models.options.low' },
+        { value: 'MEDIA_RESOLUTION_MEDIUM', label: 'Medium',  labelKey: 'models.options.medium' },
+        { value: 'MEDIA_RESOLUTION_HIGH',   label: 'High',    labelKey: 'models.options.high' },
       ] },
     ...GEMINI_SAFETY_PARAMS,
 ];
@@ -599,50 +632,55 @@ export const GEMINI_EXTRA_PARAMS = [
  */
 
 export const OPENAI_EXTRA_PARAMS = [
-    { path: 'openai.reasoningEffort', label: 'Reasoning effort', group: 'core',
+    { path: 'openai.reasoningEffort', label: 'Reasoning effort', labelKey: 'models.params.openaiEffortLabel', group: 'core',
       control: 'select', default: 'default',
+      helpKey: 'models.params.openaiEffortHelp',
       help: 'How much internal reasoning the model spends before answering.',
       options: [
-        { value: 'default', label: 'Model default' },
-        { value: 'none',    label: 'None (unlocks sampling)' },
-        { value: 'minimal', label: 'Minimal' },
-        { value: 'low',     label: 'Low' },
-        { value: 'medium',  label: 'Medium' },
-        { value: 'high',    label: 'High' },
-        { value: 'xhigh',   label: 'Extra high' },
-        { value: 'max',     label: 'Max' },
+        { value: 'default', label: 'Model default',           labelKey: 'models.options.modelDefault' },
+        { value: 'none',    label: 'None (unlocks sampling)', labelKey: 'models.options.noneUnlocksSampling' },
+        { value: 'minimal', label: 'Minimal',                 labelKey: 'models.options.minimal' },
+        { value: 'low',     label: 'Low',                     labelKey: 'models.options.low' },
+        { value: 'medium',  label: 'Medium',                  labelKey: 'models.options.medium' },
+        { value: 'high',    label: 'High',                    labelKey: 'models.options.high' },
+        { value: 'xhigh',   label: 'Extra high',              labelKey: 'models.options.extraHigh' },
+        { value: 'max',     label: 'Max',                     labelKey: 'models.options.max' },
       ] },
-    { path: 'openai.verbosity', label: 'Response verbosity', group: 'core',
+    { path: 'openai.verbosity', label: 'Response verbosity', labelKey: 'models.params.openaiVerbosityLabel', group: 'core',
       control: 'segmented', default: 'default',
+      helpKey: 'models.params.openaiVerbosityHelp',
       help: 'Steers how terse or detailed replies are (GPT-5+ models).',
       options: [
-        { value: 'default', label: 'Default' },
-        { value: 'low',     label: 'Low' },
-        { value: 'medium',  label: 'Medium' },
-        { value: 'high',    label: 'High' },
+        { value: 'default', label: 'Default', labelKey: 'models.options.default' },
+        { value: 'low',     label: 'Low',     labelKey: 'models.options.low' },
+        { value: 'medium',  label: 'Medium',  labelKey: 'models.options.medium' },
+        { value: 'high',    label: 'High',    labelKey: 'models.options.high' },
       ] },
-    { path: 'openai.serviceTier', label: 'Service tier', group: 'api',
+    { path: 'openai.serviceTier', label: 'Service tier', labelKey: 'models.params.openaiServiceTierLabel', group: 'api',
       control: 'segmented', default: 'auto',
+      helpKey: 'models.params.openaiServiceTierHelp',
       help: 'Routing priority on OpenAI infrastructure (Flex is lower cost, Priority is faster).',
       options: [
-        { value: 'auto',     label: 'Auto' },
-        { value: 'default',  label: 'Standard' },
-        { value: 'flex',     label: 'Flex' },
-        { value: 'priority', label: 'Priority' },
+        { value: 'auto',     label: 'Auto',     labelKey: 'models.options.auto' },
+        { value: 'default',  label: 'Standard', labelKey: 'models.options.standard' },
+        { value: 'flex',     label: 'Flex',     labelKey: 'models.options.flex' },
+        { value: 'priority', label: 'Priority', labelKey: 'models.options.priority' },
       ] },
-    { path: 'openai.promptCacheRetention', label: 'Prompt cache retention', group: 'api',
+    { path: 'openai.promptCacheRetention', label: 'Prompt cache retention', labelKey: 'models.params.openaiCacheRetentionLabel', group: 'api',
       control: 'segmented', default: 'default',
+      helpKey: 'models.params.openaiCacheRetentionHelp',
       help: 'Extended 24h cache keeps long conversation prefixes warm longer (GPT-4.1 / GPT-5+).',
       options: [
-        { value: 'default', label: 'In-memory' },
-        { value: '24h',     label: '24 hours' },
+        { value: 'default', label: 'In-memory', labelKey: 'models.options.inMemory' },
+        { value: '24h',     label: '24 hours',  labelKey: 'models.options.hours24' },
       ] },
-    { path: 'openai.truncation', label: 'Context truncation', group: 'api',
+    { path: 'openai.truncation', label: 'Context truncation', labelKey: 'models.params.openaiTruncationLabel', group: 'api',
       control: 'segmented', default: 'disabled',
+      helpKey: 'models.params.openaiTruncationHelp',
       help: 'Auto drops middle turns instead of erroring if the context window fills up.',
       options: [
-        { value: 'disabled', label: 'Disabled' },
-        { value: 'auto',     label: 'Auto' },
+        { value: 'disabled', label: 'Disabled', labelKey: 'models.options.disabled' },
+        { value: 'auto',     label: 'Auto',     labelKey: 'models.options.auto' },
       ] },
 ];
 
@@ -670,3 +708,20 @@ export const PROVIDERS = {
         params: [...OPENAI_EXTRA_PARAMS, ...OPENAI_SAMPLING_PARAMS, ...OPENAI_BEHAVIOUR_PARAMS],
     },
 };
+
+export function getParamLabel(d) {
+    return d?.labelKey ? t(d.labelKey, {}, d.label || '') : (d?.label || '');
+}
+
+export function getParamHelp(d) {
+    return d?.helpKey ? t(d.helpKey, {}, d.help || '') : (d?.help || '');
+}
+
+export function getParamUnit(d) {
+    return d?.unitKey ? t(d.unitKey, {}, d.unit || '') : (d?.unit || '');
+}
+
+export function getParamOptionLabel(o) {
+    if (typeof o === 'string') return o.charAt(0).toUpperCase() + o.slice(1);
+    return o?.labelKey ? t(o.labelKey, {}, o.label || '') : (o?.label || '');
+}

@@ -198,7 +198,11 @@ function resolveToolDriveAuth(userId) {
   try {
     return { auth: drive.getAuthForUser(userId) };
   } catch (err) {
-    return { unavailable: `Google Drive is not connected for this account. Ask the user to reconnect Google Drive in ${config.brand}.` };
+    return {
+      unavailable: `Google Drive is not connected for this account. Ask the user to reconnect Google Drive in ${config.brand}.`,
+      unavailableI18nKey: 'errors.server.driveNotConnectedForAccount',
+      unavailableI18nParams: { brand: config.brand },
+    };
   }
 }
 

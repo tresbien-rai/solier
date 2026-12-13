@@ -98,7 +98,7 @@ function authenticate(req, res, next) {
   const token = extractToken(req);
 
   if (!token) {
-    return next(AppError.auth('No authentication token provided'));
+    return next(AppError.auth('No authentication token provided').withI18n('errors.server.authMissingToken'));
   }
 
   try {
@@ -122,14 +122,16 @@ function authenticate(req, res, next) {
     next();
   } catch (err) {
     if (err.name === 'TokenExpiredError') {
-      return next(AppError.auth('Your session has expired. Please sign in again.'));
+      return next(
+        AppError.auth('Your session has expired. Please sign in again.').withI18n('errors.server.authSessionExpired')
+      );
     }
 
     if (err.name === 'JsonWebTokenError') {
-      return next(AppError.auth('Invalid authentication token'));
+      return next(AppError.auth('Invalid authentication token').withI18n('errors.server.authInvalidToken'));
     }
 
-    return next(AppError.auth('Authentication failed'));
+    return next(AppError.auth('Authentication failed').withI18n('errors.server.authFailed'));
   }
 }
 

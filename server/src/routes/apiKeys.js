@@ -71,16 +71,16 @@ router.put('/:provider', asyncHandler(async (req, res) => {
   validateProvider(provider);
 
   if (!key || typeof key !== 'string') {
-    throw AppError.validation('API key is required');
+    throw AppError.validation('API key is required').withI18n('errors.server.apiKeyRequired');
   }
 
   if (key.trim().length === 0) {
-    throw AppError.validation('API key cannot be empty');
+    throw AppError.validation('API key cannot be empty').withI18n('errors.server.apiKeyEmpty');
   }
 
   // Basic format validation (optional - providers will reject invalid keys anyway)
   if (key.length < 10) {
-    throw AppError.validation('API key appears to be too short');
+    throw AppError.validation('API key appears to be too short').withI18n('errors.server.apiKeyTooShort');
   }
 
   // Encrypt the key before storage
@@ -137,13 +137,14 @@ function getDecryptedApiKey(userId, provider) {
   if (!record) {
     throw AppError.validation(
       `No API key configured for ${provider}. Please add your API key in Settings.`
-    );
+    ).withI18n('errors.server.apiKeyNotConfigured', { provider });
   }
 
   try {
     return decrypt(record.encrypted_key);
   } catch (err) {
-    throw AppError.server('Failed to decrypt API key. Please re-enter your key.');
+    throw AppError.server('Failed to decrypt API key. Please re-enter your key.')
+      .withI18n('errors.server.apiKeyDecryptFailed');
   }
 }
 

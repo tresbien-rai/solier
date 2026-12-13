@@ -13,15 +13,22 @@ import { state } from '../state.js';
 import { showToast, showCriticalBanner } from './toast.js';
 import { t } from '../i18n.js';
 
+export function resolveErrorMessage(error) {
+    if (typeof error === 'string') return error;
+    const fallback = (error && error.message) || t('errors.unexpected', {}, 'An unexpected error occurred.');
+    if (error && typeof error.i18nKey === 'string' && error.i18nKey) {
+        return t(error.i18nKey, error.i18nParams || {}, fallback);
+    }
+    return fallback;
+}
+
 // `appendErrorMessage` is deliberately not exported: `displayError` is the only
 // way in. The chat thread gains a legitimate reason to render one directly in
 // R-05, and that is when it should become public.
 function appendErrorMessage(error, opts = {}) {
     const isApiError = error && error.name === 'ApiError';
     const code = isApiError ? error.code : null;
-    const message = (typeof error === 'string')
-        ? error
-        : (error && error.message) || t('errors.unexpected', {}, 'An unexpected error occurred.');
+    const message = resolveErrorMessage(error);
 
     const messageDiv = document.createElement('div');
     messageDiv.className = 'message error';
@@ -120,7 +127,7 @@ export function displayError(error, context = {}) {
 
     const surface = context.surface || 'background';
     const code = (error && error.name === 'ApiError') ? error.code : 'UNKNOWN_ERROR';
-    const baseMsg = (error && error.message) || t('errors.unexpected', {}, 'An unexpected error occurred.');
+    const baseMsg = resolveErrorMessage(error);
     const formatWithAction = (msg) => context.action
         ? t('errors.actionFailed', { action: context.action, message: msg }, `Couldn't ${context.action}: ${msg}`)
         : msg;

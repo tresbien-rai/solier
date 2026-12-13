@@ -21,6 +21,7 @@ import { API } from '../api-client.js';
 import { state } from '../state.js';
 import { formatNumber } from '../model-layer.js';
 import { escapeHtml } from '../util/format.js';
+import { t, tp, formatLocaleNumber } from '../i18n.js';
 
 // Monotonic request token. Two reads can be in flight (switch away and back,
 // or a send finishing after a switch), and the LAST ONE STARTED is the only
@@ -79,13 +80,27 @@ function count(n, partial) {
 /** One (provider, model) line. Cache columns show only once caching exists. */
 function modelRow(m) {
     const cache = (m.cacheRead || m.cacheWrite)
-        ? `<span class="usage-cache">cache ${formatNumber(m.cacheRead)} read / ${formatNumber(m.cacheWrite)} written</span>`
+        ? `<span class="usage-cache">${escapeHtml(t(
+            'usage.cacheStats',
+            { read: formatNumber(m.cacheRead), written: formatNumber(m.cacheWrite) },
+            `cache ${formatNumber(m.cacheRead)} read / ${formatNumber(m.cacheWrite)} written`
+        ))}</span>`
         : '';
     const thinking = m.thinkingTokens != null
-        ? `<span class="usage-thinking">${formatNumber(m.thinkingTokens)} thinking</span>`
+        ? `<span class="usage-thinking">${escapeHtml(t(
+            'usage.thinkingTokens',
+            { count: formatNumber(m.thinkingTokens) },
+            `${formatNumber(m.thinkingTokens)} thinking`
+        ))}</span>`
         : '';
-    const searches = m.webSearchRequests > 0
-        ? `<span class="usage-searches">${formatNumber(m.webSearchRequests)} web search${m.webSearchRequests === 1 ? '' : 'es'}</span>`
+    const searchCount = m.webSearchRequests || 0;
+    const searches = searchCount > 0
+        ? `<span class="usage-searches">${escapeHtml(tp(
+            'usage.webSearch',
+            searchCount,
+            { count: formatNumber(searchCount) },
+            { one: '{count} web search', other: '{count} web searches' }
+        ))}</span>`
         : '';
     // Escaped because the model id is free text from the add-model modal, not
     // a validated identifier. Exploitability is low — a usage row only exists
@@ -96,8 +111,8 @@ function modelRow(m) {
         <div class="usage-model">
             <div class="usage-model-name">${escapeHtml(m.provider)} · ${escapeHtml(m.model)}</div>
             <div class="usage-model-figures">
-                <span>${count(m.inputTokens)} in</span>
-                <span>${count(m.outputTokens, m.outputPartial)} out</span>
+                <span>${escapeHtml(t('usage.tokensIn', { count: count(m.inputTokens) }, `${count(m.inputTokens)} in`))}</span>
+                <span>${escapeHtml(t('usage.tokensOut', { count: count(m.outputTokens, m.outputPartial) }, `${count(m.outputTokens, m.outputPartial)} out`))}</span>
                 ${thinking}
                 ${cache}
                 ${searches}
@@ -105,18 +120,23 @@ function modelRow(m) {
         </div>`;
 }
 
-function turnRow(t) {
+function turnRow(turnEntry) {
+    const roundCount = turnEntry.rounds || 0;
+    const roundsLabel = roundCount > 1
+        ? tp('usage.roundCount', roundCount, {}, { one: '{count} round', other: '{count} rounds' })
+        : tp('usage.roundCount', 1, {}, { one: '{count} round', other: '{count} rounds' });
     const flags = [
-        t.rounds > 1 ? `${t.rounds} rounds` : '1 round',
-        t.aborted ? '<span class="usage-flag">stopped</span>' : '',
+        escapeHtml(roundsLabel),
+        turnEntry.aborted ? `<span class="usage-flag">${escapeHtml(t('usage.stoppedFlag', {}, 'stopped'))}</span>` : '',
     ].filter(Boolean).join(' · ');
+    const turnDisplay = turnEntry.turn != null ? formatLocaleNumber(turnEntry.turn) : '—';
     return `
         <li class="usage-turn">
             <div class="usage-turn-head">
-                <span class="usage-turn-n">Turn ${t.turn ?? '—'}</span>
+                <span class="usage-turn-n">${escapeHtml(t('usage.turnLabel', { turn: turnDisplay }, `Turn ${turnDisplay}`))}</span>
                 <span class="usage-turn-meta">${flags}</span>
             </div>
-            ${t.byModel.map(modelRow).join('')}
+            ${turnEntry.byModel.map(modelRow).join('')}
         </li>`;
 }
 
@@ -137,38 +157,50 @@ export function showUsagePanel() {
     const byModel = hasRounds && Array.isArray(usage.total?.byModel) ? usage.total.byModel : [];
     const turns = hasRounds && Array.isArray(usage.turns) ? usage.turns : [];
 
+    const zeroFormatted = formatNumber(0);
     const emptyTotalHTML = `
         <div class="usage-model">
             <div class="usage-model-figures">
-                <span>0 in</span>
-                <span>0 out</span>
+                <span>${escapeHtml(t('usage.tokensIn', { count: zeroFormatted }, `${zeroFormatted} in`))}</span>
+                <span>${escapeHtml(t('usage.tokensOut', { count: zeroFormatted }, `${zeroFormatted} out`))}</span>
             </div>
         </div>`;
+
+    const turnsText = tp('common.turn', totalTurns, {}, { one: '{count} turn', other: '{count} turns' });
+    const callsText = tp('usage.providerCallCount', totalRounds, {}, {
+        one: '{count} provider call',
+        other: '{count} provider calls',
+    });
+    const chatHeadingText = t(
+        'usage.thisChatHeading',
+        { turns: turnsText, calls: callsText },
+        `This chat — ${turnsText}, ${callsText}`
+    );
 
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay usage-overlay';
     overlay.innerHTML = `
         <div class="modal-content usage-modal" role="dialog" aria-modal="true" aria-labelledby="usageModalTitle">
             <div class="modal-header">
-                <h2 id="usageModalTitle">Token usage</h2>
-                <button class="modal-close" type="button" aria-label="Close">×</button>
+                <h2 id="usageModalTitle">${escapeHtml(t('usage.modalTitle', {}, 'Token usage'))}</h2>
+                <button class="modal-close" type="button" aria-label="${escapeHtml(t('common.close', {}, 'Close'))}">×</button>
             </div>
             <div class="modal-body">
-                <p class="usage-note">
-                    Tokens only — apply your provider's per-million rate to price them.
-                    Figures are grouped by model because rates differ.
-                </p>
+                <p class="usage-note">${escapeHtml(t(
+                    'usage.pricingNote',
+                    {},
+                    "Tokens only — apply your provider's per-million rate to price them. Figures are grouped by model because rates differ."
+                ))}</p>
                 <section class="usage-total">
-                    <h3>This chat — ${totalTurns} turn${totalTurns === 1 ? '' : 's'},
-                        ${totalRounds} provider call${totalRounds === 1 ? '' : 's'}</h3>
+                    <h3>${escapeHtml(chatHeadingText)}</h3>
                     ${byModel.length > 0 ? byModel.map(modelRow).join('') : emptyTotalHTML}
                     ${hasRounds && usage.total?.outputPartial
-                        ? '<p class="usage-floor">≥ means a turn was stopped before the provider reported its final count.</p>'
+                        ? `<p class="usage-floor">${escapeHtml(t('usage.floorNote', {}, '≥ means a turn was stopped before the provider reported its final count.'))}</p>`
                         : ''}
                 </section>
                 ${turns.length > 0 ? `
                 <section class="usage-turns">
-                    <h3>By turn</h3>
+                    <h3>${escapeHtml(t('usage.byTurnHeading', {}, 'By turn'))}</h3>
                     <ul class="usage-turn-list">${turns.map(turnRow).join('')}</ul>
                 </section>` : ''}
             </div>

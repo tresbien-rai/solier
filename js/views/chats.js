@@ -33,6 +33,13 @@ import { positionPopover, positionPopoverAtPoint, attachPopoverOutsideClose } fr
 import { trackSave } from '../components/save-indicator.js';
 import { updateStatusBar } from '../status-bar.js';
 import { loadUsage } from './usage-panel.js';
+import { t, tp, formatLocaleNumber, getLocale } from '../i18n.js';
+
+function displayChatTitle(convo) {
+    return (convo?.title && convo.title !== 'New Chat')
+        ? convo.title
+        : t('chat.defaultTitle', {}, 'New Chat');
+}
 
 /**
  * Create a new conversation server-side and set it as active.
@@ -248,18 +255,28 @@ function resolveNextChatHome() {
 }
 
 function formatNextHomeLabel(home) {
-    if (!home) return 'Unfiled';
+    const unfiled = t('rail.unfiled', {}, 'Unfiled');
+    const untitledWs = t('rail.untitledWorkspace', {}, 'Untitled workspace');
+    const untitledProj = t('rail.untitledProject', {}, 'Untitled project');
+    if (!home) return unfiled;
     if (home.projectId) {
         const proj = state.projects[home.projectId];
-        if (!proj) return 'Unfiled';
+        if (!proj) return unfiled;
+        const projName = proj.name || untitledProj;
         const ws = proj.workspaceId ? state.workspaces[proj.workspaceId] : null;
-        return ws ? `${ws.name || 'Untitled workspace'} › ${proj.name || 'Untitled project'}` : (proj.name || 'Untitled project');
+        return ws
+            ? t(
+                'chats.nextHomeComposite',
+                { workspace: ws.name || untitledWs, project: projName },
+                `${ws.name || untitledWs} › ${projName}`
+            )
+            : projName;
     }
     if (home.workspaceId) {
         const ws = state.workspaces[home.workspaceId];
-        return ws ? (ws.name || 'Untitled workspace') : 'Unfiled';
+        return ws ? (ws.name || untitledWs) : unfiled;
     }
-    return 'Unfiled';
+    return unfiled;
 }
 
 function compareByActivityDesc(a, b) {
@@ -283,22 +300,27 @@ export function conversationRowHTML(convo, showPersonaAvatar, { indented = false
     const active = convo.id === state.activeConversationId ? ' active' : '';
     const indentCls = indented ? ' indented' : '';
     const persona = state.personas[convo.personaId];
-    const personaName = persona ? (persona.name || 'Untitled') : 'No persona';
-    const metaText = showPersonaAvatar ? `${personaName} · ${timeAgo}` : timeAgo;
+    const personaName = persona
+        ? (persona.name || t('common.untitled', {}, 'Untitled'))
+        : t('chats.noPersona', {}, 'No persona');
+    const metaText = showPersonaAvatar
+        ? t('chats.rowMeta', { persona: personaName, timeAgo }, `${personaName} · ${timeAgo}`)
+        : timeAgo;
     const avatar = showPersonaAvatar
         ? `<div class="conversation-persona-avatar" aria-hidden="true">${personaAvatarHTML(persona)}</div>`
         : '';
     const pinHtml = convo.pinnedAt
-        ? '<span class="chat-pin-indicator" title="Pinned to sidebar" aria-label="Pinned"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg></span>'
+        ? `<span class="chat-pin-indicator" title="${escapeAttr(t('chats.pinnedTitle', {}, 'Pinned to sidebar'))}" aria-label="${escapeAttr(t('chats.pinnedAria', {}, 'Pinned'))}"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg></span>`
         : '';
+    const chatOptions = t('rail.chatOptions', {}, 'Chat options');
     return `
         <div class="conversation-item${active}${indentCls}" data-conversation-id="${escapeAttr(convo.id)}">
             ${avatar}
             <div class="conversation-info" data-conversation-id="${escapeAttr(convo.id)}" role="button" tabindex="0">
-                <span class="conversation-title">${pinHtml}${escapeHtml(convo.title || 'New Chat')}</span>
+                <span class="conversation-title">${pinHtml}${escapeHtml(displayChatTitle(convo))}</span>
                 <span class="conversation-time">${escapeHtml(metaText)}</span>
             </div>
-            <button type="button" class="conversation-menu-btn" data-conversation-id="${escapeAttr(convo.id)}" title="Chat options" aria-label="Chat options">⋯</button>
+            <button type="button" class="conversation-menu-btn" data-conversation-id="${escapeAttr(convo.id)}" title="${escapeAttr(chatOptions)}" aria-label="${escapeAttr(chatOptions)}">⋯</button>
         </div>
     `;
 }
@@ -357,16 +379,18 @@ function renderSteppedRowsHTML(convos, limitKey, { indented = false, isFiltering
 
     if (remaining > 0 || (limit > INITIAL_GROUP_LIMIT && sorted.length > INITIAL_GROUP_LIMIT)) {
         const nextStep = Math.min(EXPAND_STEP, remaining);
+        const stepStr = formatLocaleNumber(nextStep);
+        const remStr = formatLocaleNumber(remaining);
         const moreLabel = remaining > EXPAND_STEP
-            ? `Show ${nextStep} more (${remaining} left)…`
-            : `Show ${nextStep} more…`;
+            ? t('chats.showMoreRemaining', { count: stepStr, remaining: remStr }, `Show ${stepStr} more (${remStr} left)…`)
+            : t('chats.showMore', { count: stepStr }, `Show ${stepStr} more…`);
         const indentCls = indented ? ' indented' : '';
         html += `<div class="chats-step-actions${indentCls}">`;
         if (remaining > 0) {
-            html += `<button type="button" class="chats-step-btn" data-expand-more="${escapeAttr(limitKey)}">${moreLabel}</button>`;
+            html += `<button type="button" class="chats-step-btn" data-expand-more="${escapeAttr(limitKey)}">${escapeHtml(moreLabel)}</button>`;
         }
         if (limit > INITIAL_GROUP_LIMIT && sorted.length > INITIAL_GROUP_LIMIT) {
-            html += `<button type="button" class="chats-step-btn quiet" data-expand-less="${escapeAttr(limitKey)}">Show less</button>`;
+            html += `<button type="button" class="chats-step-btn quiet" data-expand-less="${escapeAttr(limitKey)}">${escapeHtml(t('chats.showLess', {}, 'Show less'))}</button>`;
         }
         html += `</div>`;
     }
@@ -387,7 +411,7 @@ export function renderGroupedChatList(container, { focusSelectors = null } = {})
     const toolbarEl = document.getElementById('chatsToolbar');
     if (toolbarEl) toolbarEl.hidden = all.length === 0;
     if (all.length === 0) {
-        container.innerHTML = `<p class="empty-state small">No chats yet. Start a new one above.</p>`;
+        container.innerHTML = `<p class="empty-state small">${escapeHtml(t('chats.emptyList', {}, 'No chats yet. Start a new one above.'))}</p>`;
         return;
     }
 
@@ -400,14 +424,15 @@ export function renderGroupedChatList(container, { focusSelectors = null } = {})
     }
     const isFiltering = rawSearch.length > 0 || personaFilter !== 'all';
 
+    const unfiledLoc = t('rail.unfiled', {}, 'Unfiled').toLowerCase();
     const filtered = all.filter(c => {
         if (personaFilter !== 'all' && c.personaId !== personaFilter) return false;
         if (!rawSearch) return true;
-        const title = (c.title || 'New Chat').toLowerCase();
+        const title = displayChatTitle(c).toLowerCase();
         const { workspace, project } = resolveContainer(c);
         const wsName = (workspace?.name || '').toLowerCase();
         const projName = (project?.name || '').toLowerCase();
-        const homeFallback = (!workspace && !project) ? 'unfiled' : '';
+        const homeFallback = (!workspace && !project) ? `${unfiledLoc} unfiled` : '';
         const personaName = (state.personas[c.personaId]?.name || '').toLowerCase();
         return title.includes(rawSearch) || wsName.includes(rawSearch) || projName.includes(rawSearch) ||
             homeFallback.includes(rawSearch) || personaName.includes(rawSearch);
@@ -416,8 +441,8 @@ export function renderGroupedChatList(container, { focusSelectors = null } = {})
     if (filtered.length === 0) {
         container.innerHTML = `
             <div class="chats-filter-empty">
-                <p class="empty-state small">No chats match that filter.</p>
-                <button type="button" class="chats-step-btn" id="chatsResetFilterBtn">Reset filters</button>
+                <p class="empty-state small">${escapeHtml(t('chats.emptyFiltered', {}, 'No chats match that filter.'))}</p>
+                <button type="button" class="chats-step-btn" id="chatsResetFilterBtn">${escapeHtml(t('chats.resetFilters', {}, 'Reset filters'))}</button>
             </div>`;
         const rb = container.querySelector('#chatsResetFilterBtn');
         if (rb) {
@@ -431,6 +456,9 @@ export function renderGroupedChatList(container, { focusSelectors = null } = {})
     }
 
     // Group conversations by top-level home (Workspace, orphaned Project, or Unfiled).
+    const untitledWs = t('rail.untitledWorkspace', {}, 'Untitled workspace');
+    const untitledProj = t('rail.untitledProject', {}, 'Untitled project');
+    const unfiled = t('rail.unfiled', {}, 'Unfiled');
     const groups = new Map();
     for (const c of filtered) {
         const { workspace, project } = resolveContainer(c);
@@ -441,7 +469,7 @@ export function renderGroupedChatList(container, { focusSelectors = null } = {})
             groups.set(key, {
                 key,
                 unfiled: !workspace && !project,
-                name: workspace ? (workspace.name || 'Untitled workspace') : (project ? (project.name || 'Untitled project') : 'Unfiled'),
+                name: workspace ? (workspace.name || untitledWs) : (project ? (project.name || untitledProj) : unfiled),
                 newTarget: workspace ? `ws:${workspace.id}` : (project ? `proj:${project.id}` : '__unfiled__'),
                 direct: [],
                 projects: new Map(),
@@ -458,7 +486,7 @@ export function renderGroupedChatList(container, { focusSelectors = null } = {})
             if (!g.projects.has(project.id)) {
                 g.projects.set(project.id, {
                     id: project.id,
-                    name: project.name || 'Untitled project',
+                    name: project.name || untitledProj,
                     items: [],
                     latest: 0,
                 });
@@ -488,21 +516,23 @@ export function renderGroupedChatList(container, { focusSelectors = null } = {})
             const pKey = `proj:${p.id}`;
             const pCollapsed = !isFiltering && state.ui.collapsedChatGroups.has(pKey);
             const pRows = renderSteppedRowsHTML(p.items, pKey, { indented: true, isFiltering });
+            const pNewAria = t('chats.newInGroupAria', { name: p.name }, `New chat in ${p.name}`);
             bodyHTML += `
                 <div class="chats-project-sub">
                     <div class="chats-project-head">
                         <button class="chats-project-toggle" type="button" data-toggle-group="${escapeAttr(pKey)}" aria-expanded="${pCollapsed ? 'false' : 'true'}">
                             ${GROUP_CHEVRON_SVG(pCollapsed)}
                             <span class="chats-project-name">› ${escapeHtml(p.name)}</span>
-                            <span class="chats-group-count">${p.items.length}</span>
+                            <span class="chats-group-count">${escapeHtml(formatLocaleNumber(p.items.length))}</span>
                         </button>
-                        <button class="chats-sub-new-btn" type="button" data-new-home="proj:${escapeAttr(p.id)}" aria-label="New chat in ${escapeAttr(p.name)}">+ New</button>
+                        <button class="chats-sub-new-btn" type="button" data-new-home="proj:${escapeAttr(p.id)}" aria-label="${escapeAttr(pNewAria)}">${escapeHtml(t('chats.newShortBtn', {}, '+ New'))}</button>
                     </div>
                     <div class="chats-project-body"${pCollapsed ? ' hidden' : ''}>${pRows}</div>
                 </div>
             `;
         }
 
+        const gNewAria = t('chats.newInGroupAria', { name: g.name }, `New chat in ${g.name}`);
         html += `
             <section class="chats-home-group" data-home-group="${escapeAttr(g.key)}">
                 <div class="chats-home-head">
@@ -510,9 +540,9 @@ export function renderGroupedChatList(container, { focusSelectors = null } = {})
                         ${GROUP_CHEVRON_SVG(collapsed)}
                         ${icon}
                         <span class="chats-home-name">${escapeHtml(g.name)}</span>
-                        <span class="chats-group-count">${g.total}</span>
+                        <span class="chats-group-count">${escapeHtml(formatLocaleNumber(g.total))}</span>
                     </button>
-                    <button class="chats-group-new-btn" type="button" data-new-home="${escapeAttr(g.newTarget)}" aria-label="New chat in ${escapeAttr(g.name)}">+ New chat</button>
+                    <button class="chats-group-new-btn" type="button" data-new-home="${escapeAttr(g.newTarget)}" aria-label="${escapeAttr(gNewAria)}">${escapeHtml(t('chats.newChatBtn', {}, '+ New chat'))}</button>
                 </div>
                 <div class="chats-home-body"${collapsed ? ' hidden' : ''}>${bodyHTML}</div>
             </section>
@@ -642,7 +672,11 @@ export async function togglePinConversation(conversationId) {
     try {
         const updated = await trackSave(
             API.conversations.update(conversationId, { pinned: nextPinned }),
-            { savedLabel: nextPinned ? 'Pinned to sidebar' : 'Unpinned' }
+            {
+                savedLabel: nextPinned
+                    ? t('chats.pinnedToast', {}, 'Pinned to sidebar')
+                    : t('chats.unpinnedToast', {}, 'Unpinned'),
+            }
         );
         if (state.conversations[conversationId]) {
             state.conversations[conversationId].pinnedAt = updated.pinnedAt ?? (nextPinned ? convo.pinnedAt : null);
@@ -656,7 +690,7 @@ export async function togglePinConversation(conversationId) {
         renderRail();
         renderConversationList();
         console.error('Failed to update pin state:', err);
-        displayError(err, { action: 'update pin state' });
+        displayError(err, { action: t('errors.actions.updatePinState', {}, 'update pin state') });
     }
 }
 
@@ -677,10 +711,10 @@ export function showConversationMenu(anchorEl, conversationId, opts = {}) {
     const menu = document.createElement('div');
     menu.className = 'context-menu';
     menu.innerHTML = `
-        <button class="context-menu-item" data-action="pin">${isPinned ? 'Unpin' : 'Pin to sidebar'}</button>
-        <button class="context-menu-item" data-action="rename">Rename…</button>
-        <button class="context-menu-item" data-action="clear">Clear messages</button>
-        <button class="context-menu-item danger" data-action="delete">Delete</button>
+        <button class="context-menu-item" data-action="pin">${escapeHtml(isPinned ? t('chats.menuUnpin', {}, 'Unpin') : t('chats.menuPin', {}, 'Pin to sidebar'))}</button>
+        <button class="context-menu-item" data-action="rename">${escapeHtml(t('chats.menuRename', {}, 'Rename…'))}</button>
+        <button class="context-menu-item" data-action="clear">${escapeHtml(t('chats.menuClearMessages', {}, 'Clear messages'))}</button>
+        <button class="context-menu-item danger" data-action="delete">${escapeHtml(t('common.delete', {}, 'Delete'))}</button>
     `;
 
     // Positioned through the shared helper rather than by hand. The hand-rolled
@@ -764,10 +798,10 @@ export async function renameConversationPrompt(conversationId) {
     if (!convo) return;
 
     const newTitle = await promptName({
-        title: 'Rename chat',
-        label: 'Chat name',
-        value: convo.title || 'New Chat',
-        confirmLabel: 'Rename',
+        title: t('chats.renameTitle', {}, 'Rename chat'),
+        label: t('chats.renameLabel', {}, 'Chat name'),
+        value: displayChatTitle(convo),
+        confirmLabel: t('chats.renameConfirm', {}, 'Rename'),
     });
     if (!newTitle) return;
 
@@ -787,7 +821,7 @@ export async function renameConversationPrompt(conversationId) {
         personaId: convo.personaId,
     }).catch(err => {
         console.error(`Failed to rename conversation ${conversationId}:`, err);
-        displayError(err, { action: 'rename chat' });
+        displayError(err, { action: t('errors.actions.renameChat', {}, 'rename chat') });
     });
     renderConversationList();
     // The open chat shows its title in the top bar, so repaint that too.
@@ -809,10 +843,15 @@ export async function clearConversationPrompt(conversationId) {
     const convo = state.conversations[conversationId];
     if (!convo) return;
 
+    const title = displayChatTitle(convo);
     const ok = await confirmDialog({
-        title: 'Clear chat messages?',
-        body: `Every message in "${convo.title || 'New Chat'}" will be removed. The chat itself stays. This can't be undone.`,
-        confirmLabel: 'Clear',
+        title: t('chats.clearTitle', {}, 'Clear chat messages?'),
+        body: t(
+            'chats.clearBody',
+            { title },
+            `Every message in "${title}" will be removed. The chat itself stays. This can't be undone.`
+        ),
+        confirmLabel: t('chats.clearConfirm', {}, 'Clear'),
         danger: true,
     });
     if (!ok) return;
@@ -839,7 +878,10 @@ export async function clearConversationPrompt(conversationId) {
         // If the server kept any of them, stop rather than show an empty thread
         // that refills on reload.
         if (results.some(ok => !ok)) {
-            displayError(new Error("Some messages couldn't be deleted."), { action: 'clear chat' });
+            displayError(
+                new Error(t('chats.clearPartialError', {}, "Some messages couldn't be deleted.")),
+                { action: t('errors.actions.clearChat', {}, 'clear chat') }
+            );
             return;
         }
     }
@@ -877,10 +919,15 @@ export async function deleteConversationPrompt(conversationId) {
     const convo = state.conversations[conversationId];
     if (!convo) return;
 
+    const title = displayChatTitle(convo);
     const ok = await confirmDialog({
-        title: 'Delete chat?',
-        body: `"${convo.title || 'New Chat'}" and all of its messages will be deleted. This can't be undone.`,
-        confirmLabel: 'Delete',
+        title: t('chats.deleteTitle', {}, 'Delete chat?'),
+        body: t(
+            'chats.deleteBody',
+            { title },
+            `"${title}" and all of its messages will be deleted. This can't be undone.`
+        ),
+        confirmLabel: t('common.delete', {}, 'Delete'),
         danger: true,
     });
     if (!ok) return;
@@ -889,7 +936,7 @@ export async function deleteConversationPrompt(conversationId) {
         await API.conversations.delete(conversationId);
     } catch (err) {
         console.error('Failed to delete conversation:', err);
-        displayError(err, { action: 'delete chat' });
+        displayError(err, { action: t('errors.actions.deleteChat', {}, 'delete chat') });
         return;
     }
 
@@ -934,7 +981,7 @@ export async function startNewConversation(container = null) {
         createdId = await createConversation('New Chat', target);
     } catch (err) {
         console.error('Failed to create conversation:', err);
-        displayError(err, { action: 'create chat' });
+        displayError(err, { action: t('errors.actions.createChat', {}, 'create chat') });
         return;
     }
     if (!createdId) return;
@@ -971,16 +1018,20 @@ function showNextHomeMenu(anchorEl) {
     const existing = document.querySelector('.context-menu');
     if (existing) existing.remove();
 
+    const locale = getLocale();
+    const untitledWs = t('rail.untitledWorkspace', {}, 'Untitled workspace');
+    const untitledProj = t('rail.untitledProject', {}, 'Untitled project');
+    const unfiled = t('rail.unfiled', {}, 'Unfiled');
     const current = resolveNextChatHome();
     const isUnfiled = !current;
     const menu = document.createElement('div');
     menu.className = 'context-menu context-menu-wide';
 
-    let html = `<div class="context-menu-label">Start next chat in</div>`;
-    html += `<button class="context-menu-item context-menu-check-item${isUnfiled ? ' active' : ''}" data-home-spec="__unfiled__"><span class="context-menu-check-label">Unfiled</span></button>`;
+    let html = `<div class="context-menu-label">${escapeHtml(t('chats.startNextInHeading', {}, 'Start next chat in'))}</div>`;
+    html += `<button class="context-menu-item context-menu-check-item${isUnfiled ? ' active' : ''}" data-home-spec="__unfiled__"><span class="context-menu-check-label">${escapeHtml(unfiled)}</span></button>`;
 
     const workspaces = Object.values(state.workspaces)
-        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        .sort((a, b) => (a.name || '').localeCompare(b.name || '', locale));
     const allProjects = Object.values(state.projects);
     const seenProjects = new Set();
 
@@ -988,28 +1039,28 @@ function showNextHomeMenu(anchorEl) {
         html += `<div class="context-menu-separator"></div>`;
         for (const ws of workspaces) {
             const wsActive = !!(current && current.workspaceId === ws.id && !current.projectId);
-            const wsName = ws.name || 'Untitled workspace';
+            const wsName = ws.name || untitledWs;
             html += `<button class="context-menu-item context-menu-check-item${wsActive ? ' active' : ''}" data-home-spec="ws:${escapeAttr(ws.id)}"><span class="context-menu-check-label">${escapeHtml(wsName)}</span></button>`;
 
             const wsProjects = allProjects
                 .filter(p => p.workspaceId === ws.id)
-                .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+                .sort((a, b) => (a.name || '').localeCompare(b.name || '', locale));
             for (const p of wsProjects) {
                 seenProjects.add(p.id);
                 const pActive = !!(current && current.projectId === p.id);
-                html += `<button class="context-menu-item context-menu-check-item context-menu-indent${pActive ? ' active' : ''}" data-home-spec="proj:${escapeAttr(p.id)}"><span class="context-menu-check-label">› ${escapeHtml(p.name || 'Untitled project')}</span></button>`;
+                html += `<button class="context-menu-item context-menu-check-item context-menu-indent${pActive ? ' active' : ''}" data-home-spec="proj:${escapeAttr(p.id)}"><span class="context-menu-check-label">› ${escapeHtml(p.name || untitledProj)}</span></button>`;
             }
         }
     }
 
     const orphanProjects = allProjects
         .filter(p => !seenProjects.has(p.id))
-        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        .sort((a, b) => (a.name || '').localeCompare(b.name || '', locale));
     if (orphanProjects.length > 0) {
         html += `<div class="context-menu-separator"></div>`;
         for (const p of orphanProjects) {
             const pActive = !!(current && current.projectId === p.id);
-            html += `<button class="context-menu-item context-menu-check-item${pActive ? ' active' : ''}" data-home-spec="proj:${escapeAttr(p.id)}"><span class="context-menu-check-label">${escapeHtml(p.name || 'Untitled project')}</span></button>`;
+            html += `<button class="context-menu-item context-menu-check-item${pActive ? ' active' : ''}" data-home-spec="proj:${escapeAttr(p.id)}"><span class="context-menu-check-label">${escapeHtml(p.name || untitledProj)}</span></button>`;
         }
     }
 
@@ -1023,8 +1074,8 @@ function showNextHomeMenu(anchorEl) {
             const label = formatNextHomeLabel(resolveNextChatHome());
             const homeNameEl = document.getElementById('chatsHomeName');
             if (homeNameEl) {
-                homeNameEl.textContent = `In: ${label}`;
-                anchorEl.title = `Start next chat in: ${label}`;
+                homeNameEl.textContent = t('chats.inLocationLabel', { label }, `In: ${label}`);
+                anchorEl.title = t('chats.startNextInTitle', { label }, `Start next chat in: ${label}`);
             } else {
                 renderChatsListMain();
             }
@@ -1041,6 +1092,7 @@ export function renderChatsListMain() {
     const selStart = prevSearch ? prevSearch.selectionStart : null;
     const selEnd = prevSearch ? prevSearch.selectionEnd : null;
 
+    const locale = getLocale();
     const persona = getActivePersona();
     const personaName = persona ? (persona.name || CONFIG.defaults.assistantName) : CONFIG.defaults.assistantName;
     const modelName = getModelDisplayName(getActiveModelConfig().model);
@@ -1049,7 +1101,7 @@ export function renderChatsListMain() {
 
     const hasAnyChats = Object.keys(state.conversations).length > 0;
     const personasList = Object.values(state.personas)
-        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        .sort((a, b) => (a.name || '').localeCompare(b.name || '', locale));
     const activePersonaFilter = (state.ui.chatsPersonaFilter && state.ui.chatsPersonaFilter !== 'all' && state.personas[state.ui.chatsPersonaFilter])
         ? state.ui.chatsPersonaFilter
         : 'all';
@@ -1057,41 +1109,47 @@ export function renderChatsListMain() {
     const rawSearch = state.ui.chatsSearch || '';
 
     const personaFilterHTML = showPersonaPills
-        ? `<div class="chats-persona-filter" id="chatsPersonaFilter" role="group" aria-label="Filter by persona">
-                <button class="chats-filter-pill${activePersonaFilter === 'all' ? ' active' : ''}" data-pf="all" type="button">All personas</button>
+        ? `<div class="chats-persona-filter" id="chatsPersonaFilter" role="group" aria-label="${escapeAttr(t('chats.filterByPersonaAria', {}, 'Filter by persona'))}">
+                <button class="chats-filter-pill${activePersonaFilter === 'all' ? ' active' : ''}" data-pf="all" type="button">${escapeHtml(t('chats.allPersonas', {}, 'All personas'))}</button>
                 ${personasList.map(p => `
                     <button class="chats-filter-pill${activePersonaFilter === p.id ? ' active' : ''}" data-pf="${escapeAttr(p.id)}" type="button">
                         <span class="chats-next-ava" aria-hidden="true">${personaAvatarHTML(p)}</span>
-                        <span class="chats-filter-pill-name">${escapeHtml(p.name || 'Untitled')}</span>
+                        <span class="chats-filter-pill-name">${escapeHtml(p.name || t('common.untitled', {}, 'Untitled'))}</span>
                     </button>
                 `).join('')}
            </div>`
         : '';
+
+    const modelTitle = hasActiveModel()
+        ? t('composer.switchModel', {}, 'Switch model')
+        : t('models.pickModelTitle', {}, 'Pick a model in Models');
+    const searchPlaceholder = t('chats.searchPlaceholder', {}, 'Filter chats by title, workspace, or persona…');
+    const searchAria = t('chats.searchAria', {}, 'Filter chats by title, workspace, or persona');
 
     c.innerHTML = `
         <div class="section-view">
             <div class="section-head">
                 <div class="section-head-left">
                     ${mobileMenuButtonHTML()}
-                    <h1 class="section-title">Chats</h1>
+                    <h1 class="section-title">${escapeHtml(t('nav.chats', {}, 'Chats'))}</h1>
                 </div>
                 <button class="section-new-btn section-new-chat-btn" id="chatsNewBtn" type="button">
-                    ${NEW_CHAT_QUILL_SVG}<span>New chat</span>
+                    ${NEW_CHAT_QUILL_SVG}<span>${escapeHtml(t('nav.newChat', {}, 'New chat'))}</span>
                 </button>
             </div>
             <div class="chats-next-strip">
-                <span class="chats-next-label">Next chat starts with</span>
+                <span class="chats-next-label">${escapeHtml(t('chats.nextStartsWithLabel', {}, 'Next chat starts with'))}</span>
                 <div class="chats-next-controls">
-                    <button class="chats-next-pill home" id="chatsHomeBtn" type="button" aria-haspopup="true" title="Start next chat in: ${escapeAttr(homeLabel)}" aria-label="Start next chat in">
-                        <span class="chats-next-name" id="chatsHomeName">In: ${escapeHtml(homeLabel)}</span>
+                    <button class="chats-next-pill home" id="chatsHomeBtn" type="button" aria-haspopup="true" title="${escapeAttr(t('chats.startNextInTitle', { label: homeLabel }, `Start next chat in: ${homeLabel}`))}" aria-label="${escapeAttr(t('chats.startNextInHeading', {}, 'Start next chat in'))}">
+                        <span class="chats-next-name" id="chatsHomeName">${escapeHtml(t('chats.inLocationLabel', { label: homeLabel }, `In: ${homeLabel}`))}</span>
                         ${NEXT_CHEVRON_SVG}
                     </button>
-                    <button class="chats-next-pill" id="chatsPersonaBtn" type="button" aria-haspopup="true" title="Persona options" aria-label="Persona for next chat">
+                    <button class="chats-next-pill" id="chatsPersonaBtn" type="button" aria-haspopup="true" title="${escapeAttr(t('chat.personaOptions', {}, 'Persona options'))}" aria-label="${escapeAttr(t('chats.personaForNextAria', {}, 'Persona for next chat'))}">
                         <span class="chats-next-ava" aria-hidden="true">${personaAvatarHTML(persona)}</span>
                         <span class="chats-next-name">${escapeHtml(personaName)}</span>
                         ${NEXT_CHEVRON_SVG}
                     </button>
-                    <button class="chats-next-pill model${hasActiveModel() ? '' : ' is-unset'}" id="chatsModelBtn" type="button" aria-haspopup="true" title="${hasActiveModel() ? 'Switch model' : 'Pick a model in Models'}" aria-label="Model for next chat">
+                    <button class="chats-next-pill model${hasActiveModel() ? '' : ' is-unset'}" id="chatsModelBtn" type="button" aria-haspopup="true" title="${escapeAttr(modelTitle)}" aria-label="${escapeAttr(t('chats.modelForNextAria', {}, 'Model for next chat'))}">
                         <span class="chats-next-name" id="chatsModelName">${escapeHtml(modelName)}</span>
                         ${NEXT_CHEVRON_SVG}
                     </button>
@@ -1100,8 +1158,8 @@ export function renderChatsListMain() {
             <div class="chats-toolbar" id="chatsToolbar"${hasAnyChats ? '' : ' hidden'}>
                 <div class="chats-search-wrap">
                     ${SEARCH_ICON_SVG}
-                    <input class="chats-search" id="chatsSearchInput" type="text" placeholder="Filter chats by title, workspace, or persona…" aria-label="Filter chats by title, workspace, or persona" value="${escapeAttr(rawSearch)}">
-                    <button class="chats-search-clear" id="chatsSearchClear" type="button" aria-label="Clear search"${rawSearch ? '' : ' hidden'}>×</button>
+                    <input class="chats-search" id="chatsSearchInput" type="text" placeholder="${escapeAttr(searchPlaceholder)}" aria-label="${escapeAttr(searchAria)}" value="${escapeAttr(rawSearch)}">
+                    <button class="chats-search-clear" id="chatsSearchClear" type="button" aria-label="${escapeAttr(t('chats.clearSearchAria', {}, 'Clear search'))}"${rawSearch ? '' : ' hidden'}>×</button>
                 </div>
                 ${personaFilterHTML}
             </div>

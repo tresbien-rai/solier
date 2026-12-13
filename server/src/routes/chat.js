@@ -63,7 +63,7 @@ const VALID_PROVIDERS = ['anthropic', 'google', 'openai'];
  */
 function validateProvider(provider) {
   if (!provider) {
-    throw AppError.validation('Provider is required');
+    throw AppError.validation('Provider is required').withI18n('errors.server.providerRequired');
   }
   if (!VALID_PROVIDERS.includes(provider)) {
     throw AppError.validation(
@@ -83,13 +83,13 @@ function validateChatRequest(body) {
   validateProvider(provider);
 
   if (!model || typeof model !== 'string') {
-    throw AppError.validation('Model is required');
+    throw AppError.validation('Model is required').withI18n('errors.server.modelRequired');
   }
 
   if (isPureImageModel(provider, model)) {
     throw AppError.validation(
       `Model "${model}" is an image-generation model and cannot be used as a chat model.`
-    );
+    ).withI18n('errors.server.imageModelNotForChat', { model });
   }
 
   if (!messages || !Array.isArray(messages)) {
@@ -1142,7 +1142,7 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
 
   throw AppError.provider(
     `The model kept calling tools without finishing (limit: ${MAX_TOOL_ITERATIONS} rounds). Try rephrasing the request.`
-  );
+  ).withI18n('errors.server.toolLoopLimit', { limit: MAX_TOOL_ITERATIONS });
 }
 
 /**
@@ -1510,13 +1510,13 @@ router.post('/preview', asyncHandler(async (req, res) => {
 
   validateProvider(provider);
   if (!model || typeof model !== 'string') {
-    throw AppError.validation('Model is required');
+    throw AppError.validation('Model is required').withI18n('errors.server.modelRequired');
   }
 
   if (isPureImageModel(provider, model)) {
     throw AppError.validation(
       `Model "${model}" is an image-generation model and cannot be used as a chat model.`
-    );
+    ).withI18n('errors.server.imageModelNotForChat', { model });
   }
   if (!Array.isArray(messages)) {
     throw AppError.validation('Messages must be an array');

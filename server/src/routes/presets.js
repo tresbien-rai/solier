@@ -48,7 +48,7 @@ router.use(authenticate);
 
 /** Throw a validation AppError when a {ok,error} result failed. */
 function assertValid(result) {
-  if (!result.ok) throw AppError.validation(result.error);
+  if (!result.ok) throw AppError.validation(result.error).withI18n(result.i18nKey, result.i18nParams);
 }
 
 /**
@@ -110,7 +110,8 @@ router.post('/', asyncHandler(async (req, res) => {
   assertValid(validateName(name));
 
   if (dal.listPromptPresets(userId).length >= MAX_PRESETS) {
-    throw AppError.validation(`You already have the maximum of ${MAX_PRESETS} presets.`);
+    throw AppError.validation(`You already have the maximum of ${MAX_PRESETS} presets.`)
+      .withI18n('errors.server.presetsMaxCount', { max: MAX_PRESETS });
   }
 
   let source = blocks;

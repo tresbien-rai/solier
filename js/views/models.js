@@ -20,7 +20,9 @@ import {
     getModelParamsForEdit, getParamByPath, setParamByPath,
     paramVisible, descByPath, fmtParamValue, modelParamRules,
     getModelDisplayName, setModelIndicator, ensureActiveModelValid,
-    updateSendButtonState, } from '../model-layer.js';
+    updateSendButtonState, getParamLabel, getParamHelp, getParamUnit, getParamOptionLabel,
+} from '../model-layer.js';
+import { t, tp, formatLocaleNumber, getLocale, renderInlineTemplate } from '../i18n.js';
 import {
     persistSettings, autoSaveSettings, saveCatalogProviders, saveProviderKey,
     clearStoredApiKey, } from '../settings-store.js';
@@ -45,11 +47,14 @@ export function renderParamControl(d, params) {
     const v = raw === undefined ? d.default : raw;
     const enabled = d.enableKey ? (getParamByPath(params, d.enableKey) !== false) : true;
     const p = escapeHtml(d.path);
-    const title = escapeHtml(d.label) + (d.unit ? ` <span class="param-unit">(${escapeHtml(d.unit)})</span>` : '');
-    const desc = d.help ? `<div class="setting-desc">${escapeHtml(d.help)}</div>` : '';
+    const label = getParamLabel(d);
+    const unit = getParamUnit(d);
+    const help = getParamHelp(d);
+    const title = escapeHtml(label) + (unit ? ` <span class="param-unit">(${escapeHtml(unit)})</span>` : '');
+    const desc = help ? `<div class="setting-desc">${escapeHtml(help)}</div>` : '';
     const copy = `<div class="setting-copy"><div class="setting-label">${title}</div>${desc}</div>`;
     const enableSwitch = d.enableKey
-        ? `<input type="checkbox" role="switch" class="setting-switch param-enable" data-enable="${escapeHtml(d.enableKey)}" ${enabled ? 'checked' : ''} aria-label="Enable ${escapeHtml(d.label)}">`
+        ? `<input type="checkbox" role="switch" class="setting-switch param-enable" data-enable="${escapeHtml(d.enableKey)}" ${enabled ? 'checked' : ''} aria-label="${escapeHtml(t('models.enableParamAria', { label }, `Enable ${label}`))}">`
         : '';
     const dis = enabled ? '' : 'disabled';
 
@@ -59,7 +64,7 @@ export function renderParamControl(d, params) {
                 <div class="model-slider-top">
                     ${copy}
                     <div class="setting-control">
-                        <span class="value-pill param-val" data-valfor="${p}">${enabled ? fmtParamValue(v, d) : 'Off'}</span>
+                        <span class="value-pill param-val" data-valfor="${p}">${enabled ? fmtParamValue(v, d) : escapeHtml(t('common.off', {}, 'Off'))}</span>
                         ${enableSwitch}
                     </div>
                 </div>
@@ -79,9 +84,9 @@ export function renderParamControl(d, params) {
                 ${copy}
                 <div class="setting-control token-stepper-col">
                     <div class="stepper token-stepper">
-                        <button type="button" class="stepper-btn" data-step-path="${p}" data-step-delta="${-step}" aria-label="Decrease ${escapeHtml(d.label)}">−</button>
+                        <button type="button" class="stepper-btn" data-step-path="${p}" data-step-delta="${-step}" aria-label="${escapeHtml(t('models.decreaseParamAria', { label }, `Decrease ${label}`))}">−</button>
                         <input type="number" data-path="${p}" ${d.min !== undefined ? `min="${d.min}"` : ''} ${d.max !== undefined ? `max="${d.max}"` : ''} value="${v}">
-                        <button type="button" class="stepper-btn" data-step-path="${p}" data-step-delta="${step}" aria-label="Increase ${escapeHtml(d.label)}">+</button>
+                        <button type="button" class="stepper-btn" data-step-path="${p}" data-step-delta="${step}" aria-label="${escapeHtml(t('models.increaseParamAria', { label }, `Increase ${label}`))}">+</button>
                     </div>
                     ${presets}
                 </div>
@@ -101,20 +106,20 @@ export function renderParamControl(d, params) {
             return `<div class="setting-row row-inline-mobile">
                 ${copy}
                 <div class="setting-control">
-                    <input type="checkbox" role="switch" class="setting-switch" data-path="${p}" ${v ? 'checked' : ''} aria-label="${escapeHtml(d.label)}">
+                    <input type="checkbox" role="switch" class="setting-switch" data-path="${p}" ${v ? 'checked' : ''} aria-label="${escapeHtml(label)}">
                 </div>
             </div>`;
 
         case 'segmented': {
             const btns = (d.options || []).map(o => {
                 const ov = typeof o === 'string' ? o : o.value;
-                const ol = typeof o === 'string' ? (o.charAt(0).toUpperCase() + o.slice(1)) : o.label;
+                const ol = getParamOptionLabel(o);
                 return `<button type="button" class="${ov === v ? 'active' : ''}" data-seg-path="${p}" data-seg-val="${escapeHtml(ov)}" aria-pressed="${ov === v}">${escapeHtml(ol)}</button>`;
             }).join('');
             return `<div class="setting-row">
                 ${copy}
                 <div class="setting-control">
-                    <div class="segmented" role="group" aria-label="${escapeHtml(d.label)}">${btns}</div>
+                    <div class="segmented" role="group" aria-label="${escapeHtml(label)}">${btns}</div>
                 </div>
             </div>`;
         }
@@ -122,13 +127,13 @@ export function renderParamControl(d, params) {
         case 'select': {
             const opts = (d.options || []).map(o => {
                 const ov = typeof o === 'string' ? o : o.value;
-                const ol = typeof o === 'string' ? (o.charAt(0).toUpperCase() + o.slice(1)) : o.label;
+                const ol = getParamOptionLabel(o);
                 return `<option value="${escapeHtml(ov)}" ${ov === v ? 'selected' : ''}>${escapeHtml(ol)}</option>`;
             }).join('');
             return `<div class="setting-row">
                 ${copy}
                 <div class="setting-control">
-                    <select class="model-select" name="${p}" data-path="${p}" aria-label="${escapeHtml(d.label)}">${opts}</select>
+                    <select class="model-select" name="${p}" data-path="${p}" aria-label="${escapeHtml(label)}">${opts}</select>
                 </div>
             </div>`;
         }
@@ -140,19 +145,19 @@ export function renderParamControl(d, params) {
             return `<div class="setting-row stacked">
                 ${copy}
                 <div class="textarea-resizable">
-                    <textarea id="paramText_${p}" data-path="${p}" rows="3" placeholder="Text to start the reply with…">${escapeHtml(v || '')}</textarea>
-                    <div class="textarea-resize-handle" aria-hidden="true" title="Drag to resize"></div>
+                    <textarea id="paramText_${p}" data-path="${p}" rows="3" placeholder="${escapeHtml(t('models.prefillPlaceholder', {}, 'Text to start the reply with…'))}">${escapeHtml(v || '')}</textarea>
+                    <div class="textarea-resize-handle" aria-hidden="true" title="${escapeHtml(t('common.dragToResize', {}, 'Drag to resize'))}"></div>
                 </div>
             </div>`;
 
         case 'tags': {
-            const tags = (Array.isArray(v) ? v : []).map((t, i) =>
-                `<span class="param-tag" data-tagindex="${i}">${escapeHtml(t)}<span class="param-tag-x">×</span></span>`).join('');
+            const tags = (Array.isArray(v) ? v : []).map((tag, i) =>
+                `<span class="param-tag" data-tagindex="${i}">${escapeHtml(tag)}<span class="param-tag-x">×</span></span>`).join('');
             return `<div class="setting-row stacked">
                 ${copy}
                 <div class="model-tags-box">
                     ${tags ? `<div class="param-tags" data-tagsfor="${p}">${tags}</div>` : ''}
-                    <input type="text" class="param-tag-input" data-tagsinput="${p}" placeholder="Type a sequence and press Enter…">
+                    <input type="text" class="param-tag-input" data-tagsinput="${p}" placeholder="${escapeHtml(t('models.stopSeqPlaceholder', {}, 'Type a sequence and press Enter…'))}">
                 </div>
             </div>`;
         }
@@ -165,17 +170,17 @@ function renderCapabilitiesStrip(provider, modelId, { compact = false } = {}) {
     const caps = getModelCapabilities(provider, modelId);
     const pills = [];
     if (caps.role === 'image') {
-        pills.push({ label: 'Image generation', active: true });
-        if (caps.referenceImage) pills.push({ label: 'Reference editing', active: true });
+        pills.push({ label: t('models.capImageGen', {}, 'Image generation'), active: true });
+        if (caps.referenceImage) pills.push({ label: t('models.capRefEdit', {}, 'Reference editing'), active: true });
     } else {
-        if (caps.vision) pills.push({ label: 'Vision', active: true });
-        if (caps.pdf) pills.push({ label: 'Native PDF', active: true });
-        if (caps.video) pills.push({ label: 'Video & YouTube', active: true });
-        if (caps.audio) pills.push({ label: 'Audio', active: true });
-        if (caps.imageGen) pills.push({ label: 'Image output', active: true });
+        if (caps.vision) pills.push({ label: t('models.capVision', {}, 'Vision'), active: true });
+        if (caps.pdf) pills.push({ label: t('models.capPdf', {}, 'Native PDF'), active: true });
+        if (caps.video) pills.push({ label: t('models.capVideoYt', {}, 'Video & YouTube'), active: true });
+        if (caps.audio) pills.push({ label: t('models.capAudio', {}, 'Audio'), active: true });
+        if (caps.imageGen) pills.push({ label: t('models.capImageOutput', {}, 'Image output'), active: true });
     }
     if (pills.length === 0) return '';
-    return `<div class="model-caps-strip${compact ? ' is-compact' : ''}" aria-label="Model capabilities">${pills.map(p =>
+    return `<div class="model-caps-strip${compact ? ' is-compact' : ''}" aria-label="${escapeHtml(t('models.capabilitiesAria', {}, 'Model capabilities'))}">${pills.map(p =>
         `<span class="model-cap-pill">${escapeHtml(p.label)}</span>`
     ).join('')}</div>`;
 }
@@ -199,23 +204,27 @@ export function renderModelDetail(provider, modelId) {
 
     if (pureImage) {
         const isImgRole = isImageModel(provider, modelId);
+        const backLabel = escapeHtml(t('models.backToModels', {}, '‹ Models'));
+        const imageBtnLabel = isImgRole
+            ? t('models.stopUsingAsImage', {}, 'Stop using as image model')
+            : t('models.useAsImage', {}, 'Use as image model');
         panel.innerHTML = `
             <div class="model-detail-head">
                 <div class="model-detail-crumb-row">
-                    <div class="settings-view-crumb">${mobileMenuButtonHTML()}<button class="back-link" id="modelDetailBack" type="button">‹ Models</button></div>
+                    <div class="settings-view-crumb">${mobileMenuButtonHTML()}<button class="back-link" id="modelDetailBack" type="button">${backLabel}</button></div>
                 </div>
                 <div class="model-detail-title">
                     <span class="model-detail-name">${escapeHtml(entry.name)}</span>
                     ${roleBadgesHTML(false, false, { interactive: true, idPrefix: 'modelDetailRoleTip', isImage: isImgRole })}
-                    <span class="role-badge image-only">Image only</span>
-                    <button class="btn ${isImgRole ? 'btn-secondary' : 'btn-primary'} btn-pill btn-sm" id="modelDetailUseImage" type="button"><span class="ui-btn-label">${isImgRole ? 'Stop using as image model' : 'Use as image model'}</span></button>
+                    <span class="role-badge image-only">${escapeHtml(t('models.imageOnlyBadge', {}, 'Image only'))}</span>
+                    <button class="btn ${isImgRole ? 'btn-secondary' : 'btn-primary'} btn-pill btn-sm" id="modelDetailUseImage" type="button"><span class="ui-btn-label">${escapeHtml(imageBtnLabel)}</span></button>
                 </div>
                 <p class="model-detail-sub"><span class="model-detail-id">${escapeHtml(entry.id)}</span><span>·</span><span>${escapeHtml(meta.label)}</span></p>
                 ${renderCapabilitiesStrip(provider, modelId)}
             </div>
-            <div class="param-group-title">Role</div>
+            <div class="param-group-title">${escapeHtml(t('models.roleSection', {}, 'Role'))}</div>
             <div class="setting-card model-setting-card">
-                <div class="model-info-row">${INFO_ICON_SVG}<span>This is a dedicated image-generation model rather than a chat model. Set it as your Image model above so personas can generate images with it.</span></div>
+                <div class="model-info-row">${INFO_ICON_SVG}<span>${escapeHtml(t('models.imageOnlyDesc', {}, 'This is a dedicated image-generation model rather than a chat model. Set it as your Image model above so personas can generate images with it.'))}</span></div>
             </div>`;
         document.getElementById('modelDetailBack').addEventListener('click', () => navigate({ type: 'models' }));
         document.getElementById('modelDetailUseImage').addEventListener('click', () => {
@@ -238,27 +247,31 @@ export function renderModelDetail(provider, modelId) {
 
     const isImgRole = isImageModel(provider, modelId);
     const canBeImageModel = isImageCapableModel(provider, modelId);
+    const backLabel = escapeHtml(t('models.backToModels', {}, '‹ Models'));
+    const imageBtnLabel = isImgRole
+        ? t('models.stopUsingAsImage', {}, 'Stop using as image model')
+        : t('models.useAsImage', {}, 'Use as image model');
 
     let html = `
         <div class="model-detail-head">
             <div class="model-detail-crumb-row">
-                <div class="settings-view-crumb">${mobileMenuButtonHTML()}<button class="back-link" id="modelDetailBack" type="button">‹ Models</button></div>
-                <button class="btn btn-secondary btn-pill btn-sm" id="modelDetailReset" type="button"><span class="ui-btn-label">Reset defaults</span></button>
+                <div class="settings-view-crumb">${mobileMenuButtonHTML()}<button class="back-link" id="modelDetailBack" type="button">${backLabel}</button></div>
+                <button class="btn btn-secondary btn-pill btn-sm" id="modelDetailReset" type="button"><span class="ui-btn-label">${escapeHtml(t('models.resetDefaultsBtn', {}, 'Reset defaults'))}</span></button>
             </div>
             <div class="model-detail-title">
                 <span class="model-detail-name">${escapeHtml(entry.name)}</span>
                 ${roleBadgesHTML(isActive, isAuxModel(provider, modelId), { interactive: true, idPrefix: 'modelDetailRoleTip', isImage: isImgRole })}
-                ${isActive ? '' : '<button class="btn btn-primary btn-pill btn-sm" id="modelDetailUse" type="button"><span class="ui-btn-label">Use this model</span></button>'}
-                ${canBeImageModel ? `<button class="btn btn-secondary btn-pill btn-sm" id="modelDetailUseImage" type="button"><span class="ui-btn-label">${isImgRole ? 'Stop using as image model' : 'Use as image model'}</span></button>` : ''}
+                ${isActive ? '' : `<button class="btn btn-primary btn-pill btn-sm" id="modelDetailUse" type="button"><span class="ui-btn-label">${escapeHtml(t('models.useThisModelBtn', {}, 'Use this model'))}</span></button>`}
+                ${canBeImageModel ? `<button class="btn btn-secondary btn-pill btn-sm" id="modelDetailUseImage" type="button"><span class="ui-btn-label">${escapeHtml(imageBtnLabel)}</span></button>` : ''}
             </div>
             <p class="model-detail-sub"><span class="model-detail-id">${escapeHtml(entry.id)}</span><span>·</span><span>${escapeHtml(meta.label)}</span></p>
             ${renderCapabilitiesStrip(provider, modelId)}
         </div>`;
 
     const groups = [
-        ['core', 'Reasoning & output'],
-        ['sampling', 'Sampling'],
-        ['api', 'API & infrastructure'],
+        ['core', t('models.groupCore', {}, 'Reasoning & output')],
+        ['sampling', t('models.groupSampling', {}, 'Sampling')],
+        ['api', t('models.groupApi', {}, 'API & infrastructure')],
     ];
 
     for (const [group, gLabel] of groups) {
@@ -266,14 +279,15 @@ export function renderModelDetail(provider, modelId) {
         const notes = unavailable.filter(u => u.group === group);
         if (descs.length === 0 && notes.length === 0) continue;
 
-        html += `<div class="param-group-title">${gLabel}</div><div class="setting-card model-setting-card">`;
+        html += `<div class="param-group-title">${escapeHtml(gLabel)}</div><div class="setting-card model-setting-card">`;
         notes.forEach(u => {
-            html += `<div class="model-info-row">${INFO_ICON_SVG}<span>${escapeHtml(u.note)}</span></div>`;
+            const noteText = u.noteKey ? t(u.noteKey, {}, u.note || '') : (u.note || '');
+            html += `<div class="model-info-row">${INFO_ICON_SVG}<span>${escapeHtml(noteText)}</span></div>`;
         });
         descs.filter(d => !d.subgroup).forEach(d => html += renderParamControl(d, params));
         const subs = [...new Set(descs.filter(d => d.subgroup).map(d => d.subgroup))];
         subs.forEach(sub => {
-            const subLabel = sub === 'safety' ? 'Safety filters' : (sub.charAt(0).toUpperCase() + sub.slice(1));
+            const subLabel = sub === 'safety' ? t('models.subgroupSafety', {}, 'Safety filters') : (sub.charAt(0).toUpperCase() + sub.slice(1));
             html += `<details class="model-subgroup"><summary><span>${escapeHtml(subLabel)}</span>${DISCLOSURE_CHEV_SVG}</summary><div class="model-subgroup-body">`;
             descs.filter(d => d.subgroup === sub).forEach(d => html += renderParamControl(d, params));
             html += `</div></details>`;
@@ -300,7 +314,7 @@ export function renderModelDetail(provider, modelId) {
             Object.assign(params, JSON.parse(JSON.stringify(fresh)));
             autoSaveSettings();
             renderModelDetail(provider, modelId);
-            showToast('Model settings reset to defaults', { type: 'info' });
+            showToast(t('models.resetDefaultsToast', {}, 'Model settings reset to defaults'), { type: 'info' });
         });
     }
     wireParamControls(panel, provider, modelId, params, isActive);
@@ -539,9 +553,10 @@ export function renderModelModalProviders() {
         const soon = meta.status === 'soon';
         const hasKey = !!state.apiKeyStatus[id]?.hasKey;
         const active = id === modelModalProvider;
+        const keyTitle = escapeHtml(hasKey ? t('models.apiKeySavedTitle', {}, 'API key saved') : t('models.noApiKeyTitle', {}, 'No API key'));
         const trailing = soon
-            ? '<span class="chip-soon">soon</span>'
-            : `<span class="chip-dot${hasKey ? ' has-key' : ''}" title="${hasKey ? 'API key saved' : 'No API key'}"></span>`;
+            ? `<span class="chip-soon">${escapeHtml(t('models.soonBadge', {}, 'soon'))}</span>`
+            : `<span class="chip-dot${hasKey ? ' has-key' : ''}" title="${keyTitle}"></span>`;
         html += `<button class="provider-chip${active ? ' active' : ''}${soon ? ' soon' : ''}" data-modal-provider="${id}"
                 type="button" role="radio" aria-checked="${active}"${soon ? ' disabled' : ''}>
                 ${providerIconHtml(id)}<span class="chip-label">${escapeHtml(meta.label)}</span>${trailing}
@@ -607,19 +622,34 @@ export function renderFetchSection() {
     elements.fetchModelsBtn.hidden = !hasKey || !isBrowse;
     elements.fetchModelsBtn.disabled = !hasKey;
     const fetchLabel = elements.fetchModelsBtn.querySelector('.ui-btn-label');
-    if (fetchLabel) fetchLabel.textContent = hasCached ? '↻ Refresh' : 'Fetch models';
+    if (fetchLabel) fetchLabel.textContent = hasCached ? t('models.refresh', {}, '↻ Refresh') : t('models.fetchModelsBtn', {}, 'Fetch models');
 
     elements.modalKeyBtn.hidden = hasKey;
+    const addKeyLabel = t('models.providerAddKeyLabel', { provider: meta.label }, `Add ${meta.label} API key`);
     const keyLabel = elements.modalKeyBtn.querySelector('.ui-btn-label');
-    if (keyLabel) keyLabel.textContent = `Add ${meta.label} API key`;
-    else elements.modalKeyBtn.textContent = `Add ${meta.label} API key`;
+    if (keyLabel) keyLabel.textContent = addKeyLabel;
+    else elements.modalKeyBtn.textContent = addKeyLabel;
 
     if (!hasKey) {
-        elements.fetchModelsHelp.innerHTML = `No ${escapeHtml(meta.label)} API key saved. Add a key above to browse ${escapeHtml(meta.label)}'s models — or switch to <strong>Add manually</strong>.`;
+        renderInlineTemplate(
+            elements.fetchModelsHelp,
+            t(
+                'models.providerKeyPrompt',
+                { provider: meta.label },
+                `No ${meta.label} API key saved. Add a key above to browse ${meta.label}'s models — or switch to {manualTab}.`,
+            ),
+            {
+                manualTab: () => {
+                    const s = document.createElement('strong');
+                    s.textContent = t('models.tabManual', {}, 'Add manually');
+                    return s;
+                },
+            },
+        );
     } else if (hasCached) {
-        elements.fetchModelsHelp.innerHTML = '';
+        elements.fetchModelsHelp.textContent = '';
     } else {
-        elements.fetchModelsHelp.innerHTML = `Loading ${escapeHtml(meta.label)} models…`;
+        elements.fetchModelsHelp.textContent = t('models.loadingProviderModels', { provider: meta.label }, `Loading ${meta.label} models…`);
     }
 }
 
@@ -685,14 +715,15 @@ export function renderProviderChips() {
     const selected = state.settings.catalogProviders;
     const isAll = !Array.isArray(selected) || selected.length === 0;
 
-    let html = `<button class="provider-chip${isAll ? ' active' : ''}" data-chip="all" type="button">All</button>`;
+    let html = `<button class="provider-chip${isAll ? ' active' : ''}" data-chip="all" type="button">${escapeHtml(t('models.filterAll', {}, 'All'))}</button>`;
     for (const [id, meta] of Object.entries(PROVIDERS)) {
         const soon = meta.status === 'soon';
         const hasKey = !!state.apiKeyStatus[id]?.hasKey;
         const active = !isAll && selected.includes(id);
+        const keyTitle = escapeHtml(hasKey ? t('models.apiKeySavedTitle', {}, 'API key saved') : t('models.noApiKeyTitle', {}, 'No API key'));
         const trailing = soon
-            ? '<span class="chip-soon">soon</span>'
-            : `<span class="chip-dot${hasKey ? ' has-key' : ''}" title="${hasKey ? 'API key saved' : 'No API key'}"></span>`;
+            ? `<span class="chip-soon">${escapeHtml(t('models.soonBadge', {}, 'soon'))}</span>`
+            : `<span class="chip-dot${hasKey ? ' has-key' : ''}" title="${keyTitle}"></span>`;
         html += `<button class="provider-chip${active ? ' active' : ''}${soon ? ' soon' : ''}" data-chip="${id}" type="button"${soon ? ' disabled' : ''}>
                 ${providerIconHtml(id)}<span class="chip-label">${escapeHtml(meta.label)}</span>${trailing}
             </button>`;
@@ -748,21 +779,38 @@ export function toggleProviderChip(chip) {
  * Anything that labels a role reads from here.
  */
 export const ROLES = {
-    main: { label: 'Main', hint: 'The model that answers you in chat.' },
+    main: {
+        labelKey: 'models.roleMainLabel',
+        hintKey: 'models.roleMainHint',
+        get label() { return t('models.roleMainLabel', {}, 'Main'); },
+        get hint() { return t('models.roleMainHint', {}, 'The model that answers you in chat.'); },
+    },
     aux: {
-        label: 'Aux',
-        hint: 'A second, usually cheaper model for small background jobs like naming new chats or picking avatar expressions. '
-            + 'Its usage is billed to your key and shown in that chat\'s token breakdown.',
+        labelKey: 'models.roleAuxLabel',
+        hintKey: 'models.roleAuxHint',
+        get label() { return t('models.roleAuxLabel', {}, 'Aux'); },
+        get hint() {
+            return t(
+                'models.roleAuxHint',
+                {},
+                'A second, usually cheaper model for small background jobs like naming new chats or picking avatar expressions. '
+                    + 'Its usage is billed to your key and shown in that chat\'s token breakdown.',
+            );
+        },
     },
     image: {
-        label: 'Image',
-        hint: 'The dedicated model used whenever a persona generates an image.',
+        labelKey: 'models.roleImageLabel',
+        hintKey: 'models.roleImageHint',
+        get label() { return t('models.roleImageLabel', {}, 'Image'); },
+        get hint() { return t('models.roleImageHint', {}, 'The dedicated model used whenever a persona generates an image.'); },
     },
 };
 
 function roleBadgeToggletipHTML(role, idPrefix) {
     const tipId = `${idPrefix}-${role}`;
-    return `<button type="button" class="role-badge ${role}" interestfor="${tipId}" popovertarget="${tipId}" popovertargetaction="show" aria-label="About ${ROLES[role].label} model">${ROLES[role].label}</button>`
+    const label = ROLES[role].label;
+    const aria = escapeHtml(t('models.aboutRoleAria', { role: label }, `About ${label} model`));
+    return `<button type="button" class="role-badge ${role}" interestfor="${tipId}" popovertarget="${tipId}" popovertargetaction="show" aria-label="${aria}">${escapeHtml(label)}</button>`
         + `<div class="hint-tooltip" id="${tipId}" popover="hint">${escapeHtml(ROLES[role].hint)}</div>`;
 }
 
@@ -776,7 +824,7 @@ function roleBadgeToggletipHTML(role, idPrefix) {
 export function roleBadgesHTML(isMain, isAux, opts = {}) {
     const badge = (role) => opts.interactive
         ? roleBadgeToggletipHTML(role, opts.idPrefix || 'roleTip')
-        : `<span class="role-badge ${role}">${ROLES[role].label}</span>`;
+        : `<span class="role-badge ${role}">${escapeHtml(ROLES[role].label)}</span>`;
     return (isMain ? badge('main') : '') + (isAux ? badge('aux') : '') + (opts.isImage ? badge('image') : '');
 }
 
@@ -799,15 +847,17 @@ function renderModelRoles() {
         { role: 'image', value: img ? nameOf(img.provider, img.model) : null },
     ];
 
+    const noneLabel = escapeHtml(t('models.roleNone', {}, 'None'));
+
     // The panel's markers ARE the card badges — same component, same colours —
     // so the thing you read here and the thing you see on a card are visibly
     // the same label rather than two greys that happen to share a word.
     host.innerHTML = rows.map(r => `
         <div class="model-role">
             ${roleBadgeToggletipHTML(r.role, 'modelRoleTip')}
-            <span class="model-role-value${r.value ? '' : ' none'}">${r.value ? escapeHtml(r.value) : 'None'}</span>
+            <span class="model-role-value${r.value ? '' : ' none'}">${r.value ? escapeHtml(r.value) : noneLabel}</span>
         </div>`).join('')
-        + `<p class="model-role-how">Set any role from a model's ⋯ menu — here or in the model switcher.</p>`;
+        + `<p class="model-role-how">${escapeHtml(t('models.roleHelpNote', {}, "Set any role from a model's ⋯ menu — here or in the model switcher."))}</p>`;
     wireHintTooltips(host);
 }
 
@@ -826,29 +876,36 @@ export function renderModelsCatalog() {
     const selected = state.settings.catalogProviders;
     const showAll = !Array.isArray(selected) || selected.length === 0;
 
+    const addShortLabel = escapeHtml(t('models.addShortBtn', {}, '+ Add'));
+    const imageOnlyBadge = escapeHtml(t('models.imageOnlyBadge', {}, 'Image only'));
+    const imageOutputBadge = escapeHtml(t('models.capImageOutput', {}, 'Image output'));
+    const optionsTitle = escapeHtml(t('models.modelOptionsTitle', {}, 'Model options'));
+
     let html = '';
     for (const [provider, { label }] of Object.entries(PROVIDERS)) {
         if (!showAll && !selected.includes(provider)) continue;
         const models = state.settings.customModels[provider] || [];
         const hasKey = !!state.apiKeyStatus[provider]?.hasKey;
         const soon = PROVIDERS[provider].status === 'soon';
+        const keyBtnLabel = escapeHtml(hasKey ? t('models.manageKeyBtn', {}, 'Manage key') : t('models.addKeyBtn', {}, 'Add key'));
+        const keyBadgeLabel = escapeHtml(hasKey ? t('models.apiKeySavedTitle', {}, 'API key saved') : t('models.noApiKeyTitle', {}, 'No API key'));
         const keyBtn = soon ? '' :
-            `<button class="group-key-btn" data-key-provider="${provider}" type="button">${hasKey ? 'Manage key' : 'Add key'}</button>`;
+            `<button class="group-key-btn" data-key-provider="${provider}" type="button">${keyBtnLabel}</button>`;
         // Per-group add (Slice 7): opens the modal already pointed at this
         // provider, so "how do I add a Google model?" is answered in place.
         const addBtn = soon ? '' :
-            `<button class="group-key-btn" data-add-provider="${provider}" type="button">+ Add</button>`;
+            `<button class="group-key-btn" data-add-provider="${provider}" type="button">${addShortLabel}</button>`;
         html += `
             <div class="model-group-head">
                 <span class="model-group-name">${providerIconHtml(provider)}${label}</span>
                 <span class="model-group-right">
-                    <span class="model-key-badge${hasKey ? ' has-key' : ''}">${hasKey ? 'API key saved' : 'No API key'}</span>
+                    <span class="model-key-badge${hasKey ? ' has-key' : ''}">${keyBadgeLabel}</span>
                     ${keyBtn}
                     ${addBtn}
                 </span>
             </div>`;
         if (models.length === 0) {
-            html += `<p class="empty-state small">No ${label} models added.</p>`;
+            html += `<p class="empty-state small">${escapeHtml(t('models.noProviderModelsAdded', { provider: label }, `No ${label} models added.`))}</p>`;
             continue;
         }
         models.forEach(m => {
@@ -858,8 +915,8 @@ export function renderModelsCatalog() {
             const aux = !pureImage && isAuxModel(provider, m.id);
             const imgRole = isImageModel(provider, m.id);
             const kindBadge = pureImage
-                ? '<span class="role-badge image-only">Image only</span>'
-                : (isNativeImageChatModel(provider, m.id) ? '<span class="role-badge image-output">Image output</span>' : '');
+                ? `<span class="role-badge image-only">${imageOnlyBadge}</span>`
+                : (isNativeImageChatModel(provider, m.id) ? `<span class="role-badge image-output">${imageOutputBadge}</span>` : '');
             const badges = roleBadgesHTML(active, aux, { isImage: imgRole }) + kindBadge;
             html += `
                 <div class="model-card${active ? ' active' : ''}">
@@ -870,7 +927,7 @@ export function renderModelsCatalog() {
                             ${renderCapabilitiesStrip(provider, m.id, { compact: true })}
                         </div>
                     </div>
-                    <button type="button" class="project-menu-btn model-card-menu" data-model-menu="${escapeHtml(m.id)}" data-provider="${provider}" title="Model options" aria-label="Model options">⋯</button>
+                    <button type="button" class="project-menu-btn model-card-menu" data-model-menu="${escapeHtml(m.id)}" data-provider="${provider}" title="${optionsTitle}" aria-label="${optionsTitle}">⋯</button>
                 </div>`;
         });
     }
@@ -935,17 +992,20 @@ export function showProviderKeyPopover(anchorEl, provider) {
 
     const pop = document.createElement('div');
     pop.className = 'key-popover';
+    const placeholder = hasKey
+        ? t('models.keySavedPlaceholder', {}, 'Key saved — paste to replace')
+        : (meta.keyPlaceholder || t('models.keyDefaultPlaceholder', {}, 'API key'));
     pop.innerHTML = `
-        <div class="key-popover-title">${escapeHtml(meta.label)} API key</div>
+        <div class="key-popover-title">${escapeHtml(t('models.providerKeyTitle', { provider: meta.label }, `${meta.label} API key`))}</div>
         <div class="key-popover-field">
             <input type="password" class="key-popover-input" autocomplete="off" spellcheck="false"
-                placeholder="${hasKey ? 'Key saved — paste to replace' : escapeHtml(meta.keyPlaceholder || 'API key')}">
-            <button class="key-popover-eye" type="button">Show</button>
+                placeholder="${escapeHtml(placeholder)}">
+            <button class="key-popover-eye" type="button">${escapeHtml(t('models.showSecretBtn', {}, 'Show'))}</button>
         </div>
-        <p class="key-popover-help">Stored encrypted on the server. Shared by all ${escapeHtml(meta.label)} models.</p>
+        <p class="key-popover-help">${escapeHtml(t('models.keyStoredNote', { provider: meta.label }, `Stored encrypted on the server. Shared by all ${meta.label} models.`))}</p>
         <div class="key-popover-actions">
-            ${hasKey ? '<button class="key-popover-clear" type="button">Clear</button>' : ''}
-            <button class="key-popover-save" type="button">Save</button>
+            ${hasKey ? `<button class="key-popover-clear" type="button">${escapeHtml(t('models.clearBtn', {}, 'Clear'))}</button>` : ''}
+            <button class="key-popover-save" type="button">${escapeHtml(t('common.save', {}, 'Save'))}</button>
         </div>`;
     positionPopover(pop, anchorEl, 'right');
 
@@ -958,7 +1018,7 @@ export function showProviderKeyPopover(anchorEl, provider) {
     pop.querySelector('.key-popover-eye').addEventListener('click', (e) => {
         const showing = input.type === 'text';
         input.type = showing ? 'password' : 'text';
-        e.target.textContent = showing ? 'Show' : 'Hide';
+        e.target.textContent = showing ? t('models.showSecretBtn', {}, 'Show') : t('models.hideSecretBtn', {}, 'Hide');
         input.focus();
     });
     pop.querySelector('.key-popover-save').addEventListener('click', save);
@@ -1032,11 +1092,14 @@ export function showModelCardMenu(anchorEl, modelId, provider) {
     const isImg = canGenerateImage && isImageModel(provider, modelId);
     const menu = document.createElement('div');
     menu.className = 'context-menu';
+    const editLabel = pureImage ? t('models.viewDetails', {}, 'View details') : t('models.editSettings', {}, 'Edit settings');
+    const auxLabel = isAux ? t('models.stopUsingAsAux', {}, 'Stop using as aux model') : t('models.useAsAux', {}, 'Use as aux model');
+    const imgLabel = isImg ? t('models.stopUsingAsImage', {}, 'Stop using as image model') : t('models.useAsImage', {}, 'Use as image model');
     menu.innerHTML = `
-        <button class="context-menu-item" data-action="edit">${pureImage ? 'View details' : 'Edit settings'}</button>
-        ${pureImage ? '' : `<button class="context-menu-item" data-action="aux">${isAux ? 'Stop using as aux model' : 'Use as aux model'}</button>`}
-        ${canGenerateImage ? `<button class="context-menu-item" data-action="image">${isImg ? 'Stop using as image model' : 'Use as image model'}</button>` : ''}
-        <button class="context-menu-item danger" data-action="remove">Remove</button>`;
+        <button class="context-menu-item" data-action="edit">${escapeHtml(editLabel)}</button>
+        ${pureImage ? '' : `<button class="context-menu-item" data-action="aux">${escapeHtml(auxLabel)}</button>`}
+        ${canGenerateImage ? `<button class="context-menu-item" data-action="image">${escapeHtml(imgLabel)}</button>` : ''}
+        <button class="context-menu-item danger" data-action="remove">${escapeHtml(t('models.removeBtn', {}, 'Remove'))}</button>`;
     positionPopover(menu, anchorEl, 'right');
 
     menu.querySelector('[data-action="edit"]').addEventListener('click', () => {
@@ -1092,7 +1155,7 @@ export function showModelCardMenu(anchorEl, modelId, provider) {
  */
 export async function fetchAvailableModels(provider) {
     if (!state.apiKeyStatus[provider]?.hasKey) {
-        throw new Error('API key required to fetch models');
+        throw new Error(t('models.keyRequiredToFetchError', {}, 'API key required to fetch models'));
     }
 
     // Server proxies the request using the user's stored key and returns the
@@ -1159,45 +1222,46 @@ function isDatedSnapshot(id) {
 function getModelFamily(id, provider) {
     const s = String(id || '').toLowerCase();
     if (provider === 'openai') {
-        if (/^(?:gpt-image|dall-e)(?:-|$)/.test(s)) return 'Image generation';
+        if (/^(?:gpt-image|dall-e)(?:-|$)/.test(s)) return { id: 'image_gen', label: t('models.familyImageGen', {}, 'Image generation') };
         const gpt = /^(?:chatgpt-)?gpt-(\d+)/.exec(s);
-        if (gpt) return `GPT-${gpt[1]}`;
-        if (/^o[134](?:-|$)/.test(s)) return 'o-Series';
-        return 'Other';
+        if (gpt) return { id: `gpt:${gpt[1]}`, label: `GPT-${gpt[1]}` };
+        if (/^o[134](?:-|$)/.test(s)) return { id: 'o-series', label: 'o-Series' };
+        return { id: 'other', label: t('models.familyOther', {}, 'Other') };
     }
     if (provider === 'anthropic') {
         const m = /^claude-[a-z]+-(\d+)/.exec(s) || /^claude-(\d+)/.exec(s);
-        if (m) return `Claude ${m[1]}`;
-        return 'Other';
+        if (m) return { id: `claude:${m[1]}`, label: `Claude ${m[1]}` };
+        return { id: 'other', label: t('models.familyOther', {}, 'Other') };
     }
     if (provider === 'google') {
-        if (/^imagen(?:-|$)/.test(s)) return 'Imagen';
+        if (/^imagen(?:-|$)/.test(s)) return { id: 'imagen', label: 'Imagen' };
         const m = /^gemini-(\d+(?:\.\d+)?)/.exec(s);
         if (m) {
             const major = m[1].split('.')[0];
-            return Number(major) >= 3 ? `Gemini ${major}` : `Gemini ${m[1]}`;
+            const label = Number(major) >= 3 ? `Gemini ${major}` : `Gemini ${m[1]}`;
+            return { id: `gemini:${Number(major) >= 3 ? major : m[1]}`, label };
         }
-        return 'Other';
+        return { id: 'other', label: t('models.familyOther', {}, 'Other') };
     }
-    return 'Models';
+    return { id: 'models', label: t('models.familyModels', {}, 'Models') };
 }
 
 /** Sort family headings newest-generation first, image families next, 'Other' last. */
-function familySortKey(family) {
-    if (family === 'Other' || family === 'Models') return [99, 0, family];
-    if (family === 'Imagen' || family === 'Image Generation') return [40, 0, family];
-    if (family === 'o-Series') return [2, 0, family];
-    const ver = /(\d+(?:\.\d+)?)/.exec(family);
-    if (ver) return [1, -parseFloat(ver[1]), family];
-    return [50, 0, family];
+function familySortKey(familyId) {
+    if (familyId === 'other' || familyId === 'models') return [99, 0, familyId];
+    if (familyId === 'imagen' || familyId === 'image_gen') return [40, 0, familyId];
+    if (familyId === 'o-series') return [2, 0, familyId];
+    const ver = /(\d+(?:\.\d+)?)/.exec(familyId);
+    if (ver) return [1, -parseFloat(ver[1]), familyId];
+    return [50, 0, familyId];
 }
 
-function compareFamilies(a, b) {
-    const ka = familySortKey(a);
-    const kb = familySortKey(b);
+function compareFamilies(aId, bId) {
+    const ka = familySortKey(aId);
+    const kb = familySortKey(bId);
     if (ka[0] !== kb[0]) return ka[0] - kb[0];
     if (ka[1] !== kb[1]) return ka[1] - kb[1];
-    return ka[2].localeCompare(kb[2]);
+    return ka[2].localeCompare(kb[2], getLocale());
 }
 
 /**
@@ -1224,14 +1288,14 @@ export function renderAvailableModelsGrid(models, provider) {
         elements.availableModelsSnapToggle.setAttribute('aria-pressed', String(modelModalHideSnapshots));
         if (elements.availableModelsSnapLabel) {
             elements.availableModelsSnapLabel.textContent = modelModalHideSnapshots
-                ? `Snapshots hidden (${snapCount})`
-                : 'Showing snapshots';
+                ? t('models.snapshotsHiddenCount', { count: formatLocaleNumber(snapCount) }, `Snapshots hidden (${snapCount})`)
+                : t('models.showingSnapshots', {}, 'Showing snapshots');
         }
     }
 
     if (list.length === 0) {
         if (elements.availableModelsMeta) elements.availableModelsMeta.hidden = true;
-        grid.innerHTML = '<div class="available-models-empty">No models returned by this provider. Use the Add manually tab to enter a model ID.</div>';
+        grid.innerHTML = `<div class="available-models-empty">${escapeHtml(t('models.noReturnedModels', {}, 'No models returned by this provider. Use the Add manually tab to enter a model ID.'))}</div>`;
         return;
     }
 
@@ -1244,11 +1308,17 @@ export function renderAvailableModelsGrid(models, provider) {
 
     if (elements.availableModelsMeta) {
         elements.availableModelsMeta.hidden = false;
-        elements.availableModelsMeta.innerHTML = `<span>Showing ${filtered.length} of ${list.length} models</span><span>${escapeHtml(PROVIDERS[provider]?.label || provider)}</span>`;
+        const shownText = tp(
+            'models.showingOfModels',
+            list.length,
+            { shown: formatLocaleNumber(filtered.length), total: formatLocaleNumber(list.length) },
+            { one: 'Showing {shown} of {total} model', other: 'Showing {shown} of {total} models' },
+        );
+        elements.availableModelsMeta.innerHTML = `<span>${escapeHtml(shownText)}</span><span>${escapeHtml(PROVIDERS[provider]?.label || provider)}</span>`;
     }
 
     if (filtered.length === 0) {
-        grid.innerHTML = `<div class="available-models-empty">No models match "${escapeHtml(modelModalQuery)}". Try clearing the filter or switch to Add manually.</div>`;
+        grid.innerHTML = `<div class="available-models-empty">${escapeHtml(t('models.noSearchMatch', { query: modelModalQuery }, `No models match "${modelModalQuery}". Try clearing the filter or switch to Add manually.`))}</div>`;
         return;
     }
 
@@ -1256,17 +1326,22 @@ export function renderAvailableModelsGrid(models, provider) {
     const groups = new Map();
     for (const model of filtered) {
         const family = getModelFamily(model.id, provider);
-        if (!groups.has(family)) groups.set(family, []);
-        groups.get(family).push(model);
+        if (!groups.has(family.id)) groups.set(family.id, { id: family.id, label: family.label, items: [] });
+        groups.get(family.id).items.push(model);
     }
-    const sortedFamilies = [...groups.keys()].sort(compareFamilies);
+    const sortedFamilies = [...groups.values()].sort((a, b) => compareFamilies(a.id, b.id));
+
+    const imageOnlyBadge = escapeHtml(t('models.imageOnlyBadge', {}, 'Image only'));
+    const imageOutputBadge = escapeHtml(t('models.capImageOutput', {}, 'Image output'));
+    const addedCheckText = t('models.addedCheckBtn', {}, '✓ Added');
+    const addShortText = t('models.addShortBtn', {}, '+ Add');
 
     const frag = document.createDocumentFragment();
     for (const family of sortedFamilies) {
-        const items = groups.get(family);
+        const items = family.items;
         const hdr = document.createElement('div');
         hdr.className = 'available-model-group-head';
-        hdr.textContent = family;
+        hdr.textContent = family.label;
         frag.appendChild(hdr);
 
         for (const model of items) {
@@ -1274,8 +1349,8 @@ export function renderAvailableModelsGrid(models, provider) {
             const pureImg = isPureImageModel(provider, model.id);
             const nativeImg = !pureImg && isNativeImageChatModel(provider, model.id);
             const kindTag = pureImg
-                ? '<span class="role-badge image-only">Image only</span>'
-                : (nativeImg ? '<span class="role-badge image-output">Image output</span>' : '');
+                ? `<span class="role-badge image-only">${imageOnlyBadge}</span>`
+                : (nativeImg ? `<span class="role-badge image-output">${imageOutputBadge}</span>` : '');
             const row = document.createElement('div');
             row.className = `available-model-row${alreadyAdded ? ' already-added' : ''}`;
             row.innerHTML = `
@@ -1284,7 +1359,7 @@ export function renderAvailableModelsGrid(models, provider) {
                     <span class="available-model-id">${escapeHtml(model.id)}</span>
                 </div>
                 <button type="button" class="add-available-model-btn" data-model-id="${escapeHtml(model.id)}" data-model-name="${escapeHtml(model.display_name)}" ${alreadyAdded ? 'disabled' : ''}>
-                    <span class="ui-btn-label">${alreadyAdded ? '✓ Added' : '+ Add'}</span>
+                    <span class="ui-btn-label">${escapeHtml(alreadyAdded ? addedCheckText : addShortText)}</span>
                 </button>
             `;
             frag.appendChild(row);
@@ -1299,8 +1374,8 @@ export function renderAvailableModelsGrid(models, provider) {
             if (addCustomModel(modelId, modelName, provider)) {
                 refreshAfterModelChange();
                 const lbl = btn.querySelector('.ui-btn-label');
-                if (lbl) lbl.textContent = '✓ Added';
-                else btn.textContent = '✓ Added';
+                if (lbl) lbl.textContent = addedCheckText;
+                else btn.textContent = addedCheckText;
                 btn.disabled = true;
                 btn.closest('.available-model-row')?.classList.add('already-added');
             }
@@ -1323,12 +1398,13 @@ export async function handleFetchModels() {
     const btn = elements.fetchModelsBtn;
     const lbl = btn?.querySelector('.ui-btn-label');
     const provider = modelModalProvider;
+    const providerLabel = PROVIDERS[provider]?.label || provider;
 
     try {
         btn.disabled = true;
-        if (lbl) lbl.textContent = 'Fetching…';
+        if (lbl) lbl.textContent = t('models.fetchingBtn', {}, 'Fetching…');
         if (elements.fetchModelsHelp) {
-            elements.fetchModelsHelp.innerHTML = `Loading ${escapeHtml(PROVIDERS[provider]?.label || provider)} models…`;
+            elements.fetchModelsHelp.textContent = t('models.loadingProviderModels', { provider: providerLabel }, `Loading ${providerLabel} models…`);
         }
 
         const models = await fetchAvailableModels(provider);
@@ -1339,9 +1415,9 @@ export async function handleFetchModels() {
     } catch (error) {
         console.error('Failed to fetch models:', error);
         if (provider === modelModalProvider && elements.fetchModelsHelp) {
-            elements.fetchModelsHelp.innerHTML = `Couldn't load ${escapeHtml(PROVIDERS[provider]?.label || provider)} models. Check your key or use Add manually.`;
+            elements.fetchModelsHelp.textContent = t('models.couldntLoadModels', { provider: providerLabel }, `Couldn't load ${providerLabel} models. Check your key or use Add manually.`);
         }
-        displayError(error, { action: `fetch ${PROVIDERS[provider]?.label || provider} models` });
+        displayError(error, { action: t('errors.actions.fetchModels', { provider: providerLabel }, `fetch ${providerLabel} models`) });
     } finally {
         renderFetchSection();
     }
@@ -1355,28 +1431,29 @@ export function handleAddModelManually() {
     const name = elements.newModelName.value.trim();
 
     if (!id) {
-        showToast('Enter a model ID.', { type: 'warning' });
+        showToast(t('models.enterModelIdToast', {}, 'Enter a model ID.'), { type: 'warning' });
         return;
     }
 
     if (!name) {
-        showToast('Enter a display name.', { type: 'warning' });
+        showToast(t('models.enterDisplayNameToast', {}, 'Enter a display name.'), { type: 'warning' });
         return;
     }
 
     const provider = modelModalProvider;
+    const providerLabel = PROVIDERS[provider]?.label || provider;
     if (addCustomModel(id, name, provider)) {
         refreshAfterModelChange();
         elements.newModelId.value = '';
         elements.newModelName.value = '';
-        showToast(`${name} added to ${PROVIDERS[provider]?.label || provider}`);
+        showToast(t('models.addedToProviderToast', { name, provider: providerLabel }, `${name} added to ${providerLabel}`));
 
         // Refresh the Browse list in place if this provider was already fetched
         if (Array.isArray(fetchedModelsCache[provider])) {
             renderAvailableModelsGrid(fetchedModelsCache[provider], provider);
         }
     } else {
-        showToast('That model is already in your catalog.', { type: 'warning' });
+        showToast(t('models.alreadyInCatalogToast', {}, 'That model is already in your catalog.'), { type: 'warning' });
     }
 }
 
@@ -1424,10 +1501,12 @@ function showRoleMenu(anchorEl, provider, modelId, parentMenu, parentAnchor) {
 
     const sub = document.createElement('div');
     sub.className = 'context-menu role-submenu';
+    const mainLabel = isMain ? t('models.alreadyMainRole', {}, 'Already the main model') : t('models.useAsMainRole', {}, 'Use as main model');
+    const auxLabel = isAux ? t('models.stopUsingAsAux', {}, 'Stop using as aux model') : t('models.useAsAux', {}, 'Use as aux model');
     sub.innerHTML = `
         <div class="context-menu-label">${escapeHtml(name)}</div>
-        <button class="context-menu-item" data-action="main"${isMain ? ' disabled' : ''}>${isMain ? 'Already the main model' : 'Use as main model'}</button>
-        <button class="context-menu-item" data-action="aux">${isAux ? 'Stop using as aux model' : 'Use as aux model'}</button>`;
+        <button class="context-menu-item" data-action="main"${isMain ? ' disabled' : ''}>${escapeHtml(mainLabel)}</button>
+        <button class="context-menu-item" data-action="aux">${escapeHtml(auxLabel)}</button>`;
     sub.addEventListener('click', (e) => e.stopPropagation());
 
     positionPopover(sub, anchorEl, 'right');
@@ -1444,8 +1523,8 @@ function showRoleMenu(anchorEl, provider, modelId, parentMenu, parentAnchor) {
         setAuxModel(isAux ? null : { provider, model: modelId });
         renderModelsCatalog();   // no-ops unless the catalog is the open view
         showToast(isAux
-            ? `${name} is no longer your aux model.`
-            : `${name} is now your aux model.`);
+            ? t('models.clearedAuxToast', { name }, `${name} is no longer your aux model.`)
+            : t('models.setAuxToast', { name }, `${name} is now your aux model.`));
     });
 
     attachPopoverOutsideClose(sub, anchorEl);
@@ -1471,6 +1550,8 @@ export function showModelMenu(anchorEl, { showAll = false } = {}) {
 
     const menu = document.createElement('div');
     menu.className = 'context-menu context-menu-wide model-menu';
+    const noKeyBadge = `<span class="model-menu-nokey">${escapeHtml(t('models.noKeyBadge', {}, 'no key'))}</span>`;
+    const roleBtnTitle = escapeHtml(t('models.setRoleTitle', {}, "Set this model's role"));
 
     let groups = '';
     for (const provider of visible) {
@@ -1481,7 +1562,7 @@ export function showModelMenu(anchorEl, { showAll = false } = {}) {
         if (chatModels.length === 0) continue;
         groups += `<div class="context-menu-label">
             ${providerIconHtml(provider)}<span class="model-menu-provider">${escapeHtml(label)}</span>
-            ${hasKey ? '' : '<span class="model-menu-nokey">no key</span>'}
+            ${hasKey ? '' : noKeyBadge}
         </div>`;
         for (const m of chatModels) {
             const active = provider === modelConfig.provider && m.id === modelConfig.model;
@@ -1495,7 +1576,7 @@ export function showModelMenu(anchorEl, { showAll = false } = {}) {
                 <button class="context-menu-item${active ? ' active' : ''}" data-model-id="${escapeHtml(m.id)}" data-provider="${provider}">
                     <span class="model-menu-name">${escapeHtml(m.name)}</span>${marks}
                 </button>
-                <button class="model-menu-rowmenu" data-role-menu="${escapeHtml(m.id)}" data-provider="${provider}" type="button" title="Set this model's role" aria-label="Set this model's role">⋯</button>
+                <button class="model-menu-rowmenu" data-role-menu="${escapeHtml(m.id)}" data-provider="${provider}" type="button" title="${roleBtnTitle}" aria-label="${roleBtnTitle}">⋯</button>
             </div>`;
         }
     }
@@ -1504,12 +1585,12 @@ export function showModelMenu(anchorEl, { showAll = false } = {}) {
     // its own, so without this the menu runs off-screen as providers accumulate.
     let html = visible.length > 0
         ? `<div class="model-menu-scroll">${groups}</div>`
-        : `<div class="context-menu-empty">No models configured</div>`;
+        : `<div class="context-menu-empty">${escapeHtml(t('models.noModelsConfigured', {}, 'No models configured'))}</div>`;
     html += `<div class="context-menu-separator"></div>`;
     if (hiddenCount > 0) {
-        html += `<button class="context-menu-item model-menu-more" data-action="showall">Show all providers (${hiddenCount} more)</button>`;
+        html += `<button class="context-menu-item model-menu-more" data-action="showall">${escapeHtml(t('models.showMoreProviders', { count: formatLocaleNumber(hiddenCount) }, `Show all providers (${hiddenCount} more)`))}</button>`;
     }
-    html += `<button class="context-menu-item" data-action="manage">Manage models…</button>`;
+    html += `<button class="context-menu-item" data-action="manage">${escapeHtml(t('models.manageModelsItem', {}, 'Manage models…'))}</button>`;
     menu.innerHTML = html;
 
     positionPopover(menu, anchorEl, 'right');

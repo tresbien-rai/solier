@@ -90,7 +90,7 @@ router.put('/:id/content', asyncHandler(async (req, res) => {
   // Log the edit as a user-authored revision (FC-04); no chat context here.
   const result = await saveTextOverFile(auth, store, file, req.body?.content, req.user.userId, {});
   if (!result.ok) {
-    throw AppError.validation(result.reason);
+    throw AppError.validation(result.reason).withI18n(result.i18nKey, result.i18nParams);
   }
   res.json(formatFile(result.record));
 }));
@@ -122,7 +122,7 @@ router.post('/:id/revisions/:revId/restore', asyncHandler(async (req, res) => {
   const result = await restoreFileRevision(auth, store, file, req.params.revId, req.user.userId, {});
   if (!result.ok) {
     if (result.notFound) throw AppError.notFound('Revision');
-    throw AppError.validation(result.reason);
+    throw AppError.validation(result.reason).withI18n(result.i18nKey, result.i18nParams);
   }
   res.json(formatFile(result.record));
 }));

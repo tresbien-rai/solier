@@ -65,23 +65,23 @@ const MIME_BY_EXTENSION = {
  */
 function validateFilename(filename) {
   if (typeof filename !== 'string' || !filename.trim()) {
-    return { ok: false, reason: 'filename is required.' };
+    return { ok: false, reason: 'filename is required.', i18nKey: 'errors.server.filenameRequired' };
   }
   const name = filename.trim();
   if (name.length > 200) {
-    return { ok: false, reason: 'filename is too long (max 200 characters).' };
+    return { ok: false, reason: 'filename is too long (max 200 characters).', i18nKey: 'errors.server.filenameTooLong', i18nParams: { max: 200 } };
   }
   // No folders, no traversal, no control characters — Drive has no real
   // paths, but the name is echoed into queries, headers, and the UI.
   if (/[/\\]/.test(name) || name.includes('..') || /[\u0000-\u001f]/.test(name)) {
-    return { ok: false, reason: 'filename must be a plain file name without folders or path separators.' };
+    return { ok: false, reason: 'filename must be a plain file name without folders or path separators.', i18nKey: 'errors.server.filenameNoFolders' };
   }
   const ext = path.extname(name).toLowerCase();
   if (!ext) {
-    return { ok: false, reason: 'filename needs a text-type extension, e.g. "notes.md" or "data.csv".' };
+    return { ok: false, reason: 'filename needs a text-type extension, e.g. "notes.md" or "data.csv".', i18nKey: 'errors.server.filenameNeedsExt' };
   }
   if (!isTextAuthorableExtension(ext)) {
-    return { ok: false, reason: `the "${ext}" extension is not supported. Use a text-based type like .md, .txt, .csv, or a code extension.` };
+    return { ok: false, reason: `the "${ext}" extension is not supported. Use a text-based type like .md, .txt, .csv, or a code extension.`, i18nKey: 'errors.server.filenameUnsupportedExt', i18nParams: { ext } };
   }
   return { ok: true, ext, name };
 }

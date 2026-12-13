@@ -144,11 +144,12 @@ async function getOrCreateDefaultWorkspace(userId, auth) {
  */
 function validateName(name) {
   if (typeof name !== 'string' || !name.trim()) {
-    throw AppError.validation('Project name is required');
+    throw AppError.validation('Project name is required').withI18n('errors.server.projectNameRequired');
   }
   const trimmed = name.trim();
   if (trimmed.length > MAX_NAME_LENGTH) {
-    throw AppError.validation(`Project name must be ${MAX_NAME_LENGTH} characters or fewer.`);
+    throw AppError.validation(`Project name must be ${MAX_NAME_LENGTH} characters or fewer.`)
+      .withI18n('errors.server.projectNameTooLong', { max: MAX_NAME_LENGTH });
   }
   return trimmed;
 }
@@ -163,7 +164,8 @@ function validateInstructions(instructions) {
     throw AppError.validation('Instructions must be a string');
   }
   if (instructions.length > MAX_INSTRUCTIONS_LENGTH) {
-    throw AppError.validation(`Instructions must be ${MAX_INSTRUCTIONS_LENGTH} characters or fewer.`);
+    throw AppError.validation(`Instructions must be ${MAX_INSTRUCTIONS_LENGTH} characters or fewer.`)
+      .withI18n('errors.server.instructionsTooLong', { max: MAX_INSTRUCTIONS_LENGTH });
   }
   return instructions;
 }
@@ -360,7 +362,7 @@ router.put('/:id/files/:fileId/content', asyncHandler(async (req, res) => {
   // it carries a null conversation_id — an empty meta opts recording in.
   const result = await saveTextOverFile(auth, store, file, req.body?.content, req.user.userId, {});
   if (!result.ok) {
-    throw AppError.validation(result.reason);
+    throw AppError.validation(result.reason).withI18n(result.i18nKey, result.i18nParams);
   }
   res.json(formatFile(result.record));
 }));
@@ -395,7 +397,7 @@ router.post('/:id/files/:fileId/revisions/:revId/restore', asyncHandler(async (r
   const result = await restoreFileRevision(auth, store, file, req.params.revId, req.user.userId, {});
   if (!result.ok) {
     if (result.notFound) throw AppError.notFound('Revision');
-    throw AppError.validation(result.reason);
+    throw AppError.validation(result.reason).withI18n(result.i18nKey, result.i18nParams);
   }
   res.json(formatFile(result.record));
 }));

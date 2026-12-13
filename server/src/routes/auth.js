@@ -196,7 +196,7 @@ router.get('/me', authenticate, asyncHandler(async (req, res) => {
   const user = dal.findUserById(req.user.userId);
 
   if (!user) {
-    throw AppError.auth('User not found');
+    throw AppError.auth('User not found').withI18n('errors.server.authUserNotFound');
   }
 
   res.json({

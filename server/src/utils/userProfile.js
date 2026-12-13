@@ -180,7 +180,8 @@ function validateProfile(raw) {
   }
   const preferredName = str(raw.preferredName).trim();
   if (preferredName.length > MAX_PREFERRED_NAME_CHARS) {
-    throw AppError.validation(`Preferred name must be ${MAX_PREFERRED_NAME_CHARS} characters or fewer`);
+    throw AppError.validation(`Preferred name must be ${MAX_PREFERRED_NAME_CHARS} characters or fewer`)
+      .withI18n('errors.server.profilePreferredNameTooLong', { max: MAX_PREFERRED_NAME_CHARS });
   }
 
   if (raw.details !== undefined && (typeof raw.details !== 'object' || raw.details === null || Array.isArray(raw.details))) {
@@ -195,10 +196,12 @@ function validateProfile(raw) {
       }
       const val = raw.details[id].trim();
       if (val.length > MAX_DETAIL_VALUE_CHARS) {
-        throw AppError.validation(`Profile detail "${id}" must be ${MAX_DETAIL_VALUE_CHARS} characters or fewer`);
+        throw AppError.validation(`Profile detail "${id}" must be ${MAX_DETAIL_VALUE_CHARS} characters or fewer`)
+          .withI18n('errors.server.profileDetailTooLong', { id, max: MAX_DETAIL_VALUE_CHARS });
       }
       if (val && id === 'timezone' && !isValidTimeZone(val)) {
-        throw AppError.validation(`Profile detail "timezone" must be a valid IANA time zone`);
+        throw AppError.validation(`Profile detail "timezone" must be a valid IANA time zone`)
+          .withI18n('errors.server.profileInvalidTimezone');
       }
       if (val) details[id] = val;
     }
@@ -209,7 +212,8 @@ function validateProfile(raw) {
   }
   const rawSections = Array.isArray(raw.sections) ? raw.sections : [];
   if (rawSections.length > MAX_SECTIONS) {
-    throw AppError.validation(`A profile may have at most ${MAX_SECTIONS} sections`);
+    throw AppError.validation(`A profile may have at most ${MAX_SECTIONS} sections`)
+      .withI18n('errors.server.profileMaxSections', { max: MAX_SECTIONS });
   }
 
   const sections = [];
@@ -223,10 +227,12 @@ function validateProfile(raw) {
     }
     const title = entry.title.trim();
     if (title.length > MAX_TITLE_CHARS) {
-      throw AppError.validation(`Section titles must be ${MAX_TITLE_CHARS} characters or fewer`);
+      throw AppError.validation(`Section titles must be ${MAX_TITLE_CHARS} characters or fewer`)
+        .withI18n('errors.server.profileSectionTitleTooLong', { max: MAX_TITLE_CHARS });
     }
     if (entry.body.length > MAX_BODY_CHARS) {
-      throw AppError.validation(`Section text must be ${MAX_BODY_CHARS} characters or fewer`);
+      throw AppError.validation(`Section text must be ${MAX_BODY_CHARS} characters or fewer`)
+        .withI18n('errors.server.profileSectionTextTooLong', { max: MAX_BODY_CHARS });
     }
 
     // Ids are client-supplied so an edit round-trips to the same section, but a
@@ -246,7 +252,8 @@ function validateProfile(raw) {
   const profile = { preferredName, details, sections };
   const total = JSON.stringify(profile).length;
   if (total > MAX_PROFILE_CHARS) {
-    throw AppError.validation(`Profile is too large (${total} characters, limit ${MAX_PROFILE_CHARS})`);
+    throw AppError.validation(`Profile is too large (${total} characters, limit ${MAX_PROFILE_CHARS})`)
+      .withI18n('errors.server.profileTooLarge', { total, max: MAX_PROFILE_CHARS });
   }
   return profile;
 }

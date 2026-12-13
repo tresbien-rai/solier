@@ -310,7 +310,7 @@ router.post('/', asyncHandler(async (req, res) => {
   const { name, tagline, roleLabel, systemPrompt, sections, traits, profile, prefill, expressions, modelConfig } = req.body;
 
   if (!name || typeof name !== 'string' || name.trim() === '') {
-    throw AppError.validation('Name is required');
+    throw AppError.validation('Name is required').withI18n('errors.server.personaNameRequired');
   }
 
   if (systemPrompt !== undefined && typeof systemPrompt !== 'string') {
@@ -430,7 +430,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
 
   if (name !== undefined) {
     if (typeof name !== 'string' || name.trim() === '') {
-      throw AppError.validation('Name must be a non-empty string');
+      throw AppError.validation('Name must be a non-empty string').withI18n('errors.server.personaNameNonEmpty');
     }
     updateData.name = name.trim();
   }
@@ -513,13 +513,15 @@ router.delete('/:id', asyncHandler(async (req, res) => {
   }
 
   if (persona.is_starter) {
-    throw AppError.validation("Soli is Solier's built-in companion and cannot be deleted");
+    throw AppError.validation("Soli is Solier's built-in companion and cannot be deleted")
+      .withI18n('errors.server.soliCannotDelete');
   }
 
   // Block deleting the only persona, surfacing it as a 400 VALIDATION_ERROR
   const count = dal.countPersonasByUser(req.user.userId);
   if (count <= 1) {
-    throw AppError.validation('Cannot delete the last remaining persona');
+    throw AppError.validation('Cannot delete the last remaining persona')
+      .withI18n('errors.server.personaCannotDeleteLast');
   }
 
   const deleted = dal.deletePersona(req.params.id, req.user.userId);
@@ -547,7 +549,8 @@ router.post('/:id/reset', asyncHandler(async (req, res) => {
     throw AppError.notFound('Persona');
   }
   if (!persona.is_starter) {
-    throw AppError.validation('Only the built-in starter persona can be reset to defaults');
+    throw AppError.validation('Only the built-in starter persona can be reset to defaults')
+      .withI18n('errors.server.personaResetOnlyStarter');
   }
 
   const updated = dal.resetStarterPersona(req.params.id, req.user.userId);

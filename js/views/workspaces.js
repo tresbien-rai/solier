@@ -26,6 +26,7 @@ import {
 } from './chats.js';
 import { UiPrefs } from '../ui-prefs.js';
 import { FilePanel } from '../file-panel/index.js';
+import { t, tp, formatLocaleNumber, renderInlineTemplate } from '../i18n.js';
 
 const byUpdatedDesc = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
 // Chats sort on real activity instead — a rename must not move a chat (see
@@ -52,28 +53,32 @@ function bindRowActivate(el, handler) {
 function workspaceRowHTML(w) {
     const pc = w.projectCount || 0;
     const fc = w.fileCount || 0;
-    const meta = `${pc} project${pc !== 1 ? 's' : ''} · ${fc} file${fc !== 1 ? 's' : ''}`;
+    const projectsText = tp('workspaces.projectCount', pc, {}, { one: '{count} project', other: '{count} projects' });
+    const filesText = tp('workspaces.fileCount', fc, {}, { one: '{count} file', other: '{count} files' });
+    const meta = t('workspaces.rowMeta', { projects: projectsText, files: filesText }, `${projectsText} · ${filesText}`);
+    const optionsTitle = t('workspaces.workspaceOptions', {}, 'Workspace options');
     return `
         <div class="project-item" data-workspace-id="${w.id}">
             <div class="project-info ws-info" data-workspace-id="${w.id}" role="button" tabindex="0">
-                <span class="project-name">${escapeHtml(w.name || 'Untitled workspace')}</span>
-                <span class="project-meta">${meta}</span>
+                <span class="project-name">${escapeHtml(w.name || t('rail.untitledWorkspace', {}, 'Untitled workspace'))}</span>
+                <span class="project-meta">${escapeHtml(meta)}</span>
             </div>
-            <button type="button" class="project-menu-btn ws-menu-btn" data-workspace-id="${w.id}" title="Workspace options" aria-label="Workspace options">⋯</button>
+            <button type="button" class="project-menu-btn ws-menu-btn" data-workspace-id="${w.id}" title="${escapeHtml(optionsTitle)}" aria-label="${escapeHtml(optionsTitle)}">⋯</button>
         </div>
     `;
 }
 
 function projectRowHTML(p) {
     const count = p.fileCount || 0;
-    const meta = `${count} file${count !== 1 ? 's' : ''}`;
+    const meta = tp('workspaces.fileCount', count, {}, { one: '{count} file', other: '{count} files' });
+    const optionsTitle = t('workspaces.projectOptions', {}, 'Project options');
     return `
         <div class="project-item" data-project-id="${p.id}">
             <div class="project-info" data-project-id="${p.id}" role="button" tabindex="0">
-                <span class="project-name">${escapeHtml(p.name || 'Untitled project')}</span>
-                <span class="project-meta">${meta}</span>
+                <span class="project-name">${escapeHtml(p.name || t('rail.untitledProject', {}, 'Untitled project'))}</span>
+                <span class="project-meta">${escapeHtml(meta)}</span>
             </div>
-            <button type="button" class="project-menu-btn" data-project-id="${p.id}" title="Project options" aria-label="Project options">⋯</button>
+            <button type="button" class="project-menu-btn" data-project-id="${p.id}" title="${escapeHtml(optionsTitle)}" aria-label="${escapeHtml(optionsTitle)}">⋯</button>
         </div>
     `;
 }
@@ -90,8 +95,8 @@ function showProjectMenu(anchorEl, projectId) {
     const menu = document.createElement('div');
     menu.className = 'context-menu';
     menu.innerHTML = `
-        <button class="context-menu-item" data-action="edit">Edit</button>
-        <button class="context-menu-item danger" data-action="delete">Delete</button>
+        <button class="context-menu-item" data-action="edit">${escapeHtml(t('common.edit', {}, 'Edit'))}</button>
+        <button class="context-menu-item danger" data-action="delete">${escapeHtml(t('common.delete', {}, 'Delete'))}</button>
     `;
 
     // Same shared placement as every other menu — see showConversationMenu for
@@ -121,9 +126,9 @@ function showProjectMenu(anchorEl, projectId) {
 async function startNewProjectIn(workspaceId) {
     const wsId = workspaceId || state.activeWorkspaceId || null;
     const name = await promptName({
-        title: 'New project',
-        label: 'Project name',
-        placeholder: 'e.g., Autumn Issue',
+        title: t('workspaces.newProjectTitle', {}, 'New project'),
+        label: t('workspaces.projectNameLabel', {}, 'Project name'),
+        placeholder: t('workspaces.projectPlaceholder', {}, 'e.g., Autumn Issue'),
     });
     if (!name) return;
 
@@ -132,7 +137,7 @@ async function startNewProjectIn(workspaceId) {
         created = await API.projects.create({ name, workspaceId: wsId || undefined });
     } catch (err) {
         console.error('Failed to create project:', err);
-        displayError(err, { action: 'create project' });
+        displayError(err, { action: t('errors.actions.createProject', {}, 'create project') });
         return;
     }
     state.projects[created.id] = {
@@ -167,16 +172,21 @@ async function deleteProjectPrompt(projectId) {
     if (!project) return;
 
     const count = project.fileCount || 0;
-    let body = `"${project.name}" will be deleted.`;
-    if (count > 0) {
-        body += ` Its ${count} file${count !== 1 ? 's' : ''} will be moved to your Google Drive trash.`;
-    }
-    body += ' Chats in this project will keep working, but without its context.';
+    const body = count > 0
+        ? tp('workspaces.deleteProjectWithFiles', count, { name: project.name }, {
+            one: `"${project.name}" will be deleted. Its {count} file will be moved to your Google Drive trash. Chats in this project will keep working, but without its context.`,
+            other: `"${project.name}" will be deleted. Its {count} files will be moved to your Google Drive trash. Chats in this project will keep working, but without its context.`,
+        })
+        : t(
+            'workspaces.deleteProjectNoFiles',
+            { name: project.name },
+            `"${project.name}" will be deleted. Chats in this project will keep working, but without its context.`
+        );
 
     const ok = await confirmDialog({
-        title: 'Delete project?',
+        title: t('workspaces.deleteProjectTitle', {}, 'Delete project?'),
         body,
-        confirmLabel: 'Delete',
+        confirmLabel: t('common.delete', {}, 'Delete'),
         danger: true,
     });
     if (!ok) return;
@@ -185,7 +195,7 @@ async function deleteProjectPrompt(projectId) {
         await API.projects.delete(projectId);
     } catch (err) {
         console.error('Failed to delete project:', err);
-        displayError(err, { action: 'delete project' });
+        displayError(err, { action: t('errors.actions.deleteProject', {}, 'delete project') });
         return;
     }
 
@@ -215,9 +225,9 @@ async function deleteProjectPrompt(projectId) {
  */
 export async function startNewWorkspace() {
     const name = await promptName({
-        title: 'New workspace',
-        label: 'Workspace name',
-        placeholder: 'e.g., Studio & Clients',
+        title: t('workspaces.newWorkspaceTitle', {}, 'New workspace'),
+        label: t('workspaces.workspaceNameLabel', {}, 'Workspace name'),
+        placeholder: t('workspaces.workspacePlaceholder', {}, 'e.g., Studio & Clients'),
     });
     if (!name) return;
 
@@ -226,7 +236,7 @@ export async function startNewWorkspace() {
         created = await API.workspaces.create({ name });
     } catch (err) {
         console.error('Failed to create workspace:', err);
-        displayError(err, { action: 'create workspace' });
+        displayError(err, { action: t('errors.actions.createWorkspace', {}, 'create workspace') });
         return;
     }
     state.workspaces[created.id] = {
@@ -261,19 +271,39 @@ async function deleteWorkspacePrompt(workspaceId) {
 
     const pc = ws.projectCount || 0;
     const fc = ws.fileCount || 0;
-    let body = `"${ws.name}" will be deleted.`;
-    const parts = [];
-    if (pc > 0) parts.push(`${pc} project${pc !== 1 ? 's' : ''}`);
-    if (fc > 0) parts.push(`${fc} file${fc !== 1 ? 's' : ''}`);
-    if (parts.length > 0) {
-        body += ` Its ${parts.join(' and ')} will be moved to your Google Drive trash.`;
+    const projectsStr = pc > 0 ? tp('workspaces.projectCount', pc, {}, { one: '{count} project', other: '{count} projects' }) : '';
+    const filesStr = fc > 0 ? tp('workspaces.fileCount', fc, {}, { one: '{count} file', other: '{count} files' }) : '';
+    let body;
+    if (pc > 0 && fc > 0) {
+        body = t(
+            'workspaces.deleteWorkspaceBoth',
+            { name: ws.name, projects: projectsStr, files: filesStr },
+            `"${ws.name}" will be deleted. Its ${projectsStr} and ${filesStr} will be moved to your Google Drive trash. Chats in this workspace become unfiled — kept, but without its context.`
+        );
+    } else if (pc > 0) {
+        body = t(
+            'workspaces.deleteWorkspaceProjectsOnly',
+            { name: ws.name, projects: projectsStr },
+            `"${ws.name}" will be deleted. Its ${projectsStr} will be moved to your Google Drive trash. Chats in this workspace become unfiled — kept, but without its context.`
+        );
+    } else if (fc > 0) {
+        body = t(
+            'workspaces.deleteWorkspaceFilesOnly',
+            { name: ws.name, files: filesStr },
+            `"${ws.name}" will be deleted. Its ${filesStr} will be moved to your Google Drive trash. Chats in this workspace become unfiled — kept, but without its context.`
+        );
+    } else {
+        body = t(
+            'workspaces.deleteWorkspaceEmpty',
+            { name: ws.name },
+            `"${ws.name}" will be deleted. Chats in this workspace become unfiled — kept, but without its context.`
+        );
     }
-    body += ' Chats in this workspace become unfiled — kept, but without its context.';
 
     const ok = await confirmDialog({
-        title: 'Delete workspace?',
+        title: t('workspaces.deleteWorkspaceTitle', {}, 'Delete workspace?'),
         body,
-        confirmLabel: 'Delete',
+        confirmLabel: t('common.delete', {}, 'Delete'),
         danger: true,
     });
     if (!ok) return;
@@ -282,7 +312,7 @@ async function deleteWorkspacePrompt(workspaceId) {
         await API.workspaces.delete(workspaceId);
     } catch (err) {
         console.error('Failed to delete workspace:', err);
-        displayError(err, { action: 'delete workspace' });
+        displayError(err, { action: t('errors.actions.deleteWorkspace', {}, 'delete workspace') });
         return;
     }
 
@@ -361,12 +391,15 @@ export function renderBreadcrumb() {
 
     let html = '';
     if (!workspace && !project) {
-        html = `<button type="button" class="breadcrumb-seg breadcrumb-unfiled" data-nav="chats" title="Open Chats"><span>Chats (unfiled)</span></button>`;
+        html = `<button type="button" class="breadcrumb-seg breadcrumb-unfiled" data-nav="chats" title="${escapeHtml(t('workspaces.openChatsTitle', {}, 'Open Chats'))}"><span>${escapeHtml(t('workspaces.chatsUnfiled', {}, 'Chats (unfiled)'))}</span></button>`;
     } else {
-        html = `<button type="button" class="breadcrumb-seg" data-nav="workspace" title="Open workspace">${BREADCRUMB_FOLDER_SVG}<span>${escapeHtml(workspace ? (workspace.name || 'Untitled workspace') : 'Workspace')}</span></button>`;
+        const wsLabel = workspace
+            ? (workspace.name || t('rail.untitledWorkspace', {}, 'Untitled workspace'))
+            : t('workspaces.workspaceFallback', {}, 'Workspace');
+        html = `<button type="button" class="breadcrumb-seg" data-nav="workspace" title="${escapeHtml(t('workspaces.openWorkspaceTitle', {}, 'Open workspace'))}">${BREADCRUMB_FOLDER_SVG}<span>${escapeHtml(wsLabel)}</span></button>`;
         if (project) {
             html += `<span class="breadcrumb-sep" aria-hidden="true">›</span>`;
-            html += `<button type="button" class="breadcrumb-seg" data-nav="project" title="Open project"><span>${escapeHtml(project.name || 'Untitled project')}</span></button>`;
+            html += `<button type="button" class="breadcrumb-seg" data-nav="project" title="${escapeHtml(t('workspaces.openProjectTitle', {}, 'Open project'))}"><span>${escapeHtml(project.name || t('rail.untitledProject', {}, 'Untitled project'))}</span></button>`;
         }
     }
     el.innerHTML = html;
@@ -406,7 +439,7 @@ async function startNewChatInContainer() {
         createdId = await createConversation('New Chat', container);
     } catch (err) {
         console.error('Failed to create conversation:', err);
-        displayError(err, { action: 'create chat' });
+        displayError(err, { action: t('errors.actions.createChat', {}, 'create chat') });
         return;
     }
     if (!createdId) return;
@@ -425,8 +458,8 @@ export function showWorkspaceContextMenu(anchorEl, workspaceId) {
     const menu = document.createElement('div');
     menu.className = 'context-menu';
     menu.innerHTML = `
-        <button class="context-menu-item" data-action="edit">Edit</button>
-        <button class="context-menu-item danger" data-action="delete">Delete</button>
+        <button class="context-menu-item" data-action="edit">${escapeHtml(t('common.edit', {}, 'Edit'))}</button>
+        <button class="context-menu-item danger" data-action="delete">${escapeHtml(t('common.delete', {}, 'Delete'))}</button>
     `;
 
     positionPopover(menu, anchorEl, 'left');
@@ -451,15 +484,19 @@ export function renderWorkspacesListMain() {
     const workspaces = Object.values(state.workspaces).sort(byUpdatedDesc);
     const list = workspaces.length
         ? `<div class="drill-list">${workspaces.map(workspaceRowHTML).join('')}</div>`
-        : `<p class="empty-state small">No workspaces yet. Create one to group related projects and share instructions and reference files across every chat inside.</p>`;
+        : `<p class="empty-state small">${escapeHtml(t(
+            'workspaces.emptyList',
+            {},
+            'No workspaces yet. Create one to group related projects and share instructions and reference files across every chat inside.'
+        ))}</p>`;
     c.innerHTML = `
         <div class="section-view">
             <div class="section-head">
                 <div class="section-head-left">
                     ${mobileMenuButtonHTML()}
-                    <h1 class="section-title">Workspaces</h1>
+                    <h1 class="section-title">${escapeHtml(t('nav.workspaces', {}, 'Workspaces'))}</h1>
                 </div>
-                <button class="section-new-btn" id="wsNewBtn" type="button">+ New workspace</button>
+                <button class="section-new-btn" id="wsNewBtn" type="button">${escapeHtml(t('workspaces.newWorkspaceBtn', {}, '+ New workspace'))}</button>
             </div>
             ${list}
         </div>`;
@@ -505,22 +542,35 @@ export function renderContainerPage(kind, id) {
     const workspace = isWs ? entity : state.workspaces[entity.workspaceId];
 
     // Breadcrumb row at the top of the page (climbs out of the page).
+    const wsNameForCrumb = workspace
+        ? (workspace.name || t('workspaces.workspaceFallback', {}, 'Workspace'))
+        : t('workspaces.workspaceFallback', {}, 'Workspace');
     const crumbs = isWs
-        ? `<button type="button" class="cp-crumb" data-nav="workspaces">‹ Workspaces</button>`
-        : `<button type="button" class="cp-crumb" data-nav="workspace">‹ ${escapeHtml(workspace ? (workspace.name || 'Workspace') : 'Workspace')}</button>`;
+        ? `<button type="button" class="cp-crumb" data-nav="workspaces">${escapeHtml(t('workspaces.backToWorkspaces', {}, '‹ Workspaces'))}</button>`
+        : `<button type="button" class="cp-crumb" data-nav="workspace">${escapeHtml(t('workspaces.backToWorkspace', { name: wsNameForCrumb }, `‹ ${wsNameForCrumb}`))}</button>`;
 
     const instrPlaceholder = isWs
-        ? 'Shared background, goals, or conventions included in every chat in this workspace and its projects (optional).'
-        : 'Background, goals, or conventions for chats in this project — added alongside the workspace instructions (optional).';
+        ? t(
+            'workspaces.wsInstructionsPlaceholder',
+            {},
+            'Shared background, goals, or conventions included in every chat in this workspace and its projects (optional).'
+        )
+        : t(
+            'workspaces.projInstructionsPlaceholder',
+            {},
+            'Background, goals, or conventions for chats in this project — added alongside the workspace instructions (optional).'
+        );
 
-    const inheritNote = (!isWs && workspace)
-        ? `<p class="cp-inherit-note">Inherits instructions and files from <strong>${escapeHtml(workspace.name || 'workspace')}</strong>.</p>`
-        : '';
+    const hasInheritNote = !isWs && workspace;
+    const inheritNote = hasInheritNote ? '<p class="cp-inherit-note" id="cpInheritNote"></p>' : '';
 
     const listsHTML = isWs
         ? containerProjectsListHTML(entity) + containerChatsListHTML(kind, entity)
         : containerChatsListHTML(kind, entity);
     const filesKey = `${kind}:${id}:files`;
+    const namePlaceholder = isWs
+        ? t('workspaces.workspaceNameLabel', {}, 'Workspace name')
+        : t('workspaces.projectNameLabel', {}, 'Project name');
 
     elements.messagesContainer.innerHTML = `
         <div class="container-page" data-kind="${kind}" data-id="${escapeHtml(id)}">
@@ -528,14 +578,14 @@ export function renderContainerPage(kind, id) {
 
             <div class="cp-head">
                 ${CONTAINER_FOLDER_SVG}
-                <input class="cp-name" id="cpName" type="text" maxlength="100" placeholder="${isWs ? 'Workspace name' : 'Project name'}">
+                <input class="cp-name" id="cpName" type="text" maxlength="100" placeholder="${escapeHtml(namePlaceholder)}">
             </div>
             ${inheritNote}
 
-            <label class="cp-label" for="cpInstructions">Instructions</label>
+            <label class="cp-label" for="cpInstructions">${escapeHtml(t('workspaces.instructionsLabel', {}, 'Instructions'))}</label>
             <div class="textarea-resizable">
-                <textarea class="cp-instructions" id="cpInstructions" rows="8" placeholder="${instrPlaceholder}"></textarea>
-                <div class="textarea-resize-handle" aria-hidden="true" title="Drag to resize"></div>
+                <textarea class="cp-instructions" id="cpInstructions" rows="8" placeholder="${escapeHtml(instrPlaceholder)}"></textarea>
+                <div class="textarea-resize-handle" aria-hidden="true" title="${escapeHtml(t('common.dragToResize', {}, 'Drag to resize'))}"></div>
             </div>
             <div class="cp-save-row">
                 <span class="cp-save-status warn" id="cpSaveStatus" role="alert" hidden></span>
@@ -544,26 +594,47 @@ export function renderContainerPage(kind, id) {
             <div class="cp-section">
                 ${sectionHeadHTML({
                     key: filesKey,
-                    label: 'Files',
+                    label: t('workspaces.filesSection', {}, 'Files'),
                     // The upload input has to live in the head beside its
                     // button, not in the body: a collapsed body is `hidden`,
                     // and clicking a hidden file input opens nothing.
                     action: `<div class="file-upload-wrapper">
                         <input type="file" id="cpFileInput" class="file-input-hidden" multiple>
-                        <button type="button" class="file-upload-btn" id="cpUploadBtn">${CONTAINER_UPLOAD_SVG} Upload files</button>
+                        <button type="button" class="file-upload-btn" id="cpUploadBtn">${CONTAINER_UPLOAD_SVG} ${escapeHtml(t('workspaces.uploadFilesBtn', {}, 'Upload files'))}</button>
                     </div>`,
                 })}
                 ${sectionBodyHTML(filesKey, `
                     <div class="project-file-list" id="cpFileList"></div>
-                    <p class="empty-state small" id="cpNoFiles" hidden>No files yet.</p>
-                    <p class="help-text">Upload reference material — text, code, Markdown, or PDF up to 10 MB each — to include in chats here.</p>
-                    <p class="help-text" id="cpFilesToggleHint" hidden>Unchecked files stay here but aren't loaded into chats. The assistant can still open one on request when file tools are on.</p>
+                    <p class="empty-state small" id="cpNoFiles" hidden>${escapeHtml(t('workspaces.noFiles', {}, 'No files yet.'))}</p>
+                    <p class="help-text">${escapeHtml(t(
+                        'workspaces.uploadHelp',
+                        {},
+                        'Upload reference material — text, code, Markdown, or PDF up to 10 MB each — to include in chats here.'
+                    ))}</p>
+                    <p class="help-text" id="cpFilesToggleHint" hidden>${escapeHtml(t(
+                        'workspaces.toggleHint',
+                        {},
+                        "Unchecked files stay here but aren't loaded into chats. The assistant can still open one on request when file tools are on."
+                    ))}</p>
                 `)}
             </div>
 
             ${listsHTML}
         </div>
     `;
+
+    if (hasInheritNote) {
+        const inheritEl = elements.messagesContainer.querySelector('#cpInheritNote');
+        if (inheritEl) {
+            const strong = document.createElement('strong');
+            strong.textContent = workspace.name || t('workspaces.workspaceLowerFallback', {}, 'workspace');
+            renderInlineTemplate(
+                inheritEl,
+                t('workspaces.inheritNote', {}, 'Inherits instructions and files from {workspace}.'),
+                { workspace: () => strong }
+            );
+        }
+    }
 
     wireContainerPage(kind, id);
     setupTextareaResizers(); // the page's Instructions handle is freshly rendered
@@ -579,14 +650,14 @@ function containerProjectsListHTML(workspace) {
     const key = `workspace:${workspace.id}:projects`;
     const body = projects.length > 0
         ? `<div class="drill-list">${projects.map(projectRowHTML).join('')}</div>`
-        : `<p class="empty-state small">No projects yet.</p>`;
+        : `<p class="empty-state small">${escapeHtml(t('workspaces.noProjects', {}, 'No projects yet.'))}</p>`;
 
     return `<div class="cp-section">
         ${sectionHeadHTML({
             key,
-            label: 'Projects',
+            label: t('workspaces.projectsSection', {}, 'Projects'),
             count: projects.length,
-            action: `<button class="cp-add-btn" data-action="new-project" type="button">+ New project</button>`,
+            action: `<button class="cp-add-btn" data-action="new-project" type="button">${escapeHtml(t('workspaces.newProjectBtn', {}, '+ New project'))}</button>`,
         })}
         ${sectionBodyHTML(key, body)}
     </div>`;
@@ -599,31 +670,40 @@ function containerChatsListHTML(kind, entity) {
         : Object.values(state.conversations).filter(c => c.projectId === entity.id)
     ).sort(byActivityDesc);
 
-    const sectionLabel = kind === 'workspace' ? 'Chats here' : 'Chats';
-    const addLabel = kind === 'workspace' ? '+ New chat here' : '+ New chat';
+    const sectionLabel = kind === 'workspace'
+        ? t('workspaces.chatsHereSection', {}, 'Chats here')
+        : t('nav.chats', {}, 'Chats');
+    const addLabel = kind === 'workspace'
+        ? t('workspaces.newChatHereBtn', {}, '+ New chat here')
+        : t('chats.newChatBtn', {}, '+ New chat');
     const key = `${kind}:${entity.id}:chats`;
+    const chatOptions = t('rail.chatOptions', {}, 'Chat options');
 
     const body = chats.length > 0
-        ? `<div class="cp-row-list">` + chats.map(ch =>
+        ? `<div class="cp-row-list">` + chats.map(ch => {
+            const title = (ch.title && ch.title !== 'New Chat')
+                ? ch.title
+                : t('chat.defaultTitle', {}, 'New Chat');
             // Same rename / clear / delete menu the home chat list has — a chat
             // filed under a workspace or project is not a lesser kind of chat.
             // The ⋯ is a SIBLING of the row button, not inside it: a button
             // nested in a button is invalid HTML and the browser drops it.
-            `<div class="cp-row-wrap">
+            return `<div class="cp-row-wrap">
                 <button class="cp-row" data-open-chat="${escapeHtml(ch.id)}" type="button">
-                    <span class="cp-row-name">${escapeHtml(ch.title || 'New Chat')}</span>
-                    <span class="cp-row-meta">${formatTimeAgo(conversationActivityAt(ch))}</span>
+                    <span class="cp-row-name">${escapeHtml(title)}</span>
+                    <span class="cp-row-meta">${escapeHtml(formatTimeAgo(conversationActivityAt(ch)))}</span>
                 </button>
-                <button class="conversation-menu-btn cp-row-menu" data-chat-menu="${escapeHtml(ch.id)}" type="button" title="Chat options" aria-label="Chat options">⋯</button>
-            </div>`).join('') + `</div>`
-        : `<p class="empty-state small">No chats yet.</p>`;
+                <button class="conversation-menu-btn cp-row-menu" data-chat-menu="${escapeHtml(ch.id)}" type="button" title="${escapeHtml(chatOptions)}" aria-label="${escapeHtml(chatOptions)}">⋯</button>
+            </div>`;
+        }).join('') + `</div>`
+        : `<p class="empty-state small">${escapeHtml(t('workspaces.noChats', {}, 'No chats yet.'))}</p>`;
 
     return `<div class="cp-section">
         ${sectionHeadHTML({
             key,
             label: sectionLabel,
             count: chats.length,
-            action: `<button class="cp-add-btn" data-action="new-chat" type="button">${addLabel}</button>`,
+            action: `<button class="cp-add-btn" data-action="new-chat" type="button">${escapeHtml(addLabel)}</button>`,
         })}
         ${sectionBodyHTML(key, body)}
     </div>`;
@@ -696,7 +776,7 @@ function syncContainerSaveStatus(kind, id) {
     const nameEl = page.querySelector('#cpName');
     const emptyName = !(nameEl?.value || '').trim();
     statusEl.hidden = !emptyName;
-    statusEl.textContent = emptyName ? 'Name is required to save' : '';
+    statusEl.textContent = emptyName ? t('workspaces.nameRequiredToSave', {}, 'Name is required to save') : '';
 }
 
 function scheduleContainerSave(kind, id, nameEl, instrEl) {
@@ -780,7 +860,7 @@ function commitContainerSave() {
                 && store[id].name === name && store[id].instructions === instructions) {
                 store[id] = { ...store[id], ...fallback };
             }
-            displayError(err, { action: 'save changes' });
+            displayError(err, { action: t('errors.actions.saveChanges', {}, 'save changes') });
         } finally {
             const nextCount = Math.max(0, (savingCounts.get(key) || 1) - 1);
             if (nextCount === 0) {
@@ -888,7 +968,7 @@ async function loadContainerFiles(kind, id) {
         files = await containerFilesApi(kind).list(id);
     } catch (err) {
         console.error('Failed to load files:', err);
-        displayError(err, { action: 'load files' });
+        displayError(err, { action: t('errors.actions.loadFiles', {}, 'load files') });
         return;
     }
 
@@ -910,6 +990,10 @@ async function loadContainerFiles(kind, id) {
     }
     if (noEl) noEl.hidden = true;
 
+    const toggleTitle = escapeHtml(getContextToggleTitle());
+    const downloadTitle = escapeHtml(t('common.download', {}, 'Download'));
+    const deleteTitle = escapeHtml(t('common.delete', {}, 'Delete'));
+
     files.forEach(f => {
         const row = document.createElement('div');
         // enabled is undefined on any response predating CT-03 — treat as on,
@@ -920,14 +1004,17 @@ async function loadContainerFiles(kind, id) {
         const href = containerFilesApi(kind).contentUrl(id, f.id);
         // Text files open for view/edit/history; PDFs & media preview read-only (MM-03).
         const viewable = true;
+        const toggleAria = escapeHtml(t('workspaces.loadIntoChatsAria', { filename: f.filename }, `Load ${f.filename} into chats`));
+        const downloadAria = escapeHtml(t('workspaces.downloadFileAria', { filename: f.filename }, `Download ${f.filename}`));
+        const deleteAria = escapeHtml(t('workspaces.deleteFileAria', { filename: f.filename }, `Delete ${f.filename}`));
         row.innerHTML = `
             <input type="checkbox" class="project-file-toggle" ${enabled ? 'checked' : ''}
-                   aria-label="Load ${escapeHtml(f.filename)} into chats" title="${CONTEXT_TOGGLE_TITLE}">
+                   aria-label="${toggleAria}" title="${toggleTitle}">
             <span class="project-file-badge">${escapeHtml(label)}</span>
             <span class="project-file-name${viewable ? ' clickable' : ''}" title="${escapeHtml(f.filename)}">${escapeHtml(f.filename)}</span>
             <span class="project-file-size">${escapeHtml(formatFileSize(f.sizeBytes))}</span>
-            <a class="project-file-download" href="${href}" download title="Download" aria-label="Download ${escapeHtml(f.filename)}">⤓</a>
-            <button class="project-file-delete" type="button" title="Delete" aria-label="Delete ${escapeHtml(f.filename)}">✕</button>
+            <a class="project-file-download" href="${href}" download title="${downloadTitle}" aria-label="${downloadAria}">⤓</a>
+            <button class="project-file-delete" type="button" title="${deleteTitle}" aria-label="${deleteAria}">✕</button>
         `;
         if (viewable) {
             row.querySelector('.project-file-name').addEventListener('click', () => {
@@ -943,9 +1030,13 @@ async function loadContainerFiles(kind, id) {
 }
 
 /** Tooltip shared by every context-toggle checkbox. */
-const CONTEXT_TOGGLE_TITLE =
-    'Load this file into chats. Unchecking keeps the file but leaves its ' +
-    'contents out of the conversation.';
+function getContextToggleTitle() {
+    return t(
+        'workspaces.contextToggleTitle',
+        {},
+        'Load this file into chats. Unchecking keeps the file but leaves its contents out of the conversation.',
+    );
+}
 
 /**
  * Flip a container file's context toggle (CT-03). Optimistic: the row updates
@@ -969,7 +1060,7 @@ async function toggleContainerFileContext(kind, id, file, checkbox, row) {
         console.error('Failed to set file context toggle:', err);
         checkbox.checked = !enabled;
         row.classList.toggle('is-context-off', enabled);
-        displayError(err, { action: 'update file' });
+        displayError(err, { action: t('errors.actions.updateFile', {}, 'update file') });
     } finally {
         checkbox.disabled = false;
     }
@@ -990,7 +1081,7 @@ async function uploadContainerFiles(kind, id, fileList) {
     if (btn) {
         btn.disabled = true;
         btn.classList.add('is-uploading');
-        btn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span> Uploading…`;
+        btn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span> ${escapeHtml(t('workspaces.uploading', {}, 'Uploading…'))}`;
     }
 
     let failures = 0;
@@ -1000,7 +1091,7 @@ async function uploadContainerFiles(kind, id, fileList) {
         } catch (err) {
             failures++;
             console.error('Failed to upload file:', file.name, err);
-            displayError(err, { action: 'upload file' });
+            displayError(err, { action: t('errors.actions.uploadFile', {}, 'upload file') });
         }
     }
 
@@ -1014,7 +1105,7 @@ async function uploadContainerFiles(kind, id, fileList) {
     await loadContainerFiles(kind, id);
 
     const ok = files.length - failures;
-    if (ok > 0) showToast(`Uploaded ${ok} file${ok !== 1 ? 's' : ''}`, { type: 'success' });
+    if (ok > 0) showToast(tp('workspaces.uploadedFilesToast', ok, {}, { one: 'Uploaded {count} file', other: 'Uploaded {count} files' }), { type: 'success' });
 }
 
 /**
@@ -1025,11 +1116,12 @@ async function uploadContainerFiles(kind, id, fileList) {
  * @param {string} filename
  */
 async function deleteContainerFilePrompt(kind, id, fileId, filename) {
-    const where = kind === 'workspace' ? 'workspace' : 'project';
     const ok = await confirmDialog({
-        title: 'Delete file?',
-        body: `"${filename}" will be removed from this ${where} and from your Google Drive.`,
-        confirmLabel: 'Delete',
+        title: t('workspaces.deleteFileTitle', {}, 'Delete file?'),
+        body: kind === 'workspace'
+            ? t('workspaces.deleteWorkspaceFileBody', { filename }, `"${filename}" will be removed from this workspace and from your Google Drive.`)
+            : t('workspaces.deleteProjectFileBody', { filename }, `"${filename}" will be removed from this project and from your Google Drive.`),
+        confirmLabel: t('common.delete', {}, 'Delete'),
         danger: true,
     });
     if (!ok) return;
@@ -1037,7 +1129,7 @@ async function deleteContainerFilePrompt(kind, id, fileId, filename) {
         await containerFilesApi(kind).delete(id, fileId);
     } catch (err) {
         console.error('Failed to delete file:', err);
-        displayError(err, { action: 'delete file' });
+        displayError(err, { action: t('errors.actions.deleteFile', {}, 'delete file') });
         return;
     }
     await loadContainerFiles(kind, id);
