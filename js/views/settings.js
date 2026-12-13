@@ -26,6 +26,7 @@ import { elements } from '../dom.js';
 import { API } from '../api-client.js';
 import { getActivePersona, getActiveConversation } from '../state.js';
 import { escapeHtml } from '../util/format.js';
+import { t, tp, formatLocaleNumber, renderInlineTemplate } from '../i18n.js';
 import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
 import { trackSave } from '../components/save-indicator.js';
@@ -48,12 +49,12 @@ import { downloadBlob } from '../util/blob.js';
  */
 export const PRESET_NONE = 'none';
 
-// Tab id → label, in strip order. A section opts in with data-settings-tab.
+// Tab id → labelKey, in strip order. A section opts in with data-settings-tab.
 const SETTINGS_TABS = [
-    { id: 'appearance', label: 'Appearance' },
-    { id: 'files', label: 'Files' },
-    { id: 'advanced', label: 'Advanced' },
-    { id: 'account', label: 'Account' },
+    { id: 'appearance', labelKey: 'settings.tabs.appearance', label: 'Appearance' },
+    { id: 'files',      labelKey: 'settings.tabs.files',      label: 'Files' },
+    { id: 'advanced',   labelKey: 'settings.tabs.advanced',   label: 'Advanced' },
+    { id: 'account',    labelKey: 'settings.tabs.account',    label: 'Account' },
 ];
 
 const DEFAULT_TAB = 'appearance';
@@ -75,9 +76,9 @@ export function setupSettingsTabs() {
     const strip = document.createElement('div');
     strip.className = 'settings-tabs';
     strip.setAttribute('role', 'tablist');
-    strip.innerHTML = SETTINGS_TABS.map(t => `
-        <button type="button" class="settings-tab" role="tab" data-tab="${t.id}"
-                aria-selected="false">${escapeHtml(t.label)}</button>`).join('');
+    strip.innerHTML = SETTINGS_TABS.map(tab => `
+        <button type="button" class="settings-tab" role="tab" data-tab="${tab.id}"
+                data-i18n="${tab.labelKey}" aria-selected="false">${escapeHtml(t(tab.labelKey, {}, tab.label))}</button>`).join('');
     body.parentNode.insertBefore(strip, body);
 
     strip.addEventListener('click', (e) => {
@@ -138,7 +139,7 @@ export async function loadPresets({ force = false } = {}) {
         presetsLoaded = true;
     } catch (err) {
         console.error('Failed to load prompt presets:', err);
-        displayError(err, { action: 'load your prompt presets' });
+        displayError(err, { action: t('errors.actions.loadPresets', {}, 'load your prompt presets') });
     } finally {
         presetsLoading = false;
         renderPresetList();
@@ -170,20 +171,25 @@ export function renderPresetList() {
     if (!host) return;
 
     if (presetsLoading && !presetsLoaded) {
-        host.innerHTML = '<p class="section-note">Loading presets…</p>';
+        host.innerHTML = `<p class="section-note">${escapeHtml(t('settings.presets.loadingList', {}, 'Loading presets…'))}</p>`;
         return;
     }
 
     const activeId = state.settings.defaultPresetId || null;
+    const defaultBadge = `<span class="preset-badge">${escapeHtml(t('settings.presets.defaultBadge', {}, 'Default'))}</span>`;
+    const useBtn = `<button type="button" class="preset-action" data-action="use">${escapeHtml(t('settings.presets.useBtn', {}, 'Use'))}</button>`;
+    const editLabel = escapeHtml(t('common.edit', {}, 'Edit'));
+    const renameLabel = escapeHtml(t('settings.presets.renameBtn', {}, 'Rename'));
+    const duplicateLabel = escapeHtml(t('settings.presets.duplicateBtn', {}, 'Duplicate'));
+    const deleteLabel = escapeHtml(t('common.delete', {}, 'Delete'));
+
     const rows = [`
         <div class="preset-row${activeId === null ? ' active' : ''}" data-preset-id="">
             <div class="preset-row-main">
-                <span class="preset-name">Built-in prompt</span>
-                <span class="preset-note">${CONFIG.brand}'s default prompt layer</span>
+                <span class="preset-name">${escapeHtml(t('settings.presets.builtinName', {}, 'Built-in prompt'))}</span>
+                <span class="preset-note">${escapeHtml(t('settings.presets.builtinSubtitle', { brand: CONFIG.brand }, `${CONFIG.brand}'s default prompt layer`))}</span>
             </div>
-            ${activeId === null
-                ? '<span class="preset-badge">Default</span>'
-                : '<button type="button" class="preset-action" data-action="use">Use</button>'}
+            ${activeId === null ? defaultBadge : useBtn}
         </div>`];
 
     for (const p of presetList()) {
@@ -194,13 +200,11 @@ export function renderPresetList() {
                 <span class="preset-name">${escapeHtml(p.name)}</span>
                 <span class="preset-note">${describeOverrides(p)}</span>
             </div>
-            ${isDefault
-                ? '<span class="preset-badge">Default</span>'
-                : '<button type="button" class="preset-action" data-action="use">Use</button>'}
-            <button type="button" class="preset-action" data-action="edit">Edit</button>
-            <button type="button" class="preset-action" data-action="rename">Rename</button>
-            <button type="button" class="preset-action" data-action="duplicate">Duplicate</button>
-            <button type="button" class="preset-action danger-quiet" data-action="delete">Delete</button>
+            ${isDefault ? defaultBadge : useBtn}
+            <button type="button" class="preset-action" data-action="edit">${editLabel}</button>
+            <button type="button" class="preset-action" data-action="rename">${renameLabel}</button>
+            <button type="button" class="preset-action" data-action="duplicate">${duplicateLabel}</button>
+            <button type="button" class="preset-action danger-quiet" data-action="delete">${deleteLabel}</button>
         </div>`);
     }
 
@@ -222,11 +226,24 @@ function describeOverrides(preset) {
         || blocks.state?.position === 'after'
         || (builtInOrder.length > 0 && builtInOrder.join(',') !== defaultOrder.join(','));
     const bits = [];
-    if (edited) bits.push(`${edited} block${edited === 1 ? '' : 's'} edited`);
-    if (customCount) bits.push(`+${customCount} custom`);
-    if (disabled) bits.push(`${disabled} off`);
-    if (reordered) bits.push('reordered');
-    return bits.length ? escapeHtml(bits.join(' · ')) : 'No changes from the built-in yet';
+    if (edited) {
+        bits.push(tp(
+            'settings.presets.blocksEdited',
+            edited,
+            {},
+            { one: '{count} block edited', other: '{count} blocks edited' },
+        ));
+    }
+    if (customCount) {
+        bits.push(t('settings.presets.customCount', { count: formatLocaleNumber(customCount) }, `+${customCount} custom`));
+    }
+    if (disabled) {
+        bits.push(t('settings.presets.disabledCount', { count: formatLocaleNumber(disabled) }, `${disabled} off`));
+    }
+    if (reordered) bits.push(t('settings.presets.reordered', {}, 'reordered'));
+    return bits.length
+        ? escapeHtml(bits.join(' · '))
+        : escapeHtml(t('settings.presets.noChanges', {}, 'No changes from the built-in yet'));
 }
 
 /** Delegated handler for the preset list's buttons. */
@@ -263,22 +280,22 @@ export async function setDefaultPreset(presetId) {
     } catch (err) {
         state.settings.defaultPresetId = previous;
         renderPresetList();
-        displayError(err, { action: 'change your default preset' });
+        displayError(err, { action: t('errors.actions.changeDefaultPreset', {}, 'change your default preset') });
         return;
     }
     refreshPresetDependentUi();
     showToast(presetId
-        ? `"${state.presets[presetId].name}" is now your default prompt.`
-        : 'Back to the built-in prompt.');
+        ? t('settings.presets.nowDefaultToast', { name: state.presets[presetId].name }, `"${state.presets[presetId].name}" is now your default prompt.`)
+        : t('settings.presets.backToBuiltinToast', {}, 'Back to the built-in prompt.'));
 }
 
 /** Create an empty preset (all blocks inheriting the built-in) and select it. */
 export async function createPreset() {
     const name = await promptName({
-        title: 'New prompt preset',
-        label: 'Preset name',
-        placeholder: 'e.g., Roleplay',
-        confirmLabel: 'Create',
+        title: t('settings.presets.newTitle', {}, 'New prompt preset'),
+        label: t('settings.presets.presetNameLabel', {}, 'Preset name'),
+        placeholder: t('settings.presets.newPlaceholder', {}, 'e.g., Roleplay'),
+        confirmLabel: t('settings.presets.createLabel', {}, 'Create'),
     });
     if (!name) return;
 
@@ -287,9 +304,9 @@ export async function createPreset() {
         state.presets[preset.id] = preset;
         renderPresetList();
         refreshPresetDependentUi(); // the first preset is what reveals the pill
-        showToast(`Created "${preset.name}". Open Edit to change its blocks.`);
+        showToast(t('settings.presets.createdToast', { name: preset.name }, `Created "${preset.name}". Open Edit to change its blocks.`));
     } catch (err) {
-        displayError(err, { action: 'create the preset' });
+        displayError(err, { action: t('errors.actions.createPreset', {}, 'create the preset') });
     }
 }
 
@@ -298,10 +315,10 @@ export async function duplicatePreset(presetId) {
     const original = state.presets[presetId];
     if (!original) return;
     const name = await promptName({
-        title: 'Duplicate preset',
-        label: 'Name for the copy',
-        value: `${original.name} copy`,
-        confirmLabel: 'Duplicate',
+        title: t('settings.presets.duplicateTitle', {}, 'Duplicate preset'),
+        label: t('settings.presets.duplicateLabel', {}, 'Name for the copy'),
+        value: t('settings.presets.duplicateDefault', { name: original.name }, `${original.name} copy`),
+        confirmLabel: t('settings.presets.duplicateBtn', {}, 'Duplicate'),
     });
     if (!name) return;
 
@@ -310,9 +327,9 @@ export async function duplicatePreset(presetId) {
         state.presets[preset.id] = preset;
         renderPresetList();
         refreshPresetDependentUi();
-        showToast(`Duplicated as "${preset.name}"`);
+        showToast(t('settings.presets.duplicatedToast', { name: preset.name }, `Duplicated as "${preset.name}"`));
     } catch (err) {
-        displayError(err, { action: 'duplicate the preset' });
+        displayError(err, { action: t('errors.actions.duplicatePreset', {}, 'duplicate the preset') });
     }
 }
 
@@ -320,10 +337,10 @@ export async function renamePreset(presetId) {
     const preset = state.presets[presetId];
     if (!preset) return;
     const name = await promptName({
-        title: 'Rename preset',
-        label: 'Preset name',
+        title: t('settings.presets.renameTitle', {}, 'Rename preset'),
+        label: t('settings.presets.presetNameLabel', {}, 'Preset name'),
         value: preset.name,
-        confirmLabel: 'Save',
+        confirmLabel: t('common.save', {}, 'Save'),
     });
     if (!name || name === preset.name) return;
 
@@ -333,7 +350,7 @@ export async function renamePreset(presetId) {
         renderPresetList();
         refreshPresetDependentUi(); // the name shows on the pill and the picker
     } catch (err) {
-        displayError(err, { action: 'rename the preset' });
+        displayError(err, { action: t('errors.actions.renamePreset', {}, 'rename the preset') });
     }
 }
 
@@ -349,11 +366,11 @@ export async function deletePreset(presetId) {
 
     const wasDefault = state.settings.defaultPresetId === presetId;
     const ok = await confirmDialog({
-        title: `Delete "${preset.name}"?`,
+        title: t('settings.presets.deleteTitle', { name: preset.name }, `Delete "${preset.name}"?`),
         body: wasDefault
-            ? "This is your default preset. Chats using it — and any new chat — will go back to the built-in prompt. This can't be undone."
-            : "Any chat using it will go back to the built-in prompt. This can't be undone.",
-        confirmLabel: 'Delete',
+            ? t('settings.presets.deleteBodyDefault', {}, "This is your default preset. Chats using it — and any new chat — will go back to the built-in prompt. This can't be undone.")
+            : t('settings.presets.deleteBodyOther', {}, "Any chat using it will go back to the built-in prompt. This can't be undone."),
+        confirmLabel: t('common.delete', {}, 'Delete'),
         danger: true,
     });
     if (!ok) return;
@@ -361,7 +378,7 @@ export async function deletePreset(presetId) {
     try {
         await API.presets.delete(presetId);
     } catch (err) {
-        displayError(err, { action: 'delete the preset' });
+        displayError(err, { action: t('errors.actions.deletePreset', {}, 'delete the preset') });
         return;
     }
     delete state.presets[presetId];
@@ -369,7 +386,7 @@ export async function deletePreset(presetId) {
     if (editingPresetId === presetId) closePresetEditor();
     renderPresetList();
     refreshPresetDependentUi();
-    showToast(`Deleted "${preset.name}"`);
+    showToast(t('settings.presets.deletedToast', { name: preset.name }, `Deleted "${preset.name}"`));
 }
 
 // =============================================================================
@@ -386,81 +403,135 @@ export async function deletePreset(presetId) {
  */
 const BLOCK_INFO = {
     orientation: {
+        labelKey: 'settings.presets.block.orientationLabel',
         label: 'Orientation',
-        // A getter, not a string: this object is built when the module loads,
-        // which is BEFORE applyBrand() hears back from the server (BR-01), so a
-        // baked-in string would freeze the fallback name.
+        descKey: 'settings.presets.block.orientationDesc',
         get description() {
             return `What ${CONFIG.brand} is (<operating_environment>) and how your persona shares the room with tools.`;
         },
     },
     persona: {
+        labelKey: 'settings.presets.block.personaLabel',
         label: 'Persona prompt',
+        descKey: 'settings.presets.block.personaDesc',
         description: "The active persona's prompt, auto-wrapped in <main_persona> with its name. Position only — edit its text on the persona.",
         positionOnly: true,
     },
     capabilities: {
+        labelKey: 'settings.presets.block.capabilitiesLabel',
         label: 'Capabilities',
+        descKey: 'settings.presets.block.capabilitiesDesc',
         description: 'Protected <capabilities> sub-layer wrapping whichever features are active (workspaces, file tools, web search, image generation, scratchpad, expressions, time, and location). Position can move; wording is server-managed for reliable tool use.',
         positionOnly: true,
         locked: true,
+        lockedLabelKey: 'settings.presets.badgeProtected',
         lockedLabel: 'Protected',
+        lockedTitleKey: 'settings.presets.block.capabilitiesLockedTitle',
         lockedTitle: "Server-managed sub-layer — emitted automatically when any capability is active, and can't be edited or turned off",
     },
     profile: {
+        labelKey: 'settings.presets.block.profileLabel',
         label: 'Your profile',
+        descKey: 'settings.presets.block.profileDesc',
         description: 'Who you are (<user_profile>), placed at the start of the Message layer by default. Reword the framing here; content comes from your Profile page.',
+        condKey: 'settings.presets.block.profileNote',
         conditional: 'Sent only when you have written a profile and the persona is allowed to see it.',
     },
     context_ack: {
+        labelKey: 'settings.presets.block.contextAckLabel',
         label: 'Context acknowledgment',
+        descKey: 'settings.presets.block.contextAckDesc',
         description: 'Voice-neutral synthetic assistant reply after leading cached context (profile, persona, custom blocks, and/or Workspace/Project KB).',
+        condKey: 'settings.presets.block.contextAckNote',
         conditional: 'Sent only when leading context is included.',
     },
     state: {
+        labelKey: 'settings.presets.block.stateLabel',
         label: 'Current context',
+        descKey: 'settings.presets.block.stateDesc',
         description: 'Live <current_context> (<session_state>, active files, scratchpad) sent alongside your latest message. Omitted on bare chats.',
         positionOnly: true,
         locked: true,
+        lockedLabelKey: 'settings.presets.badgeAuto',
         lockedLabel: 'Auto',
+        lockedTitleKey: 'settings.presets.block.stateLockedTitle',
         lockedTitle: "Generated from live session state and omitted on bare chats — can't be edited or turned off",
     },
 };
+
+function getBlockInfo(id) {
+    const raw = BLOCK_INFO[id];
+    if (!raw) return { label: id, description: '' };
+    return {
+        ...raw,
+        label: raw.labelKey ? t(raw.labelKey, {}, raw.label) : raw.label,
+        description: raw.descKey ? t(raw.descKey, { brand: CONFIG.brand }, raw.description) : raw.description,
+        lockedLabel: raw.lockedLabelKey ? t(raw.lockedLabelKey, {}, raw.lockedLabel) : raw.lockedLabel,
+        lockedTitle: raw.lockedTitleKey ? t(raw.lockedTitleKey, {}, raw.lockedTitle) : raw.lockedTitle,
+        conditional: raw.condKey ? t(raw.condKey, {}, raw.conditional) : raw.conditional,
+    };
+}
 
 // Static informational cards that sit alongside preset blocks in the Message
 // Layer so the editor reflects the COMPLETE assembled prompt picture (DF-03).
 const INFO_CARDS = {
     workspace_kb: {
         id: 'workspace_kb',
+        labelKey: 'settings.presets.block.kbLabel',
         label: 'Workspace & Project KB',
+        roleKey: 'settings.presets.roleUser',
         roleTag: 'User',
         roleClass: 'role-user',
+        cacheKey: 'settings.presets.cacheCached',
         cacheTag: 'Cached',
         cacheClass: 'cache-cached',
+        descKey: 'settings.presets.block.kbDesc',
         description: 'Active Workspace and Project instructions plus reference files. Included in the leading context turn right alongside Your profile so they stay 100% inside the cached prefix.',
+        noteKey: 'settings.presets.block.kbNote',
         note: 'Managed on each Workspace and Project page; omitted on unfiled chats.',
     },
     history: {
         id: 'history',
+        labelKey: 'settings.presets.block.historyLabel',
         label: 'Conversation history',
+        roleKey: 'settings.presets.roleMultiTurn',
         roleTag: 'Multi-turn',
         roleClass: 'role-history',
+        cacheKey: 'settings.presets.cacheCached',
         cacheTag: 'Cached',
         cacheClass: 'cache-cached',
+        descKey: 'settings.presets.block.historyDesc',
         description: 'Prior user and assistant turns sent as native API messages (never flattened into XML) for multi-turn fidelity and incremental prompt caching.',
+        noteKey: 'settings.presets.block.historyNote',
         note: 'Earlier assistant replies may include a one-line <tool_trail> when tools ran.',
     },
     latest_user: {
         id: 'latest_user',
+        labelKey: 'settings.presets.block.latestUserLabel',
         label: 'Latest user message',
+        roleKey: 'settings.presets.roleUser',
         roleTag: 'User',
         roleClass: 'role-user',
+        cacheKey: 'settings.presets.cacheVolatile',
         cacheTag: 'Volatile',
         cacheClass: 'cache-volatile',
+        descKey: 'settings.presets.block.latestUserDesc',
         description: 'Your current message (plus any image, PDF, or file attachments for this turn). Sits below the cache boundary so earlier turns stay cached.',
+        noteKey: 'settings.presets.block.latestUserNote',
         note: 'Use the Before / After toggle on Current context to choose whether <current_context> is prepended ahead of your message or appended after it.',
     },
 };
+
+function getInfoCard(card) {
+    return {
+        ...card,
+        label: card.labelKey ? t(card.labelKey, {}, card.label) : card.label,
+        roleTag: card.roleKey ? t(card.roleKey, {}, card.roleTag) : card.roleTag,
+        cacheTag: card.cacheKey ? t(card.cacheKey, {}, card.cacheTag) : card.cacheTag,
+        description: card.descKey ? t(card.descKey, {}, card.description) : card.description,
+        note: card.noteKey ? t(card.noteKey, {}, card.note) : card.note,
+    };
+}
 
 // The built-in text + macro reference from GET /api/presets/defaults. Static per
 // deployment, so it is fetched once and kept for the session.
@@ -483,13 +554,13 @@ export async function openPresetEditor(presetId) {
     if (editingPresetId !== presetId) expandedBlockIds.clear();
     editingPresetId = presetId;
     showEditorPanel(true);
-    elements.presetEditor.innerHTML = '<p class="section-note">Loading…</p>';
+    elements.presetEditor.innerHTML = `<p class="section-note">${escapeHtml(t('common.loading', {}, 'Loading…'))}</p>`;
 
     if (!presetDefaults) {
         try {
             presetDefaults = await API.presets.defaults();
         } catch (err) {
-            displayError(err, { action: 'load built-in prompt text' });
+            displayError(err, { action: t('errors.actions.loadBuiltinPrompt', {}, 'load built-in prompt text') });
             closePresetEditor();
             return;
         }
@@ -569,6 +640,28 @@ function ensureMessageOrder(blocks) {
     return blocks.messageOrder;
 }
 
+const MACRO_DESC_KEYS = {
+    char: 'settings.presets.macros.char',
+    user: 'settings.presets.macros.user',
+    profile: 'settings.presets.macros.profile',
+    expressions: 'settings.presets.macros.expressions',
+    workspace: 'settings.presets.macros.workspace',
+    project: 'settings.presets.macros.project',
+    model: 'settings.presets.macros.model',
+    date: 'settings.presets.macros.date',
+    time: 'settings.presets.macros.time',
+};
+
+const CAPABILITY_SECTION_KEYS = {
+    workspace:          { titleKey: 'settings.presets.cap.workspaceTitle',  condKey: 'settings.presets.cap.workspaceCond' },
+    file_tools:         { titleKey: 'settings.presets.cap.fileToolsTitle',  condKey: 'settings.presets.cap.fileToolsCond' },
+    scratchpad:         { titleKey: 'settings.presets.cap.scratchpadTitle', condKey: 'settings.presets.cap.scratchpadCond' },
+    web_search:         { titleKey: 'settings.presets.cap.webSearchTitle',  condKey: 'settings.presets.cap.webSearchCond' },
+    time_awareness:     { titleKey: 'settings.presets.cap.timeTitle',       condKey: 'settings.presets.cap.timeCond' },
+    location_awareness: { titleKey: 'settings.presets.cap.locationTitle',   condKey: 'settings.presets.cap.locationCond' },
+    expressions:        { titleKey: 'settings.presets.cap.expressionsTitle',condKey: 'settings.presets.cap.expressionsCond' },
+};
+
 export function renderPresetEditor() {
     const preset = editingPreset();
     const blocks = editingBlocks();
@@ -621,27 +714,29 @@ export function renderPresetEditor() {
         ? latestCardHTML + stateCardHTML + volatileTailCustomHTML
         : stateCardHTML + volatileTailCustomHTML + latestCardHTML;
 
+    const addBlockLabel = escapeHtml(t('settings.presets.addBlockBtn', {}, '+ Add block'));
+
     elements.presetEditor.innerHTML = `
         <div class="preset-editor-head">
-            <button type="button" class="cp-crumb" id="presetEditorBack">‹ Prompt presets</button>
+            <button type="button" class="cp-crumb" id="presetEditorBack">${escapeHtml(t('settings.presets.backToList', {}, '‹ Prompt presets'))}</button>
             <span class="preset-editor-head-actions">
                 <button type="button" class="preset-action" id="presetToggleAllBtn" aria-expanded="false">
-                    <span class="toggle-all-expand">Expand all</span>
-                    <span class="toggle-all-collapse">Collapse all</span>
+                    <span class="toggle-all-expand">${escapeHtml(t('settings.presets.expandAll', {}, 'Expand all'))}</span>
+                    <span class="toggle-all-collapse">${escapeHtml(t('settings.presets.collapseAll', {}, 'Collapse all'))}</span>
                 </button>
-                <button type="button" class="preset-action" id="presetExportBtn">Export</button>
+                <button type="button" class="preset-action" id="presetExportBtn">${escapeHtml(t('settings.presets.exportBtn', {}, 'Export'))}</button>
             </span>
         </div>
         <h4 class="preset-editor-title">${escapeHtml(preset.name)}</h4>
-        <p class="section-note">Editable built-in blocks start pre-filled and follow updates until changed. Add custom blocks in either layer, drag or use ↑ ↓ to reorder, and move Persona, Profile, or custom blocks across layers.</p>
+        <p class="section-note">${escapeHtml(t('settings.presets.editorHint', {}, 'Editable built-in blocks start pre-filled and follow updates until changed. Add custom blocks in either layer, drag or use ↑ ↓ to reorder, and move Persona, Profile, or custom blocks across layers.'))}</p>
 
         <section class="preset-layer" aria-labelledby="presetLayerSystemHeading">
             <div class="preset-layer-head">
                 <div class="preset-layer-meta">
-                    <span class="preset-layer-title" id="presetLayerSystemHeading">System layer</span>
-                    <span class="preset-layer-hint">Cached prefix sent ahead of messages · drag to reorder</span>
+                    <span class="preset-layer-title" id="presetLayerSystemHeading">${escapeHtml(t('settings.presets.systemLayerTitle', {}, 'System layer'))}</span>
+                    <span class="preset-layer-hint">${escapeHtml(t('settings.presets.systemLayerSubtitle', {}, 'Cached prefix sent ahead of messages · drag to reorder'))}</span>
                 </div>
-                <button type="button" class="preset-action preset-action-xs" id="presetAddSystemBtn" aria-label="Add block to System layer"${atCustomCap ? ' disabled' : ''}>+ Add block</button>
+                <button type="button" class="preset-action preset-action-xs" id="presetAddSystemBtn" aria-label="${escapeHtml(t('settings.presets.addToSystemAria', {}, 'Add block to System layer'))}"${atCustomCap ? ' disabled' : ''}>${addBlockLabel}</button>
             </div>
             <div class="preset-blocks" id="presetSystemBlocks" data-drop-layer="system">
                 ${systemOrder.map((id, i) => blockCardHTML(id, blocks.blocks[id], {
@@ -657,10 +752,10 @@ export function renderPresetEditor() {
         <section class="preset-layer" aria-labelledby="presetLayerMessageHeading">
             <div class="preset-layer-head">
                 <div class="preset-layer-meta">
-                    <span class="preset-layer-title" id="presetLayerMessageHeading">Message layer</span>
-                    <span class="preset-layer-hint">Leading cached context, native chat turns, and volatile per-turn tail</span>
+                    <span class="preset-layer-title" id="presetLayerMessageHeading">${escapeHtml(t('settings.presets.messageLayerTitle', {}, 'Message layer'))}</span>
+                    <span class="preset-layer-hint">${escapeHtml(t('settings.presets.messageLayerSubtitle', {}, 'Leading cached context, native chat turns, and volatile per-turn tail'))}</span>
                 </div>
-                <button type="button" class="preset-action preset-action-xs" id="presetAddMessageBtn" aria-label="Add block to Message layer"${atCustomCap ? ' disabled' : ''}>+ Add block</button>
+                <button type="button" class="preset-action preset-action-xs" id="presetAddMessageBtn" aria-label="${escapeHtml(t('settings.presets.addToMessageAria', {}, 'Add block to Message layer'))}"${atCustomCap ? ' disabled' : ''}>${addBlockLabel}</button>
             </div>
             <div class="preset-blocks" id="presetMessageCachedBlocks" data-drop-layer="message">
                 ${messageCachedOrder.map((id, i) => blockCardHTML(id, blocks.blocks[id], {
@@ -677,7 +772,7 @@ export function renderPresetEditor() {
             </div>
 
             <div class="preset-cache-divider" role="separator">
-                <span>Cache boundary · volatile per-turn tail below</span>
+                <span>${escapeHtml(t('settings.presets.cacheBoundary', {}, 'Cache boundary · volatile per-turn tail below'))}</span>
             </div>
 
             <div class="preset-blocks" id="presetMessageVolatileBlocks" data-drop-layer="tail">
@@ -686,19 +781,44 @@ export function renderPresetEditor() {
         </section>
 
         <div class="preset-editor-preview">
-            <button type="button" class="preset-action" id="presetPreviewBtn">Preview this preset</button>
+            <button type="button" class="preset-action" id="presetPreviewBtn">${escapeHtml(t('settings.presets.previewPresetBtn', {}, 'Preview this preset'))}</button>
             <div class="prompt-inspector" id="presetInspector"></div>
         </div>
 
         <details class="preset-macros">
-            <summary>Macros you can use</summary>
+            <summary>${escapeHtml(t('settings.presets.macrosHeading', {}, 'Macros you can use'))}</summary>
             <ul>
-                ${presetDefaults.macros.map(m => `
-                    <li><code>{{${escapeHtml(m.name)}}}</code> — ${escapeHtml(m.description)}</li>`).join('')}
+                ${presetDefaults.macros.map(m => {
+                    const descKey = MACRO_DESC_KEYS[m.name];
+                    const desc = descKey ? t(descKey, {}, m.description) : m.description;
+                    return `
+                    <li><code>{{${escapeHtml(m.name)}}}</code> — ${escapeHtml(desc)}</li>`;
+                }).join('')}
             </ul>
-            <p class="section-note">An unknown macro is left as-is rather than blanked, so a typo shows up in the prompt instead of vanishing.</p>
-            <p class="section-note"><code>{{time}}</code> changes every minute, so a block using it rewrites the system prompt on every send and nothing in the conversation can be cached. <code>{{date}}</code> is stable within a day. Prefer putting either in your message over the system prompt if you care about cost.</p>
+            <p class="section-note">${escapeHtml(t('settings.presets.macrosUnknownNote', {}, 'An unknown macro is left as-is rather than blanked, so a typo shows up in the prompt instead of vanishing.'))}</p>
+            <p class="section-note" id="presetMacrosTimingNote"></p>
         </details>`;
+
+    const timingEl = elements.presetEditor.querySelector('#presetMacrosTimingNote');
+    if (timingEl) {
+        const makeCode = (codeText) => {
+            const code = document.createElement('code');
+            code.textContent = codeText;
+            return code;
+        };
+        renderInlineTemplate(
+            timingEl,
+            t(
+                'settings.presets.macrosTimingNote',
+                {},
+                '{time} changes every minute, so a block using it rewrites the system prompt on every send and nothing in the conversation can be cached. {date} is stable within a day. Prefer putting either in your message over the system prompt if you care about cost.',
+            ),
+            {
+                time: () => makeCode('{{time}}'),
+                date: () => makeCode('{{date}}'),
+            },
+        );
+    }
 
     elements.presetEditor.querySelector('#presetEditorBack')
         .addEventListener('click', closePresetEditor);
@@ -728,14 +848,19 @@ async function addCustomBlock(layer) {
     const maxCustom = presetDefaults?.limits?.customBlocks || 16;
     const currentCustom = Object.keys(initialBlocks.blocks).filter(isCustomId).length;
     if (currentCustom >= maxCustom) {
-        showToast(`You can add up to ${maxCustom} custom blocks per preset.`, { type: 'warning' });
+        showToast(
+            t('settings.presets.maxCustomBlocksToast', { max: formatLocaleNumber(maxCustom) }, `You can add up to ${maxCustom} custom blocks per preset.`),
+            { type: 'warning' },
+        );
         return;
     }
     const name = await promptName({
-        title: `Add block to ${layer === 'system' ? 'System layer' : 'Message layer'}`,
-        label: 'Block name',
-        placeholder: 'e.g., Style rules, Lore notes, Final reminder',
-        confirmLabel: 'Add block',
+        title: layer === 'system'
+            ? t('settings.presets.addBlockSystemTitle', {}, 'Add block to System layer')
+            : t('settings.presets.addBlockMessageTitle', {}, 'Add block to Message layer'),
+        label: t('settings.presets.blockNameLabel', {}, 'Block name'),
+        placeholder: t('settings.presets.blockNamePlaceholder', {}, 'e.g., Style rules, Lore notes, Final reminder'),
+        confirmLabel: t('settings.presets.addBlockConfirm', {}, 'Add block'),
     });
     if (!name || editingPresetId !== targetPresetId) return;
     const blocks = editingBlocks();
@@ -774,9 +899,9 @@ async function removeCustomBlock(id) {
     const hasText = typeof initialBlock.text === 'string' && initialBlock.text.trim().length > 0;
     if (hasText) {
         const ok = await confirmDialog({
-            title: `Remove "${removedName}"?`,
-            body: 'This custom block and its text will be removed from this preset.',
-            confirmLabel: 'Remove',
+            title: t('settings.presets.removeBlockTitle', { name: removedName }, `Remove "${removedName}"?`),
+            body: t('settings.presets.removeBlockBody', {}, 'This custom block and its text will be removed from this preset.'),
+            confirmLabel: t('settings.presets.removeBtn', {}, 'Remove'),
             danger: true,
         });
         if (!ok || editingPresetId !== targetPresetId) return;
@@ -791,21 +916,41 @@ async function removeCustomBlock(id) {
     expandedBlockIds.delete(id);
     renderPresetEditor();
     queuePresetSave();
-    showToast(`Removed "${removedName}"`);
+    showToast(t('settings.presets.removedToast', { name: removedName }, `Removed "${removedName}"`));
 }
 
 /** Role + cache metadata badges for each preset block id. */
 function blockMetaTags(id, layer, placement = 'cached') {
     if (layer === 'system') {
-        return { role: 'System', roleClass: 'role-system', cache: 'Cached', cacheClass: 'cache-cached' };
+        return {
+            role: t('settings.presets.roleSystem', {}, 'System'),
+            roleClass: 'role-system',
+            cache: t('settings.presets.cacheCached', {}, 'Cached'),
+            cacheClass: 'cache-cached',
+        };
     }
     if (id === 'context_ack') {
-        return { role: 'Assistant', roleClass: 'role-assistant', cache: 'Cached', cacheClass: 'cache-cached' };
+        return {
+            role: t('settings.presets.roleAssistant', {}, 'Assistant'),
+            roleClass: 'role-assistant',
+            cache: t('settings.presets.cacheCached', {}, 'Cached'),
+            cacheClass: 'cache-cached',
+        };
     }
     if (id === 'state' || placement === 'tail') {
-        return { role: 'User', roleClass: 'role-user', cache: 'Volatile', cacheClass: 'cache-volatile' };
+        return {
+            role: t('settings.presets.roleUser', {}, 'User'),
+            roleClass: 'role-user',
+            cache: t('settings.presets.cacheVolatile', {}, 'Volatile'),
+            cacheClass: 'cache-volatile',
+        };
     }
-    return { role: 'User', roleClass: 'role-user', cache: 'Cached', cacheClass: 'cache-cached' };
+    return {
+        role: t('settings.presets.roleUser', {}, 'User'),
+        roleClass: 'role-user',
+        cache: t('settings.presets.cacheCached', {}, 'Cached'),
+        cacheClass: 'cache-cached',
+    };
 }
 
 /** One preset block card (accessible custom disclosure + sibling action bar). */
@@ -814,49 +959,55 @@ function blockCardHTML(id, block, { layer = 'system', placement = 'cached', inde
     const isCustom = isCustomId(id);
     const info = isCustom
         ? {
-            label: block.name || 'Custom block',
+            label: block.name || t('settings.presets.customBlockDefault', {}, 'Custom block'),
             description: layer === 'system'
-                ? 'Custom block included in the System layer at this position. Supports macros like {{char}} and {{user}}.'
+                ? t('settings.presets.customDescSystem', {}, 'Custom block included in the System layer at this position. Supports macros like {{char}} and {{user}}.')
                 : (placement === 'tail'
-                    ? 'Custom volatile block attached to your latest user message (below the cache boundary). Supports macros.'
-                    : 'Custom block included in the leading cached context ahead of Conversation history. Supports macros.'),
+                    ? t('settings.presets.customDescTail', {}, 'Custom volatile block attached to your latest user message (below the cache boundary). Supports macros.')
+                    : t('settings.presets.customDescCached', {}, 'Custom block included in the leading cached context ahead of Conversation history. Supports macros.')),
         }
-        : (BLOCK_INFO[id] || { label: id, description: '' });
+        : getBlockInfo(id);
     const editable = isCustom || !info.positionOnly;
     const overridden = !isCustom && editable && isBlockOverridden(id, block);
     const currentText = editable ? effectiveBlockText(id, block) : '';
-    const stateLabel = block.enabled === false ? 'Off' : (isCustom ? 'Custom' : (overridden ? 'Edited' : 'Built-in'));
+    const stateLabel = block.enabled === false
+        ? t('settings.presets.badgeOff', {}, 'Off')
+        : (isCustom
+            ? t('settings.presets.badgeCustom', {}, 'Custom')
+            : (overridden ? t('settings.presets.badgeEdited', {}, 'Edited') : t('settings.presets.badgeBuiltin', {}, 'Built-in')));
     const stateClass = block.enabled === false ? 'state-off' : ((isCustom || overridden) ? 'state-edited' : 'state-builtin');
     const tags = blockMetaTags(id, layer, placement);
     const isOpen = expandedBlockIds.has(id);
     const bodyId = `presetBlockBody_${id}`;
     const statePosition = block.position === 'after' ? 'after' : 'before';
     const showReorder = draggable && count > 1;
+    const charLabel = t('settings.presets.shortChars', { count: formatLocaleNumber(currentText.length) }, `${currentText.length.toLocaleString()} ch`);
+    const promptAria = t('settings.presets.promptTextAria', { label: info.label }, `${info.label} prompt text`);
 
     const bodyContent = isCustom
         ? `
             <div class="preset-block-subbar">
                 <label class="preset-name-field">
-                    <span>Name</span>
+                    <span>${escapeHtml(t('settings.presets.nameFieldLabel', {}, 'Name'))}</span>
                     <input type="text" class="preset-block-name-input" data-block-name
                            maxlength="80" value="${escapeHtml(block.name || '')}"
-                           aria-label="Custom block name">
+                           aria-label="${escapeHtml(t('settings.presets.customNameAria', {}, 'Custom block name'))}">
                 </label>
-                <button type="button" class="preset-action preset-action-xs danger-quiet" data-action="remove">Remove block</button>
+                <button type="button" class="preset-action preset-action-xs danger-quiet" data-action="remove">${escapeHtml(t('settings.presets.removeBlockBtn', {}, 'Remove block'))}</button>
             </div>
             <textarea id="presetText_${escapeHtml(id)}" class="preset-block-text" data-block-text rows="5"
                       maxlength="${presetDefaults.limits.blockChars}"
-                      placeholder="Write instructions or context for this block (macros like {{char}} and {{user}} work here)…"
-                      aria-label="${escapeHtml(info.label)} prompt text">${escapeHtml(currentText)}</textarea>`
+                      placeholder="${escapeHtml(t('settings.presets.customBodyPlaceholder', {}, 'Write instructions or context for this block (macros like {{char}} and {{user}} work here)…'))}"
+                      aria-label="${escapeHtml(promptAria)}">${escapeHtml(currentText)}</textarea>`
         : editable
             ? `
             <div class="preset-block-subbar">
-                <span class="preset-block-sync" data-sync-note>${overridden ? 'Custom override for this preset' : 'Matches built-in text (follows updates)'}</span>
-                <button type="button" class="preset-action preset-action-xs" data-action="reset"${overridden ? '' : ' disabled'}>Reset to built-in</button>
+                <span class="preset-block-sync" data-sync-note>${escapeHtml(overridden ? t('settings.presets.sourceCustomOverride', {}, 'Custom override for this preset') : t('settings.presets.sourceMatchesBuiltin', {}, 'Matches built-in text (follows updates)'))}</span>
+                <button type="button" class="preset-action preset-action-xs" data-action="reset"${overridden ? '' : ' disabled'}>${escapeHtml(t('settings.presets.resetToBuiltin', {}, 'Reset to built-in'))}</button>
             </div>
             <textarea id="presetText_${escapeHtml(id)}" class="preset-block-text" data-block-text rows="6"
                       maxlength="${presetDefaults.limits.blockChars}"
-                      aria-label="${escapeHtml(info.label)} prompt text">${escapeHtml(currentText)}</textarea>
+                      aria-label="${escapeHtml(promptAria)}">${escapeHtml(currentText)}</textarea>
             <p class="preset-block-warn" data-warn hidden></p>`
             : id === 'capabilities'
                 ? capabilitiesSublistHTML()
@@ -870,39 +1021,39 @@ function blockCardHTML(id, block, { layer = 'system', placement = 'cached', inde
     <div class="preset-block${block.enabled === false ? ' is-off' : ''}${isOpen ? ' is-open' : ''}"
          data-block-id="${escapeHtml(id)}" data-layer="${escapeHtml(layer)}" data-placement="${escapeHtml(placement)}"${draggable ? ' draggable="true"' : ''}>
         <div class="preset-block-head">
-            ${draggable ? '<span class="preset-block-grip" aria-hidden="true" title="Drag to reorder">⋮⋮</span>' : ''}
+            ${draggable ? `<span class="preset-block-grip" aria-hidden="true" title="${escapeHtml(t('settings.presets.dragToReorder', {}, 'Drag to reorder'))}">⋮⋮</span>` : ''}
             <button type="button" class="preset-block-trigger" data-action="expand"
                     aria-expanded="${isOpen ? 'true' : 'false'}" aria-controls="${escapeHtml(bodyId)}">
                 <span class="preset-block-chevron" aria-hidden="true"></span>
                 <span class="preset-block-title" data-title>${escapeHtml(info.label)}</span>
-                <span class="preset-pill-tag ${tags.roleClass}">${tags.role}</span>
-                <span class="preset-pill-tag ${tags.cacheClass}">${tags.cache}</span>
-                ${!info.locked ? `<span class="preset-pill-tag ${stateClass}" data-state>${stateLabel}</span>` : ''}
+                <span class="preset-pill-tag ${tags.roleClass}">${escapeHtml(tags.role)}</span>
+                <span class="preset-pill-tag ${tags.cacheClass}">${escapeHtml(tags.cache)}</span>
+                ${!info.locked ? `<span class="preset-pill-tag ${stateClass}" data-state>${escapeHtml(stateLabel)}</span>` : ''}
             </button>
             <div class="preset-block-actions">
-                ${editable ? `<span class="preset-char-count" data-char-count>${currentText.length.toLocaleString()} ch</span>` : ''}
+                ${editable ? `<span class="preset-char-count" data-char-count>${escapeHtml(charLabel)}</span>` : ''}
                 ${isCustom && layer === 'message' ? `
-                    <div class="segmented preset-pos-seg" role="group" aria-label="Message layer placement">
-                        <button type="button" data-action="custom-placement" data-placement="cached" class="${placement === 'cached' ? 'active' : ''}" aria-pressed="${placement === 'cached'}" title="Leading cached prefix before history">Cached</button>
-                        <button type="button" data-action="custom-placement" data-placement="tail" class="${placement === 'tail' ? 'active' : ''}" aria-pressed="${placement === 'tail'}" title="Volatile tail with latest user message">Tail</button>
+                    <div class="segmented preset-pos-seg" role="group" aria-label="${escapeHtml(t('settings.presets.placementAria', {}, 'Message layer placement'))}">
+                        <button type="button" data-action="custom-placement" data-placement="cached" class="${placement === 'cached' ? 'active' : ''}" aria-pressed="${placement === 'cached'}" title="${escapeHtml(t('settings.presets.placementCachedTitle', {}, 'Leading cached prefix before history'))}">${escapeHtml(t('settings.presets.placementCachedLabel', {}, 'Cached'))}</button>
+                        <button type="button" data-action="custom-placement" data-placement="tail" class="${placement === 'tail' ? 'active' : ''}" aria-pressed="${placement === 'tail'}" title="${escapeHtml(t('settings.presets.placementTailTitle', {}, 'Volatile tail with latest user message'))}">${escapeHtml(t('settings.presets.placementTailLabel', {}, 'Tail'))}</button>
                     </div>` : ''}
                 ${crossLayer ? `
                     <button type="button" class="preset-action preset-action-xs" data-action="toggle-layer"
-                            title="${layer === 'system' ? 'Move to Message layer (cached prefix)' : 'Move to System layer'}">
-                        ${layer === 'system' ? '→ Message' : '↑ System'}
+                            title="${escapeHtml(layer === 'system' ? t('settings.presets.moveToMessageTitle', {}, 'Move to Message layer (cached prefix)') : t('settings.presets.moveToSystemTitle', {}, 'Move to System layer'))}">
+                        ${escapeHtml(layer === 'system' ? t('settings.presets.moveToMessageLabel', {}, '→ Message') : t('settings.presets.moveToSystemLabel', {}, '↑ System'))}
                     </button>` : ''}
                 ${showReorder ? `
-                    <button type="button" class="preset-action preset-action-icon" data-action="move-up" aria-label="Move ${escapeHtml(info.label)} up"${index === 0 ? ' disabled' : ''}>↑</button>
-                    <button type="button" class="preset-action preset-action-icon" data-action="move-down" aria-label="Move ${escapeHtml(info.label)} down"${index === count - 1 ? ' disabled' : ''}>↓</button>` : ''}
+                    <button type="button" class="preset-action preset-action-icon" data-action="move-up" aria-label="${escapeHtml(t('settings.presets.moveBlockUpAria', { label: info.label }, `Move ${info.label} up`))}"${index === 0 ? ' disabled' : ''}>↑</button>
+                    <button type="button" class="preset-action preset-action-icon" data-action="move-down" aria-label="${escapeHtml(t('settings.presets.moveBlockDownAria', { label: info.label }, `Move ${info.label} down`))}"${index === count - 1 ? ' disabled' : ''}>↓</button>` : ''}
                 ${id === 'state' ? `
-                    <div class="segmented preset-pos-seg" role="group" aria-label="Current context placement">
-                        <button type="button" data-action="state-pos" data-position="before" class="${statePosition === 'before' ? 'active' : ''}" aria-pressed="${statePosition === 'before'}">Before</button>
-                        <button type="button" data-action="state-pos" data-position="after" class="${statePosition === 'after' ? 'active' : ''}" aria-pressed="${statePosition === 'after'}">After</button>
+                    <div class="segmented preset-pos-seg" role="group" aria-label="${escapeHtml(t('settings.presets.statePosAria', {}, 'Current context placement'))}">
+                        <button type="button" data-action="state-pos" data-position="before" class="${statePosition === 'before' ? 'active' : ''}" aria-pressed="${statePosition === 'before'}">${escapeHtml(t('settings.presets.statePosBefore', {}, 'Before'))}</button>
+                        <button type="button" data-action="state-pos" data-position="after" class="${statePosition === 'after' ? 'active' : ''}" aria-pressed="${statePosition === 'after'}">${escapeHtml(t('settings.presets.statePosAfter', {}, 'After'))}</button>
                     </div>` : ''}
                 ${info.locked
-                    ? `<span class="preset-block-locked" title="${escapeHtml(info.lockedTitle || "Managed by the server — can't be edited or turned off")}">${escapeHtml(info.lockedLabel || 'Protected')}</span>`
+                    ? `<span class="preset-block-locked" title="${escapeHtml(info.lockedTitle || t('settings.presets.managedProtectedTitle', {}, "Managed by the server — can't be edited or turned off"))}">${escapeHtml(info.lockedLabel || t('settings.presets.badgeProtected', {}, 'Protected'))}</span>`
                     : `<input type="checkbox" role="switch" class="setting-switch preset-block-switch" data-action="toggle"
-                              aria-label="Enable ${escapeHtml(info.label)}"${block.enabled === false ? '' : ' checked'}>`}
+                              aria-label="${escapeHtml(t('settings.presets.enableBlockAria', { label: info.label }, `Enable ${info.label}`))}"${block.enabled === false ? '' : ' checked'}>`}
             </div>
         </div>
         <div class="preset-block-body" id="${escapeHtml(bodyId)}"${isOpen ? '' : ' hidden="until-found"'}>
@@ -916,7 +1067,8 @@ function blockCardHTML(id, block, { layer = 'system', placement = 'cached', inde
 }
 
 /** Read-only informational data-slot card (Workspace KB, History, Latest message). */
-function infoCardHTML(card) {
+function infoCardHTML(rawCard) {
+    const card = getInfoCard(rawCard);
     const isOpen = expandedBlockIds.has(card.id);
     const bodyId = `presetInfoBody_${card.id}`;
     return `
@@ -926,11 +1078,11 @@ function infoCardHTML(card) {
                     aria-expanded="${isOpen ? 'true' : 'false'}" aria-controls="${escapeHtml(bodyId)}">
                 <span class="preset-block-chevron" aria-hidden="true"></span>
                 <span class="preset-block-title">${escapeHtml(card.label)}</span>
-                <span class="preset-pill-tag ${card.roleClass}">${card.roleTag}</span>
-                <span class="preset-pill-tag ${card.cacheClass}">${card.cacheTag}</span>
+                <span class="preset-pill-tag ${card.roleClass}">${escapeHtml(card.roleTag)}</span>
+                <span class="preset-pill-tag ${card.cacheClass}">${escapeHtml(card.cacheTag)}</span>
             </button>
             <div class="preset-block-actions">
-                <span class="preset-pill-tag state-data">Data</span>
+                <span class="preset-pill-tag state-data">${escapeHtml(t('settings.presets.badgeData', {}, 'Data'))}</span>
             </div>
         </div>
         <div class="preset-block-body" id="${escapeHtml(bodyId)}"${isOpen ? '' : ' hidden="until-found"'}>
@@ -946,14 +1098,19 @@ function capabilitiesSublistHTML() {
     if (!sections.length) return '';
     return `
         <div class="preset-cap-list">
-            ${sections.map(s => `
+            ${sections.map(s => {
+                const keys = CAPABILITY_SECTION_KEYS[s.id];
+                const title = keys ? t(keys.titleKey, {}, s.title) : s.title;
+                const condition = keys ? t(keys.condKey, {}, s.condition) : s.condition;
+                return `
                 <div class="preset-cap-item">
                     <div class="preset-cap-head">
-                        <span class="preset-cap-title">${escapeHtml(s.title)}</span>
-                        <span class="preset-cap-cond">${escapeHtml(s.condition)}</span>
+                        <span class="preset-cap-title">${escapeHtml(title)}</span>
+                        <span class="preset-cap-cond">${escapeHtml(condition)}</span>
                     </div>
                     <pre class="preset-cap-preview">${escapeHtml(s.text)}</pre>
-                </div>`).join('')}
+                </div>`;
+            }).join('')}
         </div>`;
 }
 
@@ -961,14 +1118,15 @@ function capabilitiesSublistHTML() {
 function personaAnchorBodyHTML() {
     const active = getActivePersona();
     const name = active?.name ? `# Persona: ${active.name}` : '# Persona: {{char}}';
-    return `<pre class="preset-cap-preview">${escapeHtml(`<main_persona>\n${name}\nThis is who you are.\n\n…active persona sections & traits…\n</main_persona>`)}</pre>`;
+    const placeholder = t('settings.presets.personaActivePlaceholder', {}, '…active persona sections & traits…');
+    return `<pre class="preset-cap-preview">${escapeHtml(`<main_persona>\n${name}\nThis is who you are.\n\n${placeholder}\n</main_persona>`)}</pre>`;
 }
 
 /** Contextual hint inside the expanded `Current context` (`state`) card. */
 function statePositionBodyHTML(position) {
     const detail = position === 'after'
-        ? 'Currently appended right after your latest message.'
-        : 'Currently prepended right before your latest message (recommended so your words stay last).';
+        ? t('settings.presets.block.statePosAfterNote', {}, 'Currently appended right after your latest message.')
+        : t('settings.presets.block.statePosBeforeNote', {}, 'Currently prepended right before your latest message (recommended so your words stay last).');
     return `<p class="preset-block-cond">${escapeHtml(detail)}</p>`;
 }
 
@@ -1053,7 +1211,7 @@ function wireEditorEvents() {
                 const blocks = editingBlocks();
                 if (!blocks || !blocks.blocks[id]) return;
                 const clean = nameInput.value.trim().slice(0, 80);
-                blocks.blocks[id].name = clean || 'Custom block';
+                blocks.blocks[id].name = clean || t('settings.presets.customBlockDefault', {}, 'Custom block');
                 const titleEl = card.querySelector('[data-title]');
                 if (titleEl) titleEl.textContent = blocks.blocks[id].name;
                 queuePresetSave();
@@ -1172,19 +1330,24 @@ function refreshBlockChrome(card, id) {
     const overridden = !isCustom && editable && isBlockOverridden(id, block);
     const pill = card.querySelector('[data-state]');
     if (pill) {
-        pill.textContent = block.enabled === false ? 'Off' : (isCustom ? 'Custom' : (overridden ? 'Edited' : 'Built-in'));
+        pill.textContent = block.enabled === false
+            ? t('settings.presets.badgeOff', {}, 'Off')
+            : (isCustom
+                ? t('settings.presets.badgeCustom', {}, 'Custom')
+                : (overridden ? t('settings.presets.badgeEdited', {}, 'Edited') : t('settings.presets.badgeBuiltin', {}, 'Built-in')));
         pill.classList.remove('state-off', 'state-edited', 'state-builtin');
         pill.classList.add(block.enabled === false ? 'state-off' : ((isCustom || overridden) ? 'state-edited' : 'state-builtin'));
     }
     const countEl = card.querySelector('[data-char-count]');
     if (countEl && editable) {
-        countEl.textContent = `${effectiveBlockText(id, block).length.toLocaleString()} ch`;
+        const len = effectiveBlockText(id, block).length;
+        countEl.textContent = t('settings.presets.shortChars', { count: formatLocaleNumber(len) }, `${len.toLocaleString()} ch`);
     }
     const syncNote = card.querySelector('[data-sync-note]');
     if (syncNote) {
         syncNote.textContent = overridden
-            ? 'Custom override for this preset'
-            : 'Matches built-in text (follows updates)';
+            ? t('settings.presets.sourceCustomOverride', {}, 'Custom override for this preset')
+            : t('settings.presets.sourceMatchesBuiltin', {}, 'Matches built-in text (follows updates)');
     }
     const reset = card.querySelector('[data-action="reset"]');
     if (reset) reset.disabled = !overridden;
@@ -1558,7 +1721,7 @@ async function savePreset() {
         // keystrokes typed while the request was in flight.
         state.presets[id] = { ...updated, blocks: preset.blocks };
     } catch (err) {
-        displayError(err, { action: 'save the preset' });
+        displayError(err, { action: t('errors.actions.savePreset', {}, 'save the preset') });
     }
 }
 
@@ -1611,11 +1774,12 @@ export function effectivePreset() {
 
 /** Display name for a preset id (or the built-in layer). */
 export function presetLabel(id) {
-    if (!id || id === PRESET_NONE) return 'Built-in prompt';
+    const builtin = t('settings.presets.builtinName', {}, 'Built-in prompt');
+    if (!id || id === PRESET_NONE) return builtin;
     const preset = state.presets[id];
     // A preset deleted elsewhere leaves a dangling id; the server falls back to
     // the built-in, so say that rather than showing a raw uuid.
-    return preset ? preset.name : 'Built-in prompt';
+    return preset ? preset.name : builtin;
 }
 
 // ===== Persona default =====
@@ -1628,13 +1792,17 @@ export function syncPersonaPresetControl() {
     const accountLabel = presetLabel(state.settings.defaultPresetId || null);
 
     select.innerHTML = [
-        `<option value="">Inherit</option>`,
-        `<option value="${PRESET_NONE}">Built-in prompt</option>`,
+        `<option value="">${escapeHtml(t('settings.inspector.inheritOption', {}, 'Inherit'))}</option>`,
+        `<option value="${PRESET_NONE}">${escapeHtml(t('settings.presets.builtinName', {}, 'Built-in prompt'))}</option>`,
         ...presetList().map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`),
     ].join('');
     const desc = document.getElementById('personaPresetDesc');
     if (desc) {
-        desc.textContent = `Uses your account default in Settings (${accountLabel}) when set to Inherit.`;
+        desc.textContent = t(
+            'persona.preset.inheritDescWithAccount',
+            { account: accountLabel },
+            `Uses your account default in Settings (${accountLabel}) when set to Inherit.`,
+        );
     }
     select.value = current || '';
     // A preset deleted elsewhere leaves an id with no <option>; the select would
@@ -1666,22 +1834,22 @@ export function setPersonaPresetBase(value) {
  * chat, not by staring at the assembled prompt looking for something absent.
  */
 const EXCLUSION_REASONS = {
-    disabled: 'turned off in this preset',
-    'no-capabilities': 'no capabilities are active for this chat',
-    'no-persona-prompt': 'the persona has no prompt text',
-    'no-profile': "you haven't written a profile yet",
-    'profile-off': 'this persona is set not to see your profile',
-    'bare-chat': 'omitted on bare chats (no workspace, tools, scratchpad, or chat files)',
-    'no-session-state': 'no session state was resolved for this request',
-    'no-context': 'this chat has no leading context blocks',
-    empty: 'the text is empty',
+    disabled: { reasonKey: 'settings.inspector.exclusion.disabled', text: 'turned off in this preset' },
+    'no-capabilities': { reasonKey: 'settings.inspector.exclusion.noCapabilities', text: 'no capabilities are active for this chat' },
+    'no-persona-prompt': { reasonKey: 'settings.inspector.exclusion.noPersonaPrompt', text: 'the persona has no prompt text' },
+    'no-profile': { reasonKey: 'settings.inspector.exclusion.noProfile', text: "you haven't written a profile yet" },
+    'profile-off': { reasonKey: 'settings.inspector.exclusion.profileOff', text: 'this persona is set not to see your profile' },
+    'bare-chat': { reasonKey: 'settings.inspector.exclusion.bareChat', text: 'omitted on bare chats (no workspace, tools, scratchpad, or chat files)' },
+    'no-session-state': { reasonKey: 'settings.inspector.exclusion.noSessionState', text: 'no session state was resolved for this request' },
+    'no-context': { reasonKey: 'settings.inspector.exclusion.noContext', text: 'this chat has no leading context blocks' },
+    empty: { reasonKey: 'settings.inspector.exclusion.empty', text: 'the text is empty' },
 };
 
 const SOURCE_LABELS = {
-    'built-in': 'Built-in',
-    preset: 'Preset',
-    persona: 'Persona',
-    generated: 'Generated',
+    'built-in': { labelKey: 'settings.inspector.source.builtin', text: 'Built-in' },
+    preset: { labelKey: 'settings.inspector.source.preset', text: 'Preset' },
+    persona: { labelKey: 'settings.inspector.source.persona', text: 'Persona' },
+    generated: { labelKey: 'settings.inspector.source.generated', text: 'Generated' },
 };
 
 /**
@@ -1699,7 +1867,7 @@ const SOURCE_LABELS = {
  */
 export async function renderPromptInspector(host, { presetId } = {}) {
     if (!host) return;
-    host.innerHTML = '<p class="section-note">Assembling…</p>';
+    host.innerHTML = `<p class="section-note">${escapeHtml(t('settings.inspector.assembling', {}, 'Assembling…'))}</p>`;
 
     // The inspector is reachable without ever opening the preset editor, which
     // is the only other thing that loads this — and it needs `messageBlockIds`
@@ -1708,15 +1876,29 @@ export async function renderPromptInspector(host, { presetId } = {}) {
         try {
             presetDefaults = await API.presets.defaults();
         } catch (err) {
-            host.innerHTML = '<p class="section-note">Couldn\'t assemble the prompt.</p>';
-            displayError(err, { action: 'load built-in prompt text' });
+            host.innerHTML = `<p class="section-note">${escapeHtml(t('settings.inspector.failedError', {}, "Couldn't assemble the prompt."))}</p>`;
+            displayError(err, { action: t('errors.actions.loadBuiltinPrompt', {}, 'load built-in prompt text') });
             return;
         }
     }
 
+    const makeStrong = (text) => {
+        const s = document.createElement('strong');
+        s.textContent = text;
+        return s;
+    };
+
     const cfg = getActiveModelConfig();
     if (!hasActiveModel(cfg)) {
-        host.innerHTML = '<p class="setting-desc" style="padding-top:12px;">Pick a model in <strong>Models</strong> to preview the assembled prompt.</p>';
+        const p = document.createElement('p');
+        p.className = 'setting-desc';
+        p.style.paddingTop = '12px';
+        renderInlineTemplate(
+            p,
+            t('settings.inspector.pickModel', {}, 'Pick a model in {models} to preview the assembled prompt.'),
+            { models: () => makeStrong(t('nav.models', {}, 'Models')) },
+        );
+        host.replaceChildren(p);
         return;
     }
     let result;
@@ -1735,8 +1917,8 @@ export async function renderPromptInspector(host, { presetId } = {}) {
             ...(presetId ? { presetId } : {}),
         });
     } catch (err) {
-        host.innerHTML = '<p class="section-note">Couldn\'t assemble the prompt.</p>';
-        displayError(err, { action: 'preview prompt' });
+        host.innerHTML = `<p class="section-note">${escapeHtml(t('settings.inspector.failedError', {}, "Couldn't assemble the prompt."))}</p>`;
+        displayError(err, { action: t('errors.actions.previewPrompt', {}, 'preview prompt') });
         return;
     }
 
@@ -1752,42 +1934,67 @@ export async function renderPromptInspector(host, { presetId } = {}) {
     const messageBlocks = included.filter(isMessageBlock);
     const total = systemBlocks.reduce((n, b) => n + b.chars, 0);
 
-    const blockHTML = (b) => `
+    const blockHTML = (b) => {
+        const srcMeta = SOURCE_LABELS[b.source];
+        const srcLabel = srcMeta ? t(srcMeta.labelKey, {}, srcMeta.text) : b.source;
+        return `
             <details class="inspector-block">
                 <summary>
                     <span class="inspector-block-name">${escapeHtml(blockLabel(b))}</span>
-                    <span class="inspector-source source-${escapeHtml(b.source)}">${escapeHtml(SOURCE_LABELS[b.source] || b.source)}</span>
-                    <span class="inspector-chars">${b.chars.toLocaleString()}</span>
+                    <span class="inspector-source source-${escapeHtml(b.source)}">${escapeHtml(srcLabel)}</span>
+                    <span class="inspector-chars">${escapeHtml(formatLocaleNumber(b.chars))}</span>
                 </summary>
                 <pre class="inspector-text">${escapeHtml(b.text || '')}</pre>
             </details>`;
+    };
 
     host.innerHTML = `
-        <p class="section-note">${describeInspectorContext(presetId)}</p>
+        <p class="section-note">${escapeHtml(describeInspectorContext(presetId))}</p>
         <div class="inspector-summary">
-            <span><strong>${systemBlocks.length}</strong> block${systemBlocks.length === 1 ? '' : 's'}</span>
-            <span><strong>${total.toLocaleString()}</strong> characters</span>
-            <span>${result.presetApplied ? 'Preset applied' : 'Built-in prompt'}</span>
+            <span data-inspector-blocks></span>
+            <span data-inspector-chars></span>
+            <span>${escapeHtml(result.presetApplied ? t('settings.inspector.presetApplied', {}, 'Preset applied') : t('settings.presets.builtinName', {}, 'Built-in prompt'))}</span>
         </div>
         ${systemBlocks.map(blockHTML).join('')}
         ${messageBlocks.length === 0 ? '' : `
-            <p class="preset-group-label">Sent with your message, not in the system prompt</p>
+            <p class="preset-group-label">${escapeHtml(t('settings.inspector.sentWithMessage', {}, 'Sent with your message, not in the system prompt'))}</p>
             ${messageBlocks.map(blockHTML).join('')}`}
         ${excluded.length === 0 ? '' : `
-            <p class="preset-group-label">Not sent this time</p>
+            <p class="preset-group-label">${escapeHtml(t('settings.inspector.notSent', {}, 'Not sent this time'))}</p>
             <ul class="inspector-excluded">
-                ${excluded.map(b => `
-                    <li><strong>${escapeHtml(blockLabel(b))}</strong> — ${escapeHtml(EXCLUSION_REASONS[b.reason] || b.reason)}</li>`).join('')}
+                ${excluded.map(b => {
+                    const reasonMeta = EXCLUSION_REASONS[b.reason];
+                    const reasonText = reasonMeta ? t(reasonMeta.reasonKey, {}, reasonMeta.text) : b.reason;
+                    return `
+                    <li><strong>${escapeHtml(blockLabel(b))}</strong> — ${escapeHtml(reasonText)}</li>`;
+                }).join('')}
             </ul>`}`;
+
+    const blocksSpan = host.querySelector('[data-inspector-blocks]');
+    if (blocksSpan) {
+        renderInlineTemplate(
+            blocksSpan,
+            tp('settings.inspector.blockCount', systemBlocks.length, { count: '{n}' }, { one: '{count} block', other: '{count} blocks' }),
+            { n: () => makeStrong(formatLocaleNumber(systemBlocks.length)) },
+        );
+    }
+    const charsSpan = host.querySelector('[data-inspector-chars]');
+    if (charsSpan) {
+        renderInlineTemplate(
+            charsSpan,
+            tp('settings.inspector.charCount', total, { count: '{n}' }, { one: '{count} character', other: '{count} characters' }),
+            { n: () => makeStrong(formatLocaleNumber(total)) },
+        );
+    }
 }
 
 /** Human label for a block provenance entry or id. */
 function blockLabel(blockOrId) {
     if (blockOrId && typeof blockOrId === 'object') {
         if (blockOrId.name) return blockOrId.name;
-        return (BLOCK_INFO[blockOrId.id] || {}).label || blockOrId.id;
+        return getBlockInfo(blockOrId.id).label;
     }
-    return (BLOCK_INFO[blockOrId] || {}).label || blockOrId;
+    return getBlockInfo(blockOrId).label;
 }
 
 /** One line naming what this preview was assembled against. */
@@ -1795,14 +2002,18 @@ function describeInspectorContext(presetId) {
     const convo = getActiveConversation();
     const persona = getActivePersona();
     const where = convo
-        ? `the open chat "${convo.title || 'Untitled'}"`
-        : 'no open chat (so no persona override applies)';
-    const preset = presetId
-        ? `Previewing "${presetLabel(presetId)}"`
-        : `Previewing the prompt for ${where}`;
+        ? t(
+            'settings.inspector.contextOpenChat',
+            { title: convo.title || t('common.untitled', {}, 'Untitled') },
+            `the open chat "${convo.title || 'Untitled'}"`,
+        )
+        : t('settings.inspector.contextNoOpenChat', {}, 'no open chat (so no persona override applies)');
+    const summary = presetId
+        ? t('settings.inspector.previewingPreset', { name: presetLabel(presetId) }, `Previewing "${presetLabel(presetId)}"`)
+        : t('settings.inspector.previewingFor', { where }, `Previewing the prompt for ${where}`);
     return convo && persona
-        ? `${preset}, persona "${persona.name}". This is the real assembly, not an approximation.`
-        : `${preset}. This is the real assembly, not an approximation.`;
+        ? t('settings.inspector.subtitleWithPersona', { summary, persona: persona.name }, `${summary}, persona "${persona.name}". This is the real assembly, not an approximation.`)
+        : t('settings.inspector.subtitle', { summary }, `${summary}. This is the real assembly, not an approximation.`);
 }
 
 // =============================================================================
@@ -1833,7 +2044,7 @@ export function exportPreset(presetId) {
         kind: 'preset',
         exportedAt: Date.now(),
         preset: {
-            name: preset.name || 'Untitled',
+            name: preset.name || t('common.untitled', {}, 'Untitled'),
             blocks: preset.blocks,
         },
     };
@@ -1841,7 +2052,7 @@ export function exportPreset(presetId) {
     const json = JSON.stringify(bundle, null, 2);
     const filename = `${(preset.name || 'preset').replace(/[^\w-]+/g, '_')}.tesserapreset`;
     downloadBlob(new Blob([json], { type: 'application/json' }), filename);
-    showToast(`Exported ${filename}`, { type: 'success' });
+    showToast(t('settings.presets.exportedToast', { filename }, `Exported ${filename}`), { type: 'success' });
 }
 
 /** Open a file picker and import the chosen `.tesserapreset`. */
@@ -1871,31 +2082,34 @@ export async function importPresetFromFile(file) {
     try {
         bundle = JSON.parse(await file.text());
     } catch {
-        showToast(`That file isn't a readable ${CONFIG.brand} preset.`, { type: 'warning' });
+        showToast(
+            t('settings.presets.importUnreadable', { brand: CONFIG.brand }, `That file isn't a readable ${CONFIG.brand} preset.`),
+            { type: 'warning' },
+        );
         return;
     }
     if (!bundle || bundle.kind !== 'preset' || !bundle.preset) {
         showToast(
             bundle && bundle.kind === 'persona'
-                ? "That's a persona bundle — import it from the Personas section."
-                : `That file isn't a ${CONFIG.brand} preset.`,
-            { type: 'warning' }
+                ? t('settings.presets.importWrongKindPersona', {}, "That's a persona bundle — import it from the Personas section.")
+                : t('settings.presets.importNotPreset', { brand: CONFIG.brand }, `That file isn't a ${CONFIG.brand} preset.`),
+            { type: 'warning' },
         );
         return;
     }
 
     try {
         const preset = await API.presets.create({
-            name: uniquePresetName(bundle.preset.name || 'Imported preset'),
+            name: uniquePresetName(bundle.preset.name || t('settings.presets.importedDefaultName', {}, 'Imported preset')),
             blocks: bundle.preset.blocks,
         });
         state.presets[preset.id] = preset;
         renderPresetList();
         refreshPresetDependentUi();
-        showToast(`Imported "${preset.name}"`, { type: 'success' });
+        showToast(t('settings.presets.importedToast', { name: preset.name }, `Imported "${preset.name}"`), { type: 'success' });
     } catch (err) {
         console.error('Failed to import preset:', err);
-        displayError(err, { action: 'import preset' });
+        displayError(err, { action: t('errors.actions.importPreset', {}, 'import preset') });
     }
 }
 
@@ -1912,4 +2126,27 @@ function uniquePresetName(name) {
         if (!taken.has(candidate)) return candidate;
     }
     return `${name} (${Date.now()})`;
+}
+
+/**
+ * Refresh translated copy inside the Settings view when the locale changes.
+ * Avoids re-rendering the preset editor while focus is inside an input/textarea.
+ */
+export function refreshSettingsLocale() {
+    document.querySelectorAll('#settingsView .settings-tab[data-i18n]').forEach(btn => {
+        const tab = SETTINGS_TABS.find(item => item.id === btn.dataset.tab);
+        if (tab) btn.textContent = t(tab.labelKey, {}, tab.label);
+    });
+    if (activeTab === 'advanced' || presetsLoaded) {
+        renderPresetList();
+    }
+    if (editingPresetId && elements.presetEditor && !elements.presetEditor.hidden && presetDefaults) {
+        const activeEl = document.activeElement;
+        const typingInEditor = elements.presetEditor.contains(activeEl)
+            && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA');
+        if (!typingInEditor) {
+            renderPresetEditor();
+        }
+    }
+    syncPersonaPresetControl();
 }

@@ -218,10 +218,12 @@ async function generateImage(opts) {
   const { provider, model, apiKey, prompt, aspectRatio, referenceImage, signal } = opts;
   const caps = getModelCapabilities(provider, model);
   if (!caps.imageGen) {
-    throw AppError.validation(`Model "${model}" does not support image generation.`);
+    throw AppError.validation(`Model "${model}" does not support image generation.`)
+      .withI18n('errors.server.modelNoImageGen', { model });
   }
   if (!apiKey) {
-    throw AppError.validation(`No API key saved for image provider "${provider}".`);
+    throw AppError.validation(`No API key saved for image provider "${provider}".`)
+      .withI18n('errors.server.imageProviderKeyMissing', { provider });
   }
 
   logger.info(
@@ -240,7 +242,8 @@ async function generateImage(opts) {
     return generateWithOpenAI({ model, apiKey, prompt, aspectRatio, referenceImage, signal });
   }
 
-  throw AppError.validation(`Image generation is not supported for provider "${provider}".`);
+  throw AppError.validation(`Image generation is not supported for provider "${provider}".`)
+    .withI18n('errors.server.providerNoImageGen', { provider });
 }
 
 module.exports = {

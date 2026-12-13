@@ -223,7 +223,12 @@ function validateBlocks(raw) {
 
   const definedCustomIds = new Set(Object.keys(rawBlocks).filter(isCustomBlockId));
   if (definedCustomIds.size > MAX_CUSTOM_BLOCKS) {
-    return { ok: false, error: `A preset can have at most ${MAX_CUSTOM_BLOCKS} custom blocks.` };
+    return {
+      ok: false,
+      error: `A preset can have at most ${MAX_CUSTOM_BLOCKS} custom blocks.`,
+      i18nKey: 'errors.server.presetMaxCustomBlocks',
+      i18nParams: { max: MAX_CUSTOM_BLOCKS },
+    };
   }
 
   const allowedInOrder = new Set([...SYSTEM_BLOCK_IDS, ...CROSS_LAYER_BLOCK_IDS, ...definedCustomIds]);
@@ -269,10 +274,20 @@ function validateBlocks(raw) {
       }
       if (isCustom) {
         if (typeof b.name !== 'string' || b.name.trim() === '') {
-          return { ok: false, error: `Custom block "${id}" requires a name.` };
+          return {
+            ok: false,
+            error: `Custom block "${id}" requires a name.`,
+            i18nKey: 'errors.server.presetCustomNameRequired',
+            i18nParams: { id },
+          };
         }
         if (b.name.length > MAX_NAME_CHARS) {
-          return { ok: false, error: `Custom block "${id}" name is over the ${MAX_NAME_CHARS}-character limit.` };
+          return {
+            ok: false,
+            error: `Custom block "${id}" name is over the ${MAX_NAME_CHARS}-character limit.`,
+            i18nKey: 'errors.server.presetCustomNameTooLong',
+            i18nParams: { id, max: MAX_NAME_CHARS },
+          };
         }
         if (b.layer !== undefined && b.layer !== 'system' && b.layer !== 'message') {
           return { ok: false, error: `Block "${id}": invalid layer "${String(b.layer)}".` };
@@ -313,7 +328,12 @@ function validateBlocks(raw) {
           return { ok: false, error: `Block "${id}": "text" must be a string or null.` };
         }
         if (b.text.length > MAX_BLOCK_CHARS) {
-          return { ok: false, error: `Block "${id}" is over the ${MAX_BLOCK_CHARS}-character limit.` };
+          return {
+            ok: false,
+            error: `Block "${id}" is over the ${MAX_BLOCK_CHARS}-character limit.`,
+            i18nKey: 'errors.server.presetBlockTooLong',
+            i18nParams: { id, max: MAX_BLOCK_CHARS },
+          };
         }
         total += b.text.length;
       }
@@ -323,7 +343,12 @@ function validateBlocks(raw) {
       }
     }
     if (total > MAX_PRESET_CHARS) {
-      return { ok: false, error: `Preset is over the ${MAX_PRESET_CHARS}-character limit.` };
+      return {
+        ok: false,
+        error: `Preset is over the ${MAX_PRESET_CHARS}-character limit.`,
+        i18nKey: 'errors.server.presetTooLarge',
+        i18nParams: { max: MAX_PRESET_CHARS },
+      };
     }
   }
   return { ok: true };
@@ -332,10 +357,15 @@ function validateBlocks(raw) {
 /** Validate a preset name. @returns {{ok: true}|{ok: false, error: string}} */
 function validateName(name) {
   if (typeof name !== 'string' || name.trim() === '') {
-    return { ok: false, error: 'Preset name is required.' };
+    return { ok: false, error: 'Preset name is required.', i18nKey: 'errors.server.presetNameRequired' };
   }
   if (name.length > MAX_NAME_CHARS) {
-    return { ok: false, error: `Preset name is over the ${MAX_NAME_CHARS}-character limit.` };
+    return {
+      ok: false,
+      error: `Preset name is over the ${MAX_NAME_CHARS}-character limit.`,
+      i18nKey: 'errors.server.presetNameTooLong',
+      i18nParams: { max: MAX_NAME_CHARS },
+    };
   }
   return { ok: true };
 }

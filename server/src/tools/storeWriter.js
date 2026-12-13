@@ -162,12 +162,12 @@ async function saveTextOverFile(auth, store, file, content, userId, revisionMeta
   }
   const ext = path.extname(file.filename || '').toLowerCase();
   if (!isTextAuthorableExtension(ext)) {
-    return { ok: false, reason: 'This file type cannot be edited as text.' };
+    return { ok: false, reason: 'This file type cannot be edited as text.', i18nKey: 'errors.server.fileNotEditableAsText' };
   }
   const bytes = Buffer.from(content, 'utf8');
   if (bytes.length > config.projectFiles.maxFileBytes) {
     const mb = config.projectFiles.maxFileBytes / (1024 * 1024);
-    return { ok: false, reason: `Content is too large (limit ${mb}MB).` };
+    return { ok: false, reason: `Content is too large (limit ${mb}MB).`, i18nKey: 'errors.server.contentTooLarge', i18nParams: { maxMb: mb } };
   }
 
   // A user save is a first-class change (FC-02 decision 7): capture the prior
@@ -234,7 +234,7 @@ async function restoreFileRevision(auth, store, file, revId, userId, revisionMet
     return { ok: false, reason: 'That version was not found for this file.', notFound: true };
   }
   if (rev.content == null) {
-    return { ok: false, reason: 'That version is no longer stored, so it can’t be restored.' };
+    return { ok: false, reason: 'That version is no longer stored, so it can’t be restored.', i18nKey: 'errors.server.revisionNotStored' };
   }
   return saveTextOverFile(auth, store, file, rev.content, userId, revisionMeta);
 }

@@ -38,7 +38,7 @@ import { createSidebarOverlay, openSidebar, closeSidebar, setupSidebarResize } f
 import {
     setupSettingsTabs, handlePresetListClick, createPreset,
     syncPersonaPresetControl, setPersonaPresetBase,
-    renderPromptInspector, promptPresetImport,
+    renderPromptInspector, promptPresetImport, refreshSettingsLocale,
 } from './views/settings.js';
 import { ICON_SVG } from './util/markdown.js';
 import { ImageStore } from './util/image-store.js';
@@ -98,7 +98,7 @@ import { openModelModal, setupModelsEvents } from './views/models.js';
 import { navigate, registerShell, renderShell, renderRail, renderMainView, renderModelsCatalog, mobileMenuButtonHTML } from './shell.js';
 import {
     initI18n, setLocale, getLanguagePref, getLocale,
-    populateLanguageSelect, onLocaleChange, t, tp, LOGIN_LANGUAGE_CHOSEN_KEY,
+    populateLanguageSelect, onLocaleChange, t, tp, renderInlineTemplate, LOGIN_LANGUAGE_CHOSEN_KEY,
 } from './i18n.js';
 import {
     getModelDisplayName, getActiveModelConfig, getActiveModelCapabilities, hasActiveModel, personaModelMode,
@@ -753,17 +753,33 @@ function syncAutoTitleSource() {
     const el = elements.autoTitleSource;
     if (!el) return;
     if (state.settings.autoTitle === false) {
-        el.textContent = 'Off';
+        el.textContent = t('settings.automation.autoTitleOff', {}, 'Off');
         return;
     }
+    const makeStrong = (text) => {
+        const s = document.createElement('strong');
+        s.textContent = text;
+        return s;
+    };
     const aux = state.settings.auxModel;
     if (!aux) {
-        el.innerHTML = 'Using <strong>first-message preview</strong> · pick an aux model in <strong>Models</strong>.';
+        renderInlineTemplate(
+            el,
+            t('settings.automation.autoTitleFirstMsg', {}, 'Using {preview} · pick an aux model in {models}.'),
+            {
+                preview: () => makeStrong(t('settings.automation.firstMsgPreview', {}, 'first-message preview')),
+                models: () => makeStrong(t('nav.models', {}, 'Models')),
+            }
+        );
         return;
     }
     const known = (state.settings.customModels[aux.provider] || []).find(m => m.id === aux.model);
     const label = known ? known.name : aux.model;
-    el.innerHTML = `Using aux model <strong>${escapeHtml(label)}</strong>.`;
+    renderInlineTemplate(
+        el,
+        t('settings.automation.autoTitleAux', {}, 'Using aux model {model}.'),
+        { model: () => makeStrong(label) }
+    );
 }
 
 /**
@@ -773,22 +789,48 @@ function syncAutoTitleSource() {
 function syncAuxExpressionsSource() {
     const el = elements.auxExpressionsSource;
     if (!el) return;
+    const makeStrong = (text) => {
+        const s = document.createElement('strong');
+        s.textContent = text;
+        return s;
+    };
     if (!state.settings.auxExpressions) {
-        el.innerHTML = '<strong>Using main model</strong>';
+        el.replaceChildren(makeStrong(t('settings.automation.usingMainModel', {}, 'Using main model')));
         return;
     }
     const aux = state.settings.auxModel;
     if (!aux) {
-        el.innerHTML = '<strong>Using main model</strong> · pick an aux model in <strong>Models</strong> to switch.';
+        renderInlineTemplate(
+            el,
+            t('settings.automation.auxExprPickAux', {}, '{main} · pick an aux model in {models} to switch.'),
+            {
+                main: () => makeStrong(t('settings.automation.usingMainModel', {}, 'Using main model')),
+                models: () => makeStrong(t('nav.models', {}, 'Models')),
+            }
+        );
         return;
     }
     const known = (state.settings.customModels[aux.provider] || []).find(m => m.id === aux.model);
     const label = known ? known.name : aux.model;
     if (!state.apiKeyStatus[aux.provider]?.hasKey) {
-        el.innerHTML = `<strong>Using main model</strong> · add an API key for ${escapeHtml(label)} to switch.`;
+        renderInlineTemplate(
+            el,
+            t('settings.automation.auxExprAddKey', {}, '{main} · add an API key for {model} to switch.'),
+            {
+                main: () => makeStrong(t('settings.automation.usingMainModel', {}, 'Using main model')),
+                model: label,
+            }
+        );
         return;
     }
-    el.innerHTML = `<strong>Using aux model</strong> (${escapeHtml(label)})`;
+    renderInlineTemplate(
+        el,
+        t('settings.automation.auxExprUsingAux', {}, '{aux} ({model})'),
+        {
+            aux: () => makeStrong(t('settings.automation.usingAuxModel', {}, 'Using aux model')),
+            model: label,
+        }
+    );
 }
 
 function syncActiveFileTurnsStepper(raw) {
@@ -1677,6 +1719,7 @@ function setupEventListeners() {
         syncActiveMediaTurnsStepper(state.settings.activeMediaTurns);
         syncAutoTitleSource();
         syncAuxExpressionsSource();
+        refreshSettingsLocale();
         syncPersonaModelModeControls();
         syncPersonaEditTitle();
         const activeView = state.ui.mainView?.type;

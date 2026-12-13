@@ -48,6 +48,15 @@ const API = (function () {
     err.code = safe.code || 'UNKNOWN_ERROR';
     if (safe.details !== undefined) err.details = safe.details;
     if (safe.retryAfter !== undefined) err.retryAfter = safe.retryAfter;
+    if (typeof safe.i18nKey === 'string' && safe.i18nKey) {
+      err.i18nKey = safe.i18nKey;
+      if (safe.i18nParams && typeof safe.i18nParams === 'object' && !Array.isArray(safe.i18nParams)) {
+        err.i18nParams = safe.i18nParams;
+      }
+    } else if (!safe.message) {
+      err.i18nKey = 'errors.requestFailedStatus';
+      err.i18nParams = { status };
+    }
     return err;
   }
 
@@ -55,13 +64,15 @@ const API = (function () {
    * Build a network-level error (e.g., fetch threw, no JSON body, etc.).
    * @param {string} message
    * @param {Error} [cause]
+   * @param {string|null} [i18nKey]
    */
-  function createNetworkError(message, cause) {
+  function createNetworkError(message, cause, i18nKey = null) {
     const err = new Error(message);
     err.name = 'ApiError';
     err.status = 0;
     err.code = 'NETWORK_ERROR';
     if (cause) err.cause = cause;
+    if (i18nKey) err.i18nKey = i18nKey;
     return err;
   }
 
@@ -108,7 +119,7 @@ const API = (function () {
       response = await fetch(path, fetchOpts);
     } catch (err) {
       if (err && err.name === 'AbortError') throw err;
-      throw createNetworkError('Network request failed', err);
+      throw createNetworkError('Network request failed', err, 'errors.networkFailed');
     }
 
     if (response.status === 204) return null;
@@ -838,7 +849,7 @@ const API = (function () {
         } catch (err) {
           currentStreamController = null;
           if (err && err.name === 'AbortError') throw err;
-          throw createNetworkError('Stream request failed', err);
+          throw createNetworkError('Stream request failed', err, 'errors.streamRequestFailed');
         }
 
         if (!response.ok) {

@@ -46,7 +46,8 @@ router.post('/clear-chats', asyncHandler(async (req, res) => {
   const userId = req.user.userId;
   const confirm = String(req.body?.confirm || '').trim().toUpperCase();
   if (confirm !== 'CLEAR CHATS') {
-    throw AppError.validation('Please type CLEAR CHATS to confirm.');
+    throw AppError.validation('Please type CLEAR CHATS to confirm.')
+      .withI18n('errors.server.accountConfirmPhrase', { phrase: 'CLEAR CHATS' });
   }
 
   const driveCleaned = await bestEffortDriveCleanup(userId, (auth) => drive.trashChatsFolder(auth));
@@ -59,7 +60,8 @@ router.post('/reset', asyncHandler(async (req, res) => {
   const userId = req.user.userId;
   const confirm = String(req.body?.confirm || '').trim().toUpperCase();
   if (confirm !== 'RESET') {
-    throw AppError.validation('Please type RESET to confirm.');
+    throw AppError.validation('Please type RESET to confirm.')
+      .withI18n('errors.server.accountConfirmPhrase', { phrase: 'RESET' });
   }
 
   const keepApiKeys = req.body?.keepApiKeys !== false;
@@ -74,7 +76,8 @@ router.delete('/', asyncHandler(async (req, res) => {
   const userId = req.user.userId;
   const confirm = String(req.body?.confirm || '').trim().toUpperCase();
   if (confirm !== 'DELETE') {
-    throw AppError.validation('Please type DELETE to confirm.');
+    throw AppError.validation('Please type DELETE to confirm.')
+      .withI18n('errors.server.accountConfirmPhrase', { phrase: 'DELETE' });
   }
 
   cleanupAllPersonaImages(userId);

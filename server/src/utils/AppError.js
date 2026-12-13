@@ -21,9 +21,26 @@ class AppError extends Error {
     this.statusCode = statusCode;
     this.code = code;
     this.details = details;
+    this.i18nKey = null;
+    this.i18nParams = null;
     this.isOperational = true; // Distinguishes from programming errors
 
     Error.captureStackTrace(this, this.constructor);
+  }
+
+  /**
+   * Attach optional localization metadata so the client can translate Solier's
+   * own user-facing errors while keeping `message` in English for logs/tests.
+   * @param {string} key
+   * @param {Object|null} [params]
+   * @returns {AppError}
+   */
+  withI18n(key, params = null) {
+    if (typeof key === 'string' && key) {
+      this.i18nKey = key;
+      this.i18nParams = (params && typeof params === 'object' && !Array.isArray(params)) ? params : null;
+    }
+    return this;
   }
 
   /**
@@ -38,6 +55,12 @@ class AppError extends Error {
 
     if (this.details) {
       error.details = this.details;
+    }
+    if (this.i18nKey) {
+      error.i18nKey = this.i18nKey;
+      if (this.i18nParams) {
+        error.i18nParams = this.i18nParams;
+      }
     }
 
     return { error };
@@ -90,7 +113,7 @@ class AppError extends Error {
       'RATE_LIMITED',
       'Too many requests. Please wait before trying again.',
       { retryAfter }
-    );
+    ).withI18n('errors.server.rateLimited', { retryAfter });
     error.retryAfter = retryAfter;
     return error;
   }

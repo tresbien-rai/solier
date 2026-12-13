@@ -809,7 +809,7 @@ router.post('/:id/files', asyncHandler(async (req, res) => {
 
   const check = validateFilename(req.body?.filename);
   if (!check.ok) {
-    throw AppError.validation(check.reason);
+    throw AppError.validation(check.reason).withI18n(check.i18nKey, check.i18nParams);
   }
   if (typeof req.body?.content !== 'string') {
     throw AppError.validation('content must be a string of the complete file text.');
@@ -817,7 +817,8 @@ router.post('/:id/files', asyncHandler(async (req, res) => {
   const bytes = Buffer.from(req.body.content, 'utf8');
   if (bytes.length > config.projectFiles.maxFileBytes) {
     const mb = config.projectFiles.maxFileBytes / (1024 * 1024);
-    throw AppError.validation(`Content is too large (limit ${mb}MB).`);
+    throw AppError.validation(`Content is too large (limit ${mb}MB).`)
+      .withI18n('errors.server.contentTooLarge', { maxMb: mb });
   }
   const mimeType = resolveMime(req.body?.mimeType, check.ext);
 
@@ -829,15 +830,16 @@ router.post('/:id/files', asyncHandler(async (req, res) => {
       (f) => typeof f.filename === 'string' && f.filename.toLowerCase() === check.name.toLowerCase()
     );
     if (conflict) {
-      throw AppError.validation(`A file named "${conflict.filename}" already exists in this chat. Choose a different name.`);
+      throw AppError.validation(`A file named "${conflict.filename}" already exists in this chat. Choose a different name.`)
+        .withI18n('errors.server.duplicateChatFile', { filename: conflict.filename });
     }
   }
 
   // Drive-less users (e.g. dev login) get a clean error; the client then falls
   // back to the inline-attachment path so the file still reaches the model.
-  const { auth, unavailable } = resolveToolDriveAuth(userId);
+  const { auth, unavailable, unavailableI18nKey, unavailableI18nParams } = resolveToolDriveAuth(userId);
   if (unavailable) {
-    throw AppError.validation(unavailable);
+    throw AppError.validation(unavailable).withI18n(unavailableI18nKey, unavailableI18nParams);
   }
 
   const store = resolveFileStore({ userId, conversationId: req.params.id });
@@ -878,9 +880,9 @@ router.post(
       throw AppError.validation('A file is required.');
     }
 
-    const { auth, unavailable } = resolveToolDriveAuth(userId);
+    const { auth, unavailable, unavailableI18nKey, unavailableI18nParams } = resolveToolDriveAuth(userId);
     if (unavailable) {
-      throw AppError.validation(unavailable);
+      throw AppError.validation(unavailable).withI18n(unavailableI18nKey, unavailableI18nParams);
     }
 
     const mimeType = resolveMediaMime(req.file.originalname, req.file.mimetype);
@@ -1007,7 +1009,7 @@ router.post('/:id/files/:fileId/revisions/:revId/restore', asyncHandler(async (r
   );
   if (!result.ok) {
     if (result.notFound) throw AppError.notFound('Revision');
-    throw AppError.validation(result.reason);
+    throw AppError.validation(result.reason).withI18n(result.i18nKey, result.i18nParams);
   }
   res.json(formatConversationFile(result.record));
 }));
@@ -1032,7 +1034,7 @@ router.put('/:id/files/:fileId/content', asyncHandler(async (req, res) => {
     { conversationId: req.params.id, turn: dal.countUserMessages(req.params.id) }
   );
   if (!result.ok) {
-    throw AppError.validation(result.reason);
+    throw AppError.validation(result.reason).withI18n(result.i18nKey, result.i18nParams);
   }
   res.json(formatConversationFile(result.record));
 }));
@@ -1081,7 +1083,8 @@ router.put('/:id/scratchpad/content', asyncHandler(async (req, res) => {
   const bytes = Buffer.byteLength(content, 'utf8');
   if (bytes > config.scratchpad.maxBytes) {
     const mb = (config.scratchpad.maxBytes / (1024 * 1024)).toFixed(1);
-    throw AppError.validation(`The scratchpad is too large (limit ${mb}MB). Trim it, or save finished content as a file.`);
+    throw AppError.validation(`The scratchpad is too large (limit ${mb}MB). Trim it, or save finished content as a file.`)
+      .withI18n('errors.server.scratchpadTooLarge', { maxMb: mb });
   }
 
   const current = dal.getScratchpad(req.params.id);
@@ -1120,7 +1123,8 @@ router.post('/:id/scratchpad/revisions/:revId/restore', asyncHandler(async (req,
     throw AppError.notFound('Revision');
   }
   if (rev.content == null) {
-    throw AppError.validation('That version is no longer stored, so it can’t be restored.');
+    throw AppError.validation('That version is no longer stored, so it can’t be restored.')
+      .withI18n('errors.server.revisionNotStored');
   }
 
   applyScratchpadWrite(req.params.id, rev.content, {

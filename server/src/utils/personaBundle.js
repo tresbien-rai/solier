@@ -123,14 +123,17 @@ function decodeImage(image, where) {
   const mimeType = typeof image.mimeType === 'string' ? image.mimeType.toLowerCase() : '';
   const spec = IMAGE_TYPES[mimeType];
   if (!spec) {
-    throw AppError.validation(`${where}: unsupported image type "${image.mimeType}"`);
+    throw AppError.validation(`${where}: unsupported image type "${image.mimeType}"`)
+      .withI18n('errors.server.bundleUnsupportedImage', { where, mimeType: image.mimeType });
   }
   if (typeof image.data !== 'string' || image.data.length === 0) {
     throw AppError.validation(`${where}: image data must be a base64 string`);
   }
   // Reject before allocating: base64 is 4 chars per 3 bytes.
   if (image.data.length > Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 4) {
-    throw AppError.validation(`${where}: image exceeds ${MAX_IMAGE_BYTES / 1024 / 1024}MB`);
+    const maxMb = MAX_IMAGE_BYTES / 1024 / 1024;
+    throw AppError.validation(`${where}: image exceeds ${maxMb}MB`)
+      .withI18n('errors.server.bundleImageTooLarge', { where, maxMb });
   }
 
   let buffer;
@@ -143,7 +146,9 @@ function decodeImage(image, where) {
     throw AppError.validation(`${where}: image data is empty`);
   }
   if (buffer.length > MAX_IMAGE_BYTES) {
-    throw AppError.validation(`${where}: image exceeds ${MAX_IMAGE_BYTES / 1024 / 1024}MB`);
+    const maxMb = MAX_IMAGE_BYTES / 1024 / 1024;
+    throw AppError.validation(`${where}: image exceeds ${maxMb}MB`)
+      .withI18n('errors.server.bundleImageTooLarge', { where, maxMb });
   }
   if (!spec.check(buffer)) {
     throw AppError.validation(`${where}: image contents don't match declared type ${mimeType}`);
@@ -264,22 +269,27 @@ function sanitizeProfile(raw) {
 
 function validateBundle(bundle) {
   if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle)) {
-    throw AppError.validation(`Not a valid ${config.brand} bundle`);
+    throw AppError.validation(`Not a valid ${config.brand} bundle`)
+      .withI18n('errors.server.bundleInvalid', { brand: config.brand });
   }
   if (bundle.format !== BUNDLE_FORMAT) {
-    throw AppError.validation(`Not a ${config.brand} bundle file`);
+    throw AppError.validation(`Not a ${config.brand} bundle file`)
+      .withI18n('errors.server.bundleWrongFormat', { brand: config.brand });
   }
   if (bundle.kind !== BUNDLE_KIND_PERSONA) {
-    throw AppError.validation(`This bundle contains "${bundle.kind}", not a persona`);
+    throw AppError.validation(`This bundle contains "${bundle.kind}", not a persona`)
+      .withI18n('errors.server.bundleWrongKind', { kind: String(bundle.kind) });
   }
   // Forward-compat: refuse newer formats rather than guessing at them.
   if (typeof bundle.version !== 'number' || bundle.version > BUNDLE_VERSION) {
-    throw AppError.validation(`This bundle was made by a newer version of ${config.brand}`);
+    throw AppError.validation(`This bundle was made by a newer version of ${config.brand}`)
+      .withI18n('errors.server.bundleNewerVersion', { brand: config.brand });
   }
 
   const src = bundle.persona;
   if (!src || typeof src !== 'object' || Array.isArray(src)) {
-    throw AppError.validation('Bundle is missing its persona');
+    throw AppError.validation('Bundle is missing its persona')
+      .withI18n('errors.server.bundleMissingPersona');
   }
 
   const name = str(src.name, MAX_NAME) || 'Imported Persona';

@@ -171,9 +171,11 @@ const mediaUpload = multer({
     if (kind !== 'file') {
       cb(null, true);
     } else {
-      cb(AppError.validation(
-        `Unsupported media file "${file.originalname}". Allowed: images, PDF, video, and audio files.`
-      ));
+      cb(
+        AppError.validation(
+          `Unsupported media file "${file.originalname}". Allowed: images, PDF, video, and audio files.`
+        ).withI18n('errors.server.unsupportedMediaFile', { filename: file.originalname })
+      );
     }
   },
 });
@@ -182,7 +184,10 @@ function handleMediaUploadError(err, req, res, next) {
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
       const mb = Math.round(config.chatMedia.maxFileBytes / (1024 * 1024));
-      return next(AppError.validation(`Media file too large. Maximum size is ${mb}MB.`));
+      return next(
+        AppError.validation(`Media file too large. Maximum size is ${mb}MB.`)
+          .withI18n('errors.server.mediaFileTooLarge', { maxMb: mb })
+      );
     }
     return next(AppError.validation(`Upload error: ${err.message}`));
   }

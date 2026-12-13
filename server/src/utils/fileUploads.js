@@ -38,9 +38,11 @@ const upload = multer({
     if (ACCEPTED_EXTENSIONS.has(ext)) {
       cb(null, true);
     } else {
-      cb(AppError.validation(
-        `Unsupported file type "${ext || file.originalname}". Allowed: text, code, and PDF files.`
-      ));
+      cb(
+        AppError.validation(
+          `Unsupported file type "${ext || file.originalname}". Allowed: text, code, and PDF files.`
+        ).withI18n('errors.server.unsupportedFileType', { type: ext || file.originalname })
+      );
     }
   },
 });
@@ -75,7 +77,10 @@ function handleUploadError(err, req, res, next) {
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
       const mb = config.projectFiles.maxFileBytes / (1024 * 1024);
-      return next(AppError.validation(`File too large. Maximum size is ${mb}MB.`));
+      return next(
+        AppError.validation(`File too large. Maximum size is ${mb}MB.`)
+          .withI18n('errors.server.fileTooLarge', { maxMb: mb })
+      );
     }
     return next(AppError.validation(`Upload error: ${err.message}`));
   }

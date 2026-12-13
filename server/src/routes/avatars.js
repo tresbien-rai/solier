@@ -78,7 +78,10 @@ function fileFilter(req, file, cb) {
   if (ALLOWED_MIME_TYPES.includes(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new AppError(400, 'VALIDATION_ERROR', `Invalid file type: ${file.mimetype}. Only image files are allowed.`));
+    cb(
+      new AppError(400, 'VALIDATION_ERROR', `Invalid file type: ${file.mimetype}. Only image files are allowed.`)
+        .withI18n('errors.server.invalidImageMimeType', { mimeType: file.mimetype })
+    );
   }
 }
 
@@ -218,10 +221,12 @@ function assertInsideAvatarsDir(filePath) {
  */
 function validateExpressionName(name) {
   if (!name || !/^[a-zA-Z0-9_-]+$/.test(name)) {
-    throw AppError.validation('Expression name must contain only letters, numbers, hyphens, and underscores.');
+    throw AppError.validation('Expression name must contain only letters, numbers, hyphens, and underscores.')
+      .withI18n('errors.server.expressionNameChars');
   }
   if (name.length > 50) {
-    throw AppError.validation('Expression name must be 50 characters or fewer.');
+    throw AppError.validation('Expression name must be 50 characters or fewer.')
+      .withI18n('errors.server.expressionNameTooLong', { max: 50 });
   }
 }
 
@@ -231,7 +236,11 @@ function validateExpressionName(name) {
 function handleMulterError(err, req, res, next) {
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
-      return next(AppError.validation(`File too large. Maximum size is ${MAX_FILE_SIZE / (1024 * 1024)}MB.`));
+      const maxMb = MAX_FILE_SIZE / (1024 * 1024);
+      return next(
+        AppError.validation(`File too large. Maximum size is ${maxMb}MB.`)
+          .withI18n('errors.server.fileTooLarge', { maxMb })
+      );
     }
     return next(AppError.validation(`Upload error: ${err.message}`));
   }

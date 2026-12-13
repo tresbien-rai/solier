@@ -64,10 +64,11 @@ function buildOAuthClient() {
 function getAuthForUser(userId) {
   const user = dal.findUserById(userId);
   if (!user) {
-    throw AppError.auth('User not found');
+    throw AppError.auth('User not found').withI18n('errors.server.authUserNotFound');
   }
   if (!user.drive_token && !user.drive_refresh) {
-    throw AppError.drive('Google Drive is not connected. Please reconnect your account.');
+    throw AppError.drive('Google Drive is not connected. Please reconnect your account.')
+      .withI18n('errors.server.driveNotConnected');
   }
 
   let accessToken = '';
@@ -77,7 +78,8 @@ function getAuthForUser(userId) {
     refreshToken = user.drive_refresh ? decrypt(user.drive_refresh) : '';
   } catch {
     logger.error({ userId }, 'Failed to decrypt stored Drive tokens');
-    throw AppError.drive('Stored Google Drive credentials are invalid. Please reconnect your account.');
+    throw AppError.drive('Stored Google Drive credentials are invalid. Please reconnect your account.')
+      .withI18n('errors.server.driveInvalidCredentials');
   }
 
   const auth = buildOAuthClient();
@@ -116,7 +118,8 @@ function getAuthForUser(userId) {
 async function forceRefresh(auth) {
   const refreshToken = auth.credentials?.refresh_token;
   if (!refreshToken) {
-    throw AppError.drive('Google Drive session expired and cannot be refreshed. Please reconnect your account.');
+    throw AppError.drive('Google Drive session expired and cannot be refreshed. Please reconnect your account.')
+      .withI18n('errors.server.driveSessionUnrefreshable');
   }
   auth.setCredentials({ refresh_token: refreshToken });
   await auth.getAccessToken();
@@ -187,26 +190,32 @@ function wrapDriveError(err, label) {
   );
 
   if (status === 401 || reason === 'invalid_grant' || /invalid_grant/i.test(err?.message || '')) {
-    return AppError.drive('Google Drive session expired. Please reconnect your account.');
+    return AppError.drive('Google Drive session expired. Please reconnect your account.')
+      .withI18n('errors.server.driveSessionExpired');
   }
   if (status === 404) {
     return AppError.drive(
       `That file is no longer in Google Drive (it may have been deleted or moved outside ${config.brand}).`
-    );
+    ).withI18n('errors.server.driveFileMissing', { brand: config.brand });
   }
   if (status === 403 && reason === 'storageQuotaExceeded') {
-    return AppError.drive('Your Google Drive storage is full.');
+    return AppError.drive('Your Google Drive storage is full.')
+      .withI18n('errors.server.driveQuotaFull');
   }
   if (status === 429 || (status === 403 && RATE_LIMIT_REASONS.has(reason))) {
-    return AppError.drive('Google Drive is temporarily rate-limiting requests. Try again in a moment.');
+    return AppError.drive('Google Drive is temporarily rate-limiting requests. Try again in a moment.')
+      .withI18n('errors.server.driveRateLimited');
   }
   if (status === 403) {
-    return AppError.drive('Google Drive denied access to that file. Please check permissions or reconnect your account.');
+    return AppError.drive('Google Drive denied access to that file. Please check permissions or reconnect your account.')
+      .withI18n('errors.server.driveAccessDenied');
   }
   if ((status !== undefined && status >= 500 && status <= 599) || TRANSIENT_NET_CODES.has(netCode)) {
-    return AppError.drive('Google Drive is temporarily unreachable. Try again in a moment.');
+    return AppError.drive('Google Drive is temporarily unreachable. Try again in a moment.')
+      .withI18n('errors.server.driveUnreachable');
   }
-  return AppError.drive('Google Drive returned an unexpected error. Try again in a moment.');
+  return AppError.drive('Google Drive returned an unexpected error. Try again in a moment.')
+    .withI18n('errors.server.driveUnexpected');
 }
 
 /**

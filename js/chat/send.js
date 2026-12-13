@@ -858,6 +858,12 @@ export async function callAPIStreaming(userMessage, attachments = []) {
             err.code = 'PROVIDER_ERROR';
             err.status = 502;
             err.details = provErr.type ? { providerErrorType: provErr.type } : undefined;
+            if (typeof provErr.i18nKey === 'string' && provErr.i18nKey) {
+                err.i18nKey = provErr.i18nKey;
+                if (provErr.i18nParams && typeof provErr.i18nParams === 'object') {
+                    err.i18nParams = provErr.i18nParams;
+                }
+            }
             throw err;
         }
 

@@ -31,6 +31,7 @@ import { confirmDialog } from '../components/dialogs.js';
 import { displayError } from '../components/errors.js';
 import { trackSave } from '../components/save-indicator.js';
 import { escapeHtml } from '../util/format.js';
+import { t, tp, formatLocaleNumber, getLocale } from '../i18n.js';
 import { setupTextareaResizers } from '../components/textarea-resize.js';
 import { mobileMenuButtonHTML } from '../shell.js';
 
@@ -50,6 +51,38 @@ const FALLBACK_DETAIL_FIELDS = [
     { id: 'timezone', label: 'Time zone', width: 'half', type: 'timezone', placeholder: 'Not set' },
     { id: 'language', label: 'Language & culture', width: 'full', type: 'text', placeholder: 'e.g., English & Korean; metric units' },
     { id: 'notes', label: 'Quick notes', width: 'full', type: 'textarea', rows: 3, isNotes: true, placeholder: 'Communication style, accessibility, or quick reminders…' },
+];
+
+const DETAIL_FIELD_KEYS = {
+    fullName: { labelKey: 'profile.details.fullNameLabel', placeholderKey: 'profile.details.fullNamePlaceholder' },
+    pronouns: { labelKey: 'profile.details.pronounsLabel', placeholderKey: 'profile.details.pronounsPlaceholder' },
+    age:      { labelKey: 'profile.details.ageLabel',      placeholderKey: 'profile.details.agePlaceholder' },
+    role:     { labelKey: 'profile.details.roleLabel',     placeholderKey: 'profile.details.rolePlaceholder' },
+    location: { labelKey: 'profile.details.locationLabel', placeholderKey: 'profile.details.locationPlaceholder' },
+    timezone: { labelKey: 'profile.details.timezoneLabel', placeholderKey: 'profile.details.timezonePlaceholder' },
+    language: { labelKey: 'profile.details.languageLabel', placeholderKey: 'profile.details.languagePlaceholder' },
+    notes:    { labelKey: 'profile.details.notesLabel',    placeholderKey: 'profile.details.notesPlaceholder' },
+};
+
+const TZ_REGION_KEYS = {
+    America: 'profile.tzRegion.america',
+    Europe: 'profile.tzRegion.europe',
+    Asia: 'profile.tzRegion.asia',
+    Pacific: 'profile.tzRegion.pacific',
+    Australia: 'profile.tzRegion.australia',
+    Africa: 'profile.tzRegion.africa',
+    Atlantic: 'profile.tzRegion.atlantic',
+    Indian: 'profile.tzRegion.indian',
+    Arctic: 'profile.tzRegion.arctic',
+    Antarctica: 'profile.tzRegion.antarctica',
+    UTC: 'profile.tzRegion.utc',
+    Other: 'profile.tzRegion.other',
+};
+
+const SUGGESTED_SECTION_KEYS = [
+    { titleKey: 'profile.suggestedSections.aboutTitle', placeholderKey: 'profile.suggestedSections.aboutPlaceholder' },
+    { titleKey: 'profile.suggestedSections.workingOnTitle', placeholderKey: 'profile.suggestedSections.workingOnPlaceholder' },
+    { titleKey: 'profile.suggestedSections.careAboutTitle', placeholderKey: 'profile.suggestedSections.careAboutPlaceholder' },
 ];
 
 const FALLBACK_TIMEZONES = [
@@ -130,7 +163,7 @@ function timezoneOptionsHTML(selectedValue) {
         groups.get(key).push(z);
     }
 
-    let html = `<option value=""${!selectedValue ? ' selected' : ''}>Not set</option>`;
+    let html = `<option value=""${!selectedValue ? ' selected' : ''}>${escapeHtml(t('profile.tzNotSet', {}, 'Not set'))}</option>`;
     if (selectedValue && !hasSelected) {
         html += `<option value="${escapeHtml(selectedValue)}" selected>${escapeHtml(selectedValue.replace(/_/g, ' '))}</option>`;
     }
@@ -140,10 +173,11 @@ function timezoneOptionsHTML(selectedValue) {
         ...[...groups.keys()].filter((k) => !TZ_REGION_ORDER.includes(k)),
     ];
     for (const region of orderedKeys) {
+        const regionLabel = TZ_REGION_KEYS[region] ? t(TZ_REGION_KEYS[region], {}, region) : region;
         const opts = groups.get(region)
             .map((z) => `<option value="${escapeHtml(z.id)}"${z.id === selectedValue ? ' selected' : ''}>${escapeHtml(z.label)}</option>`)
             .join('');
-        html += `<optgroup label="${escapeHtml(region)}">${opts}</optgroup>`;
+        html += `<optgroup label="${escapeHtml(regionLabel)}">${opts}</optgroup>`;
     }
     return html;
 }
@@ -162,6 +196,8 @@ const CHEV_SVG = '<svg class="profile-details-chev" width="15" height="15" viewB
 let saveTimeout = null;
 /** Set when the DOM has been built for the current profile object. */
 let built = false;
+let builtLocale = null;
+let wired = false;
 /** Whether the "Preview as sent" box is expanded. */
 let showPreview = false;
 
@@ -223,7 +259,11 @@ function buildPreviewText(profile) {
         parts.push(title ? `### ${title}\n${body}`.trim() : body);
     }
     if (!((profile?.preferredName || '').trim()) && parts.length === 0) {
-        return '(Empty — nothing is sent to personas until you add a preferred name, basic detail, or enabled section.)';
+        return t(
+            'profile.emptyPreview',
+            {},
+            '(Empty — nothing is sent to personas until you add a preferred name, basic detail, or enabled section.)',
+        );
     }
     return ['<user_profile>', `# User: ${name}`, ...(parts.length ? ['', parts.join('\n\n')] : []), '</user_profile>'].join('\n');
 }
@@ -281,7 +321,7 @@ async function save() {
         state.profile.updatedAt = saved.updatedAt;
         state.profile.textLength = saved.textLength;
     } catch (err) {
-        displayError(err, { action: 'save your profile' });
+        displayError(err, { action: t('errors.actions.saveProfile', {}, 'save your profile') });
     } finally {
         syncStatus();
     }
@@ -316,23 +356,37 @@ export function flushProfileSave() {
  */
 function sectionMarkup(section, index, total, limits) {
     const enabled = section.enabled !== false;
-    const placeholder = (meta.sections[index] && meta.sections[index].placeholder)
-        || 'Context, preferences, or background you want carried into your conversations…';
+    const sugg = meta.sections[index];
+    const suggKeys = SUGGESTED_SECTION_KEYS[index];
+    const placeholder = sugg
+        ? (suggKeys ? t(suggKeys.placeholderKey, {}, sugg.placeholder) : sugg.placeholder)
+        : t('profile.sectionDefaultPlaceholder', {}, 'Context, preferences, or background you want carried into your conversations…');
+    const titlePlaceholder = escapeHtml(t('profile.sectionTitlePlaceholder', {}, 'Section title'));
+    const titleAria = escapeHtml(t('profile.sectionTitleAria', {}, 'Section title'));
+    const switchTitle = escapeHtml(enabled ? t('profile.sectionIncludedTitle', {}, 'Included in chats') : t('profile.sectionExcludedTitle', {}, 'Kept, not sent to personas'));
+    const switchAria = escapeHtml(t('profile.sectionIncludeAria', {}, 'Include section in chats'));
+    const moveUpTitle = escapeHtml(t('profile.moveUpTitle', {}, 'Move up'));
+    const moveUpAria = escapeHtml(t('profile.moveUpAria', {}, 'Move section up'));
+    const moveDownTitle = escapeHtml(t('profile.moveDownTitle', {}, 'Move down'));
+    const moveDownAria = escapeHtml(t('profile.moveDownAria', {}, 'Move section down'));
+    const deleteTitle = escapeHtml(t('profile.deleteSectionTitle', {}, 'Delete section'));
+    const deleteAria = escapeHtml(t('profile.deleteSectionAria', {}, 'Delete section'));
+    const dragTitle = escapeHtml(t('common.dragToResize', {}, 'Drag to resize'));
     return `
         <div class="profile-section${enabled ? '' : ' disabled'}" data-section-id="${escapeHtml(section.id)}">
             <div class="profile-section-head">
                 <input type="text" class="profile-section-title" data-field="title"
-                       maxlength="${limits.titleChars}" placeholder="Section title"
-                       value="${escapeHtml(section.title || '')}" aria-label="Section title">
+                       maxlength="${limits.titleChars}" placeholder="${titlePlaceholder}"
+                       value="${escapeHtml(section.title || '')}" aria-label="${titleAria}">
                 <div class="profile-section-actions">
                     <input type="checkbox" role="switch" class="setting-switch" data-field="enabled"
                            ${enabled ? 'checked' : ''}
-                           title="${enabled ? 'Included in chats' : 'Kept, not sent to personas'}"
-                           aria-label="Include section in chats">
+                           title="${switchTitle}"
+                           aria-label="${switchAria}">
                     <span class="profile-actions-divider" aria-hidden="true"></span>
-                    <button type="button" class="profile-section-btn" data-action="up" ${index === 0 ? 'disabled' : ''} title="Move up" aria-label="Move section up">${UP_SVG}</button>
-                    <button type="button" class="profile-section-btn" data-action="down" ${index === total - 1 ? 'disabled' : ''} title="Move down" aria-label="Move section down">${DN_SVG}</button>
-                    <button type="button" class="profile-section-btn danger" data-action="delete" title="Delete section" aria-label="Delete section">${DEL_SVG}</button>
+                    <button type="button" class="profile-section-btn" data-action="up" ${index === 0 ? 'disabled' : ''} title="${moveUpTitle}" aria-label="${moveUpAria}">${UP_SVG}</button>
+                    <button type="button" class="profile-section-btn" data-action="down" ${index === total - 1 ? 'disabled' : ''} title="${moveDownTitle}" aria-label="${moveDownAria}">${DN_SVG}</button>
+                    <button type="button" class="profile-section-btn danger" data-action="delete" title="${deleteTitle}" aria-label="${deleteAria}">${DEL_SVG}</button>
                 </div>
             </div>
             <div class="profile-section-card-body">
@@ -341,7 +395,7 @@ function sectionMarkup(section, index, total, limits) {
                               class="profile-section-body" data-field="body" rows="4"
                               maxlength="${limits.bodyChars}"
                               placeholder="${escapeHtml(placeholder)}">${escapeHtml(section.body || '')}</textarea>
-                    <div class="textarea-resize-handle" aria-hidden="true" title="Drag to resize"></div>
+                    <div class="textarea-resize-handle" aria-hidden="true" title="${dragTitle}"></div>
                 </div>
             </div>
         </div>`;
@@ -351,27 +405,34 @@ function detailFieldsMarkup(profile, limits) {
     const d = (profile && profile.details) || {};
     const max = limits.detailValueChars || 300;
     const deviceTz = getDeviceTimeZone();
+    const dragTitle = escapeHtml(t('common.dragToResize', {}, 'Drag to resize'));
     return detailFields().map((f) => {
         const val = typeof d[f.id] === 'string' ? d[f.id] : '';
         const cls = f.width === 'full' ? 'profile-detail-field full' : 'profile-detail-field';
+        const keys = DETAIL_FIELD_KEYS[f.id];
+        const label = keys ? t(keys.labelKey, {}, f.label) : f.label;
+        const placeholder = keys ? t(keys.placeholderKey, {}, f.placeholder || '') : (f.placeholder || '');
         if (f.type === 'textarea') {
             return `<div class="${cls}">
-                <label for="profileDetail_${escapeHtml(f.id)}">${escapeHtml(f.label)}</label>
+                <label for="profileDetail_${escapeHtml(f.id)}">${escapeHtml(label)}</label>
                 <div class="textarea-resizable">
                     <textarea id="profileDetail_${escapeHtml(f.id)}" data-detail-field="${escapeHtml(f.id)}"
                               rows="${f.rows || 2}" maxlength="${max}"
-                              placeholder="${escapeHtml(f.placeholder || '')}">${escapeHtml(val)}</textarea>
-                    <div class="textarea-resize-handle" aria-hidden="true" title="Drag to resize"></div>
+                              placeholder="${escapeHtml(placeholder)}">${escapeHtml(val)}</textarea>
+                    <div class="textarea-resize-handle" aria-hidden="true" title="${dragTitle}"></div>
                 </div>
             </div>`;
         }
         if (f.type === 'timezone') {
+            const useDeviceTitle = deviceTz
+                ? t('profile.useDeviceTzTitle', { tz: deviceTz }, `Set to this device's time zone (${deviceTz})`)
+                : '';
             const useDeviceBtn = deviceTz
-                ? `<button type="button" class="profile-detail-action" id="profileUseDeviceTz" title="Set to this device's time zone (${escapeHtml(deviceTz)})">Use device</button>`
+                ? `<button type="button" class="profile-detail-action" id="profileUseDeviceTz" title="${escapeHtml(useDeviceTitle)}">${escapeHtml(t('profile.useDeviceBtn', {}, 'Use device'))}</button>`
                 : '';
             return `<div class="${cls}">
                 <div class="profile-detail-label-row">
-                    <label for="profileDetail_${escapeHtml(f.id)}">${escapeHtml(f.label)}</label>
+                    <label for="profileDetail_${escapeHtml(f.id)}">${escapeHtml(label)}</label>
                     ${useDeviceBtn}
                 </div>
                 <select id="profileDetail_${escapeHtml(f.id)}" name="${escapeHtml(f.id)}" class="profile-detail-select" data-detail-field="${escapeHtml(f.id)}">
@@ -380,9 +441,9 @@ function detailFieldsMarkup(profile, limits) {
             </div>`;
         }
         return `<div class="${cls}">
-            <label for="profileDetail_${escapeHtml(f.id)}">${escapeHtml(f.label)}</label>
+            <label for="profileDetail_${escapeHtml(f.id)}">${escapeHtml(label)}</label>
             <input type="text" id="profileDetail_${escapeHtml(f.id)}" data-detail-field="${escapeHtml(f.id)}"
-                   maxlength="${max}" placeholder="${escapeHtml(f.placeholder || '')}" value="${escapeHtml(val)}">
+                   maxlength="${max}" placeholder="${escapeHtml(placeholder)}" value="${escapeHtml(val)}">
         </div>`;
     }).join('');
 }
@@ -394,35 +455,50 @@ function build() {
     if (!profile.details || typeof profile.details !== 'object') profile.details = {};
     const accountName = (state.user && state.user.displayName) || '';
     const filledCount = filledDetailsCount(profile);
+    const prefHelp = t('profile.preferredNameHelp', {}, 'What personas call you in chats.');
+    const prefDesc = accountName
+        ? `${prefHelp} ${t('profile.preferredNameAccountFallback', { name: accountName }, `Leave blank to use your account name (${accountName}).`)}`
+        : prefHelp;
+    const badgeLabel = filledCount > 0
+        ? t('profile.detailsFilledCount', { count: formatLocaleNumber(filledCount) }, `${filledCount} filled`)
+        : t('profile.optionalBadge', {}, 'Optional');
+    const zeroStatus = t(
+        'profile.charTokensSummary',
+        { chars: formatLocaleNumber(0), tokens: formatLocaleNumber(0) },
+        '0 chars (~0 tokens)',
+    );
+    const limitsSummary = t(
+        'profile.limitsSummary',
+        { chars: formatLocaleNumber(limits.profileChars), sections: formatLocaleNumber(limits.sections) },
+        `Limit: ${limits.profileChars.toLocaleString()} chars · Up to ${limits.sections} sections`,
+    );
 
     elements.profileView.innerHTML = `
         <div class="profile-page">
             <div class="profile-header">
                 <div class="section-head-left">
                     ${mobileMenuButtonHTML()}
-                    <h1 class="section-title">Profile</h1>
-                    <span class="profile-sync-pill">Synced</span>
+                    <h1 class="section-title">${escapeHtml(t('profile.heading', {}, 'Profile'))}</h1>
+                    <span class="profile-sync-pill">${escapeHtml(t('common.synced', {}, 'Synced'))}</span>
                 </div>
-                <div class="profile-status-pill" id="profileStatus" title="Included in chats with personas that have profile access enabled">
-                    <span id="profileStatusText">0 chars (~0 tokens)</span>
+                <div class="profile-status-pill" id="profileStatus" title="${escapeHtml(t('profile.sentStatusTitle', {}, 'Included in chats with personas that have profile access enabled'))}">
+                    <span id="profileStatusText">${escapeHtml(zeroStatus)}</span>
                 </div>
             </div>
 
             <div class="profile-group-head">
-                <span class="profile-group-title">Identity</span>
+                <span class="profile-group-title">${escapeHtml(t('profile.identityHeading', {}, 'Identity'))}</span>
             </div>
             <div class="setting-card profile-identity-card">
                 <div class="setting-row">
                     <div class="setting-copy">
-                        <label class="setting-label" for="profilePreferredName">Preferred name</label>
-                        <div class="setting-desc">What personas call you in chats.${accountName
-                            ? ` Leave blank to use your account name (${escapeHtml(accountName)}).`
-                            : ''}</div>
+                        <label class="setting-label" for="profilePreferredName">${escapeHtml(t('profile.preferredNameLabel', {}, 'Preferred name'))}</label>
+                        <div class="setting-desc">${escapeHtml(prefDesc)}</div>
                     </div>
                     <div class="setting-control profile-name-control">
                         <input type="text" class="profile-name-input" id="profilePreferredName"
                                maxlength="${limits.preferredNameChars}"
-                               placeholder="${escapeHtml(accountName || 'Your name')}"
+                               placeholder="${escapeHtml(accountName || t('profile.preferredNamePlaceholderFallback', {}, 'Your name'))}"
                                value="${escapeHtml(profile.preferredName || '')}">
                         <span class="profile-name-counter" id="profileNameCount"></span>
                     </div>
@@ -430,11 +506,11 @@ function build() {
                 <details class="profile-details-disclosure"${filledCount > 0 ? ' open' : ''}>
                     <summary class="profile-details-summary">
                         <div class="setting-copy">
-                            <span class="setting-label">Basic details</span>
-                            <span class="setting-desc">Share only what you want personas to know — blank fields are never sent.</span>
+                            <span class="setting-label">${escapeHtml(t('profile.basicDetailsHeading', {}, 'Basic details'))}</span>
+                            <span class="setting-desc">${escapeHtml(t('profile.basicDetailsHelp', {}, 'Share only what you want personas to know — blank fields are never sent.'))}</span>
                         </div>
                         <div class="profile-details-meta-wrap">
-                            <span class="profile-details-badge${filledCount > 0 ? ' has-values' : ''}" id="profileDetailsBadge">${filledCount > 0 ? `${filledCount} filled` : 'Optional'}</span>
+                            <span class="profile-details-badge${filledCount > 0 ? ' has-values' : ''}" id="profileDetailsBadge">${escapeHtml(badgeLabel)}</span>
                             ${CHEV_SVG}
                         </div>
                     </summary>
@@ -447,21 +523,21 @@ function build() {
             </div>
 
             <div class="profile-group-head">
-                <span class="profile-group-title">Context sections</span>
+                <span class="profile-group-title">${escapeHtml(t('profile.sectionsHeading', {}, 'Context sections'))}</span>
                 <button type="button" class="btn btn-secondary btn-pill btn-sm" id="profileAddSection">
-                    <span class="ui-btn-label">+ Add section</span>
+                    <span class="ui-btn-label">${escapeHtml(t('profile.addSectionBtn', {}, '+ Add section'))}</span>
                 </button>
             </div>
             <p class="profile-group-desc">
-                Shared with personas that have profile access enabled. Toggle a section off to keep it saved without sending it.
+                ${escapeHtml(t('profile.sectionsHelp', {}, 'Shared with personas that have profile access enabled. Toggle a section off to keep it saved without sending it.'))}
             </p>
             <div class="profile-sections-list" id="profileSections"></div>
 
             <div class="profile-footer-row">
                 <button type="button" class="btn btn-secondary btn-pill btn-sm" id="profileTogglePreview">
-                    <span class="ui-btn-label" id="profilePreviewBtnLabel">Preview as sent</span>
+                    <span class="ui-btn-label" id="profilePreviewBtnLabel">${escapeHtml(t('profile.previewAsSentBtn', {}, 'Preview as sent'))}</span>
                 </button>
-                <span class="setting-desc">Limit: ${limits.profileChars.toLocaleString()} chars · Up to ${limits.sections} sections</span>
+                <span class="setting-desc">${escapeHtml(limitsSummary)}</span>
             </div>
             <pre class="profile-preview-box" id="profilePreviewBox" hidden></pre>
         </div>`;
@@ -470,6 +546,7 @@ function build() {
     setupTextareaResizers();
     wire();
     built = true;
+    builtLocale = getLocale();
 }
 
 /** Repaint just the sections list (structural changes only — never on typing). */
@@ -478,7 +555,7 @@ function renderSections() {
     if (!host) return;
     const sections = state.profile.sections || [];
     if (sections.length === 0) {
-        host.innerHTML = `<p class="profile-empty">No context sections yet. Add one to share ongoing projects, preferences, or background.</p>`;
+        host.innerHTML = `<p class="profile-empty">${escapeHtml(t('profile.emptySections', {}, 'No context sections yet. Add one to share ongoing projects, preferences, or background.'))}</p>`;
         return;
     }
     host.innerHTML = sections.map((s, i) => sectionMarkup(s, i, sections.length, meta.limits)).join('');
@@ -492,7 +569,11 @@ function syncStatus() {
     const limits = meta ? meta.limits : FALLBACK_META.limits;
     const tokens = Math.round(chars / 4);
     if (textEl) {
-        textEl.textContent = `${chars.toLocaleString()} chars (~${tokens.toLocaleString()} tokens)`;
+        textEl.textContent = t(
+            'profile.charTokensSummary',
+            { chars: formatLocaleNumber(chars), tokens: formatLocaleNumber(tokens) },
+            `${chars.toLocaleString()} chars (~${tokens.toLocaleString()} tokens)`,
+        );
     }
 
     const counter = document.getElementById('profileNameCount');
@@ -504,7 +585,9 @@ function syncStatus() {
     const badge = document.getElementById('profileDetailsBadge');
     if (badge) {
         const count = filledDetailsCount(state.profile);
-        badge.textContent = count > 0 ? `${count} filled` : 'Optional';
+        badge.textContent = count > 0
+            ? t('profile.detailsFilledCount', { count: formatLocaleNumber(count) }, `${count} filled`)
+            : t('profile.optionalBadge', {}, 'Optional');
         badge.classList.toggle('has-values', count > 0);
     }
 
@@ -515,7 +598,9 @@ function syncStatus() {
     }
     const previewLbl = document.getElementById('profilePreviewBtnLabel');
     if (previewLbl) {
-        previewLbl.textContent = showPreview ? 'Hide prompt preview' : 'Preview as sent';
+        previewLbl.textContent = showPreview
+            ? t('profile.hidePreviewBtn', {}, 'Hide prompt preview')
+            : t('profile.previewAsSentBtn', {}, 'Preview as sent');
     }
 }
 
@@ -534,46 +619,50 @@ function sectionFor(target) {
 /** Wire the page once. Delegation, so section nodes can come and go freely. */
 function wire() {
     const root = elements.profileView;
+    if (!root || wired) return;
+    wired = true;
 
     // Typing: mutate the model, save, and touch NOTHING else in the DOM. The
     // status pill and optional preview box are not ancestors of any input.
     root.addEventListener('input', (e) => {
-        const t = e.target;
-        if (t.id === 'profilePreferredName') {
-            state.profile.preferredName = t.value;
+        const target = e.target;
+        if (target.id === 'profilePreferredName') {
+            state.profile.preferredName = target.value;
             scheduleSave();
             return;
         }
-        if (t.dataset.detailField) {
+        if (target.dataset.detailField) {
             if (!state.profile.details || typeof state.profile.details !== 'object') state.profile.details = {};
-            state.profile.details[t.dataset.detailField] = t.value;
+            state.profile.details[target.dataset.detailField] = target.value;
             scheduleSave();
             return;
         }
-        const section = sectionFor(t);
+        const section = sectionFor(target);
         if (!section) return;
-        if (t.dataset.field === 'title') section.title = t.value;
-        else if (t.dataset.field === 'body') section.body = t.value;
+        if (target.dataset.field === 'title') section.title = target.value;
+        else if (target.dataset.field === 'body') section.body = target.value;
         else return;
         scheduleSave();
     });
 
     // The enabled toggle and <select> details fire change, not input.
     root.addEventListener('change', (e) => {
-        const t = e.target;
-        if (t.dataset.detailField) {
+        const target = e.target;
+        if (target.dataset.detailField) {
             if (!state.profile.details || typeof state.profile.details !== 'object') state.profile.details = {};
-            state.profile.details[t.dataset.detailField] = t.value;
+            state.profile.details[target.dataset.detailField] = target.value;
             scheduleSave();
             return;
         }
-        if (t.dataset.field !== 'enabled') return;
-        const section = sectionFor(t);
+        if (target.dataset.field !== 'enabled') return;
+        const section = sectionFor(target);
         if (!section) return;
-        section.enabled = t.checked;
-        const host = t.closest('.profile-section');
-        if (host) host.classList.toggle('disabled', !t.checked);
-        t.title = t.checked ? 'Included in chats' : 'Kept, not sent to personas';
+        section.enabled = target.checked;
+        const host = target.closest('.profile-section');
+        if (host) host.classList.toggle('disabled', !target.checked);
+        target.title = target.checked
+            ? t('profile.sectionIncludedTitle', {}, 'Included in chats')
+            : t('profile.sectionExcludedTitle', {}, 'Kept, not sent to personas');
         scheduleSave();
     });
 
@@ -615,11 +704,11 @@ function wire() {
         const i = sections.indexOf(section);
 
         if (btn.dataset.action === 'delete') {
-            const label = section.title ? `"${section.title}"` : 'this section';
+            const label = section.title ? `"${section.title}"` : t('profile.thisSectionFallback', {}, 'this section');
             const ok = await confirmDialog({
-                title: 'Delete section?',
-                body: `Delete ${label} and everything written in it? This can't be undone.`,
-                confirmLabel: 'Delete',
+                title: t('profile.deleteSectionConfirmTitle', {}, 'Delete section?'),
+                body: t('profile.deleteSectionConfirmBody', { label }, `Delete ${label} and everything written in it? This can't be undone.`),
+                confirmLabel: t('common.delete', {}, 'Delete'),
                 danger: true,
             });
             if (!ok) return;
@@ -660,16 +749,28 @@ function addSection() {
     const sections = state.profile.sections || (state.profile.sections = []);
     const limits = meta.limits;
     if (sections.length >= limits.sections) {
-        showToast(`A profile can have at most ${limits.sections} sections.`, { type: 'warning' });
+        showToast(
+            t('profile.maxSectionsToast', { max: formatLocaleNumber(limits.sections) }, `A profile can have at most ${limits.sections} sections.`),
+            { type: 'warning' },
+        );
         return;
     }
     // Offer the suggestions in order, skipping any title already used, so the
     // second and third "Add section" keep teaching rather than repeating.
     const used = new Set(sections.map((s) => (s.title || '').toLowerCase()));
-    const suggestion = meta.sections.find((s) => !used.has(s.title.toLowerCase()));
+    const suggestion = meta.sections.find((s, idx) => {
+        const keys = SUGGESTED_SECTION_KEYS[idx];
+        const localTitle = keys ? t(keys.titleKey, {}, s.title) : s.title;
+        return !used.has(s.title.toLowerCase()) && !used.has(localTitle.toLowerCase());
+    });
+    const suggestionIdx = suggestion ? meta.sections.indexOf(suggestion) : -1;
+    const suggestionKeys = suggestionIdx >= 0 ? SUGGESTED_SECTION_KEYS[suggestionIdx] : null;
+    const title = suggestion
+        ? (suggestionKeys ? t(suggestionKeys.titleKey, {}, suggestion.title) : suggestion.title)
+        : '';
 
     const id = (crypto.randomUUID && crypto.randomUUID()) || `s${Date.now()}`;
-    sections.push({ id, title: suggestion ? suggestion.title : '', body: '', enabled: true });
+    sections.push({ id, title, body: '', enabled: true });
     renderSections();
 
     // Land the caret in the new section: an empty titled box is an invitation,
@@ -698,17 +799,17 @@ export async function renderProfileView() {
     try {
         await ensureLoaded();
     } catch (err) {
-        displayError(err, { action: 'load your profile' });
+        displayError(err, { action: t('errors.actions.loadProfile', {}, 'load your profile') });
         elements.profileView.innerHTML =
             `<div class="section-head">
                 <div class="section-head-left">
                     ${mobileMenuButtonHTML()}
-                    <h1 class="section-title">Profile</h1>
+                    <h1 class="section-title">${escapeHtml(t('profile.heading', {}, 'Profile'))}</h1>
                 </div>
              </div>
-             <div class="settings-modal-body"><p class="help-text">Couldn't load your profile.</p></div>`;
+             <div class="settings-modal-body"><p class="help-text">${escapeHtml(t('profile.loadError', {}, "Couldn't load your profile."))}</p></div>`;
         return;
     }
-    if (!built) build();
+    if (!built || builtLocale !== getLocale()) build();
     syncStatus();
 }

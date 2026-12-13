@@ -130,6 +130,7 @@ How we work (branches, verification, merging, wrap-up) lives in
 > 2026-12-13: shipped **`I18N-01`** (7-batch pre-i18n English copy, label, and tooltip audit across `index.html`, `styles/chat.css`, and frontend modules: standardized US English, sentence case, natural contractions, straight punctuation & spaced byte units, fixed status-bar/preset/danger-zone copy, and moved CSS `AI generated` badge text to `data-badge`); recorded standing **UI Copy Conventions** in `CLAUDE.md`.
 > 2026-12-13: shipped **`I18N-02`** (core `js/i18n.js` engine with `t`/`tp`/`Intl` formatters, `locales/en.json` starter keys, `migration 028_ui_language.js` + `PUT /api/settings` validation + `localStorage` fast-boot cache, Language pickers on Login & Settings → Appearance, OS CJK font fallbacks + lazy Google Fonts CJK loader `#solierCjkFont`, localized `formatTimeAgo`/`formatMessageTimeDisplay`/`formatNumber`, and `tests/i18n.test.js`).
 > 2026-12-13: shipped **`I18N-03a`** (English string extraction into `locales/en.json` — 609 keys — across `index.html` via `[data-i18n*]`, global chrome `shell`/`router`/`rail-recent`/`status-bar`/`location-store`/`ui-prefs`/`main`, `js/components/*`, `js/chat/*`, `js/file-panel/index.js`, and `js/util/*`, adding pure-DOM `renderInlineTemplate()`, `tp()` inline fallbacks, safe inline-tag attributes, `model-rules.js` dependency-free `reasonKey` plumbing, and static key-integrity validation in `tests/i18n.test.js`).
+> 2026-12-13: shipped **`I18N-03b`** (English string extraction into `locales/en.json` — 1,281 total keys — across `js/views/chats.js`, `js/views/workspaces.js`, `js/views/usage-panel.js`, `js/model-layer.js`, `js/views/models.js`, `js/views/profile.js`, `js/views/settings.js` + live `refreshSettingsLocale()`, and `js/main.js` `syncAutoTitleSource`/`syncAuxExpressionsSource`, plus server `AppError.withI18n()` / validation `i18nKey` mappings across `server/src/**`, client `resolveErrorMessage()` translation in `js/components/errors.js`, and expanded static/unit tests in `tests/i18n.test.js` and `server/src/utils/test-driveerror.js`).
 
 ---
 
@@ -390,7 +391,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | OpenAI provider (Responses API, full parity + model controls) | ✅ live-verified | OA-01…04, #261–#265 | `OPENAI_PROVIDER_DESIGN.md` |
 | OpenAI-compatible gateways (OpenRouter, Ollama, LM Studio, custom URL) | 📐 | GW-01…04 | `OPENAI_COMPAT_GATEWAY_DESIGN.md` |
 | Time & location awareness (Stage 1 opt-in persona clock + immutable user timestamps + subtle UI timestamps; Stage 2 opt-in coarse offline location + manual override; future Maps grounding & triggers) | 🟡 (TL-01…03 shipped, live checks owed; TL-03b/04 📐) | TL-01…03 (#281–#284); TL-03b/04 later | `TIME_LOCATION_AWARENESS_DESIGN.md` |
-| App UI localisation / multilingual UI (i18n) & pre-i18n copy audit | 🟡 (`I18N-01`–`03a` ✅; `I18N-03b`…`05` 📐) | `I18N-01`…05 | `I18N_DESIGN.md` |
+| App UI localisation / multilingual UI (i18n) & pre-i18n copy audit | 🟡 (`I18N-01`–`03b` ✅; `I18N-03c`…`05` 📐) | `I18N-01`…05 | `I18N_DESIGN.md` |
 | Docs consolidation + session workflow | ✅ | DOC-01…03, #204–#206 | `PROJECT.md`, `CLAUDE.md` |
 
 ---
@@ -403,8 +404,8 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
    - `I18N-02` ✅ *(done)*: Zero-build `js/i18n.js` engine, synced/cached locale pref (`migration 028_ui_language.js`) + Language picker (Settings → Appearance + Login), `Intl` formatters (`format.js`, `time.js`, `model-layer.js`), OS CJK fallbacks + lazy CJK webfonts, and `tests/i18n.test.js`.
    - `I18N-03`:
      - `I18N-03a` ✅ *(done)*: Extracted `index.html` static markup, global chrome, `js/components/*`, `js/chat/*`, `js/file-panel/index.js`, and `js/util/*` into `locales/en.json` with `renderInlineTemplate()`, safe `[data-i18n-*]` tags, and static catalog-integrity tests.
-     - `I18N-03b` **(next)**: Views (`chats`, `workspaces`, `models`, `profile`, `settings`, `usage-panel`), Settings dynamic status notes, and server `AppError` `i18nKey` mappings.
-     - `I18N-03c`: Personas editor, sections, and 171-trait library picker labels/descriptions (keeping LLM prompt fragments in English).
+     - `I18N-03b` ✅ *(done)*: Views (`chats`, `workspaces`, `models`, `profile`, `settings`, `usage-panel`), Settings dynamic status notes + live locale refresh, and server `AppError` `i18nKey` mappings.
+     - `I18N-03c` **(next)**: Personas editor, sections, and 171-trait library picker labels/descriptions (keeping LLM prompt fragments in English).
    - `I18N-04`: Wave 1 translations (`ko`, `ja`) + desktop & `390px` phone layout/typography pass.
    - `I18N-05`: Wave 2 translations (`zh-Hans`, `zh-Hant`, `es`, `fr`, `de`, `pt-BR`, `it`) + German/French overflow pass (10 LTR languages total; RTL deferred).
 2. **Multimodal capabilities (`MM-01`…`MM-05` + Pass 1–3 QoL shipped `#287`–`#297`; live localhost checks owed)** (`docs/design/MULTIMODAL_DESIGN.md`):

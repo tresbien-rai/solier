@@ -10,7 +10,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
 
 import {
     SUPPORTED_LOCALES,
@@ -568,7 +571,7 @@ await check('applyTranslations() handles [data-i18n-alt], [data-i18n-code], [dat
     }
 });
 
-await check('all static data-i18n* attributes and JS t()/tp() keys exist in locales/en.json', () => {
+await check('all static data-i18n* attributes, JS i18n references, and server i18n keys exist in locales/en.json', () => {
     const rootDir = path.resolve(__dirname, '..');
     const enCatalog = JSON.parse(fs.readFileSync(path.join(LOCALES_DIR, 'en.json'), 'utf8'));
     const catalogKeys = new Set(Object.keys(enCatalog));
@@ -597,8 +600,12 @@ await check('all static data-i18n* attributes and JS t()/tp() keys exist in loca
         const files = [];
         for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
             const full = path.join(dir, entry.name);
-            if (entry.isDirectory()) files.push(...walkJs(full));
-            else if (entry.name.endsWith('.js')) files.push(full);
+            if (entry.isDirectory()) {
+                if (entry.name === 'node_modules') continue;
+                files.push(...walkJs(full));
+            } else if (entry.name.endsWith('.js')) {
+                files.push(full);
+            }
         }
         return files;
     };
@@ -608,6 +615,14 @@ await check('all static data-i18n* attributes and JS t()/tp() keys exist in loca
         .replace(/^[ \t]*\/\/.*$/gm, ' ');
 
     const jsRoot = path.join(rootDir, 'js');
+    const keyPropNames = [
+        'labelKey', 'reasonKey', 'helpKey', 'unitKey', 'hintKey', 'noteKey',
+        'titleKey', 'descKey', 'condKey', 'roleKey', 'cacheKey', 'placeholderKey',
+        'lockedLabelKey', 'lockedTitleKey', 'tabKey', 'badgeKey', 'conditionKey', 'descriptionKey',
+    ].join('|');
+    const keyPropRe = new RegExp(`\\b(?:${keyPropNames})\\s*:\\s*(['"])([^'"\\\\]+)\\1`, 'g');
+    const mappedLocaleRe = /\b(?:America|Europe|Asia|Pacific|Australia|Africa|Atlantic|Indian|Arctic|Antarctica|UTC|Other|char|user|profile|expressions|workspace|project|model|date|time)\s*:\s*(['"])((?:profile\.tzRegion|settings\.presets\.macros)\.[^'"\\]+)\1/g;
+
     for (const filePath of walkJs(jsRoot)) {
         const rel = path.relative(rootDir, filePath);
         const src = stripComments(fs.readFileSync(filePath, 'utf8'));
@@ -622,13 +637,93 @@ await check('all static data-i18n* attributes and JS t()/tp() keys exist in loca
             if (!catalogKeys.has(`${m[2]}.other`)) missing.push(`${rel}: tp('${m[2]}') -> ${m[2]}.other`);
         }
 
-        const labelKeyProp = /\b(?:labelKey|reasonKey)\s*:\s*(['"])([^'"\\]+)\1/g;
-        while ((m = labelKeyProp.exec(src)) !== null) {
+        keyPropRe.lastIndex = 0;
+        while ((m = keyPropRe.exec(src)) !== null) {
+            if (!catalogKeys.has(m[2])) missing.push(`${rel}: ${m[2]}`);
+        }
+
+        mappedLocaleRe.lastIndex = 0;
+        while ((m = mappedLocaleRe.exec(src)) !== null) {
             if (!catalogKeys.has(m[2])) missing.push(`${rel}: ${m[2]}`);
         }
     }
 
+    const serverRoot = path.join(rootDir, 'server', 'src');
+    for (const filePath of walkJs(serverRoot)) {
+        const rel = path.relative(rootDir, filePath);
+        const src = stripComments(fs.readFileSync(filePath, 'utf8'));
+
+        const withI18nRe = /\.withI18n\(\s*(['"])([^'"\\]+)\1/g;
+        while ((m = withI18nRe.exec(src)) !== null) {
+            if (!catalogKeys.has(m[2])) missing.push(`${rel}: withI18n('${m[2]}')`);
+        }
+
+        const serverKeyRe = /\b(?:unavailableI18nKey|i18nKey)\s*:\s*(['"])([^'"\\]+)\1/g;
+        while ((m = serverKeyRe.exec(src)) !== null) {
+            if (!catalogKeys.has(m[2])) missing.push(`${rel}: i18nKey '${m[2]}'`);
+        }
+    }
+
     assert.deepEqual(missing, [], `Unresolved i18n references:\n${missing.join('\n')}`);
+});
+
+await check('AppError.withI18n() attaches optional i18nKey/i18nParams in toJSON() without altering message', () => {
+    const AppError = require('../server/src/utils/AppError.js');
+
+    const plain = AppError.validation('Bad input');
+    const plainJson = plain.toJSON().error;
+    assert.equal(plainJson.message, 'Bad input');
+    assert.equal('i18nKey' in plainJson, false);
+    assert.equal('i18nParams' in plainJson, false);
+
+    const localized = AppError.validation('Bad input').withI18n('errors.server.presetNameRequired', { max: 80 });
+    const localizedJson = localized.toJSON().error;
+    assert.equal(localizedJson.message, 'Bad input');
+    assert.equal(localizedJson.i18nKey, 'errors.server.presetNameRequired');
+    assert.deepEqual(localizedJson.i18nParams, { max: 80 });
+
+    const limited = AppError.rateLimited(15).toJSON().error;
+    assert.equal(limited.code, 'RATE_LIMITED');
+    assert.equal(limited.message, 'Too many requests. Please wait before trying again.');
+    assert.equal(limited.i18nKey, 'errors.server.rateLimited');
+    assert.deepEqual(limited.i18nParams, { retryAfter: 15 });
+});
+
+await check('resolveErrorMessage() translates i18nKey/i18nParams and falls back cleanly', async () => {
+    const prevDocument = globalThis.document;
+    globalThis.document = { getElementById: () => null };
+    try {
+        const { resolveErrorMessage } = await import('../js/components/errors.js');
+        clearCatalogs();
+        const enCatalog = JSON.parse(fs.readFileSync(path.join(LOCALES_DIR, 'en.json'), 'utf8'));
+        registerCatalog('en', enCatalog);
+        registerCatalog('ko', {
+            'errors.server.toolLoopLimit': '모델이 도구 호출 제한({limit}회)을 초과했습니다.',
+        });
+
+        await setLocale('ko', { cache: false, notify: false });
+        assert.equal(
+            resolveErrorMessage({
+                message: 'English fallback',
+                i18nKey: 'errors.server.toolLoopLimit',
+                i18nParams: { limit: 12 },
+            }),
+            '모델이 도구 호출 제한(12회)을 초과했습니다.'
+        );
+        assert.equal(resolveErrorMessage({ message: 'Raw provider error' }), 'Raw provider error');
+        assert.equal(
+            resolveErrorMessage({ message: 'Fallback English', i18nKey: 'errors.missing.key' }),
+            'Fallback English'
+        );
+        assert.equal(resolveErrorMessage({}), enCatalog['errors.unexpected']);
+        assert.equal(resolveErrorMessage('Plain string'), 'Plain string');
+    } finally {
+        if (prevDocument === undefined) {
+            delete globalThis.document;
+        } else {
+            globalThis.document = prevDocument;
+        }
+    }
 });
 
 console.log('');
