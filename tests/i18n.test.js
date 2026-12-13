@@ -18,6 +18,7 @@ const require = createRequire(import.meta.url);
 import {
     SUPPORTED_LOCALES,
     SUPPORTED_LOCALE_CODES,
+    BUNDLED_LOCALE_FILES,
     CJK_FONT_STYLESHEETS,
     normalizeLocalePref,
     detectBrowserLocale,
@@ -135,6 +136,9 @@ await check('locales/en.json and all bundled locales/*.json pass schema & parity
 
     const files = fs.readdirSync(LOCALES_DIR).filter((f) => f.endsWith('.json'));
     assert.ok(files.includes('en.json'));
+    const diskCodes = files.map((f) => f.replace(/\.json$/i, '')).sort();
+    assert.deepEqual(diskCodes, [...BUNDLED_LOCALE_FILES].sort(), 'Bundled locale set must match locales/*.json on disk');
+    assert.deepEqual(diskCodes, ['en', 'ja', 'ko']);
     for (const file of files) {
         const code = file.replace(/\.json$/i, '');
         assert.ok(SUPPORTED_LOCALE_CODES.includes(code), `Unexpected locale file: ${file}`);
@@ -238,6 +242,7 @@ await check('tp() selects Intl.PluralRules form per locale', async () => {
 await check('onLocaleChange notifies on effective change and respects unsub', async () => {
     clearCatalogs();
     registerCatalog('en', {});
+    registerCatalog('ja', {});
     await setLocale('en', { cache: false, notify: false });
 
     const seen = [];
@@ -830,6 +835,63 @@ await check('resolveErrorMessage() translates i18nKey/i18nParams and falls back 
             globalThis.document = prevDocument;
         }
     }
+});
+
+await check('Wave 1 bundled ko.json and ja.json translate UI cleanly while preserving prompt assembly (I18N-04)', async () => {
+    clearCatalogs();
+    const enCatalog = JSON.parse(fs.readFileSync(path.join(LOCALES_DIR, 'en.json'), 'utf8'));
+    const koCatalog = JSON.parse(fs.readFileSync(path.join(LOCALES_DIR, 'ko.json'), 'utf8'));
+    const jaCatalog = JSON.parse(fs.readFileSync(path.join(LOCALES_DIR, 'ja.json'), 'utf8'));
+    registerCatalog('en', enCatalog);
+    registerCatalog('ko', koCatalog);
+    registerCatalog('ja', jaCatalog);
+
+    const samplePersona = {
+        profile: { fullName: 'Soli Park', identity: 'Korean designer' },
+        traits: { personality: [{ id: 'calm' }] },
+        sections: { personality: 'Keeps replies concise.' },
+        systemPrompt: 'Follow user instructions carefully.',
+    };
+
+    const now = 1765300000000;
+    await setLocale('en', { cache: false, notify: false });
+    const promptEn = assemblePersonaPrompt(samplePersona);
+
+    await setLocale('ko', { cache: false, notify: false });
+    assert.equal(getLocale(), 'ko');
+    assert.match(t('nav.chats'), /[가-힣]/);
+    assert.match(tp('common.turn', 3, { count: 3 }), /3/);
+    assert.match(tp('common.turn', 3, { count: 3 }), /[가-힣]/);
+    assert.equal(
+        t('errors.actionFailed', { action: t('errors.actions.saveLanguage'), message: 'HTTP 500' }),
+        koCatalog['errors.actionFailed']
+            .replace('{action}', koCatalog['errors.actions.saveLanguage'])
+            .replace('{message}', 'HTTP 500')
+    );
+    assert.match(t('traits.groups.energy'), /[가-힣]/);
+    assert.match(t('traits.items.calm.label'), /[가-힣]/);
+    assert.ok(formatCompactNumber(1500).length > 0);
+    assert.ok(formatRelativeTime(now - 5 * 60_000, { nowMs: now }).length > 0);
+    assert.equal(assemblePersonaPrompt(samplePersona), promptEn);
+
+    await setLocale('ja', { cache: false, notify: false });
+    assert.equal(getLocale(), 'ja');
+    assert.match(t('nav.chats'), /[ぁ-んァ-ヶ一-龯]/);
+    assert.match(tp('common.turn', 3, { count: 3 }), /3/);
+    assert.match(tp('common.turn', 3, { count: 3 }), /[ぁ-んァ-ヶ一-龯]/);
+    assert.equal(
+        t('errors.actionFailed', { action: t('errors.actions.saveLanguage'), message: 'HTTP 500' }),
+        jaCatalog['errors.actionFailed']
+            .replace('{action}', jaCatalog['errors.actions.saveLanguage'])
+            .replace('{message}', 'HTTP 500')
+    );
+    assert.match(t('traits.groups.energy'), /[ぁ-んァ-ヶ一-龯]/);
+    assert.match(t('traits.items.calm.label'), /[ぁ-んァ-ヶ一-龯]/);
+    assert.ok(formatCompactNumber(1500).length > 0);
+    assert.ok(formatRelativeTime(now - 5 * 60_000, { nowMs: now }).length > 0);
+    assert.equal(assemblePersonaPrompt(samplePersona), promptEn);
+
+    await setLocale('en', { cache: false, notify: false });
 });
 
 console.log('');

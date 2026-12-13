@@ -22,7 +22,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 6px 12px;
     margin: 14px 0 2px;
 }
 
@@ -53,6 +54,7 @@
     background: var(--bg-tertiary);
     border: 1px solid var(--border-color);
     color: var(--text-muted);
+    white-space: nowrap;
 }
 
 .model-key-badge.has-key {
@@ -170,7 +172,8 @@
 .model-group-right {
     display: flex;
     align-items: center;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 6px 8px;
 }
 
 .group-key-btn {
@@ -181,6 +184,7 @@
     border: 1px solid var(--border-color);
     color: var(--text-secondary);
     cursor: pointer;
+    white-space: nowrap;
     transition: border-color 0.15s, color 0.15s;
 }
 

@@ -80,6 +80,13 @@
     line-height: 1;
 }
 
+:lang(ko) .ui-btn-label,
+:lang(ja) .ui-btn-label,
+:lang(zh) .ui-btn-label {
+    text-box: normal;
+    line-height: 1.25;
+}
+
 /* ===== Reset & Base ===== */
 * {
     margin: 0;
@@ -101,6 +108,16 @@ body {
     height: 100vh; /* fallback for browsers without dvh */
     height: 100dvh; /* dynamic viewport: accounts for mobile browser chrome */
     overflow: hidden;
+}
+
+html:lang(ko) body {
+    word-break: keep-all;
+    overflow-wrap: break-word;
+}
+
+html:lang(ja) body {
+    line-break: strict;
+    overflow-wrap: break-word;
 }
 
 /* Fallback for browsers without font-size-adjust: gently scale low x-height serifs. */
