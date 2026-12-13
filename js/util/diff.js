@@ -8,6 +8,7 @@
  */
 
 // ===== Rich diff viewer helpers (FC-06b) =====
+import { t } from '../i18n.js';
 
 /** Count added / deleted lines in a unified diff (hunk headers excluded). */
 export function diffStats(diffText) {
@@ -92,7 +93,10 @@ export function buildRichDiff(diffText) {
     const container = document.createElement('div');
     container.className = 'fp-rdiff';
     if (!diffText) {
-        container.innerHTML = '<p class="file-panel-empty">No content changes recorded for this version.</p>';
+        const empty = document.createElement('p');
+        empty.className = 'file-panel-empty';
+        empty.textContent = t('files.historyDiffEmpty', {}, 'No content changes recorded for this version.');
+        container.appendChild(empty);
         return container;
     }
     const lines = diffText.split('\n');

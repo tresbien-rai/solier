@@ -11,6 +11,16 @@
  * chat-surface helpers and are expected to move to `chat/thread.js` in R-05.
  */
 
+import { t } from '../i18n.js';
+
+function escAttr(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
 // ===== Markdown Rendering =====
 
 /**
@@ -45,7 +55,8 @@ markedRenderer.code = function(code, language) {
     // Wrap in a positioned container so a copy button can float in the corner.
     // The button carries no code payload itself — the click handler reads the
     // raw text from the sibling <code> element's textContent (markup stripped).
-    return `<div class="code-block"><button class="code-copy-btn" type="button" data-action="copy-code" title="Copy code" aria-label="Copy code">${ICON_SVG.copy}</button><pre><code${langClass}>${highlighted}</code></pre></div>`;
+    const copyCodeLabel = escAttr(t('common.copyCode', {}, 'Copy code'));
+    return `<div class="code-block"><button class="code-copy-btn" type="button" data-action="copy-code" title="${copyCodeLabel}" aria-label="${copyCodeLabel}">${ICON_SVG.copy}</button><pre><code${langClass}>${highlighted}</code></pre></div>`;
 };
 
 // Make links open in new tab
@@ -128,13 +139,18 @@ export const ICON_SVG = {
 // Single source of truth for the per-message action buttons (was duplicated in
 // the streaming and static render paths). rerunTitle differs by role.
 export function messageActionsHTML(rerunTitle, { showInfo = false } = {}) {
+    const infoLabel = escAttr(t('meta.title', {}, 'Message details'));
+    const copyLabel = escAttr(t('common.copy', {}, 'Copy'));
+    const editLabel = escAttr(t('common.edit', {}, 'Edit'));
+    const deleteLabel = escAttr(t('common.delete', {}, 'Delete'));
+    const rerunLabel = escAttr(rerunTitle);
     const infoBtn = showInfo
-        ? `\n        <button class="message-action-btn" data-action="info" title="Message details" aria-label="Message details" aria-expanded="false">${ICON_SVG.info}</button>`
+        ? `\n        <button class="message-action-btn" data-action="info" title="${infoLabel}" aria-label="${infoLabel}" aria-expanded="false">${ICON_SVG.info}</button>`
         : '';
     return `
-        <button class="message-action-btn" data-action="copy" title="Copy" aria-label="Copy">${ICON_SVG.copy}</button>
-        <button class="message-action-btn" data-action="edit" title="Edit" aria-label="Edit">${ICON_SVG.edit}</button>
-        <button class="message-action-btn" data-action="rerun" title="${rerunTitle}" aria-label="${rerunTitle}">${ICON_SVG.rerun}</button>
-        <button class="message-action-btn danger" data-action="delete" title="Delete" aria-label="Delete">${ICON_SVG.delete}</button>${infoBtn}
+        <button class="message-action-btn" data-action="copy" title="${copyLabel}" aria-label="${copyLabel}">${ICON_SVG.copy}</button>
+        <button class="message-action-btn" data-action="edit" title="${editLabel}" aria-label="${editLabel}">${ICON_SVG.edit}</button>
+        <button class="message-action-btn" data-action="rerun" title="${rerunLabel}" aria-label="${rerunLabel}">${ICON_SVG.rerun}</button>
+        <button class="message-action-btn danger" data-action="delete" title="${deleteLabel}" aria-label="${deleteLabel}">${ICON_SVG.delete}</button>${infoBtn}
     `;
 }

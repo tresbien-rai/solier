@@ -10,6 +10,8 @@
  * pointer interaction (`pointer-events: none`).
  */
 
+import { t } from '../i18n.js';
+
 let pillEl = null;
 let inFlight = 0;
 let showTimer = null;
@@ -58,7 +60,9 @@ function revealPill(el) {
 function renderSaving() {
     const el = ensurePill();
     if (!el) return;
-    el.innerHTML = '<span class="save-sync-spinner" aria-hidden="true"></span><span>Saving…</span>';
+    el.innerHTML = '<span class="save-sync-spinner" aria-hidden="true"></span><span class="save-sync-text"></span>';
+    const span = el.querySelector('.save-sync-text');
+    if (span) span.textContent = t('save.saving', {}, 'Saving…');
     el.classList.remove('is-saved');
     revealPill(el);
 }
@@ -68,7 +72,7 @@ function renderSaved(label) {
     if (!el) return;
     el.innerHTML = `${CHECK_SVG}<span class="save-sync-text"></span>`;
     const span = el.querySelector('.save-sync-text');
-    if (span) span.textContent = label || 'Saved';
+    if (span) span.textContent = label || t('save.saved', {}, 'Saved');
     el.classList.add('is-saved');
     revealPill(el);
 
@@ -102,13 +106,13 @@ function hideQuietly() {
 
 /**
  * Show a brief quiet saved confirmation immediately.
- * @param {string} [label='Saved']
+ * @param {string|null} [label=null]
  */
-export function flashSaved(label = 'Saved') {
+export function flashSaved(label = null) {
     if (typeof document === 'undefined') return;
     clearTimeout(showTimer);
     showTimer = null;
-    renderSaved(label);
+    renderSaved(label || t('save.saved', {}, 'Saved'));
 }
 
 /**
@@ -120,10 +124,10 @@ export function flashSaved(label = 'Saved') {
  *
  * @template T
  * @param {Promise<T> | (() => Promise<T>)} promiseOrFn
- * @param {{ savedLabel?: string, showSaving?: boolean }} [opts]
+ * @param {{ savedLabel?: string|null, showSaving?: boolean }} [opts]
  * @returns {Promise<T>}
  */
-export function trackSave(promiseOrFn, { savedLabel = 'Saved', showSaving = true } = {}) {
+export function trackSave(promiseOrFn, { savedLabel = null, showSaving = true } = {}) {
     const promise = typeof promiseOrFn === 'function'
         ? Promise.resolve().then(promiseOrFn)
         : promiseOrFn;
@@ -135,7 +139,9 @@ export function trackSave(promiseOrFn, { savedLabel = 'Saved', showSaving = true
 
     // Preserve explicit specific labels (e.g. "OpenAI API key saved") over
     // generic "Saved" when multiple saves complete in the same batch.
-    if (savedLabel && (savedLabel !== 'Saved' || !batchLabel)) {
+    const defaultSavedLabel = t('save.saved', {}, 'Saved');
+    const isGeneric = savedLabel == null || savedLabel === 'Saved' || savedLabel === defaultSavedLabel;
+    if (savedLabel && (!isGeneric || !batchLabel)) {
         batchLabel = savedLabel;
     }
 
@@ -154,7 +160,7 @@ export function trackSave(promiseOrFn, { savedLabel = 'Saved', showSaving = true
             if (inFlight === 0) {
                 clearTimeout(showTimer);
                 showTimer = null;
-                const label = batchLabel || 'Saved';
+                const label = batchLabel || t('save.saved', {}, 'Saved');
                 batchLabel = null;
                 renderSaved(label);
             }

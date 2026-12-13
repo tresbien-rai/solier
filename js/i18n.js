@@ -381,9 +381,11 @@ export function t(key, params = {}, fallback = undefined, locale = currentLocale
 
 /**
  * Translate a count-sensitive key (`<keyBase>.zero|.one|.two|.few|.many|.other`)
- * using `Intl.PluralRules` for the active locale.
+ * using `Intl.PluralRules` for the active locale. Optional `fallbacks`
+ * (`{ zero?, one?, other }` or string) supplies inline English defaults when
+ * no catalog is loaded (e.g. headless Node unit tests).
  */
-export function tp(keyBase, count, params = {}) {
+export function tp(keyBase, count, params = {}, fallbacks = null) {
     const n = Number(count);
     let rule = 'other';
     try {
@@ -413,26 +415,119 @@ export function tp(keyBase, count, params = {}) {
             }
         }
     }
+    if (template === null && fallbacks != null) {
+        if (typeof fallbacks === 'string') {
+            template = fallbacks;
+        } else if (typeof fallbacks === 'object') {
+            if (n === 0 && typeof fallbacks.zero === 'string' && fallbacks.zero !== '') {
+                template = fallbacks.zero;
+            } else if (typeof fallbacks[rule] === 'string' && fallbacks[rule] !== '') {
+                template = fallbacks[rule];
+            } else if (typeof fallbacks.other === 'string' && fallbacks.other !== '') {
+                template = fallbacks.other;
+            }
+        }
+    }
 
     const merged = { count: formatLocaleNumber(Number.isFinite(n) ? n : count), ...params };
     return interpolate(template !== null ? template : keyBase, merged);
 }
 
 /**
+ * Safely render a localized template containing `{token}` placeholders into `el`
+ * without `innerHTML`, invoking `tokenBuilders[token]()` (or using a Node/text
+ * value directly) for each inline token so translators can reorder clauses.
+ */
+export function renderInlineTemplate(el, template, tokenBuilders = {}) {
+    if (!el) return;
+    const doc = el.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    el.textContent = '';
+    const parts = String(template ?? '').split(/(\{\w+\})/g);
+    for (const part of parts) {
+        if (!part) continue;
+        const match = /^\{(\w+)\}$/.exec(part);
+        if (match && tokenBuilders && Object.prototype.hasOwnProperty.call(tokenBuilders, match[1])) {
+            const val = tokenBuilders[match[1]];
+            const built = typeof val === 'function' ? val() : val;
+            if (built !== null && built !== undefined) {
+                if (typeof built === 'object') {
+                    el.appendChild(built);
+                } else if (doc && typeof doc.createTextNode === 'function') {
+                    el.appendChild(doc.createTextNode(String(built)));
+                } else if (typeof el.append === 'function') {
+                    el.append(String(built));
+                } else {
+                    el.textContent += String(built);
+                }
+                continue;
+            }
+        }
+        if (doc && typeof doc.createTextNode === 'function') {
+            el.appendChild(doc.createTextNode(part));
+        } else if (typeof el.append === 'function') {
+            el.append(part);
+        } else {
+            el.textContent += part;
+        }
+    }
+}
+
+function parseTagPairs(spec) {
+    if (!spec || typeof spec !== 'string') return [];
+    const pairs = [];
+    for (const item of spec.split(',')) {
+        const idx = item.indexOf(':');
+        if (idx <= 0) continue;
+        const name = item.slice(0, idx).trim();
+        const val = item.slice(idx + 1).trim();
+        if (name) pairs.push([name, val]);
+    }
+    return pairs;
+}
+
+/**
  * Apply declarative translations to `root`:
- * - `[data-i18n]` -> `textContent`
+ * - `[data-i18n]` -> `textContent` (or `renderInlineTemplate` with safe inline
+ *   tags via `data-i18n-code`, `data-i18n-strong-key`, `data-i18n-em`)
  * - `[data-i18n-placeholder]` -> `placeholder` attribute
  * - `[data-i18n-title]` -> `title` attribute
  * - `[data-i18n-aria-label]` -> `aria-label` attribute
+ * - `[data-i18n-alt]` -> `alt` attribute
  */
 export function applyTranslations(root) {
     const target = root || (typeof document !== 'undefined' ? document : null);
     if (!target || typeof target.querySelectorAll !== 'function') return;
 
+    const makeInlineTag = (el, tagName, text) => {
+        const doc = el.ownerDocument || (typeof document !== 'undefined' ? document : null);
+        if (!doc || typeof doc.createElement !== 'function') return text;
+        const node = doc.createElement(tagName);
+        node.textContent = text;
+        return node;
+    };
+
     target.querySelectorAll('[data-i18n]').forEach((el) => {
         const key = el.getAttribute('data-i18n');
         const raw = lookupRaw(key);
-        if (raw !== null) el.textContent = raw;
+        if (raw === null) return;
+        const codeSpec = el.getAttribute('data-i18n-code');
+        const strongSpec = el.getAttribute('data-i18n-strong-key');
+        const emSpec = el.getAttribute('data-i18n-em');
+        if (codeSpec || strongSpec || emSpec) {
+            const builders = {};
+            for (const [name, literal] of parseTagPairs(codeSpec)) {
+                builders[name] = () => makeInlineTag(el, 'code', literal);
+            }
+            for (const [name, targetKey] of parseTagPairs(strongSpec)) {
+                builders[name] = () => makeInlineTag(el, 'strong', t(targetKey, {}, targetKey));
+            }
+            for (const [name, literal] of parseTagPairs(emSpec)) {
+                builders[name] = () => makeInlineTag(el, 'em', literal);
+            }
+            renderInlineTemplate(el, raw, builders);
+        } else {
+            el.textContent = raw;
+        }
     });
     target.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
         const key = el.getAttribute('data-i18n-placeholder');
@@ -448,6 +543,11 @@ export function applyTranslations(root) {
         const key = el.getAttribute('data-i18n-aria-label');
         const raw = lookupRaw(key);
         if (raw !== null) el.setAttribute('aria-label', raw);
+    });
+    target.querySelectorAll('[data-i18n-alt]').forEach((el) => {
+        const key = el.getAttribute('data-i18n-alt');
+        const raw = lookupRaw(key);
+        if (raw !== null) el.setAttribute('alt', raw);
     });
 }
 

@@ -11,6 +11,7 @@
 import { elements, scrollToBottom } from '../dom.js';
 import { state } from '../state.js';
 import { showToast, showCriticalBanner } from './toast.js';
+import { t } from '../i18n.js';
 
 // `appendErrorMessage` is deliberately not exported: `displayError` is the only
 // way in. The chat thread gains a legitimate reason to render one directly in
@@ -20,7 +21,7 @@ function appendErrorMessage(error, opts = {}) {
     const code = isApiError ? error.code : null;
     const message = (typeof error === 'string')
         ? error
-        : (error && error.message) || 'An unexpected error occurred.';
+        : (error && error.message) || t('errors.unexpected', {}, 'An unexpected error occurred.');
 
     const messageDiv = document.createElement('div');
     messageDiv.className = 'message error';
@@ -32,7 +33,7 @@ function appendErrorMessage(error, opts = {}) {
     const headline = document.createElement('div');
     headline.className = 'error-headline';
     const headlineText = document.createElement('span');
-    headlineText.textContent = 'Something went wrong';
+    headlineText.textContent = t('errors.headline', {}, 'Something went wrong');
     headline.appendChild(headlineText);
     if (code) {
         const badge = document.createElement('span');
@@ -53,7 +54,7 @@ function appendErrorMessage(error, opts = {}) {
         const details = document.createElement('details');
         details.className = 'error-details';
         const summary = document.createElement('summary');
-        summary.textContent = 'Technical details';
+        summary.textContent = t('errors.technicalDetails', {}, 'Technical details');
         details.appendChild(summary);
         const pre = document.createElement('pre');
         const techLines = [];
@@ -75,14 +76,17 @@ function appendErrorMessage(error, opts = {}) {
         const retryBtn = document.createElement('button');
         retryBtn.className = 'error-retry-btn';
         retryBtn.type = 'button';
-        retryBtn.textContent = 'Retry';
+        retryBtn.textContent = t('errors.retry', {}, 'Retry');
         // Not {once:true}: if a send is still in flight we keep the button (and
         // the error bubble) so the user can retry once it settles. Only remove
         // the bubble when we actually hand off to the retry handler — otherwise
         // a no-op retry (isLoading) would destroy the error + retry affordance.
         retryBtn.addEventListener('click', () => {
             if (state.isLoading) {
-                showToast('Please wait for the current response to finish, then retry.', { type: 'warning' });
+                showToast(
+                    t('errors.retryWhileStreaming', {}, 'Please wait for the current response to finish, then retry.'),
+                    { type: 'warning' }
+                );
                 return;
             }
             messageDiv.remove();
@@ -116,8 +120,10 @@ export function displayError(error, context = {}) {
 
     const surface = context.surface || 'background';
     const code = (error && error.name === 'ApiError') ? error.code : 'UNKNOWN_ERROR';
-    const baseMsg = (error && error.message) || 'An unexpected error occurred.';
-    const actionPrefix = context.action ? `Couldn't ${context.action}: ` : '';
+    const baseMsg = (error && error.message) || t('errors.unexpected', {}, 'An unexpected error occurred.');
+    const formatWithAction = (msg) => context.action
+        ? t('errors.actionFailed', { action: context.action, message: msg }, `Couldn't ${context.action}: ${msg}`)
+        : msg;
     // retryAfter may legitimately be 0 (retry immediately); only fall back to
     // 60 when it's actually absent.
     const retrySecs = (error && typeof error.retryAfter === 'number') ? error.retryAfter : 60;
@@ -127,7 +133,7 @@ export function displayError(error, context = {}) {
     // pointless, so AUTH_ERROR always takes the toast fallback regardless of
     // surface.
     if (code === 'AUTH_ERROR') {
-        showToast('Your session expired. Please sign in again.', {
+        showToast(t('errors.authExpired', {}, 'Your session expired. Please sign in again.'), {
             type: 'warning', key: 'auth-expired',
         });
         return;
@@ -140,7 +146,7 @@ export function displayError(error, context = {}) {
     if (surface === 'chat') {
         appendErrorMessage(error, { retryHandler: context.retryHandler });
         if (code === 'RATE_LIMITED') {
-            showToast(`Rate limit reached. Try again in ${retrySecs}s.`, {
+            showToast(t('errors.rateLimited', { seconds: retrySecs }, `Rate limit reached. Try again in ${retrySecs}s.`), {
                 type: 'warning', key: 'rate-limited',
             });
         }
@@ -150,18 +156,18 @@ export function displayError(error, context = {}) {
     // Background (non-chat) failures route by code to the right surface.
     switch (code) {
         case 'RATE_LIMITED':
-            showToast(`Rate limit reached. Try again in ${retrySecs}s.`, {
+            showToast(t('errors.rateLimited', { seconds: retrySecs }, `Rate limit reached. Try again in ${retrySecs}s.`), {
                 type: 'warning', key: 'rate-limited',
             });
             return;
 
         case 'VALIDATION_ERROR':
-            showToast(`${actionPrefix}${baseMsg}`, { type: 'warning' });
+            showToast(formatWithAction(baseMsg), { type: 'warning' });
             return;
 
         case 'DRIVE_ERROR':
             // Drive integration is Phase 1; banner path is dormant but wired.
-            showCriticalBanner(`Google Drive error: ${baseMsg}`);
+            showCriticalBanner(t('errors.driveError', { message: baseMsg }, `Google Drive error: ${baseMsg}`));
             return;
 
         case 'PROVIDER_ERROR':
@@ -169,7 +175,7 @@ export function displayError(error, context = {}) {
         case 'SERVER_ERROR':
         case 'NETWORK_ERROR':
         default:
-            showToast(`${actionPrefix}${baseMsg}`, { type: 'error' });
+            showToast(formatWithAction(baseMsg), { type: 'error' });
             return;
     }
 }

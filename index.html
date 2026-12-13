@@ -36,21 +36,21 @@
         </span>
         <span class="critical-banner-message" id="criticalBannerMessage"></span>
         <button class="critical-banner-action" id="criticalBannerAction" type="button" hidden></button>
-        <button class="critical-banner-dismiss" id="criticalBannerDismiss" type="button" aria-label="Dismiss">×</button>
+        <button class="critical-banner-dismiss" id="criticalBannerDismiss" type="button" aria-label="Dismiss" data-i18n-aria-label="common.dismiss">×</button>
     </div>
 
     <!-- Unified top-center feedback stack (quiet save/sync pill + transient toasts) -->
     <div class="feedback-stack" id="feedbackStack">
         <div class="save-sync-pill" id="saveSyncIndicator" role="status" aria-live="polite" aria-atomic="true" hidden></div>
-        <div class="toast-container" id="toastContainer" role="region" aria-label="Notifications" aria-live="polite"></div>
+        <div class="toast-container" id="toastContainer" role="region" aria-label="Notifications" data-i18n-aria-label="dialogs.notificationsAria" aria-live="polite"></div>
     </div>
 
     <!-- Login Screen (shown when not authenticated) -->
     <div class="login-screen" id="loginScreen" hidden>
         <div class="login-card">
             <h1 class="login-title">Solier</h1>
-            <p class="login-subtitle">A personal study for ongoing conversations and writing.</p>
-            <p class="login-description">
+            <p class="login-subtitle" data-i18n="login.subtitle">A personal study for ongoing conversations and writing.</p>
+            <p class="login-description" data-i18n="login.description">
                 Sign in with Google to sync your personas, workspaces, and conversations across devices, with files backed by your Google Drive.
             </p>
             <button class="google-signin-btn" id="googleSignInBtn" type="button">
@@ -60,14 +60,14 @@
                     <path fill="#FBBC05" d="M3.964 10.707c-.18-.54-.282-1.117-.282-1.707s.102-1.167.282-1.707V4.961H.957C.347 6.175 0 7.55 0 9s.348 2.825.957 4.039l3.007-2.332z"/>
                     <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0 5.482 0 2.438 2.017.957 4.961L3.964 7.293C4.672 5.166 6.656 3.58 9 3.58z"/>
                 </svg>
-                <span>Sign in with Google</span>
+                <span data-i18n="login.googleSignIn">Sign in with Google</span>
             </button>
-            <button class="dev-login-btn" id="devLoginBtn" type="button" hidden>Dev login (local)</button>
+            <button class="dev-login-btn" id="devLoginBtn" type="button" hidden data-i18n="login.devLogin">Dev login (local)</button>
             <div class="login-error" id="loginError" role="alert" hidden></div>
-            <nav class="login-legal" aria-label="Legal">
-                <a href="/privacy">Privacy Policy</a>
+            <nav class="login-legal" aria-label="Legal" data-i18n-aria-label="login.legalAria">
+                <a href="/privacy" data-i18n="login.privacyPolicy">Privacy Policy</a>
                 <span aria-hidden="true">·</span>
-                <a href="/terms">Terms of Service</a>
+                <a href="/terms" data-i18n="login.termsOfService">Terms of Service</a>
             </nav>
             <div class="login-language">
                 <label class="login-language-label" for="loginLanguageSelect" data-i18n="login.languageLabel">Language</label>
@@ -87,43 +87,43 @@
                     <div class="rail-header">
                         <span class="rail-brand">Solier</span>
                         <div class="rail-header-actions">
-                            <button class="rail-icon-btn rail-new-btn" id="railNewChatBtn" type="button" title="New chat" aria-label="New chat">
+                            <button class="rail-icon-btn rail-new-btn" id="railNewChatBtn" type="button" title="New chat" aria-label="New chat" data-i18n-title="nav.newChat" data-i18n-aria-label="nav.newChat">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.006,21.89c0.51,-4.56 1.691,-9.552 4.252,-13.349c2.568,-3.806 6.804,-6.556 12.924,-6.741l2.014,-0.061l-1.181,1.639c-1.632,2.264 -2.375,4.606 -4.107,7.427l1.549,1.327l-0.731,0.754c-1.848,1.908 -4.436,3.155 -7.577,3.602c-1.105,0.177 -1.996,0.51 -2.85,1.072c-0.426,0.28 -0.769,0.569 -1.12,0.951c-0.237,0.258 -0.627,0.832 -0.858,1.18c-0.131,0.804 -0.239,1.613 -0.328,2.419zM5.136,19.976c0,0 0,0.001 0,0.001c0,0 0,0 0,-0.001zM6.139,15.931c0.021,-0.014 0.041,-0.028 0.062,-0.041c1.047,-0.688 2.347,-1.153 3.635,-1.376c2.85,-0.355 4.244,-1.029 5.682,-2.267l-1.245,-1.067l0.495,-0.734c1.94,-2.876 2.408,-4.471 3.573,-6.545c-4.48,0.483 -7.067,2.265 -9.424,5.759c-1.255,1.861 -2.146,4.005 -2.778,6.271zM12.79 20.62L13.12 20.11L13.75 21.06L14 21.35L14.27 21.59L14.57 21.79L14.86 21.91L15.19 21.99L15.51 21.99L15.82 21.94L16.09 21.84L16.34 21.69L16.61 21.49L16.83 21.26L17.03 21.01L17.62 20.11L18.25 21.06L18.48 21.33L18.74 21.57L19.04 21.77L19.36 21.91L19.66 21.98L19.98 21.99L20.32 21.94L20.65 21.81L20.96 21.61L21.24 21.37L21.58 20.96L21.89 20.45L21.99 20.17L22 19.93L21.96 19.73L21.91 19.6L21.82 19.43L21.69 19.28L21.54 19.16L21.41 19.09L21.22 19.02L21.03 19L20.83 19.01L20.69 19.05L20.51 19.13L20.39 19.21L20.21 19.38L19.88 19.89L19.28 18.98L19.05 18.7L18.82 18.47L18.54 18.27L18.25 18.12L17.97 18.04L17.65 18L17.33 18.03L17.04 18.11L16.73 18.26L16.45 18.46L16.2 18.7L15.97 18.98L15.38 19.89L14.75 18.94L14.52 18.67L14.26 18.43L13.96 18.23L13.64 18.09L13.34 18.02L13.02 18.01L12.71 18.06L12.41 18.16L12.11 18.34L11.83 18.56L11.52 18.91L11.23 19.34L11.07 19.64L11 19.93L11 20.07L11.04 20.27L11.09 20.4L11.18 20.57L11.31 20.72L11.42 20.82L11.59 20.91L11.73 20.96L11.88 20.99L12.07 21L12.27 20.96L12.4 20.91L12.57 20.82L12.69 20.72Z"/></svg>
                             </button>
-                            <button class="rail-icon-btn close-sidebar" id="closeSidebar" type="button" aria-label="Close menu">×</button>
+                            <button class="rail-icon-btn close-sidebar" id="closeSidebar" type="button" aria-label="Close menu" data-i18n-aria-label="nav.closeMenu">×</button>
                         </div>
                     </div>
                 </div>
-                <nav class="rail-nav" aria-label="Sections">
+                <nav class="rail-nav" aria-label="Sections" data-i18n-aria-label="nav.sectionsAria">
                     <button class="rail-item active" data-section="chats" type="button">
                         <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 14a2 2 0 0 1-2 2H8l-4 3.5V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"></path></svg>
-                        <span>Chats</span>
+                        <span data-i18n="nav.chats">Chats</span>
                     </button>
                     <button class="rail-item" data-section="workspaces" type="button">
                         <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V6.15C4 5.84 4.07 5.53 4.21 5.25L5.05 3.6H11.2L12.4 6H21C21.5523 6 22 6.44772 22 7V9V18C22 19.1046 21.1046 20 20 20H18"></path><path d="M17.2362 9H2.30925C1.64988 9 1.17099 9.62698 1.34449 10.2631L3.59806 18.5262C3.83537 19.3964 4.62569 20 5.52759 20H19.6908C20.3501 20 20.829 19.373 20.6555 18.7369L18.201 9.73688C18.0823 9.30182 17.6872 9 17.2362 9Z"></path></svg>
-                        <span>Workspaces</span>
+                        <span data-i18n="nav.workspaces">Workspaces</span>
                     </button>
                     <button class="rail-item" data-section="personas" type="button">
                         <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="3.5" width="13" height="17" rx="2.3"></rect><circle cx="12" cy="9.1" r="2.3"></circle><path d="M8.3 17a3.9 3.9 0 0 1 7.4 0"></path><path d="M2.4 6.8v10.4"></path><path d="M21.6 6.8v10.4"></path></svg>
-                        <span>Personas</span>
+                        <span data-i18n="nav.personas">Personas</span>
                     </button>
                     <button class="rail-item" data-section="models" type="button">
                         <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><line x1="9" y1="1" x2="9" y2="4"></line><line x1="15" y1="1" x2="15" y2="4"></line><line x1="9" y1="20" x2="9" y2="23"></line><line x1="15" y1="20" x2="15" y2="23"></line><line x1="20" y1="9" x2="23" y2="9"></line><line x1="20" y1="14" x2="23" y2="14"></line><line x1="1" y1="9" x2="4" y2="9"></line><line x1="1" y1="14" x2="4" y2="14"></line></svg>
-                        <span>Models</span>
+                        <span data-i18n="nav.models">Models</span>
                     </button>
                 </nav>
                 <div class="rail-recent" id="railRecent" hidden>
-                    <div class="rail-recent-title" id="railRecentTitle">Recent</div>
-                    <div class="rail-recent-scroll" id="railRecentList" role="region" aria-label="Recent chats"></div>
+                    <div class="rail-recent-title" id="railRecentTitle" data-i18n="rail.recent">Recent</div>
+                    <div class="rail-recent-scroll" id="railRecentList" role="region" aria-label="Recent chats" data-i18n-aria-label="rail.recentAria"></div>
                 </div>
                 <div class="rail-footer">
                     <button class="rail-item" data-section="profile" type="button">
                         <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="7.5" r="3.8"></circle><path d="M5 20.5a7 7 0 0 1 14 0"></path></svg>
-                        <span>Profile</span>
+                        <span data-i18n="nav.profile">Profile</span>
                     </button>
                     <button class="rail-item" data-section="settings" type="button">
                         <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-                        <span>Settings</span>
+                        <span data-i18n="nav.settings">Settings</span>
                     </button>
                 </div>
             </div>
@@ -140,32 +140,32 @@
                 <!-- Appearance: theme & typography (device-local, UIP-09) -->
                 <div class="settings-section setting-group" data-settings-tab="appearance">
                     <div class="setting-group-head">
-                        <h3>Appearance</h3>
-                        <span class="scope-pill">This device</span>
+                        <h3 data-i18n="settings.appearance.heading">Appearance</h3>
+                        <span class="scope-pill" data-i18n="common.thisDevice">This device</span>
                     </div>
 
                     <div class="setting-card">
                         <div class="setting-row stacked">
                             <div class="setting-copy">
-                                <span class="setting-label">Theme</span>
+                                <span class="setting-label" data-i18n="settings.appearance.theme">Theme</span>
                             </div>
                             <div class="theme-grid-wrap" id="themeOptions">
                                 <div class="theme-row-block">
-                                    <span class="theme-row-label">Light</span>
+                                    <span class="theme-row-label" data-i18n="settings.appearance.light">Light</span>
                                     <div class="theme-grid">
-                                        <button type="button" class="theme-tile" data-theme-name="parchment"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label">Parchment</span></button>
-                                        <button type="button" class="theme-tile" data-theme-name="alabaster"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label">Alabaster</span></button>
-                                        <button type="button" class="theme-tile" data-theme-name="camellia"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label">Camellia</span></button>
-                                        <button type="button" class="theme-tile" data-theme-name="celadon"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label">Celadon</span></button>
+                                        <button type="button" class="theme-tile" data-theme-name="parchment"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label" data-i18n="settings.appearance.themeParchment">Parchment</span></button>
+                                        <button type="button" class="theme-tile" data-theme-name="alabaster"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label" data-i18n="settings.appearance.themeAlabaster">Alabaster</span></button>
+                                        <button type="button" class="theme-tile" data-theme-name="camellia"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label" data-i18n="settings.appearance.themeCamellia">Camellia</span></button>
+                                        <button type="button" class="theme-tile" data-theme-name="celadon"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label" data-i18n="settings.appearance.themeCeladon">Celadon</span></button>
                                     </div>
                                 </div>
                                 <div class="theme-row-block">
-                                    <span class="theme-row-label">Dark</span>
+                                    <span class="theme-row-label" data-i18n="settings.appearance.dark">Dark</span>
                                     <div class="theme-grid">
-                                        <button type="button" class="theme-tile" data-theme-name="espresso"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label">Espresso</span></button>
-                                        <button type="button" class="theme-tile" data-theme-name="nocturne"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label">Nocturne</span></button>
-                                        <button type="button" class="theme-tile" data-theme-name="verdant"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label">Verdant</span></button>
-                                        <button type="button" class="theme-tile" data-theme-name="abyssal"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label">Abyssal</span></button>
+                                        <button type="button" class="theme-tile" data-theme-name="espresso"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label" data-i18n="settings.appearance.themeEspresso">Espresso</span></button>
+                                        <button type="button" class="theme-tile" data-theme-name="nocturne"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label" data-i18n="settings.appearance.themeNocturne">Nocturne</span></button>
+                                        <button type="button" class="theme-tile" data-theme-name="verdant"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label" data-i18n="settings.appearance.themeVerdant">Verdant</span></button>
+                                        <button type="button" class="theme-tile" data-theme-name="abyssal"><span class="theme-swatch" aria-hidden="true"></span><span class="ui-btn-label" data-i18n="settings.appearance.themeAbyssal">Abyssal</span></button>
                                     </div>
                                 </div>
                             </div>
@@ -173,7 +173,7 @@
 
                         <div class="setting-row stacked">
                             <div class="setting-copy">
-                                <span class="setting-label">Font</span>
+                                <span class="setting-label" data-i18n="settings.appearance.font">Font</span>
                             </div>
                             <div class="font-grid" id="fontFamilyOptions">
                                 <button type="button" class="font-tile" data-font-family="inter"><span class="ui-btn-label">Inter</span></button>
@@ -182,19 +182,19 @@
                                 <button type="button" class="font-tile" data-font-family="source-serif"><span class="ui-btn-label">Source Serif</span></button>
                                 <button type="button" class="font-tile" data-font-family="atkinson"><span class="ui-btn-label">Atkinson</span></button>
                                 <button type="button" class="font-tile" data-font-family="jetbrains-mono"><span class="ui-btn-label">JetBrains Mono</span></button>
-                                <button type="button" class="font-tile" data-font-family="system"><span class="ui-btn-label">System</span></button>
+                                <button type="button" class="font-tile" data-font-family="system"><span class="ui-btn-label" data-i18n="settings.appearance.fontSystem">System</span></button>
                             </div>
                         </div>
 
                         <div class="setting-row">
                             <div class="setting-copy">
-                                <span class="setting-label">Font scope</span>
-                                <span class="setting-desc">Apply your selected font across the whole interface, or only to chat messages and documents.</span>
+                                <span class="setting-label" data-i18n="settings.appearance.fontScope">Font scope</span>
+                                <span class="setting-desc" data-i18n="settings.appearance.fontScopeDesc">Apply your selected font across the whole interface, or only to chat messages and documents.</span>
                             </div>
                             <div class="setting-control">
                                 <div class="segmented" id="fontScopeOptions">
-                                    <button type="button" data-font-scope="all"><span class="ui-btn-label">Whole app</span></button>
-                                    <button type="button" data-font-scope="chat"><span class="ui-btn-label">Chat &amp; prose</span></button>
+                                    <button type="button" data-font-scope="all"><span class="ui-btn-label" data-i18n="settings.appearance.fontScopeAll">Whole app</span></button>
+                                    <button type="button" data-font-scope="chat"><span class="ui-btn-label" data-i18n="settings.appearance.fontScopeChat">Chat &amp; prose</span></button>
                                 </div>
                             </div>
                         </div>
@@ -224,68 +224,68 @@
                 <!-- Layout & workspace chrome (device-local, UIP-09) -->
                 <div class="settings-section setting-group" data-settings-tab="appearance">
                     <div class="setting-group-head">
-                        <h3>Layout</h3>
-                        <span class="scope-pill">This device</span>
+                        <h3 data-i18n="settings.layout.heading">Layout</h3>
+                        <span class="scope-pill" data-i18n="common.thisDevice">This device</span>
                     </div>
 
                     <div class="setting-card">
                         <div class="setting-row">
                             <div class="setting-copy">
-                                <span class="setting-label">Chat width</span>
-                                <span class="setting-desc">Maximum reading width for messages and the composer.</span>
+                                <span class="setting-label" data-i18n="settings.layout.chatWidth">Chat width</span>
+                                <span class="setting-desc" data-i18n="settings.layout.chatWidthDesc">Maximum reading width for messages and the composer.</span>
                             </div>
                             <div class="setting-control">
                                 <div class="segmented" id="chatWidthOptions">
-                                    <button type="button" data-chat-width="narrow"><span class="ui-btn-label">Narrow</span></button>
-                                    <button type="button" data-chat-width="comfortable"><span class="ui-btn-label">Comfortable</span></button>
-                                    <button type="button" data-chat-width="wide"><span class="ui-btn-label">Wide</span></button>
+                                    <button type="button" data-chat-width="narrow"><span class="ui-btn-label" data-i18n="settings.layout.narrow">Narrow</span></button>
+                                    <button type="button" data-chat-width="comfortable"><span class="ui-btn-label" data-i18n="settings.layout.comfortable">Comfortable</span></button>
+                                    <button type="button" data-chat-width="wide"><span class="ui-btn-label" data-i18n="settings.layout.wide">Wide</span></button>
                                 </div>
                             </div>
                         </div>
 
                         <div class="setting-row">
                             <div class="setting-copy">
-                                <span class="setting-label">Recent chats</span>
-                                <span class="setting-desc">Group sidebar recents under their workspace, or list newest-first with their location.</span>
+                                <span class="setting-label" data-i18n="settings.layout.recentChats">Recent chats</span>
+                                <span class="setting-desc" data-i18n="settings.layout.recentChatsDesc">Group sidebar recents under their workspace, or list newest-first with their location.</span>
                             </div>
                             <div class="setting-control">
                                 <div class="segmented" id="recentStyleOptions">
-                                    <button type="button" data-recent-style="grouped"><span class="ui-btn-label">Grouped</span></button>
-                                    <button type="button" data-recent-style="flat"><span class="ui-btn-label">Flat list</span></button>
+                                    <button type="button" data-recent-style="grouped"><span class="ui-btn-label" data-i18n="settings.layout.grouped">Grouped</span></button>
+                                    <button type="button" data-recent-style="flat"><span class="ui-btn-label" data-i18n="settings.layout.flatList">Flat list</span></button>
                                 </div>
                             </div>
                         </div>
 
                         <div class="setting-row">
                             <div class="setting-copy">
-                                <span class="setting-label">File panel</span>
-                                <span class="setting-desc">Auto-open when the assistant edits a file, or light a dot on the Files button. Never auto-opens on phone.</span>
+                                <span class="setting-label" data-i18n="settings.layout.filePanel">File panel</span>
+                                <span class="setting-desc" data-i18n="settings.layout.filePanelDesc">Auto-open when the assistant edits a file, or light a dot on the Files button. Never auto-opens on phone.</span>
                             </div>
                             <div class="setting-control">
                                 <div class="segmented" id="filePanelModeOptions">
-                                    <button type="button" data-file-panel-mode="auto"><span class="ui-btn-label">Auto-open</span></button>
-                                    <button type="button" data-file-panel-mode="click"><span class="ui-btn-label">Manual</span></button>
+                                    <button type="button" data-file-panel-mode="auto"><span class="ui-btn-label" data-i18n="settings.layout.autoOpen">Auto-open</span></button>
+                                    <button type="button" data-file-panel-mode="click"><span class="ui-btn-label" data-i18n="settings.layout.manual">Manual</span></button>
                                 </div>
                             </div>
                         </div>
 
                         <div class="setting-row">
                             <div class="setting-copy">
-                                <span class="setting-label">Model badge on replies</span>
-                                <span class="setting-desc">Show which model generated each reply next to its name, or inspect it inside the message details (ⓘ) popover.</span>
+                                <span class="setting-label" data-i18n="settings.layout.modelBadge">Model badge on replies</span>
+                                <span class="setting-desc" data-i18n="settings.layout.modelBadgeDesc">Show which model generated each reply next to its name, or inspect it inside the message details (ⓘ) popover.</span>
                             </div>
                             <div class="setting-control">
                                 <div class="segmented" id="showModelBadgeOptions">
-                                    <button type="button" data-show-model-badge="show"><span class="ui-btn-label">Show</span></button>
-                                    <button type="button" data-show-model-badge="hide"><span class="ui-btn-label">Hide</span></button>
+                                    <button type="button" data-show-model-badge="show"><span class="ui-btn-label" data-i18n="settings.layout.show">Show</span></button>
+                                    <button type="button" data-show-model-badge="hide"><span class="ui-btn-label" data-i18n="settings.layout.hide">Hide</span></button>
                                 </div>
                             </div>
                         </div>
 
                         <div class="setting-row row-inline-mobile">
                             <div class="setting-copy">
-                                <label class="setting-label" for="devModeToggle">Developer mode</label>
-                                <span class="setting-desc">Adds a "Preview request" (⟨⟩) button to inspect the exact payload sent to the provider.</span>
+                                <label class="setting-label" for="devModeToggle" data-i18n="settings.layout.devMode">Developer mode</label>
+                                <span class="setting-desc" data-i18n="settings.layout.devModeDesc">Adds a "Preview request" (⟨⟩) button to inspect the exact payload sent to the provider.</span>
                             </div>
                             <div class="setting-control">
                                 <input type="checkbox" role="switch" id="devModeToggle" class="setting-switch">
@@ -297,20 +297,20 @@
                 <!-- Accessibility (device-local) -->
                 <div class="settings-section setting-group" data-settings-tab="appearance">
                     <div class="setting-group-head">
-                        <h3>Accessibility</h3>
-                        <span class="scope-pill">This device</span>
+                        <h3 data-i18n="settings.accessibility.heading">Accessibility</h3>
+                        <span class="scope-pill" data-i18n="common.thisDevice">This device</span>
                     </div>
 
                     <div class="setting-card">
                         <div class="setting-row">
                             <div class="setting-copy">
-                                <span class="setting-label">Sending a message</span>
-                                <span class="setting-desc">With Shift+Enter (default), plain Enter starts a new line so you won't send mid-thought.</span>
+                                <span class="setting-label" data-i18n="settings.accessibility.sendingMessage">Sending a message</span>
+                                <span class="setting-desc" data-i18n="settings.accessibility.sendingMessageDesc">With Shift+Enter (default), plain Enter starts a new line so you won't send mid-thought.</span>
                             </div>
                             <div class="setting-control">
                                 <div class="segmented" id="enterBehaviourOptions">
-                                    <button type="button" data-enter-behaviour="shift"><span class="ui-btn-label">Shift+Enter</span></button>
-                                    <button type="button" data-enter-behaviour="enter"><span class="ui-btn-label">Enter</span></button>
+                                    <button type="button" data-enter-behaviour="shift"><span class="ui-btn-label" data-i18n="settings.accessibility.shiftEnter">Shift+Enter</span></button>
+                                    <button type="button" data-enter-behaviour="enter"><span class="ui-btn-label" data-i18n="settings.accessibility.enter">Enter</span></button>
                                 </div>
                             </div>
                         </div>
@@ -320,22 +320,22 @@
                 <!-- Files in context (server-backed, synced across devices) -->
                 <div class="settings-section setting-group" data-settings-tab="files">
                     <div class="setting-group-head">
-                        <h3>Files in context</h3>
-                        <span class="scope-pill">Synced</span>
+                        <h3 data-i18n="settings.files.heading">Files in context</h3>
+                        <span class="scope-pill" data-i18n="common.synced">Synced</span>
                     </div>
 
                     <div class="setting-card">
                         <div class="setting-row">
                             <div class="setting-copy">
-                                <label class="setting-label" for="activeFileTurns">Keep edited files in context</label>
-                                <span class="setting-desc">How many turns a created or edited file stays visible to the assistant before it needs to re-read it. Set to 0 to disable. Default: 1.</span>
+                                <label class="setting-label" for="activeFileTurns" data-i18n="settings.files.editedTurns">Keep edited files in context</label>
+                                <span class="setting-desc" data-i18n="settings.files.editedTurnsDesc">How many turns a created or edited file stays visible to the assistant before it needs to re-read it. Set to 0 to disable. Default: 1.</span>
                             </div>
                             <div class="setting-control">
                                 <div class="stepper-wrap">
-                                    <div class="stepper" role="group" aria-label="Turns to keep edited files in context">
-                                        <button type="button" class="stepper-btn" id="activeFileTurnsDec" aria-label="Decrease turns">−</button>
+                                    <div class="stepper" role="group" aria-label="Turns to keep edited files in context" data-i18n-aria-label="settings.files.editedTurnsAria">
+                                        <button type="button" class="stepper-btn" id="activeFileTurnsDec" aria-label="Decrease turns" data-i18n-aria-label="settings.files.decreaseTurnsAria">−</button>
                                         <input type="number" id="activeFileTurns" min="0" max="20" step="1" value="1" inputmode="numeric">
-                                        <button type="button" class="stepper-btn" id="activeFileTurnsInc" aria-label="Increase turns">+</button>
+                                        <button type="button" class="stepper-btn" id="activeFileTurnsInc" aria-label="Increase turns" data-i18n-aria-label="settings.files.increaseTurnsAria">+</button>
                                     </div>
                                     <span class="stepper-unit" id="activeFileTurnsUnit">1 turn</span>
                                 </div>
@@ -343,15 +343,15 @@
                         </div>
                         <div class="setting-row">
                             <div class="setting-copy">
-                                <label class="setting-label" for="activeMediaTurns">Keep generated images in context</label>
-                                <span class="setting-desc">How many turns a generated image stays visually in context for follow-up questions before the assistant needs to re-inspect it. Set to 0 to disable. Default: 2.</span>
+                                <label class="setting-label" for="activeMediaTurns" data-i18n="settings.files.imagesTurns">Keep generated images in context</label>
+                                <span class="setting-desc" data-i18n="settings.files.imagesTurnsDesc">How many turns a generated image stays visually in context for follow-up questions before the assistant needs to re-inspect it. Set to 0 to disable. Default: 2.</span>
                             </div>
                             <div class="setting-control">
                                 <div class="stepper-wrap">
-                                    <div class="stepper" role="group" aria-label="Turns to keep generated images in context">
-                                        <button type="button" class="stepper-btn" id="activeMediaTurnsDec" aria-label="Decrease turns">−</button>
+                                    <div class="stepper" role="group" aria-label="Turns to keep generated images in context" data-i18n-aria-label="settings.files.imagesTurnsAria">
+                                        <button type="button" class="stepper-btn" id="activeMediaTurnsDec" aria-label="Decrease turns" data-i18n-aria-label="settings.files.decreaseTurnsAria">−</button>
                                         <input type="number" id="activeMediaTurns" min="0" max="10" step="1" value="2" inputmode="numeric">
-                                        <button type="button" class="stepper-btn" id="activeMediaTurnsInc" aria-label="Increase turns">+</button>
+                                        <button type="button" class="stepper-btn" id="activeMediaTurnsInc" aria-label="Increase turns" data-i18n-aria-label="settings.files.increaseTurnsAria">+</button>
                                     </div>
                                     <span class="stepper-unit" id="activeMediaTurnsUnit">2 turns</span>
                                 </div>
@@ -373,29 +373,29 @@
 
                 <!-- Persona identity (re-parented into #personaEditView on load — UIP-05) -->
                 <div class="settings-section" id="personaIdentitySection" data-persona-tab="identity">
-                    <h3>Identity</h3>
+                    <h3 data-i18n="persona.identity.heading">Identity</h3>
 
-                    <label for="assistantName">Name</label>
-                    <input type="text" id="assistantName" placeholder="e.g., Soli, Clara, The Editor">
+                    <label for="assistantName" data-i18n="persona.identity.nameLabel">Name</label>
+                    <input type="text" id="assistantName" placeholder="e.g., Soli, Clara, The Editor" data-i18n-placeholder="persona.identity.namePlaceholder">
 
                     <!-- Card display fields. Neither is sent to the model —
                          they're how the persona introduces itself in the grid. -->
                     <label for="personaTagline">
-                        Tagline <span class="field-counter" id="personaTaglineCount">0/80</span>
+                        <span data-i18n="persona.identity.taglineLabel">Tagline</span> <span class="field-counter" id="personaTaglineCount">0/80</span>
                     </label>
-                    <input type="text" id="personaTagline" maxlength="80" placeholder="Archivist of half-finished things">
-                    <p class="help-text">A one-line intro, in the persona's own voice. Shown on its card.</p>
+                    <input type="text" id="personaTagline" maxlength="80" placeholder="Archivist of half-finished things" data-i18n-placeholder="persona.identity.taglinePlaceholder">
+                    <p class="help-text" data-i18n="persona.identity.taglineHelp">A one-line intro, in the persona's own voice. Shown on its card.</p>
 
                     <label for="personaRoleLabel">
-                        Role <span class="field-counter" id="personaRoleLabelCount">0/24</span>
+                        <span data-i18n="persona.identity.roleLabel">Role</span> <span class="field-counter" id="personaRoleLabelCount">0/24</span>
                     </label>
-                    <input type="text" id="personaRoleLabel" maxlength="24" placeholder="Researcher">
-                    <p class="help-text">Optional short label shown as a chip on the card.</p>
+                    <input type="text" id="personaRoleLabel" maxlength="24" placeholder="Researcher" data-i18n-placeholder="persona.identity.rolePlaceholder">
+                    <p class="help-text" data-i18n="persona.identity.roleHelp">Optional short label shown as a chip on the card.</p>
                 </div>
 
                 <!-- Persona prompt sections + general guidance (re-parented into #personaEditView on load) -->
                 <div class="settings-section" id="personaPromptSection" data-persona-tab="identity">
-                    <h3>Character &amp; prompt</h3>
+                    <h3 data-i18n="persona.prompt.heading">Character &amp; prompt</h3>
 
                     <!-- Persona sections (PS-02). The five named fields are
                          rendered from the vocabulary in js/persona-sections.js
@@ -406,58 +406,58 @@
                          `systemPrompt`: it writes the original column (PS-01
                          repurposed it rather than migrating), which keeps every
                          existing cache, listener and save path valid. -->
-                    <p class="help-text persona-sections-intro">
+                    <p class="help-text persona-sections-intro" data-i18n="persona.prompt.sectionsIntro">
                         Shape the character section by section — pick traits, write in your own words, or mix both. Every section is optional, and empty ones are left out of the prompt.
                     </p>
                     <div id="personaSectionFields"></div>
 
-                    <label for="systemPrompt">General guidance</label>
+                    <label for="systemPrompt" data-i18n="persona.prompt.generalLabel">General guidance</label>
                     <div class="textarea-resizable">
-                        <textarea id="systemPrompt" rows="8" placeholder="Keep replies under three paragraphs unless asked for depth. When reviewing drafts, quote the exact line before suggesting a cut."></textarea>
-                        <div class="textarea-resize-handle" aria-hidden="true" title="Drag to resize"></div>
+                        <textarea id="systemPrompt" rows="8" placeholder="Keep replies under three paragraphs unless asked for depth. When reviewing drafts, quote the exact line before suggesting a cut." data-i18n-placeholder="persona.prompt.generalPlaceholder"></textarea>
+                        <div class="textarea-resize-handle" aria-hidden="true" title="Drag to resize" data-i18n-title="common.dragToResize"></div>
                     </div>
-                    <p class="help-text">Anything that doesn't fit the sections above — habits, boundaries, formatting rules — or the entire persona if you prefer writing in one place.</p>
+                    <p class="help-text" data-i18n="persona.prompt.generalHelp">Anything that doesn't fit the sections above — habits, boundaries, formatting rules — or the entire persona if you prefer writing in one place.</p>
                 </div>
 
                 <!-- Persona model-settings mode & inline Fixed model picker (re-parented into #personaEditView on load) -->
                 <div class="settings-section setting-group" id="personaModelSection" data-persona-tab="defaults">
                     <div class="setting-group-head">
-                        <h3>Model</h3>
+                        <h3 data-i18n="persona.model.heading">Model</h3>
                     </div>
 
                     <div class="setting-card">
                         <div class="setting-row">
                             <div class="setting-copy">
-                                <span class="setting-label">Model mode</span>
-                                <span class="setting-desc" id="personaModelModeHint">Shared: this persona uses whatever model (and its saved parameters) is currently active.</span>
+                                <span class="setting-label" data-i18n="persona.model.modeLabel">Model mode</span>
+                                <span class="setting-desc" id="personaModelModeHint" data-i18n="persona.model.modeSharedDesc">Shared: this persona uses whatever model (and its saved parameters) is currently active.</span>
                             </div>
                             <div class="setting-control">
                                 <!-- Model-settings mode (WR-12, reshaped by model profiles):
                                      shared = persona never touches the active model;
                                      fixed = it pins a model, whose own profile loads. -->
                                 <div class="segmented" id="personaModelModeOptions">
-                                    <button type="button" data-model-mode="shared"><span class="ui-btn-label">Shared</span></button>
-                                    <button type="button" data-model-mode="fixed"><span class="ui-btn-label">Fixed</span></button>
+                                    <button type="button" data-model-mode="shared"><span class="ui-btn-label" data-i18n="persona.model.shared">Shared</span></button>
+                                    <button type="button" data-model-mode="fixed"><span class="ui-btn-label" data-i18n="persona.model.fixed">Fixed</span></button>
                                 </div>
                             </div>
                         </div>
 
                         <div class="setting-row stacked persona-fixed-picker" id="personaFixedModelBox" hidden>
                             <div class="persona-fixed-picker-top">
-                                <span class="persona-fixed-picker-title">Pinned model</span>
-                                <button type="button" class="persona-fixed-models-link" id="personaEditModelsLink">Edit model profile in Models →</button>
+                                <span class="persona-fixed-picker-title" data-i18n="persona.model.pinnedModel">Pinned model</span>
+                                <button type="button" class="persona-fixed-models-link" id="personaEditModelsLink" data-i18n="persona.model.editProfileLink">Edit model profile in Models →</button>
                             </div>
                             <button type="button" class="persona-fixed-model-btn" id="personaFixedModelBtn" aria-haspopup="menu" aria-expanded="false">
                                 <span class="persona-fixed-model-left">
-                                    <span class="persona-fixed-provider-badge" id="personaFixedProviderBadge">Provider</span>
-                                    <span class="persona-fixed-model-name" id="personaFixedModelName">Pick a model</span>
-                                    <span class="model-menu-nokey" id="personaFixedModelNoKey" hidden>no key</span>
+                                    <span class="persona-fixed-provider-badge" id="personaFixedProviderBadge" data-i18n="persona.model.providerFallback">Provider</span>
+                                    <span class="persona-fixed-model-name" id="personaFixedModelName" data-i18n="persona.model.pickModelFallback">Pick a model</span>
+                                    <span class="model-menu-nokey" id="personaFixedModelNoKey" hidden data-i18n="persona.model.noKeyBadge">no key</span>
                                 </span>
                                 <svg class="persona-fixed-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <polyline points="6 9 12 15 18 9"></polyline>
                                 </svg>
                             </button>
-                            <span class="setting-desc">Temperature, thinking, and streaming always come from the pinned model's own profile.</span>
+                            <span class="setting-desc" data-i18n="persona.model.pinnedDesc">Temperature, thinking, and streaming always come from the pinned model's own profile.</span>
                         </div>
                     </div>
                 </div>
@@ -465,14 +465,14 @@
                 <!-- Persona's default prompt preset (AP-04). -->
                 <div class="settings-section setting-group" id="personaPresetSection" data-persona-tab="defaults">
                     <div class="setting-group-head">
-                        <h3>Prompt preset</h3>
+                        <h3 data-i18n="persona.preset.heading">Prompt preset</h3>
                     </div>
 
                     <div class="setting-card">
                         <div class="setting-row">
                             <div class="setting-copy">
-                                <label class="setting-label" for="personaPresetSelect">Platform prompt</label>
-                                <span class="setting-desc" id="personaPresetDesc">Uses your account default in Settings (Built-in prompt) when set to Inherit.</span>
+                                <label class="setting-label" for="personaPresetSelect" data-i18n="persona.preset.label">Platform prompt</label>
+                                <span class="setting-desc" id="personaPresetDesc" data-i18n="persona.preset.inheritDesc">Uses your account default in Settings (Built-in prompt) when set to Inherit.</span>
                             </div>
                             <div class="setting-control">
                                 <select id="personaPresetSelect" class="persona-preset-select"></select>
@@ -484,7 +484,7 @@
                 <!-- Persona capabilities & privacy (re-parented into #personaEditView on load) -->
                 <div class="settings-section setting-group" id="personaCapabilitiesSection" data-persona-tab="defaults">
                     <div class="setting-group-head">
-                        <h3>Capabilities &amp; privacy</h3>
+                        <h3 data-i18n="persona.capabilities.heading">Capabilities &amp; privacy</h3>
                     </div>
 
                     <div class="setting-card">
@@ -492,8 +492,8 @@
                              override lives on the composer toggle. -->
                         <div class="setting-row row-inline-mobile">
                             <div class="setting-copy">
-                                <label class="setting-label" for="personaToolsBase">Enable file tools by default</label>
-                                <span class="setting-desc">Lets this persona create, read, and list files on your Google Drive during a chat. You can override this per chat from the composer.</span>
+                                <label class="setting-label" for="personaToolsBase" data-i18n="persona.capabilities.fileToolsLabel">Enable file tools by default</label>
+                                <span class="setting-desc" data-i18n="persona.capabilities.fileToolsDesc">Lets this persona create, read, and list files on your Google Drive during a chat. You can override this per chat from the composer.</span>
                             </div>
                             <div class="setting-control">
                                 <input type="checkbox" role="switch" id="personaToolsBase" class="setting-switch">
@@ -504,8 +504,8 @@
                              override lives on the composer sibling pill. -->
                         <div class="setting-row row-inline-mobile">
                             <div class="setting-copy">
-                                <label class="setting-label" for="personaWebSearchBase">Enable web search by default</label>
-                                <span class="setting-desc">Lets this persona search the web for current information and cite sources. You can override this per chat from the composer.</span>
+                                <label class="setting-label" for="personaWebSearchBase" data-i18n="persona.capabilities.webSearchLabel">Enable web search by default</label>
+                                <span class="setting-desc" data-i18n="persona.capabilities.webSearchDesc">Lets this persona search the web for current information and cite sources. You can override this per chat from the composer.</span>
                             </div>
                             <div class="setting-control">
                                 <input type="checkbox" role="switch" id="personaWebSearchBase" class="setting-switch">
@@ -516,8 +516,8 @@
                              a Dedicated Image Model configured in Models. -->
                         <div class="setting-row row-inline-mobile">
                             <div class="setting-copy">
-                                <label class="setting-label" for="personaImageGenBase">Enable image generation by default</label>
-                                <span class="setting-desc">Lets this persona generate images using your Image model, inspect them, and save them to Drive. You can override this per chat from the composer.</span>
+                                <label class="setting-label" for="personaImageGenBase" data-i18n="persona.capabilities.imageGenLabel">Enable image generation by default</label>
+                                <span class="setting-desc" data-i18n="persona.capabilities.imageGenDesc">Lets this persona generate images using your Image model, inspect them, and save them to Drive. You can override this per chat from the composer.</span>
                             </div>
                             <div class="setting-control">
                                 <input type="checkbox" role="switch" id="personaImageGenBase" class="setting-switch">
@@ -527,8 +527,8 @@
                         <!-- Time awareness (TL-01/TL-02). Persona-only opt-in, off by default. -->
                         <div class="setting-row row-inline-mobile">
                             <div class="setting-copy">
-                                <label class="setting-label" for="personaTimeAwarenessBase">Enable time awareness</label>
-                                <span class="setting-desc">Lets this persona see the current clock and timestamps on your messages, so it understands time of day and gaps between chats. Off by default.</span>
+                                <label class="setting-label" for="personaTimeAwarenessBase" data-i18n="persona.capabilities.timeLabel">Enable time awareness</label>
+                                <span class="setting-desc" data-i18n="persona.capabilities.timeDesc">Lets this persona see the current clock and timestamps on your messages, so it understands time of day and gaps between chats. Off by default.</span>
                             </div>
                             <div class="setting-control">
                                 <input type="checkbox" role="switch" id="personaTimeAwarenessBase" class="setting-switch">
@@ -538,8 +538,8 @@
                         <!-- Location awareness (TL-03). Persona-only opt-in, off by default. -->
                         <div class="setting-row row-inline-mobile">
                             <div class="setting-copy">
-                                <label class="setting-label" for="personaLocationAwarenessBase">Enable location awareness</label>
-                                <span class="setting-desc">Lets this persona see your approximate current city when you share it for a session via the chat top bar. Never saved to chat history. Off by default.</span>
+                                <label class="setting-label" for="personaLocationAwarenessBase" data-i18n="persona.capabilities.locationLabel">Enable location awareness</label>
+                                <span class="setting-desc" data-i18n="persona.capabilities.locationDesc">Lets this persona see your approximate current city when you share it for a session via the chat top bar. Never saved to chat history. Off by default.</span>
                             </div>
                             <div class="setting-control">
                                 <input type="checkbox" role="switch" id="personaLocationAwarenessBase" class="setting-switch">
@@ -552,8 +552,8 @@
                              One switch for the whole profile, never per section. -->
                         <div class="setting-row row-inline-mobile">
                             <div class="setting-copy">
-                                <label class="setting-label" for="personaProfileEnabled">Let this persona see your profile</label>
-                                <span class="setting-desc">Sends what you wrote in <strong>Profile</strong> to this persona, so it knows who it's talking to. Turn it off for a persona you'd rather keep at arm's length.</span>
+                                <label class="setting-label" for="personaProfileEnabled" data-i18n="persona.capabilities.profileLabel">Let this persona see your profile</label>
+                                <span class="setting-desc" data-i18n="persona.capabilities.profileDesc" data-i18n-strong-key="profile:nav.profile">Sends what you wrote in <strong>Profile</strong> to this persona, so it knows who it's talking to. Turn it off for a persona you'd rather keep at arm's length.</span>
                             </div>
                             <div class="setting-control">
                                 <input type="checkbox" role="switch" id="personaProfileEnabled" class="setting-switch" checked>
@@ -564,36 +564,36 @@
 
                 <!-- Persona avatar image (re-parented into #personaEditView on load — WR-08) -->
                 <div class="settings-section" id="personaAvatarSection" data-persona-tab="avatar">
-                    <h3>Avatar</h3>
+                    <h3 data-i18n="persona.avatar.heading">Avatar</h3>
 
-                    <label>Portrait image</label>
+                    <label data-i18n="persona.avatar.portraitLabel">Portrait image</label>
                     <div class="file-upload-wrapper">
                         <input type="file" id="avatarFileInput" accept="image/*" class="file-input-hidden">
                         <button type="button" class="file-upload-btn" id="avatarUploadBtn">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
                             </svg>
-                            Choose image
+                            <span data-i18n="common.chooseImage">Choose image</span>
                         </button>
-                        <button type="button" class="file-clear-btn" id="avatarClearBtn" title="Remove image">
+                        <button type="button" class="file-clear-btn" id="avatarClearBtn" title="Remove image" data-i18n-title="common.removeImage">
                             ✕
                         </button>
                     </div>
-                    <p class="help-text">PNG, JPG, GIF, or WebP up to 5 MB. Synced with this persona across your devices.</p>
+                    <p class="help-text" data-i18n="persona.avatar.help">PNG, JPG, GIF, or WebP up to 5 MB. Synced with this persona across your devices.</p>
                 </div>
 
                 <!-- Avatar display prefs (user-level settings; stays in Settings) -->
                 <div class="settings-section setting-group" data-settings-tab="appearance">
                     <div class="setting-group-head">
-                        <h3>Avatar display</h3>
-                        <span class="scope-pill">Synced</span>
+                        <h3 data-i18n="settings.avatar.heading">Avatar display</h3>
+                        <span class="scope-pill" data-i18n="common.synced">Synced</span>
                     </div>
 
                     <div class="setting-card">
                         <div class="setting-row row-inline-mobile">
                             <div class="setting-copy">
-                                <label class="setting-label" for="showAvatar">Show floating avatar</label>
-                                <span class="setting-desc">Display the persona's portrait floating in the chat area.</span>
+                                <label class="setting-label" for="showAvatar" data-i18n="settings.avatar.showFloating">Show floating avatar</label>
+                                <span class="setting-desc" data-i18n="settings.avatar.showFloatingDesc">Display the persona's portrait floating in the chat area.</span>
                             </div>
                             <div class="setting-control">
                                 <input type="checkbox" role="switch" id="showAvatar" class="setting-switch" checked>
@@ -603,49 +603,49 @@
                         <div class="setting-row stacked">
                             <div class="setting-subhead">
                                 <div class="setting-copy">
-                                    <span class="setting-label">Avatar size</span>
+                                    <span class="setting-label" data-i18n="settings.avatar.size">Avatar size</span>
                                 </div>
                                 <div class="setting-control">
                                     <div class="segmented size-seg size-preset-buttons">
-                                        <button type="button" class="size-preset-btn" data-size="small"><span class="ui-btn-label">S</span></button>
-                                        <button type="button" class="size-preset-btn active" data-size="medium"><span class="ui-btn-label">M</span></button>
-                                        <button type="button" class="size-preset-btn" data-size="large"><span class="ui-btn-label">L</span></button>
-                                        <button type="button" class="size-preset-btn" data-size="xlarge"><span class="ui-btn-label">XL</span></button>
+                                        <button type="button" class="size-preset-btn" data-size="small"><span class="ui-btn-label" data-i18n="avatarMenu.sizeSmall">S</span></button>
+                                        <button type="button" class="size-preset-btn active" data-size="medium"><span class="ui-btn-label" data-i18n="avatarMenu.sizeMedium">M</span></button>
+                                        <button type="button" class="size-preset-btn" data-size="large"><span class="ui-btn-label" data-i18n="avatarMenu.sizeLarge">L</span></button>
+                                        <button type="button" class="size-preset-btn" data-size="xlarge"><span class="ui-btn-label" data-i18n="avatarMenu.sizeXLarge">XL</span></button>
                                     </div>
                                 </div>
                             </div>
                             <div class="slider-inline avatar-size-control">
-                                <input type="range" id="avatarSizeSlider" min="32" max="480" step="4" value="120" aria-label="Custom avatar size">
+                                <input type="range" id="avatarSizeSlider" min="32" max="480" step="4" value="120" aria-label="Custom avatar size" data-i18n-aria-label="settings.avatar.sizeSliderAria">
                                 <span class="value-pill" id="avatarSizeValue">120px</span>
                             </div>
                         </div>
 
                         <div class="setting-row">
                             <div class="setting-copy">
-                                <span class="setting-label">Avatar position</span>
-                                <span class="setting-desc">Drag the avatar in chat to place it anywhere. A corner preset snaps it back.</span>
+                                <span class="setting-label" data-i18n="settings.avatar.position">Avatar position</span>
+                                <span class="setting-desc" data-i18n="settings.avatar.positionDesc">Drag the avatar in chat to place it anywhere. A corner preset snaps it back.</span>
                             </div>
                             <div class="setting-control">
                                 <div class="segmented icon-seg position-preset-buttons">
-                                    <button type="button" class="position-preset-btn" data-position="top-left" aria-label="Position top left">
+                                    <button type="button" class="position-preset-btn" data-position="top-left" aria-label="Position top left" data-i18n-aria-label="avatarMenu.posTopLeft">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                             <line x1="17" y1="17" x2="7" y2="7"></line>
                                             <polyline points="7 17 7 7 17 7"></polyline>
                                         </svg>
                                     </button>
-                                    <button type="button" class="position-preset-btn active" data-position="top-right" aria-label="Position top right">
+                                    <button type="button" class="position-preset-btn active" data-position="top-right" aria-label="Position top right" data-i18n-aria-label="avatarMenu.posTopRight">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                             <line x1="7" y1="17" x2="17" y2="7"></line>
                                             <polyline points="7 7 17 7 17 17"></polyline>
                                         </svg>
                                     </button>
-                                    <button type="button" class="position-preset-btn" data-position="bottom-left" aria-label="Position bottom left">
+                                    <button type="button" class="position-preset-btn" data-position="bottom-left" aria-label="Position bottom left" data-i18n-aria-label="avatarMenu.posBottomLeft">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                             <line x1="17" y1="7" x2="7" y2="17"></line>
                                             <polyline points="17 17 7 17 7 7"></polyline>
                                         </svg>
                                     </button>
-                                    <button type="button" class="position-preset-btn" data-position="bottom-right" aria-label="Position bottom right">
+                                    <button type="button" class="position-preset-btn" data-position="bottom-right" aria-label="Position bottom right" data-i18n-aria-label="avatarMenu.posBottomRight">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                             <line x1="7" y1="7" x2="17" y2="17"></line>
                                             <polyline points="17 7 17 17 7 17"></polyline>
@@ -659,28 +659,28 @@
 
                 <!-- Expressions (re-parented into #personaEditView on load — WR-08) -->
                 <div class="settings-section" id="personaExpressionsSection" data-persona-tab="avatar">
-                    <h3>Expressions</h3>
-                    <p class="help-text">Each expression gives the persona a mood it can adopt at the start of a reply — with its own portrait art or emoji badge.</p>
+                    <h3 data-i18n="persona.expressions.heading">Expressions</h3>
+                    <p class="help-text" data-i18n="persona.expressions.help">Each expression gives the persona a mood it can adopt at the start of a reply — with its own portrait art or emoji badge.</p>
 
                     <div class="expression-list" id="expressionList">
                         <!-- Expressions will be populated by JavaScript -->
                     </div>
 
-                    <button type="button" class="add-expression-btn" id="addExpressionBtn">+ Add expression</button>
+                    <button type="button" class="add-expression-btn" id="addExpressionBtn" data-i18n="persona.expressions.addBtn">+ Add expression</button>
                 </div>
 
                 <!-- Advanced: Automation (chat naming & aux expression picking) -->
                 <div class="settings-section setting-group" data-settings-tab="advanced">
                     <div class="setting-group-head">
-                        <h3>Automation</h3>
-                        <span class="scope-pill">Synced</span>
+                        <h3 data-i18n="settings.automation.heading">Automation</h3>
+                        <span class="scope-pill" data-i18n="common.synced">Synced</span>
                     </div>
 
                     <div class="setting-card">
                         <div class="setting-row row-inline-mobile">
                             <div class="setting-copy">
-                                <label class="setting-label" for="autoTitleToggle">Auto-name chats</label>
-                                <span class="setting-desc">Uses your aux model to name new chats.</span>
+                                <label class="setting-label" for="autoTitleToggle" data-i18n="settings.automation.autoName">Auto-name chats</label>
+                                <span class="setting-desc" data-i18n="settings.automation.autoNameDesc">Uses your aux model to name new chats.</span>
                                 <span class="setting-status-note" id="autoTitleSource"></span>
                             </div>
                             <div class="setting-control">
@@ -690,8 +690,8 @@
 
                         <div class="setting-row row-inline-mobile">
                             <div class="setting-copy">
-                                <label class="setting-label" for="auxExpressionsToggle">Use aux model for expressions</label>
-                                <span class="setting-desc">Let your aux model pick avatar expressions in the background instead of the main chat model.</span>
+                                <label class="setting-label" for="auxExpressionsToggle" data-i18n="settings.automation.auxExpressions">Use aux model for expressions</label>
+                                <span class="setting-desc" data-i18n="settings.automation.auxExpressionsDesc">Let your aux model pick avatar expressions in the background instead of the main chat model.</span>
                                 <span class="setting-status-note" id="auxExpressionsSource"></span>
                             </div>
                             <div class="setting-control">
@@ -706,8 +706,8 @@
                      prompt" is a real choice in the list, not the absence of one. -->
                 <div class="settings-section setting-group" data-settings-tab="advanced">
                     <div class="setting-group-head">
-                        <h3>Prompt presets</h3>
-                        <span class="scope-pill">Synced</span>
+                        <h3 data-i18n="settings.presets.heading">Prompt presets</h3>
+                        <span class="scope-pill" data-i18n="common.synced">Synced</span>
                     </div>
 
                     <!-- Two panels, list ⇄ editor (AP-03), mirroring the Models
@@ -716,15 +716,15 @@
                     <div class="setting-card" id="presetListPanel">
                         <div class="setting-row preset-card-intro">
                             <div class="setting-copy">
-                                <span class="setting-desc">Customize or reorder the platform prompt layers (System layer and Message layer). Unedited blocks stay in sync with built-in updates.</span>
+                                <span class="setting-desc" data-i18n="settings.presets.intro">Customize or reorder the platform prompt layers (System layer and Message layer). Unedited blocks stay in sync with built-in updates.</span>
                             </div>
                         </div>
                         <div class="preset-list" id="presetList"></div>
                         <div class="preset-footer-bar">
-                            <span class="setting-desc">The default applies unless a persona overrides it.</span>
+                            <span class="setting-desc" data-i18n="settings.presets.defaultNote">The default applies unless a persona overrides it.</span>
                             <div class="preset-list-actions">
-                                <button type="button" class="btn btn-secondary btn-pill btn-sm" id="importPresetBtn"><span class="ui-btn-label">Import…</span></button>
-                                <button type="button" class="btn btn-soft-accent btn-pill btn-sm" id="createPresetBtn"><span class="ui-btn-label">+ New preset</span></button>
+                                <button type="button" class="btn btn-secondary btn-pill btn-sm" id="importPresetBtn"><span class="ui-btn-label" data-i18n="settings.presets.import">Import…</span></button>
+                                <button type="button" class="btn btn-soft-accent btn-pill btn-sm" id="createPresetBtn"><span class="ui-btn-label" data-i18n="settings.presets.newPreset">+ New preset</span></button>
                             </div>
                         </div>
                     </div>
@@ -736,17 +736,17 @@
                      /api/chat/preview assembly rather than re-deriving it. -->
                 <div class="settings-section setting-group" data-settings-tab="advanced">
                     <div class="setting-group-head">
-                        <h3>Prompt preview</h3>
+                        <h3 data-i18n="settings.preview.heading">Prompt preview</h3>
                     </div>
 
                     <div class="setting-card">
                         <div class="setting-row">
                             <div class="setting-copy">
-                                <span class="setting-label">Inspect assembled prompt</span>
-                                <span class="setting-desc">See exactly what the platform prompt assembles to right now, and why each block is included or omitted.</span>
+                                <span class="setting-label" data-i18n="settings.preview.inspectLabel">Inspect assembled prompt</span>
+                                <span class="setting-desc" data-i18n="settings.preview.inspectDesc">See exactly what the platform prompt assembles to right now, and why each block is included or omitted.</span>
                             </div>
                             <div class="setting-control">
-                                <button type="button" class="btn btn-secondary btn-pill btn-sm" id="refreshInspectorBtn"><span class="ui-btn-label">Assemble now</span></button>
+                                <button type="button" class="btn btn-secondary btn-pill btn-sm" id="refreshInspectorBtn"><span class="ui-btn-label" data-i18n="settings.preview.assembleNow">Assemble now</span></button>
                             </div>
                         </div>
                         <div class="prompt-inspector" id="promptInspector"></div>
@@ -756,7 +756,7 @@
                 <!-- Account Section -->
                 <div class="settings-section setting-group account-section" data-settings-tab="account">
                     <div class="setting-group-head">
-                        <h3>Account</h3>
+                        <h3 data-i18n="settings.account.heading">Account</h3>
                     </div>
 
                     <div class="setting-card">
@@ -764,56 +764,56 @@
                             <div class="account-identity">
                                 <div class="account-avatar" id="accountAvatar" aria-hidden="true">S</div>
                                 <div class="setting-copy">
-                                    <span class="setting-label" id="accountName">Account</span>
-                                    <span class="setting-desc account-info" id="accountInfo">Signed in</span>
+                                    <span class="setting-label" id="accountName" data-i18n="settings.account.defaultName">Account</span>
+                                    <span class="setting-desc account-info" id="accountInfo" data-i18n="settings.account.signedIn">Signed in</span>
                                 </div>
                             </div>
                             <div class="setting-control">
-                                <button type="button" class="btn btn-danger-outline btn-pill btn-sm logout-btn" id="logoutBtn"><span class="ui-btn-label">Sign out</span></button>
+                                <button type="button" class="btn btn-danger-outline btn-pill btn-sm logout-btn" id="logoutBtn"><span class="ui-btn-label" data-i18n="settings.account.signOut">Sign out</span></button>
                             </div>
                         </div>
                     </div>
 
                     <div class="setting-group-head danger-zone-head">
-                        <h3>Danger zone</h3>
+                        <h3 data-i18n="settings.account.dangerZone">Danger zone</h3>
                     </div>
 
                     <div class="setting-card danger-zone-card">
                         <div class="setting-row">
                             <div class="setting-copy">
-                                <span class="setting-label">Clear all chats</span>
-                                <span class="setting-desc">Deletes all chats, uploaded chat media, and the Drive <code>Chats</code> folder. Personas, API keys, workspaces, and projects stay intact.</span>
+                                <span class="setting-label" data-i18n="settings.account.clearChatsLabel">Clear all chats</span>
+                                <span class="setting-desc" data-i18n="settings.account.clearChatsDesc" data-i18n-code="folder:Chats">Deletes all chats, uploaded chat media, and the Drive <code>Chats</code> folder. Personas, API keys, workspaces, and projects stay intact.</span>
                             </div>
                             <div class="setting-control">
-                                <button type="button" class="btn btn-danger-outline btn-pill btn-sm" id="clearChatsBtn"><span class="ui-btn-label">Clear chats</span></button>
+                                <button type="button" class="btn btn-danger-outline btn-pill btn-sm" id="clearChatsBtn"><span class="ui-btn-label" data-i18n="settings.account.clearChatsBtn">Clear chats</span></button>
                             </div>
                         </div>
 
                         <div class="setting-row">
                             <div class="setting-copy">
-                                <span class="setting-label">Factory reset account</span>
-                                <span class="setting-desc">Wipes all chats, custom personas, workspaces, projects, preferences, and your Drive <code>Solier</code> folder, then restores a clean Soli starter setup.</span>
+                                <span class="setting-label" data-i18n="settings.account.factoryResetLabel">Factory reset account</span>
+                                <span class="setting-desc" data-i18n="settings.account.factoryResetDesc" data-i18n-code="folder:Solier">Wipes all chats, custom personas, workspaces, projects, preferences, and your Drive <code>Solier</code> folder, then restores a clean Soli starter setup.</span>
                             </div>
                             <div class="setting-control">
-                                <button type="button" class="btn btn-danger-outline btn-pill btn-sm" id="factoryResetBtn"><span class="ui-btn-label">Factory reset</span></button>
+                                <button type="button" class="btn btn-danger-outline btn-pill btn-sm" id="factoryResetBtn"><span class="ui-btn-label" data-i18n="settings.account.factoryResetBtn">Factory reset</span></button>
                             </div>
                         </div>
 
                         <div class="setting-row">
                             <div class="setting-copy">
-                                <span class="setting-label">Delete account</span>
-                                <span class="setting-desc">Permanently deletes your Solier account, stored API keys, and Drive <code>Solier</code> folder, then signs you out.</span>
+                                <span class="setting-label" data-i18n="settings.account.deleteAccountLabel">Delete account</span>
+                                <span class="setting-desc" data-i18n="settings.account.deleteAccountDesc" data-i18n-code="folder:Solier">Permanently deletes your Solier account, stored API keys, and Drive <code>Solier</code> folder, then signs you out.</span>
                             </div>
                             <div class="setting-control">
-                                <button type="button" class="btn btn-danger btn-pill btn-sm" id="deleteAccountBtn"><span class="ui-btn-label">Delete account</span></button>
+                                <button type="button" class="btn btn-danger btn-pill btn-sm" id="deleteAccountBtn"><span class="ui-btn-label" data-i18n="settings.account.deleteAccountBtn">Delete account</span></button>
                             </div>
                         </div>
                     </div>
 
-                    <nav class="account-legal" aria-label="Legal">
-                        <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+                    <nav class="account-legal" aria-label="Legal" data-i18n-aria-label="login.legalAria">
+                        <a href="/privacy" target="_blank" rel="noopener noreferrer" data-i18n="login.privacyPolicy">Privacy Policy</a>
                         <span aria-hidden="true">·</span>
-                        <a href="/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a>
+                        <a href="/terms" target="_blank" rel="noopener noreferrer" data-i18n="login.termsOfService">Terms of Service</a>
                     </nav>
                 </div>
 
@@ -823,14 +823,14 @@
         </aside>
 
         <!-- Sidebar resize handle (desktop only; drag to resize, double-click to reset) -->
-        <div class="sidebar-resize-handle" id="sidebarResizeHandle" role="separator" aria-orientation="vertical" aria-label="Resize sidebar (drag, double-click to reset)" title="Drag to resize · double-click to reset"></div>
+        <div class="sidebar-resize-handle" id="sidebarResizeHandle" role="separator" aria-orientation="vertical" aria-label="Resize sidebar (drag, double-click to reset)" title="Drag to resize · double-click to reset" data-i18n-aria-label="nav.resizeSidebarAria" data-i18n-title="common.dragToResizeReset"></div>
 
         <!-- Main chat area -->
         <main class="chat-container">
             <!-- Status Bar (chat-only on desktop and mobile; UIP-04) -->
             <header class="status-bar" id="statusBar">
                 <div class="status-left">
-                    <button class="menu-button" id="openSidebar" type="button" aria-label="Open menu">
+                    <button class="menu-button" id="openSidebar" type="button" aria-label="Open menu" data-i18n-aria-label="nav.openMenu">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <line x1="3" y1="12" x2="21" y2="12"></line>
                             <line x1="3" y1="6" x2="21" y2="6"></line>
@@ -838,11 +838,11 @@
                         </svg>
                     </button>
                     <div class="chat-head-stack" id="chatTopIdentity">
-                        <button class="chat-head-ava" id="chatPersonaAvatarBtn" type="button" aria-haspopup="true" title="Persona options" aria-label="Persona options"></button>
+                        <button class="chat-head-ava" id="chatPersonaAvatarBtn" type="button" aria-haspopup="true" title="Persona options" aria-label="Persona options" data-i18n-title="chat.personaOptions" data-i18n-aria-label="chat.personaOptions"></button>
                         <div class="chat-top-lines">
                             <div class="chat-top-title-row">
-                                <button class="chat-title-btn" id="chatTitleBtn" type="button" title="Rename chat">
-                                    <span class="chat-title-text" id="chatTitleDisplay">New Chat</span>
+                                <button class="chat-title-btn" id="chatTitleBtn" type="button" title="Rename chat" data-i18n-title="chat.renameChatTitle">
+                                    <span class="chat-title-text" id="chatTitleDisplay" data-i18n="chat.defaultTitle">New Chat</span>
                                     <svg class="chat-title-edit-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                         <path d="M12 20h9"></path>
                                         <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
@@ -850,8 +850,8 @@
                                 </button>
                             </div>
                             <div class="chat-top-meta">
-                                <button class="chat-top-persona-btn" id="chatPersonaBtn" type="button" aria-haspopup="true" title="Persona options" aria-label="Persona options">
-                                    <span class="assistant-name-display" id="headerAssistantName">Assistant</span>
+                                <button class="chat-top-persona-btn" id="chatPersonaBtn" type="button" aria-haspopup="true" title="Persona options" aria-label="Persona options" data-i18n-title="chat.personaOptions" data-i18n-aria-label="chat.personaOptions">
+                                    <span class="assistant-name-display" id="headerAssistantName" data-i18n="common.assistant">Assistant</span>
                                 </button>
                                 <span class="chat-top-dot" aria-hidden="true">·</span>
                                 <div class="workspace-breadcrumb" id="workspaceBreadcrumb">
@@ -863,7 +863,7 @@
                 </div>
 
                 <div class="status-right">
-                    <button class="avatar-toggle-btn" id="viewRequestBtn" type="button" title="Preview request (developer)" aria-label="Preview request" hidden>
+                    <button class="avatar-toggle-btn" id="viewRequestBtn" type="button" title="Preview request (developer)" aria-label="Preview request" data-i18n-title="requestPreview.title" data-i18n-aria-label="requestPreview.title" hidden>
                         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <polyline points="16 18 22 12 16 6"></polyline>
                             <polyline points="8 6 2 12 8 18"></polyline>
@@ -871,7 +871,7 @@
                     </button>
                     <!-- Contextual session location popover trigger (TL-03).
                          Visible ONLY in chats whose persona has Location Awareness ON. -->
-                    <button class="avatar-toggle-btn location-toggle-btn" id="locationToggleBtn" type="button" popovertarget="locationPopover" title="Location awareness" aria-label="Current location" hidden>
+                    <button class="avatar-toggle-btn location-toggle-btn" id="locationToggleBtn" type="button" popovertarget="locationPopover" title="Location awareness" aria-label="Current location" data-i18n-title="location.awarenessTitle" data-i18n-aria-label="location.title" hidden>
                         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
                             <circle cx="12" cy="10" r="3"></circle>
@@ -880,22 +880,22 @@
                     </button>
                     <div id="locationPopover" popover="auto" class="location-popover">
                         <div class="location-popover-head">
-                            <span class="location-popover-title">Current location</span>
-                            <span class="location-status-badge" id="locationStatusBadge">Off</span>
+                            <span class="location-popover-title" data-i18n="location.title">Current location</span>
+                            <span class="location-status-badge" id="locationStatusBadge" data-i18n="location.badgeOff">Off</span>
                         </div>
-                        <p class="location-readout" id="locationCurrentReadout">Not shared in this session.</p>
+                        <p class="location-readout" id="locationCurrentReadout" data-i18n="location.notShared">Not shared in this session.</p>
                         <p class="location-error-note" id="locationErrorNote" hidden></p>
                         <div class="location-actions">
-                            <button type="button" class="btn btn-primary btn-pill btn-sm" id="locationUseDeviceBtn"><span class="ui-btn-label">Use device location</span></button>
-                            <button type="button" class="btn btn-secondary btn-pill btn-sm" id="locationPauseBtn" hidden><span class="ui-btn-label">Pause</span></button>
+                            <button type="button" class="btn btn-primary btn-pill btn-sm" id="locationUseDeviceBtn"><span class="ui-btn-label" data-i18n="location.useDevice">Use device location</span></button>
+                            <button type="button" class="btn btn-secondary btn-pill btn-sm" id="locationPauseBtn" hidden><span class="ui-btn-label" data-i18n="location.pause">Pause</span></button>
                         </div>
                         <form class="location-manual-form" id="locationManualForm">
-                            <input type="text" id="locationManualInput" maxlength="120" placeholder="Or type a city (e.g., Shinjuku, Tokyo)" aria-label="Manual current location">
-                            <button type="submit" class="btn btn-secondary btn-pill btn-sm"><span class="ui-btn-label">Set</span></button>
+                            <input type="text" id="locationManualInput" maxlength="120" placeholder="Or type a city (e.g., Shinjuku, Tokyo)" aria-label="Manual current location" data-i18n-placeholder="location.cityPlaceholder" data-i18n-aria-label="location.manualAria">
+                            <button type="submit" class="btn btn-secondary btn-pill btn-sm"><span class="ui-btn-label" data-i18n="location.set">Set</span></button>
                         </form>
-                        <p class="location-privacy-note">Approximate city only — transient for this session and never saved to chat history.</p>
+                        <p class="location-privacy-note" data-i18n="location.privacyNote">Approximate city only — transient for this session and never saved to chat history.</p>
                     </div>
-                    <button class="avatar-toggle-btn" id="avatarToggleBtn" type="button" title="Avatar options" aria-label="Avatar options" aria-haspopup="true">
+                    <button class="avatar-toggle-btn" id="avatarToggleBtn" type="button" title="Avatar options" aria-label="Avatar options" data-i18n-title="chat.avatarOptions" data-i18n-aria-label="chat.avatarOptions" aria-haspopup="true">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M13.5 3.2H6.7A3.5 3.5 0 0 0 3.2 6.7v10.6a3.5 3.5 0 0 0 3.5 3.5h10.6a3.5 3.5 0 0 0 3.5-3.5V10.5"></path>
                             <circle cx="12" cy="10.2" r="2.7"></circle>
@@ -907,7 +907,7 @@
                          chat's files. Opens the file panel to its browser (list)
                          view; carries the unseen-activity dot that used to live
                          on the panel's right-edge tab. Shown only in a chat. -->
-                    <button class="avatar-toggle-btn files-explorer-btn" id="filesExplorerBtn" type="button" title="Files in this chat" aria-label="Files in this chat" hidden>
+                    <button class="avatar-toggle-btn files-explorer-btn" id="filesExplorerBtn" type="button" title="Files in this chat" aria-label="Files in this chat" data-i18n-title="chat.filesInChat" data-i18n-aria-label="chat.filesInChat" hidden>
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path>
                         </svg>
@@ -923,12 +923,12 @@
             
             <!-- Chat Messages Area -->
             <div class="chat-area" id="chatArea">
-                <div class="drag-overlay" id="dragOverlay">Drop files to attach</div>
+                <div class="drag-overlay" id="dragOverlay" data-i18n="chat.dropFilesToAttach">Drop files to attach</div>
                 <div class="messages-container" id="messagesContainer">
                     <div class="welcome-message">
-                        <h1>Welcome to Solier</h1>
-                        <p>Add an API key and pick a model in <strong>Models</strong> to start.</p>
-                        <button type="button" class="btn btn-primary btn-pill welcome-models-btn" id="welcomeModelsBtn">Go to Models</button>
+                        <h1 data-i18n="chat.welcomeHeadingDefault">Welcome to Solier</h1>
+                        <p data-i18n="chat.welcomeSetupBoth" data-i18n-strong-key="models:nav.models">Add an API key and pick a model in <strong>Models</strong> to start.</p>
+                        <button type="button" class="btn btn-primary btn-pill welcome-models-btn" id="welcomeModelsBtn" data-i18n="chat.welcomeCta">Go to Models</button>
                     </div>
                 </div>
 
@@ -959,7 +959,7 @@
                     <div class="avatar-frame">
                         <div class="avatar-image size-medium" id="avatarImage">
                             <span class="avatar-emoji" id="avatarEmoji">🤖</span>
-                            <img class="avatar-img" id="avatarImg" src="" alt="Avatar" style="display: none;">
+                            <img class="avatar-img" id="avatarImg" src="" alt="Avatar" data-i18n-alt="chat.avatarAlt" style="display: none;">
                             <!-- Mood badge: shown over the default avatar when
                                  the current expression has no image of its own,
                                  so uploading an avatar doesn't silently switch
@@ -971,7 +971,7 @@
                              happens to be showing. The mood is the portrait's job
                              (or the emoji fallback's), so there is no label for it. -->
                         <div class="avatar-label">
-                            <div class="avatar-name" id="floatingAvatarName">Assistant</div>
+                            <div class="avatar-name" id="floatingAvatarName" data-i18n="common.assistant">Assistant</div>
                         </div>
                     </div>
                 </div>
@@ -990,10 +990,11 @@
                     <textarea
                         id="messageInput"
                         placeholder="Write a message…"
+                        data-i18n-placeholder="composer.placeholder"
                         rows="1"
                     ></textarea>
                     <div class="composer-controls">
-                        <button type="button" class="attach-button" id="attachButton" title="Attach files" aria-label="Attach files">
+                        <button type="button" class="attach-button" id="attachButton" title="Attach files" aria-label="Attach files" data-i18n-title="composer.attachFiles" data-i18n-aria-label="composer.attachFiles">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
                             </svg>
@@ -1001,43 +1002,43 @@
                         <input type="file" id="fileAttachInput" multiple accept="image/*,.pdf,.txt,.csv,.md,.json,.js,.py,.html,.css,.ts,.xml,.yaml,.yml" class="file-input-hidden">
                         <!-- File-tools toggle (Track A, P2-05b). aria-pressed +
                              title are managed by syncToolsToggle(). -->
-                        <button class="tools-toggle" id="toolsToggleBtn" type="button" aria-pressed="false" title="File tools" aria-label="Toggle file tools">
+                        <button class="tools-toggle" id="toolsToggleBtn" type="button" aria-pressed="false" title="File tools" aria-label="Toggle file tools" data-i18n-title="composer.fileToolsTitle" data-i18n-aria-label="composer.fileToolsAria">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
                             </svg>
-                            <span>Files</span>
+                            <span data-i18n="composer.filesShort">Files</span>
                         </button>
                         <!-- Web search toggle (WS-04, Variant C1 sibling pill).
                              aria-pressed + title are managed by syncWebSearchToggle(). -->
-                        <button class="tools-toggle" id="webSearchToggleBtn" type="button" aria-pressed="false" title="Web search" aria-label="Toggle web search">
+                        <button class="tools-toggle" id="webSearchToggleBtn" type="button" aria-pressed="false" title="Web search" aria-label="Toggle web search" data-i18n-title="composer.webSearchTitle" data-i18n-aria-label="composer.webSearchAria">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <circle cx="12" cy="12" r="10"></circle>
                                 <path d="M2 12h20"></path>
                                 <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
                             </svg>
-                            <span>Web</span>
+                            <span data-i18n="composer.webShort">Web</span>
                         </button>
                         <!-- Image generation toggle (MM-05, C1 sibling pill). Shown when a
                              Dedicated Image Model is configured. -->
-                        <button class="tools-toggle" id="imageGenToggleBtn" type="button" hidden aria-pressed="false" title="Image generation" aria-label="Toggle image generation">
+                        <button class="tools-toggle" id="imageGenToggleBtn" type="button" hidden aria-pressed="false" title="Image generation" aria-label="Toggle image generation" data-i18n-title="composer.imageGenTitle" data-i18n-aria-label="composer.imageGenAria">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <rect x="3" y="3" width="18" height="18" rx="2"></rect>
                                 <circle cx="8.5" cy="8.5" r="1.5"></circle>
                                 <path d="m21 15-5-5L5 21"></path>
                             </svg>
-                            <span>Images</span>
+                            <span data-i18n="composer.imagesShort">Images</span>
                         </button>
-                        <button type="button" class="model-button composer-model-button" id="composerModelButton" aria-haspopup="true" title="Switch model" aria-label="Switch model">
-                            <span class="model-badge" id="composerModelName">No model set</span>
+                        <button type="button" class="model-button composer-model-button" id="composerModelButton" aria-haspopup="true" title="Switch model" aria-label="Switch model" data-i18n-title="composer.switchModel" data-i18n-aria-label="composer.switchModel">
+                            <span class="model-badge" id="composerModelName" data-i18n="composer.noModelSet">No model set</span>
                             <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
                         </button>
-                        <button type="button" class="send-button" id="sendButton" disabled title="Send message" aria-label="Send message">
+                        <button type="button" class="send-button" id="sendButton" disabled title="Send message" aria-label="Send message" data-i18n-title="composer.sendMessage" data-i18n-aria-label="composer.sendMessage">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <line x1="22" y1="2" x2="11" y2="13"></line>
                                 <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
                             </svg>
                         </button>
-                        <button type="button" class="stop-button" id="stopButton" style="display: none;" title="Stop response" aria-label="Stop response">
+                        <button type="button" class="stop-button" id="stopButton" style="display: none;" title="Stop response" aria-label="Stop response" data-i18n-title="composer.stopResponse" data-i18n-aria-label="composer.stopResponse">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
                                 <rect x="4" y="4" width="16" height="16" rx="2"></rect>
                             </svg>
@@ -1047,7 +1048,7 @@
                 <div class="composer-footer">
                     <span class="composer-hint" id="composerKeyHint">Shift+Enter to send · Enter for new line</span>
                     <button class="composer-usage-btn" id="statusTokensBtn" type="button">
-                        <span>Usage:</span>
+                        <span data-i18n="composer.usageLabel">Usage:</span>
                         <span class="composer-usage-value" id="statusTokens">~0</span>
                     </button>
                 </div>
@@ -1057,52 +1058,52 @@
         <!-- File panel (slice 1 of edit-in-context): shows a model-created
              file beside the chat. Opens automatically or via the created-file
              card / edge tab, depending on the device-local filePanelMode. -->
-        <aside class="file-panel" id="filePanel" hidden aria-label="File viewer">
-            <div class="file-panel-resize-handle" id="filePanelResizeHandle" role="separator" aria-orientation="vertical" aria-label="Resize file panel (drag, double-click to reset)" title="Drag to resize · double-click to reset"></div>
+        <aside class="file-panel" id="filePanel" hidden aria-label="File viewer" data-i18n-aria-label="files.viewerAria">
+            <div class="file-panel-resize-handle" id="filePanelResizeHandle" role="separator" aria-orientation="vertical" aria-label="Resize file panel (drag, double-click to reset)" title="Drag to resize · double-click to reset" data-i18n-aria-label="files.resizeAria" data-i18n-title="common.dragToResizeReset"></div>
             <div class="file-panel-header">
-                <button class="file-panel-btn" id="filePanelBrowseBtn" type="button" title="Files in this chat" aria-label="Files in this chat">
+                <button class="file-panel-btn" id="filePanelBrowseBtn" type="button" title="Files in this chat" aria-label="Files in this chat" data-i18n-title="chat.filesInChat" data-i18n-aria-label="chat.filesInChat">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
                 </button>
                 <span class="att-badge" id="filePanelBadge"></span>
                 <span class="file-panel-name" id="filePanelName" title=""></span>
                 <!-- CF-03: create a new text file in this chat (shown in browser view). -->
-                <button class="file-panel-btn file-panel-new-btn" id="filePanelNewBtn" type="button" title="New text file in this chat" aria-label="New file" hidden>
+                <button class="file-panel-btn file-panel-new-btn" id="filePanelNewBtn" type="button" title="New text file in this chat" aria-label="New file" data-i18n-title="files.newFileTitle" data-i18n-aria-label="files.newFile" hidden>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-                    <span class="file-panel-new-label">New file</span>
+                    <span class="file-panel-new-label" data-i18n="files.newFile">New file</span>
                 </button>
                 <!-- Scratchpad "active" toggle (SP-03a): shown only for the
                      scratchpad. Reflects whether the assistant sees + can edit
                      the pad; click flips the per-conversation override. -->
                 <button class="file-panel-btn scratchpad-toggle" id="filePanelScratchpadToggle" type="button" hidden aria-pressed="false">
                     <span class="scratchpad-toggle-dot" aria-hidden="true"></span>
-                    <span class="scratchpad-toggle-label">Active</span>
+                    <span class="scratchpad-toggle-label" data-i18n="common.active">Active</span>
                 </button>
                 <!-- CF-03: save a non-empty scratchpad as a chat working file. -->
-                <button class="file-panel-btn" id="filePanelSaveAsFileBtn" type="button" title="Save scratchpad as file" aria-label="Save scratchpad as file" hidden>
+                <button class="file-panel-btn" id="filePanelSaveAsFileBtn" type="button" title="Save scratchpad as file" aria-label="Save scratchpad as file" data-i18n-title="files.saveScratchpadAsFile" data-i18n-aria-label="files.saveScratchpadAsFile" hidden>
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
                 </button>
-                <button class="file-panel-btn" id="filePanelEditBtn" type="button" title="Edit this file" aria-label="Edit this file" hidden>
+                <button class="file-panel-btn" id="filePanelEditBtn" type="button" title="Edit this file" aria-label="Edit this file" data-i18n-title="files.editThisFile" data-i18n-aria-label="files.editThisFile" hidden>
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                 </button>
-                <button class="file-panel-btn" id="filePanelRawToggle" type="button" title="Toggle raw text" aria-label="Toggle raw text" hidden>
+                <button class="file-panel-btn" id="filePanelRawToggle" type="button" title="Toggle raw text" aria-label="Toggle raw text" data-i18n-title="files.toggleRawText" data-i18n-aria-label="files.toggleRawText" hidden>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
                 </button>
-                <button class="file-panel-btn" id="filePanelHistoryBtn" type="button" title="Change history" aria-label="Change history" hidden>
+                <button class="file-panel-btn" id="filePanelHistoryBtn" type="button" title="Change history" aria-label="Change history" data-i18n-title="files.changeHistory" data-i18n-aria-label="files.changeHistory" hidden>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v5h5"></path><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"></path><path d="M12 7v5l4 2"></path></svg>
                 </button>
-                <a class="file-panel-btn" id="filePanelDownload" href="#" download title="Download" aria-label="Download file">
+                <a class="file-panel-btn" id="filePanelDownload" href="#" download title="Download" aria-label="Download file" data-i18n-title="common.download" data-i18n-aria-label="files.downloadFileAria">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                 </a>
-                <button class="file-panel-btn" id="filePanelClose" type="button" title="Close" aria-label="Close file panel">×</button>
+                <button class="file-panel-btn" id="filePanelClose" type="button" title="Close" aria-label="Close file panel" data-i18n-title="common.close" data-i18n-aria-label="files.closePanelAria">×</button>
             </div>
             <div class="file-panel-body" id="filePanelBody"></div>
             <!-- Edit-mode footer (slice 3): conflict note + Save/Cancel. -->
             <div class="file-panel-footer" id="filePanelFooter" hidden>
-                <span class="file-panel-conflict" id="filePanelConflict" hidden>The assistant updated this file while you were editing — saving will overwrite its version.</span>
+                <span class="file-panel-conflict" id="filePanelConflict" hidden data-i18n="files.conflictBanner">The assistant updated this file while you were editing — saving will overwrite its version.</span>
                 <!-- SP-03b: shown while the model's turn is in flight; the editor is read-only until it finishes. -->
-                <span class="file-panel-lock-note" id="filePanelLockNote" hidden>The assistant is working — the editor is locked until it finishes.</span>
-                <button class="modal-btn secondary" id="filePanelCancelBtn" type="button">Cancel</button>
-                <button class="modal-btn primary" id="filePanelSaveBtn" type="button">Save</button>
+                <span class="file-panel-lock-note" id="filePanelLockNote" hidden data-i18n="files.lockBanner">The assistant is working — the editor is locked until it finishes.</span>
+                <button class="modal-btn secondary" id="filePanelCancelBtn" type="button" data-i18n="common.cancel">Cancel</button>
+                <button class="modal-btn primary" id="filePanelSaveBtn" type="button" data-i18n="common.save">Save</button>
             </div>
         </aside>
     </div>
@@ -1111,20 +1112,20 @@
     <div class="modal-overlay" id="expressionModal">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="expressionModalTitle">
             <div class="modal-header">
-                <h3 id="expressionModalTitle">Edit expression</h3>
-                <button type="button" class="modal-close" id="closeExpressionModal" aria-label="Close">×</button>
+                <h3 id="expressionModalTitle" data-i18n="expression.editTitle">Edit expression</h3>
+                <button type="button" class="modal-close" id="closeExpressionModal" aria-label="Close" data-i18n-aria-label="common.close">×</button>
             </div>
             <div class="modal-body">
-                <label for="expressionName">Expression name</label>
-                <input type="text" id="expressionName" placeholder="e.g., happy">
-                <p class="help-text">This is the name the model declares, so make it a word it would reach for — <em>smug</em>, <em>delighted</em>, <em>wary</em>.</p>
+                <label for="expressionName" data-i18n="expression.nameLabel">Expression name</label>
+                <input type="text" id="expressionName" placeholder="e.g., happy" data-i18n-placeholder="expression.namePlaceholder">
+                <p class="help-text" data-i18n="expression.nameHelp" data-i18n-em="a:smug,b:delighted,c:wary">This is the name the model declares, so make it a word it would reach for — <em>smug</em>, <em>delighted</em>, <em>wary</em>.</p>
 
-                <label for="expressionEmoji">Emoji (fallback)</label>
-                <input type="text" id="expressionEmoji" placeholder="e.g., 😊" maxlength="4">
+                <label for="expressionEmoji" data-i18n="expression.emojiLabel">Emoji (fallback)</label>
+                <input type="text" id="expressionEmoji" placeholder="e.g., 😊" data-i18n-placeholder="expression.emojiPlaceholder" maxlength="4">
 
-                <label>Expression image (optional)</label>
+                <label data-i18n="expression.imageLabel">Expression image (optional)</label>
                 <div class="expression-image-preview" id="expressionImagePreview">
-                    <span class="preview-placeholder">No image</span>
+                    <span class="preview-placeholder" data-i18n="common.noImage">No image</span>
                 </div>
                 <div class="file-upload-wrapper">
                     <input type="file" id="expressionFileInput" accept="image/*" class="file-input-hidden">
@@ -1132,19 +1133,19 @@
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
                         </svg>
-                        Choose image
+                        <span data-i18n="common.chooseImage">Choose image</span>
                     </button>
-                    <button type="button" class="file-clear-btn" id="expressionClearBtn" title="Remove image">
+                    <button type="button" class="file-clear-btn" id="expressionClearBtn" title="Remove image" data-i18n-title="common.removeImage">
                         ✕
                     </button>
                 </div>
-                <p class="help-text">Optional portrait for this mood (up to 2 MB). Without one, the persona's default avatar is shown with the emoji as a badge.</p>
+                <p class="help-text" data-i18n="expression.help">Optional portrait for this mood (up to 2 MB). Without one, the persona's default avatar is shown with the emoji as a badge.</p>
             </div>
             <!-- .split: Delete is destructive, so it's held away from Save
                  rather than sitting next to it. -->
             <div class="modal-footer split">
-                <button type="button" class="modal-btn secondary danger-quiet" id="deleteExpressionBtn">Delete</button>
-                <button type="button" class="modal-btn primary" id="saveExpressionBtn">Save</button>
+                <button type="button" class="modal-btn secondary danger-quiet" id="deleteExpressionBtn" data-i18n="common.delete">Delete</button>
+                <button type="button" class="modal-btn primary" id="saveExpressionBtn" data-i18n="common.save">Save</button>
             </div>
         </div>
     </div>
@@ -1156,21 +1157,21 @@
     <div class="modal-overlay" id="modelModal">
         <div class="modal-content modal-large add-model-modal" role="dialog" aria-modal="true" aria-labelledby="modelModalTitle">
             <div class="modal-header">
-                <h3 id="modelModalTitle">Add model</h3>
-                <button type="button" class="modal-close" id="closeModelModal" aria-label="Close">×</button>
+                <h3 id="modelModalTitle" data-i18n="models.addModelTitle">Add model</h3>
+                <button type="button" class="modal-close" id="closeModelModal" aria-label="Close" data-i18n-aria-label="common.close">×</button>
             </div>
             <div class="modal-body add-model-body">
                 <!-- Top strip: single-select provider chips + Refresh / Add key action -->
                 <div class="add-model-top-strip">
-                    <div class="provider-chips single" id="modelModalProviders" role="radiogroup" aria-label="Provider">
+                    <div class="provider-chips single" id="modelModalProviders" role="radiogroup" aria-label="Provider" data-i18n-aria-label="models.providerAria">
                         <!-- Populated dynamically -->
                     </div>
                     <div class="add-model-top-action">
                         <button type="button" class="btn btn-secondary btn-pill btn-sm" id="fetchModelsBtn">
-                            <span class="ui-btn-label">↻ Refresh</span>
+                            <span class="ui-btn-label" data-i18n="models.refresh">↻ Refresh</span>
                         </button>
                         <button type="button" class="btn btn-primary btn-pill btn-sm" id="modalKeyBtn" hidden>
-                            <span class="ui-btn-label">Add API key</span>
+                            <span class="ui-btn-label" data-i18n="models.addApiKey">Add API key</span>
                         </button>
                     </div>
                 </div>
@@ -1178,10 +1179,10 @@
                 <!-- Two-tab bar: Browse from API vs Add manually (UIP-12) -->
                 <div class="add-model-tabs" role="tablist">
                     <button type="button" class="add-model-tab active" id="modelModalTabBrowse" role="tab" aria-selected="true">
-                        <span class="ui-btn-label">Browse from API</span>
+                        <span class="ui-btn-label" data-i18n="models.tabBrowse">Browse from API</span>
                     </button>
                     <button type="button" class="add-model-tab" id="modelModalTabManual" role="tab" aria-selected="false">
-                        <span class="ui-btn-label">Add manually</span>
+                        <span class="ui-btn-label" data-i18n="models.tabManual">Add manually</span>
                     </button>
                 </div>
 
@@ -1192,10 +1193,10 @@
                     <div class="add-model-toolbar" id="availableModelsToolbar" hidden>
                         <div class="add-model-search-wrap">
                             <svg class="add-model-search-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.8"/><path d="M11 11l3 3"/></svg>
-                            <input type="text" class="add-model-search" id="availableModelsSearch" placeholder="Search models by name or ID…">
+                            <input type="text" class="add-model-search" id="availableModelsSearch" placeholder="Search models by name or ID…" data-i18n-placeholder="models.searchPlaceholder">
                         </div>
                         <button type="button" class="add-model-snap-toggle on" id="availableModelsSnapToggle" aria-pressed="true" hidden>
-                            <span class="ui-btn-label" id="availableModelsSnapLabel">Snapshots hidden</span>
+                            <span class="ui-btn-label" id="availableModelsSnapLabel" data-i18n="models.snapshotsHidden">Snapshots hidden</span>
                         </button>
                     </div>
 
@@ -1209,20 +1210,20 @@
                 <!-- Tab 2: Add custom model manually -->
                 <div class="add-model-pane" id="modelModalManualPane" role="tabpanel" hidden>
                     <div class="setting-card add-model-manual-card">
-                        <p class="setting-desc">Add any model ID directly — useful for preview releases, custom snapshots, or providers without a list endpoint.</p>
+                        <p class="setting-desc" data-i18n="models.manualIntro">Add any model ID directly — useful for preview releases, custom snapshots, or providers without a list endpoint.</p>
                         <div class="add-model-field-grid">
                             <div class="add-model-field">
-                                <label for="newModelId">Model ID</label>
-                                <input type="text" id="newModelId" placeholder="e.g., gpt-6.2-sol">
+                                <label for="newModelId" data-i18n="models.modelIdLabel">Model ID</label>
+                                <input type="text" id="newModelId" placeholder="e.g., gpt-6.2-sol" data-i18n-placeholder="models.modelIdPlaceholder">
                             </div>
                             <div class="add-model-field">
-                                <label for="newModelName">Display name</label>
-                                <input type="text" id="newModelName" placeholder="e.g., GPT-6.2 Sol">
+                                <label for="newModelName" data-i18n="models.displayNameLabel">Display name</label>
+                                <input type="text" id="newModelName" placeholder="e.g., GPT-6.2 Sol" data-i18n-placeholder="models.displayNamePlaceholder">
                             </div>
                         </div>
                         <div class="add-model-manual-actions">
                             <button type="button" class="btn btn-primary btn-pill btn-sm" id="addModelBtn">
-                                <span class="ui-btn-label">Add model</span>
+                                <span class="ui-btn-label" data-i18n="models.addModelTitle">Add model</span>
                             </button>
                         </div>
                     </div>
@@ -1237,15 +1238,15 @@
     <div class="modal-overlay" id="nameModal">
         <div class="modal-content modal-small" role="dialog" aria-modal="true" aria-labelledby="nameModalTitle">
             <div class="modal-header">
-                <h3 id="nameModalTitle">New</h3>
-                <button type="button" class="modal-close" id="closeNameModal" aria-label="Close">×</button>
+                <h3 id="nameModalTitle" data-i18n="dialogs.promptNewTitle">New</h3>
+                <button type="button" class="modal-close" id="closeNameModal" aria-label="Close" data-i18n-aria-label="common.close">×</button>
             </div>
             <div class="modal-body">
-                <label for="nameModalInput" id="nameModalLabel">Name</label>
+                <label for="nameModalInput" id="nameModalLabel" data-i18n="dialogs.promptNameLabel">Name</label>
                 <input type="text" id="nameModalInput" maxlength="100">
             </div>
             <div class="modal-footer">
-                <button type="button" class="modal-btn primary" id="nameModalSaveBtn">Create</button>
+                <button type="button" class="modal-btn primary" id="nameModalSaveBtn" data-i18n="dialogs.promptCreateLabel">Create</button>
             </div>
         </div>
     </div>
@@ -1258,14 +1259,14 @@
         <div class="modal-content modal-small modal-confirm" role="alertdialog" aria-modal="true"
              aria-labelledby="confirmModalTitle" aria-describedby="confirmModalBody">
             <div class="modal-header">
-                <h3 id="confirmModalTitle">Are you sure?</h3>
+                <h3 id="confirmModalTitle" data-i18n="dialogs.confirmTitle">Are you sure?</h3>
             </div>
             <div class="modal-body">
                 <p id="confirmModalBody"></p>
             </div>
             <div class="modal-footer">
-                <button class="modal-btn secondary" id="confirmModalCancelBtn" type="button">Cancel</button>
-                <button class="modal-btn primary" id="confirmModalConfirmBtn" type="button">Confirm</button>
+                <button class="modal-btn secondary" id="confirmModalCancelBtn" type="button" data-i18n="common.cancel">Cancel</button>
+                <button class="modal-btn primary" id="confirmModalConfirmBtn" type="button" data-i18n="common.confirm">Confirm</button>
             </div>
         </div>
     </div>
@@ -1274,16 +1275,16 @@
     <div class="modal-overlay" id="requestInspectorModal">
         <div class="modal-content modal-xl" role="dialog" aria-modal="true" aria-labelledby="requestInspectorTitle">
             <div class="modal-header">
-                <h3 id="requestInspectorTitle">Request preview</h3>
-                <button type="button" class="modal-close" id="closeRequestInspector" aria-label="Close">×</button>
+                <h3 id="requestInspectorTitle" data-i18n="requestPreview.title">Request preview</h3>
+                <button type="button" class="modal-close" id="closeRequestInspector" aria-label="Close" data-i18n-aria-label="common.close">×</button>
             </div>
             <div class="modal-body">
                 <p class="help-text" id="requestInspectorMeta"></p>
-                <p class="help-text">The API key is sent as a request header and is never part of this body.</p>
+                <p class="help-text" data-i18n="requestPreview.apiKeyNote">The API key is sent as a request header and is never part of this body.</p>
                 <pre class="request-inspector-pre"><code id="requestInspectorJson"></code></pre>
             </div>
             <div class="modal-footer">
-                <button class="modal-btn primary" id="copyRequestBtn" type="button">Copy JSON</button>
+                <button class="modal-btn primary" id="copyRequestBtn" type="button" data-i18n="requestPreview.copyJson">Copy JSON</button>
             </div>
         </div>
     </div>

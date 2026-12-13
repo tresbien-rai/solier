@@ -28,6 +28,7 @@
 
 import { state } from '../state.js';
 import { escapeHtml } from '../util/format.js';
+import { formatLocaleNumber } from '../i18n.js';
 
 /** Shares `.group-chevron` with the persona groups, so both rotate identically. */
 const chevron = (collapsed) =>
@@ -52,7 +53,7 @@ export function isSectionCollapsed(key) {
 export function sectionHeadHTML({ key, label, count, action = '' }) {
     const collapsed = isSectionCollapsed(key);
     const countHTML = typeof count === 'number'
-        ? `<span class="cp-section-count">${count}</span>` : '';
+        ? `<span class="cp-section-count">${escapeHtml(formatLocaleNumber(count))}</span>` : '';
     return `
         <div class="cp-section-head">
             <button class="cp-section-toggle" type="button"

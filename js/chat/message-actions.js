@@ -36,6 +36,7 @@ import { extractWebUrls } from '../util/urls.js';
 import { getActiveModelCapabilities } from '../model-layer.js';
 import { formatMessageMetaRows } from '../util/message-meta.js';
 import { formatMessageTimeDisplay } from '../util/time.js';
+import { t } from '../i18n.js';
 
 function closeAllMetaPopovers(restoreFocus = false) {
     const container = elements.messagesContainer;
@@ -86,19 +87,20 @@ function toggleMessageMetaPopover(messageDiv, msgIndex, triggerEl) {
     popover.className = `message-meta-popover ${isTopTrigger ? 'is-top' : 'is-bottom'}`;
     popover.dataset.trigger = isTopTrigger ? 'tag' : 'action';
     popover.setAttribute('role', 'dialog');
-    popover.setAttribute('aria-label', 'Message details');
+    const detailsTitle = t('meta.title', {}, 'Message details');
+    popover.setAttribute('aria-label', detailsTitle);
 
     const header = document.createElement('div');
     header.className = 'message-meta-header';
     const title = document.createElement('span');
     title.className = 'message-meta-title';
-    title.textContent = 'Message details';
+    title.textContent = detailsTitle;
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'message-meta-close';
     closeBtn.textContent = '×';
-    closeBtn.title = 'Close';
-    closeBtn.setAttribute('aria-label', 'Close details');
+    closeBtn.title = t('common.close', {}, 'Close');
+    closeBtn.setAttribute('aria-label', t('meta.closeDetails', {}, 'Close details'));
     closeBtn.addEventListener('click', () => closeAllMetaPopovers(true));
     header.replaceChildren(title, closeBtn);
     popover.appendChild(header);
@@ -106,7 +108,7 @@ function toggleMessageMetaPopover(messageDiv, msgIndex, triggerEl) {
     if (isLegacyEmpty) {
         const empty = document.createElement('p');
         empty.className = 'message-meta-empty';
-        empty.textContent = 'No model or usage details were recorded for this message.';
+        empty.textContent = t('meta.empty', {}, 'No model or usage details were recorded for this message.');
         popover.appendChild(empty);
     } else {
         const list = document.createElement('dl');
@@ -204,21 +206,23 @@ export function copyMessageText(msgIndex, triggerEl = null) {
         if (triggerEl) {
             triggerEl.classList.add('copied');
             triggerEl.innerHTML = ICON_SVG.check;
-            triggerEl.title = 'Copied';
-            triggerEl.setAttribute('aria-label', 'Copied');
+            const copiedLabel = t('common.copied', {}, 'Copied');
+            triggerEl.title = copiedLabel;
+            triggerEl.setAttribute('aria-label', copiedLabel);
             clearTimeout(triggerEl._copyResetTimer);
             triggerEl._copyResetTimer = setTimeout(() => {
                 triggerEl.classList.remove('copied');
                 triggerEl.innerHTML = ICON_SVG.copy;
-                triggerEl.title = 'Copy';
-                triggerEl.setAttribute('aria-label', 'Copy');
+                const copyLabel = t('common.copy', {}, 'Copy');
+                triggerEl.title = copyLabel;
+                triggerEl.setAttribute('aria-label', copyLabel);
             }, 1500);
         } else {
-            showToast('Copied to clipboard', { type: 'success' });
+            showToast(t('chat.copiedToast', {}, 'Copied to clipboard'), { type: 'success' });
         }
     }).catch(err => {
         console.error('Failed to copy:', err);
-        showToast('Copy failed', { type: 'error' });
+        showToast(t('chat.copyFailedToast', {}, 'Copy failed'), { type: 'error' });
     });
 }
 
@@ -227,9 +231,9 @@ export async function deleteMessage(msgIndex) {
     if (!activeConvo || !activeConvo.messages[msgIndex]) return;
 
     const ok = await confirmDialog({
-        title: 'Delete message?',
-        body: "This message will be removed from the conversation. This can't be undone.",
-        confirmLabel: 'Delete',
+        title: t('chat.deleteMessageTitle', {}, 'Delete message?'),
+        body: t('chat.deleteMessageBody', {}, "This message will be removed from the conversation. This can't be undone."),
+        confirmLabel: t('common.delete', {}, 'Delete'),
         danger: true,
     });
     if (!ok) return;
@@ -249,7 +253,7 @@ export async function deleteMessage(msgIndex) {
             await API.messages.delete(activeConvo.id, msg.id);
         } catch (err) {
             console.error('Failed to delete message:', err);
-            displayError(err, { action: 'delete message' });
+            displayError(err, { action: t('errors.actions.deleteMessage', {}, 'delete message') });
             return;
         }
     }
@@ -327,8 +331,8 @@ export function editMessageInPlace(messageDiv, msgIndex) {
 
     const buttonsDiv = document.createElement('div');
     buttonsDiv.className = 'message-edit-actions';
-    const cancelBtn = makeEditButton('Cancel', 'message-edit-cancel', () => renderConversation());
-    const saveBtn = makeEditButton('Save', 'message-edit-save', () => {});
+    const cancelBtn = makeEditButton(t('common.cancel', {}, 'Cancel'), 'message-edit-cancel', () => renderConversation());
+    const saveBtn = makeEditButton(t('common.save', {}, 'Save'), 'message-edit-save', () => {});
     buttonsDiv.replaceChildren(cancelBtn, saveBtn);
 
     editContainer.appendChild(textarea);
@@ -404,6 +408,7 @@ export function editMessageInPlace(messageDiv, msgIndex) {
             label.textContent = att.label || att.fileName || att.host || att.url;
             if (att.url) label.title = att.url;
 
+            const removeLinkLabel = t('composer.removeLink', {}, 'Remove link');
             const rm = makeEditButton('×', 'message-edit-link-remove', () => {
                 const idx = att.id
                     ? editAttachments.findIndex(a => a && a.id === att.id)
@@ -414,7 +419,7 @@ export function editMessageInPlace(messageDiv, msgIndex) {
                 renderEditLinks();
                 syncEditDetectBar();
                 textarea.focus();
-            }, { 'aria-label': 'Remove link', title: 'Remove link' });
+            }, { 'aria-label': removeLinkLabel, title: removeLinkLabel });
 
             chip.replaceChildren(icon, label, rm);
             return chip;
@@ -436,8 +441,8 @@ export function editMessageInPlace(messageDiv, msgIndex) {
             const info = lastEditAutoYt;
             const lbl = document.createElement('span');
             lbl.className = 'youtube-detect-label';
-            lbl.textContent = `Attached YouTube video (${info.videoId})`;
-            const undo = makeEditButton('Keep as text', 'youtube-detect-btn', () => {
+            lbl.textContent = t('composer.ytAttached', { videoId: info.videoId }, `Attached YouTube video (${info.videoId})`);
+            const undo = makeEditButton(t('composer.keepAsText', {}, 'Keep as text'), 'youtube-detect-btn', () => {
                 dismissedEditYtIds.add(info.videoId);
                 lastEditAutoYt = null;
                 const idx = editAttachments.findIndex(a => a && a.id === info.id);
@@ -450,7 +455,7 @@ export function editMessageInPlace(messageDiv, msgIndex) {
             const close = makeEditButton('×', 'youtube-detect-btn', () => {
                 lastEditAutoYt = null;
                 syncEditDetectBar();
-            }, { title: 'Dismiss', 'aria-label': 'Dismiss notice' });
+            }, { title: t('common.dismiss', {}, 'Dismiss'), 'aria-label': t('composer.dismissNotice', {}, 'Dismiss notice') });
             detectBar.hidden = false;
             detectBar.replaceChildren(lbl, undo, close);
             return;
@@ -460,8 +465,8 @@ export function editMessageInPlace(messageDiv, msgIndex) {
             const info = lastEditAutoLink;
             const lbl = document.createElement('span');
             lbl.className = 'youtube-detect-label';
-            lbl.textContent = `Attached link (${info.host})`;
-            const undo = makeEditButton('Keep as text', 'youtube-detect-btn', () => {
+            lbl.textContent = t('composer.linkAttached', { host: info.host }, `Attached link (${info.host})`);
+            const undo = makeEditButton(t('composer.keepAsText', {}, 'Keep as text'), 'youtube-detect-btn', () => {
                 dismissedEditUrls.add(info.url);
                 lastEditAutoLink = null;
                 const idx = editAttachments.findIndex(a => a && a.id === info.id);
@@ -474,7 +479,7 @@ export function editMessageInPlace(messageDiv, msgIndex) {
             const close = makeEditButton('×', 'youtube-detect-btn', () => {
                 lastEditAutoLink = null;
                 syncEditDetectBar();
-            }, { title: 'Dismiss', 'aria-label': 'Dismiss notice' });
+            }, { title: t('common.dismiss', {}, 'Dismiss'), 'aria-label': t('composer.dismissNotice', {}, 'Dismiss notice') });
             detectBar.hidden = false;
             detectBar.replaceChildren(lbl, undo, close);
             return;
@@ -490,13 +495,13 @@ export function editMessageInPlace(messageDiv, msgIndex) {
         if (detected) {
             const lbl = document.createElement('span');
             lbl.className = 'youtube-detect-label';
-            lbl.textContent = `Link detected (${detected.host})`;
-            const attach = makeEditButton('Attach link', 'youtube-detect-btn primary', () => {
+            lbl.textContent = t('composer.linkDetected', { host: detected.host }, `Link detected (${detected.host})`);
+            const attach = makeEditButton(t('composer.attachLink', {}, 'Attach link'), 'youtube-detect-btn primary', () => {
                 addWebLinkAttachment(detected);
                 renderEditLinks();
                 syncEditDetectBar();
             });
-            const keep = makeEditButton('Keep as text', 'youtube-detect-btn', () => {
+            const keep = makeEditButton(t('composer.keepAsText', {}, 'Keep as text'), 'youtube-detect-btn', () => {
                 dismissedEditUrls.add(detected.url);
                 syncEditDetectBar();
             });
@@ -589,7 +594,7 @@ export function editMessageInPlace(messageDiv, msgIndex) {
                 await API.messages.update(activeConvo.id, msg.id, payload);
             } catch (err) {
                 console.error('Failed to update message:', err);
-                displayError(err, { action: 'save edit' });
+                displayError(err, { action: t('errors.actions.saveEdit', {}, 'save edit') });
                 return;
             }
         }

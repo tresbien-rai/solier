@@ -5,10 +5,22 @@
  * and derives structured rows for the message info popover.
  */
 
+import { t, tp, formatLocaleNumber } from '../i18n.js';
+
 const PROVIDER_LABELS = {
     anthropic: 'Anthropic',
     google: 'Google',
     openai: 'OpenAI',
+};
+
+const EFFORT_KEYS = {
+    minimal: 'meta.effortMinimal',
+    low: 'meta.effortLow',
+    medium: 'meta.effortMedium',
+    high: 'meta.effortHigh',
+    none: 'meta.effortNone',
+    xhigh: 'meta.effortXhigh',
+    max: 'meta.effortMax',
 };
 
 function capitalize(str) {
@@ -16,8 +28,15 @@ function capitalize(str) {
     return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
+function formatEffortLabel(raw) {
+    const lower = String(raw || '').toLowerCase();
+    const fallback = capitalize(lower);
+    const key = EFFORT_KEYS[lower];
+    return key ? t(key, {}, fallback) : fallback;
+}
+
 function formatInt(n) {
-    return Number(n || 0).toLocaleString('en-US');
+    return formatLocaleNumber(Number(n || 0));
 }
 
 function inferProviderFromModel(modelId) {
@@ -41,20 +60,25 @@ export function summarizeThinkingSetting(provider, modelParams) {
         const a = modelParams?.anthropic || {};
         const hasEffort = Boolean(a.effort && a.effort !== 'default');
         if (a.thinkingEnabled) {
-            return hasEffort ? `Adaptive (${a.effort})` : 'Enabled';
+            return hasEffort
+                ? t('meta.thinkingAdaptive', { effort: a.effort }, `Adaptive (${a.effort})`)
+                : t('meta.thinkingEnabled', {}, 'Enabled');
         }
-        return hasEffort ? `Effort: ${a.effort}` : null;
+        return hasEffort ? t('meta.thinkingEffort', { effort: a.effort }, `Effort: ${a.effort}`) : null;
     }
 
     if (p === 'google') {
         const g = modelParams?.google || {};
         const api = g.thinkingApi || ((g.thinkingLevel && g.thinkingLevel !== 'off') ? 'level' : 'off');
         if (api === 'level' && g.thinkingLevel && g.thinkingLevel !== 'off') {
-            return capitalize(String(g.thinkingLevel).toLowerCase());
+            return formatEffortLabel(g.thinkingLevel);
         }
         if (api === 'budget' && typeof g.thinkingBudget === 'number') {
-            if (g.thinkingBudget > 0) return `Budget ${formatInt(g.thinkingBudget)}`;
-            if (g.thinkingBudget === -1) return 'Dynamic';
+            if (g.thinkingBudget > 0) {
+                const budget = formatInt(g.thinkingBudget);
+                return t('meta.thinkingBudget', { budget }, `Budget ${budget}`);
+            }
+            if (g.thinkingBudget === -1) return t('meta.thinkingDynamic', {}, 'Dynamic');
         }
         return null;
     }
@@ -62,7 +86,7 @@ export function summarizeThinkingSetting(provider, modelParams) {
     if (p === 'openai') {
         const o = modelParams?.openai || {};
         if (o.reasoningEffort && o.reasoningEffort !== 'default') {
-            return capitalize(String(o.reasoningEffort).toLowerCase());
+            return formatEffortLabel(o.reasoningEffort);
         }
         return null;
     }
@@ -157,7 +181,7 @@ export function formatMessageMetaRows(msg, opts = {}) {
     if (modelId) {
         const displayName = opts.modelDisplayName || modelId;
         rows.push({
-            label: 'Model',
+            label: t('meta.model', {}, 'Model'),
             value: displayName,
             ...(displayName !== modelId ? { detail: modelId } : {}),
         });
@@ -166,28 +190,40 @@ export function formatMessageMetaRows(msg, opts = {}) {
     const providerKey = meta?.provider ? String(meta.provider).toLowerCase() : null;
     const providerLabel = (providerKey && PROVIDER_LABELS[providerKey]) || (meta?.provider ? capitalize(meta.provider) : inferProviderFromModel(modelId));
     if (providerLabel) {
-        rows.push({ label: 'Provider', value: providerLabel });
+        rows.push({ label: t('meta.provider', {}, 'Provider'), value: providerLabel });
     }
 
     if (meta?.thinking) {
-        rows.push({ label: 'Thinking', value: meta.thinking });
+        rows.push({ label: t('meta.thinking', {}, 'Thinking'), value: meta.thinking });
     }
 
     const usage = meta?.usage;
     if (usage && (Number.isFinite(usage.inputTokens) || Number.isFinite(usage.outputTokens) || Number.isFinite(usage.cacheReadTokens))) {
         const totalIn = (usage.inputTokens || 0) + (usage.cacheReadTokens || 0) + (usage.cacheCreateTokens || 0);
         const out = usage.outputTokens || 0;
-        let tokValue = `${formatInt(totalIn)} in · ${formatInt(out)} out`;
-        if (Number.isFinite(usage.thinkingTokens) && usage.thinkingTokens > 0) {
-            tokValue += ` (${formatInt(usage.thinkingTokens)} thinking)`;
-        }
-        rows.push({ label: 'Tokens', value: tokValue });
+        const inputStr = formatInt(totalIn);
+        const outputStr = formatInt(out);
+        const hasThinking = Number.isFinite(usage.thinkingTokens) && usage.thinkingTokens > 0;
+        const tokValue = hasThinking
+            ? t(
+                'meta.tokensSummaryWithThinking',
+                { input: inputStr, output: outputStr, thinking: formatInt(usage.thinkingTokens) },
+                `${inputStr} in · ${outputStr} out (${formatInt(usage.thinkingTokens)} thinking)`
+            )
+            : t('meta.tokensSummary', { input: inputStr, output: outputStr }, `${inputStr} in · ${outputStr} out`);
+        rows.push({ label: t('meta.tokens', {}, 'Tokens'), value: tokValue });
 
         const cachedParts = [];
-        if (usage.cacheReadTokens > 0) cachedParts.push(`${formatInt(usage.cacheReadTokens)} read`);
-        if (usage.cacheCreateTokens > 0) cachedParts.push(`${formatInt(usage.cacheCreateTokens)} written`);
+        if (usage.cacheReadTokens > 0) {
+            const readCount = formatInt(usage.cacheReadTokens);
+            cachedParts.push(t('meta.cachedRead', { count: readCount }, `${readCount} read`));
+        }
+        if (usage.cacheCreateTokens > 0) {
+            const writeCount = formatInt(usage.cacheCreateTokens);
+            cachedParts.push(t('meta.cachedWritten', { count: writeCount }, `${writeCount} written`));
+        }
         if (cachedParts.length > 0) {
-            rows.push({ label: 'Cached', value: cachedParts.join(' · ') });
+            rows.push({ label: t('meta.cached', {}, 'Cached'), value: cachedParts.join(' · ') });
         }
     }
 
@@ -198,17 +234,21 @@ export function formatMessageMetaRows(msg, opts = {}) {
     const wsRequests = Number.isInteger(usage?.webSearchRequests) ? usage.webSearchRequests : 0;
     if (toolCount > 0 || wsRequests > 0) {
         const parts = [];
-        if (toolCount > 0) parts.push(`${toolCount} tool ${toolCount === 1 ? 'call' : 'calls'}`);
-        if (wsRequests > 0) parts.push(`${wsRequests} ${wsRequests === 1 ? 'search' : 'searches'}`);
-        rows.push({ label: 'Tools', value: parts.join(' · ') });
+        if (toolCount > 0) {
+            parts.push(tp('meta.toolCalls', toolCount, {}, { one: '{count} tool call', other: '{count} tool calls' }));
+        }
+        if (wsRequests > 0) {
+            parts.push(tp('meta.searches', wsRequests, {}, { one: '{count} search', other: '{count} searches' }));
+        }
+        rows.push({ label: t('meta.tools', {}, 'Tools'), value: parts.join(' · ') });
     }
 
     if (Number.isFinite(meta?.latencyMs)) {
-        rows.push({ label: 'Response time', value: formatLatencyMs(meta.latencyMs) });
+        rows.push({ label: t('meta.responseTime', {}, 'Response time'), value: formatLatencyMs(meta.latencyMs) });
     }
 
     if (opts.timeDisplay) {
-        rows.push({ label: 'Sent', value: opts.timeDisplay });
+        rows.push({ label: t('meta.sent', {}, 'Sent'), value: opts.timeDisplay });
     }
 
     return { rows, isLegacyEmpty: rows.length === 0 };

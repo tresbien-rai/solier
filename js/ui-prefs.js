@@ -9,6 +9,7 @@
 
 import { elements } from './dom.js';
 import { syncGoogleEntryPointThemes } from './chat/sources.js';
+import { t } from './i18n.js';
 
 // ===== UI Preferences (device-local layout settings) =====
 // Layout prefs (sidebar width, and later chat width / theme / avatar placement)
@@ -233,8 +234,8 @@ export function syncAppearanceControls() {
     });
     if (elements.composerKeyHint) {
         elements.composerKeyHint.textContent = enterBehaviour === 'enter'
-            ? 'Enter to send · Shift+Enter for new line'
-            : 'Shift+Enter to send · Enter for new line';
+            ? t('composer.keyHintEnter', {}, 'Enter to send · Shift+Enter for new line')
+            : t('composer.keyHintShiftEnter', {}, 'Shift+Enter to send · Enter for new line');
     }
 }
 

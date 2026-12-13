@@ -14,6 +14,8 @@
  * CSS into Solier.
  */
 
+import { t, tp } from '../i18n.js';
+
 const MAX_GOOGLE_ENTRY_CHARS = 20000;
 const DARK_THEMES = new Set(['espresso', 'nocturne', 'verdant', 'abyssal']);
 
@@ -156,7 +158,7 @@ export function buildSourcesDisclosure(rawSources) {
         const count = data.sources.length;
         const label = document.createElement('span');
         label.className = 'sources-label';
-        label.textContent = `${count} source${count === 1 ? '' : 's'}`;
+        label.textContent = tp('sources.count', count, {}, { one: '{count} source', other: '{count} sources' });
         summary.appendChild(label);
 
         details.appendChild(summary);
@@ -205,7 +207,7 @@ export function buildSourcesDisclosure(rawSources) {
         iframe.className = 'sources-google-entry';
         iframe.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
         iframe.setAttribute('referrerpolicy', 'no-referrer');
-        iframe.setAttribute('title', 'Google Search suggestions');
+        iframe.setAttribute('title', t('sources.googleIframeTitle', {}, 'Google Search suggestions'));
         iframe.setAttribute('loading', 'lazy');
         iframe.dataset.googleEntryHtml = data.searchEntryPointHtml;
         iframe.dataset.colorScheme = scheme;

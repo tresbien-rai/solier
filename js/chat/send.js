@@ -36,6 +36,7 @@ import { personaLocationAwarenessEnabled, syncLocationIndicator } from '../route
 import { getActiveClientLocation, maybeRefreshStaleDeviceLocation } from '../location-store.js';
 import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
+import { t, tp } from '../i18n.js';
 import {
     appendMessage, persistMessage, showTypingIndicator, hideTypingIndicator,
     toolEventToAttachment, truncateMessagesFrom, createModelTagButton,
@@ -140,11 +141,11 @@ export async function rerunFromMessage(msgIndex) {
 
     const modelConfig = getActiveModelConfig();
     if (!hasActiveModel(modelConfig)) {
-        showToast('Pick a model in Models before re-running this message.', { type: 'warning' });
+        showToast(t('composer.pickModelBeforeRerun', {}, 'Pick a model in Models before re-running this message.'), { type: 'warning' });
         return;
     }
     if (!state.apiKeyStatus[modelConfig.provider]?.hasKey) {
-        showToast('Add an API key in Models before re-running this message.', { type: 'warning' });
+        showToast(t('composer.addKeyBeforeRerun', {}, 'Add an API key in Models before re-running this message.'), { type: 'warning' });
         return;
     }
 
@@ -382,7 +383,10 @@ export async function sendMessage() {
     // video on Gemini then switched to Claude), warn cleanly instead of dropping it.
     const unsupported = findUnsupportedPendingAttachment();
     if (unsupported) {
-        showToast(unsupported.reason || `"${unsupported.att.fileName}" isn't supported by the active model.`, { type: 'warning' });
+        showToast(
+            unsupported.reason || t('composer.attachmentUnsupported', { fileName: unsupported.att.fileName }, `"${unsupported.att.fileName}" isn't supported by the active model.`),
+            { type: 'warning' }
+        );
         return;
     }
 
@@ -422,7 +426,17 @@ export async function sendMessage() {
         uploadStatusEl.className = 'upload-status-pill';
         uploadStatusEl.setAttribute('role', 'status');
         uploadStatusEl.setAttribute('aria-live', 'polite');
-        uploadStatusEl.innerHTML = `<span class="upload-spinner" aria-hidden="true"></span><span>Uploading ${totalUploads} ${totalUploads === 1 ? 'attachment' : 'attachments'}…</span>`;
+        const spinner = document.createElement('span');
+        spinner.className = 'upload-spinner';
+        spinner.setAttribute('aria-hidden', 'true');
+        const statusSpan = document.createElement('span');
+        statusSpan.textContent = tp(
+            'composer.uploadingAttachment',
+            totalUploads,
+            {},
+            { one: 'Uploading {count} attachment…', other: 'Uploading {count} attachments…' }
+        );
+        uploadStatusEl.replaceChildren(spinner, statusSpan);
         elements.messagesContainer.appendChild(uploadStatusEl);
         scrollToBottom();
     }
@@ -837,7 +851,9 @@ export async function callAPIStreaming(userMessage, attachments = []) {
         // inline error + Retry shown).
         if (payload.type === 'error' || payload.type === 'response.failed' || (payload.error && typeof payload.error === 'object')) {
             const provErr = payload.error || payload.response?.error || {};
-            const err = new Error(provErr.message || payload.message || 'The provider reported an error mid-response.');
+            const err = new Error(
+                provErr.message || payload.message || t('errors.providerMidStreamFallback', {}, 'The provider reported an error mid-response.')
+            );
             err.name = 'ApiError';
             err.code = 'PROVIDER_ERROR';
             err.status = 502;
@@ -1095,9 +1111,15 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
         }
         bubble.querySelectorAll('.message-attachments, .message-content, .message-sources').forEach(el => el.remove());
         if (!cleanText && imageAttachments.length > 0) {
-            renderMessageBody(bubble, '', attachments).innerHTML = imageAttachments.length === 1
-                ? '<em>Generated image</em>'
-                : '<em>Generated images</em>';
+            const contentEl = renderMessageBody(bubble, '', attachments);
+            const em = document.createElement('em');
+            em.textContent = tp(
+                'chat.generatedImage',
+                imageAttachments.length,
+                {},
+                { one: 'Generated image', other: 'Generated images' }
+            );
+            contentEl.replaceChildren(em);
         } else {
             renderMessageBody(bubble, cleanText, attachments);
         }
@@ -1108,7 +1130,7 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
 
         const actionsDiv = document.createElement('div');
         actionsDiv.className = 'message-actions';
-        actionsDiv.innerHTML = messageActionsHTML('Regenerate', { showInfo: true });
+        actionsDiv.innerHTML = messageActionsHTML(t('chat.regenerate', {}, 'Regenerate'), { showInfo: true });
         bubble.appendChild(actionsDiv);
     }
 
