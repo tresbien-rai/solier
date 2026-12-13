@@ -321,6 +321,22 @@ ALLOW_DEV_LOGIN=true   # local only; enables the dev-login bypass
 - All data operations go through `js/api-client.js`
 - State loaded from server on init, kept in memory during session
 
+### UI Copy Conventions
+All user-facing UI labels, tooltips, placeholders, modals, and toasts follow these house rules (audited in `I18N-01`, recorded so future UI additions stay consistent before translation):
+- **US English spelling:** use US forms in UI copy and editable trait text (`Customize`, `Canceled`, `Behavior`, `Humor`, `Counselor`, `Acknowledgment`).
+- **Sentence case everywhere:** capitalize only the first word and proper nouns across headings, tabs, modal titles, badges, and tooltips (e.g., `Token usage`, `System layer`, `Identity & prompt`, `Image generation`). Do not change stored sentinel `'New Chat'` checked by auto-naming (`DEFAULT_TITLE`).
+- **Natural contractions:** prefer contractions in UI messages and errors (`Couldn't`, `isn't`, `aren't`, `can't`, `haven't`, `That's`) over uncontracted forms.
+- **Punctuation & units:**
+  - Straight apostrophes (`'`) and quotation marks (`"`), never typographic curly quotes.
+  - Always include the comma in `e.g.,` and insert a space before byte units (`2 MB`, `5 MB`, `10 MB`).
+  - Use ellipsis (`…`) only on actions that open a modal, picker, or prompt (`Rename…`, `Import…`, `Reset to defaults…`); omit on direct downloads/actions (`Export`).
+  - Destructive confirmation dialog titles always end with `?` (`Delete section?`, `Clear chat messages?`).
+  - Short fragment toasts take **no trailing period** (`Copy failed`, `Request JSON copied`, `Avatar updated`); full-sentence toasts take a **period**.
+- **Consistent vocabulary & plain language:**
+  - Say `chat`/`chats` in UI (not `conversation`/`conversations`), `Pick a model in Models`, `Preview request`, `Message details`, and scoped menu tooltips (`Chat options`, `Model options`, `Persona options`, `Workspace options`, `Project options`).
+  - Never expose internal tool names or implementation terms (`generate_image`, `injected`, `Home`, `PIP`) in user-facing UI text.
+  - Never hardcode visible UI strings inside CSS `content: '...'`; keep labels in the DOM or `attr(data-*)` so i18n can translate them.
+
 ### Editing files
 - Use the Edit tool for source changes. Never rewrite whole files with scripts,
   and never pipe source through PowerShell `Get-Content | Set-Content` — both

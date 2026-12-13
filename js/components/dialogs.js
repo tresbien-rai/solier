@@ -479,7 +479,7 @@ let activeNewFileDialogCleanup = null;
  * @param {string} [opts.subtitle='']
  * @param {string} [opts.confirmLabel='Start writing']
  * @param {string} [opts.actionVerb='created'] - 'created' | 'saved'
- * @param {string} [opts.placeholder='e.g. outline or notes.md']
+ * @param {string} [opts.placeholder='e.g., outline or notes.md']
  * @param {string} [opts.initialValue='']
  * @param {string[]} [opts.existingNames=[]]
  * @returns {Promise<string|null>}
@@ -489,7 +489,7 @@ export function promptNewFileName({
     subtitle = '',
     confirmLabel = 'Start writing',
     actionVerb = 'created',
-    placeholder = 'e.g. outline or notes.md',
+    placeholder = 'e.g., outline or notes.md',
     initialValue = '',
     existingNames = [],
 } = {}) {

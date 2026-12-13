@@ -313,7 +313,7 @@ export function checkAttachmentSupport(caps, mediaKind, modelLabel = 'the curren
     if (mediaKind === 'pdf') {
         return caps.pdf
             ? { supported: true }
-            : { supported: false, reason: `PDF files aren't supported natively by ${modelLabel}.` };
+            : { supported: false, reason: `PDF files aren't supported by ${modelLabel}.` };
     }
     if (mediaKind === 'video') {
         return caps.video

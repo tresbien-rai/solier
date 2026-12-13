@@ -63,7 +63,7 @@ export function updateStatusBar() {
     if (recorded === null) {
         // No usage loaded (or a chat never sent): the old estimate is all we
         // have. The tilde is doing real work here — it says "approximate".
-        const tip = 'Estimated — no provider call recorded for this chat yet.';
+        const tip = 'Estimated — no usage recorded for this chat yet. Click for details.';
         elements.statusTokens.textContent = `~${formatNumber(unrecordedEstimate())}`;
         elements.statusTokens.title = tip;
         if (elements.statusTokensBtn) elements.statusTokensBtn.title = tip;
@@ -80,8 +80,8 @@ export function updateStatusBar() {
     const models = state.usage.total.byModel.length;
     const tip = [
         partial
-            ? 'At least this many tokens — a stopped turn left one count unsettled.'
-            : 'All tokens billed for this chat: input, output and cache combined',
+            ? 'At least this many tokens (an interrupted turn left a count incomplete)'
+            : 'All tokens billed for this chat: input, output, and cache combined',
         models > 1 ? `, across ${models} models` : '',
         '. Click for the per-model breakdown.',
     ].join('');

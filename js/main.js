@@ -730,7 +730,7 @@ function syncAutoTitleSource() {
     }
     const aux = state.settings.auxModel;
     if (!aux) {
-        el.innerHTML = 'Using <strong>first-message preview</strong> · set an aux model in <strong>Models</strong>.';
+        el.innerHTML = 'Using <strong>first-message preview</strong> · pick an aux model in <strong>Models</strong>.';
         return;
     }
     const known = (state.settings.customModels[aux.provider] || []).find(m => m.id === aux.model);
@@ -751,7 +751,7 @@ function syncAuxExpressionsSource() {
     }
     const aux = state.settings.auxModel;
     if (!aux) {
-        el.innerHTML = '<strong>Using main model</strong> · set an aux model in <strong>Models</strong> to switch.';
+        el.innerHTML = '<strong>Using main model</strong> · pick an aux model in <strong>Models</strong> to switch.';
         return;
     }
     const known = (state.settings.customModels[aux.provider] || []).find(m => m.id === aux.model);
@@ -1241,7 +1241,7 @@ function showAvatarMenu(anchorEl) {
         <div class="context-menu-label">Position</div>
         <div class="avatar-menu-row position-preset-buttons">
             ${corners.map(([pos, glyph]) =>
-                `<button class="position-preset-btn${state.settings.avatarPosition === pos ? ' active' : ''}" data-position="${pos}" type="button" aria-label="Position ${pos}">${glyph}</button>`).join('')}
+                `<button class="position-preset-btn${state.settings.avatarPosition === pos ? ' active' : ''}" data-position="${pos}" type="button" aria-label="Position ${pos.replace('-', ' ')}">${glyph}</button>`).join('')}
         </div>
         <div class="context-menu-separator"></div>
         <button class="context-menu-item" data-avatar-settings type="button">All avatar settings…</button>
@@ -1293,7 +1293,7 @@ function buildPreviewParams() {
  */
 async function previewCurrentRequest() {
     if (!hasActiveModel()) {
-        showToast('Set a model in Models before previewing a request.', { type: 'warning' });
+        showToast('Pick a model in Models before previewing a request.', { type: 'warning' });
         return;
     }
     let result;
@@ -1301,7 +1301,7 @@ async function previewCurrentRequest() {
         result = await API.chat.preview(buildPreviewParams());
     } catch (err) {
         console.error('Failed to preview request:', err);
-        displayError(err, { action: 'preview the request' });
+        displayError(err, { action: 'preview request' });
         return;
     }
 
@@ -1338,7 +1338,7 @@ function handleFileAttachment(files) {
 
     for (let i = 0; i < files.length; i++) {
         if (state.pendingAttachments.length >= maxFiles) {
-            showToast(`Maximum ${maxFiles} files per message`, { type: 'warning' });
+            showToast(`You can attach up to ${maxFiles} files per message.`, { type: 'warning' });
             break;
         }
 
@@ -1357,7 +1357,7 @@ function handleFileAttachment(files) {
         const maxSize = category === 'image' ? CONFIG.attachments.maxImageSize : CONFIG.attachments.maxFileSize;
 
         if (file.size > maxSize) {
-            showToast(`File "${file.name}" exceeds ${Math.round(maxSize / 1024 / 1024)}MB limit`, { type: 'warning' });
+            showToast(`"${file.name}" exceeds the ${Math.round(maxSize / 1024 / 1024)} MB limit.`, { type: 'warning' });
             continue;
         }
 
@@ -1686,8 +1686,8 @@ function setupEventListeners() {
         elements.copyRequestBtn.addEventListener('click', () => {
             const text = elements.requestInspectorJson?.textContent || '';
             navigator.clipboard?.writeText(text).then(
-                () => showToast('Request JSON copied.', { type: 'success' }),
-                () => showToast('Copy failed.', { type: 'error' })
+                () => showToast('Request JSON copied', { type: 'success' }),
+                () => showToast('Copy failed', { type: 'error' })
             );
         });
     }
@@ -1709,7 +1709,7 @@ function setupEventListeners() {
                 btn.classList.remove('copied');
                 btn.innerHTML = ICON_SVG.copy;
             }, 1500);
-        }, () => showToast('Copy failed.', { type: 'error' }));
+        }, () => showToast('Copy failed', { type: 'error' }));
     });
 
     // (The "+ New chat" button lives in the main-area Chats list, wired per
@@ -1794,7 +1794,7 @@ function setupEventListeners() {
             try {
                 const res = await requestDeviceLocation((lat, lon) => API.location.resolve(lat, lon));
                 if (!res.ok) {
-                    setLocationError(res.error || 'Could not resolve device location.');
+                    setLocationError(res.error || "Couldn't resolve device location.");
                 }
             } finally {
                 btn.disabled = false;
@@ -2061,13 +2061,13 @@ function setupEventListeners() {
  */
 async function handleAvatarUpload(file) {
     if (!file.type.startsWith('image/')) {
-        showToast('Please select an image file', { type: 'warning' });
+        showToast('Please select an image file.', { type: 'warning' });
         return;
     }
     // Backend enforces 5MB — match client-side for fast feedback.
     const maxSize = 5 * 1024 * 1024;
     if (file.size > maxSize) {
-        showToast('Image is too large. Please select an image under 5MB.', { type: 'warning' });
+        showToast('Image is too large. Choose an image under 5 MB.', { type: 'warning' });
         return;
     }
 
@@ -2090,7 +2090,7 @@ async function handleAvatarUpload(file) {
         // plus a mood badge, so they're stale the moment the avatar changes.
         await renderExpressionList();
         renderRail();
-        showToast('Avatar updated.', { type: 'success' });
+        showToast('Avatar updated', { type: 'success' });
     } catch (error) {
         console.error('Failed to upload avatar:', error);
         displayError(error, { action: 'upload image' });
@@ -2129,14 +2129,14 @@ async function clearAvatarImage() {
 async function handleExpressionImageUpload(file) {
     // Validate file type
     if (!file.type.startsWith('image/')) {
-        showToast('Please select an image file', { type: 'warning' });
+        showToast('Please select an image file.', { type: 'warning' });
         return;
     }
 
     // Validate file size (max 2MB for expressions with IndexedDB)
     const maxSize = 2 * 1024 * 1024;
     if (file.size > maxSize) {
-        showToast('Image is too large. Please select an image under 2MB.', { type: 'warning' });
+        showToast('Image is too large. Choose an image under 2 MB.', { type: 'warning' });
         return;
     }
 
@@ -2182,13 +2182,13 @@ function clearExpressionImage() {
 // init() (P0-15) loads all data from the server before rendering — see init.
 
 const OAUTH_ERROR_MESSAGES = {
-    oauth_denied: 'Sign-in was cancelled. Please try again to continue.',
+    oauth_denied: 'Sign-in was canceled. Please try again to continue.',
     invalid_state: 'Sign-in security check failed. Please try again.',
     no_code: 'Sign-in did not complete. Please try again.',
     oauth_failed: 'Sign-in failed. Please try again in a moment.',
     not_allowed: 'This Google account doesn\'t have access.',
     session_expired: 'Your session expired. Please sign in again.',
-    init_failed: 'Could not load the app. Your browser data may be unavailable — try a different browser or clear this site\'s data.',
+    init_failed: 'Couldn\'t load Solier. Try refreshing the page, or clear this site\'s data and sign in again.',
 };
 
 function showLoginScreen(errorMessage) {
@@ -2298,7 +2298,7 @@ async function handleLogoutClick() {
 async function handleClearChatsClick() {
     const result = await confirmTypedDialog({
         title: 'Clear all chats?',
-        body: 'This permanently deletes every conversation, usage history tied to those chats, and uploaded chat attachments (including the Chats folder in Google Drive). Your personas, API keys, workspaces, and projects stay intact.',
+        body: 'This permanently deletes every chat, usage history tied to those chats, and uploaded chat attachments (including the Chats folder in Google Drive). Your personas, API keys, workspaces, and projects stay intact.',
         phrase: 'CLEAR CHATS',
         confirmLabel: 'Clear all chats',
     });
@@ -2319,7 +2319,7 @@ async function handleClearChatsClick() {
 async function handleFactoryResetClick() {
     const result = await confirmTypedDialog({
         title: 'Factory reset account?',
-        body: 'This erases all conversations, custom personas, workspaces, projects, preferences, and moves your Solier Google Drive folder to trash, then restores a clean Soli starter setup.',
+        body: 'This erases all chats, custom personas, workspaces, projects, preferences, and moves your Solier Google Drive folder to trash, then restores a clean Soli starter setup.',
         phrase: 'RESET',
         confirmLabel: 'Factory reset',
         checkboxLabel: 'Keep saved provider API keys',
@@ -2346,7 +2346,7 @@ async function handleFactoryResetClick() {
 async function handleDeleteAccountClick() {
     const result = await confirmTypedDialog({
         title: 'Delete your account permanently?',
-        body: 'This permanently deletes your Solier account, stored API keys, conversations, personas, workspaces, and moves your Solier Google Drive folder to trash, then signs you out.',
+        body: 'This permanently deletes your Solier account, stored API keys, chats, personas, workspaces, and moves your Solier Google Drive folder to trash, then signs you out.',
         phrase: 'DELETE',
         confirmLabel: 'Delete account',
     });

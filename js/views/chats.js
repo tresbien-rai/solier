@@ -298,7 +298,7 @@ export function conversationRowHTML(convo, showPersonaAvatar, { indented = false
                 <span class="conversation-title">${pinHtml}${escapeHtml(convo.title || 'New Chat')}</span>
                 <span class="conversation-time">${escapeHtml(metaText)}</span>
             </div>
-            <button type="button" class="conversation-menu-btn" data-conversation-id="${escapeAttr(convo.id)}" title="Options" aria-label="Chat options">⋯</button>
+            <button type="button" class="conversation-menu-btn" data-conversation-id="${escapeAttr(convo.id)}" title="Chat options" aria-label="Chat options">⋯</button>
         </div>
     `;
 }
@@ -678,7 +678,7 @@ export function showConversationMenu(anchorEl, conversationId, opts = {}) {
     menu.className = 'context-menu';
     menu.innerHTML = `
         <button class="context-menu-item" data-action="pin">${isPinned ? 'Unpin' : 'Pin to sidebar'}</button>
-        <button class="context-menu-item" data-action="rename">Rename</button>
+        <button class="context-menu-item" data-action="rename">Rename…</button>
         <button class="context-menu-item" data-action="clear">Clear messages</button>
         <button class="context-menu-item danger" data-action="delete">Delete</button>
     `;
@@ -810,7 +810,7 @@ export async function clearConversationPrompt(conversationId) {
     if (!convo) return;
 
     const ok = await confirmDialog({
-        title: 'Clear this conversation?',
+        title: 'Clear chat messages?',
         body: `Every message in "${convo.title || 'New Chat'}" will be removed. The chat itself stays. This can't be undone.`,
         confirmLabel: 'Clear',
         danger: true,
@@ -839,7 +839,7 @@ export async function clearConversationPrompt(conversationId) {
         // If the server kept any of them, stop rather than show an empty thread
         // that refills on reload.
         if (results.some(ok => !ok)) {
-            displayError(new Error('Some messages could not be deleted.'), { action: 'clear conversation' });
+            displayError(new Error("Some messages couldn't be deleted."), { action: 'clear chat' });
             return;
         }
     }
@@ -889,7 +889,7 @@ export async function deleteConversationPrompt(conversationId) {
         await API.conversations.delete(conversationId);
     } catch (err) {
         console.error('Failed to delete conversation:', err);
-        displayError(err, { action: 'delete conversation' });
+        displayError(err, { action: 'delete chat' });
         return;
     }
 
@@ -976,7 +976,7 @@ function showNextHomeMenu(anchorEl) {
     const menu = document.createElement('div');
     menu.className = 'context-menu context-menu-wide';
 
-    let html = `<div class="context-menu-label">Home for next chat</div>`;
+    let html = `<div class="context-menu-label">Start next chat in</div>`;
     html += `<button class="context-menu-item context-menu-check-item${isUnfiled ? ' active' : ''}" data-home-spec="__unfiled__"><span class="context-menu-check-label">Unfiled</span></button>`;
 
     const workspaces = Object.values(state.workspaces)
@@ -1024,7 +1024,7 @@ function showNextHomeMenu(anchorEl) {
             const homeNameEl = document.getElementById('chatsHomeName');
             if (homeNameEl) {
                 homeNameEl.textContent = `In: ${label}`;
-                anchorEl.title = `Home for next chat: ${label}`;
+                anchorEl.title = `Start next chat in: ${label}`;
             } else {
                 renderChatsListMain();
             }
@@ -1082,7 +1082,7 @@ export function renderChatsListMain() {
             <div class="chats-next-strip">
                 <span class="chats-next-label">Next chat starts with</span>
                 <div class="chats-next-controls">
-                    <button class="chats-next-pill home" id="chatsHomeBtn" type="button" aria-haspopup="true" title="Home for next chat: ${escapeAttr(homeLabel)}" aria-label="Home for next chat">
+                    <button class="chats-next-pill home" id="chatsHomeBtn" type="button" aria-haspopup="true" title="Start next chat in: ${escapeAttr(homeLabel)}" aria-label="Start next chat in">
                         <span class="chats-next-name" id="chatsHomeName">In: ${escapeHtml(homeLabel)}</span>
                         ${NEXT_CHEVRON_SVG}
                     </button>
@@ -1091,7 +1091,7 @@ export function renderChatsListMain() {
                         <span class="chats-next-name">${escapeHtml(personaName)}</span>
                         ${NEXT_CHEVRON_SVG}
                     </button>
-                    <button class="chats-next-pill model${hasActiveModel() ? '' : ' is-unset'}" id="chatsModelBtn" type="button" aria-haspopup="true" title="${hasActiveModel() ? 'Switch model' : 'Set a model in Models'}" aria-label="Model for next chat">
+                    <button class="chats-next-pill model${hasActiveModel() ? '' : ' is-unset'}" id="chatsModelBtn" type="button" aria-haspopup="true" title="${hasActiveModel() ? 'Switch model' : 'Pick a model in Models'}" aria-label="Model for next chat">
                         <span class="chats-next-name" id="chatsModelName">${escapeHtml(modelName)}</span>
                         ${NEXT_CHEVRON_SVG}
                     </button>
@@ -1100,7 +1100,7 @@ export function renderChatsListMain() {
             <div class="chats-toolbar" id="chatsToolbar"${hasAnyChats ? '' : ' hidden'}>
                 <div class="chats-search-wrap">
                     ${SEARCH_ICON_SVG}
-                    <input class="chats-search" id="chatsSearchInput" type="text" placeholder="Filter chats by title or home…" aria-label="Filter chats by title or home" value="${escapeAttr(rawSearch)}">
+                    <input class="chats-search" id="chatsSearchInput" type="text" placeholder="Filter chats by title, workspace, or persona…" aria-label="Filter chats by title, workspace, or persona" value="${escapeAttr(rawSearch)}">
                     <button class="chats-search-clear" id="chatsSearchClear" type="button" aria-label="Clear search"${rawSearch ? '' : ' hidden'}>×</button>
                 </div>
                 ${personaFilterHTML}

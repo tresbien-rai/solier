@@ -215,7 +215,7 @@ export function renderModelDetail(provider, modelId) {
             </div>
             <div class="param-group-title">Role</div>
             <div class="setting-card model-setting-card">
-                <div class="model-info-row">${INFO_ICON_SVG}<span>This is a dedicated image-generation model rather than a chat LLM. Designate it as your Image model above to let any persona create images via <code>generate_image</code>.</span></div>
+                <div class="model-info-row">${INFO_ICON_SVG}<span>This is a dedicated image-generation model rather than a chat model. Set it as your Image model above so personas can generate images with it.</span></div>
             </div>`;
         document.getElementById('modelDetailBack').addEventListener('click', () => navigate({ type: 'models' }));
         document.getElementById('modelDetailUseImage').addEventListener('click', () => {
@@ -256,9 +256,9 @@ export function renderModelDetail(provider, modelId) {
         </div>`;
 
     const groups = [
-        ['core', 'Reasoning & Output'],
+        ['core', 'Reasoning & output'],
         ['sampling', 'Sampling'],
-        ['api', 'API & Infrastructure'],
+        ['api', 'API & infrastructure'],
     ];
 
     for (const [group, gLabel] of groups) {
@@ -751,12 +751,12 @@ export const ROLES = {
     main: { label: 'Main', hint: 'The model that answers you in chat.' },
     aux: {
         label: 'Aux',
-        hint: 'A second, usually cheaper model for small background jobs like naming a new chat. '
+        hint: 'A second, usually cheaper model for small background jobs like naming new chats or picking avatar expressions. '
             + 'Its usage is billed to your key and shown in that chat\'s token breakdown.',
     },
     image: {
         label: 'Image',
-        hint: 'The dedicated image-generation model used when any persona calls generate_image.',
+        hint: 'The dedicated model used whenever a persona generates an image.',
     },
 };
 
@@ -870,7 +870,7 @@ export function renderModelsCatalog() {
                             ${renderCapabilitiesStrip(provider, m.id, { compact: true })}
                         </div>
                     </div>
-                    <button type="button" class="project-menu-btn model-card-menu" data-model-menu="${escapeHtml(m.id)}" data-provider="${provider}" title="Options" aria-label="Model options">⋯</button>
+                    <button type="button" class="project-menu-btn model-card-menu" data-model-menu="${escapeHtml(m.id)}" data-provider="${provider}" title="Model options" aria-label="Model options">⋯</button>
                 </div>`;
         });
     }
@@ -1159,7 +1159,7 @@ function isDatedSnapshot(id) {
 function getModelFamily(id, provider) {
     const s = String(id || '').toLowerCase();
     if (provider === 'openai') {
-        if (/^(?:gpt-image|dall-e)(?:-|$)/.test(s)) return 'Image Generation';
+        if (/^(?:gpt-image|dall-e)(?:-|$)/.test(s)) return 'Image generation';
         const gpt = /^(?:chatgpt-)?gpt-(\d+)/.exec(s);
         if (gpt) return `GPT-${gpt[1]}`;
         if (/^o[134](?:-|$)/.test(s)) return 'o-Series';
@@ -1248,7 +1248,7 @@ export function renderAvailableModelsGrid(models, provider) {
     }
 
     if (filtered.length === 0) {
-        grid.innerHTML = `<div class="available-models-empty">No models match “${escapeHtml(modelModalQuery)}”. Try clearing the filter or switch to Add manually.</div>`;
+        grid.innerHTML = `<div class="available-models-empty">No models match "${escapeHtml(modelModalQuery)}". Try clearing the filter or switch to Add manually.</div>`;
         return;
     }
 
@@ -1339,7 +1339,7 @@ export async function handleFetchModels() {
     } catch (error) {
         console.error('Failed to fetch models:', error);
         if (provider === modelModalProvider && elements.fetchModelsHelp) {
-            elements.fetchModelsHelp.innerHTML = `Could not load ${escapeHtml(PROVIDERS[provider]?.label || provider)} models. Check your key or use Add manually.`;
+            elements.fetchModelsHelp.innerHTML = `Couldn't load ${escapeHtml(PROVIDERS[provider]?.label || provider)} models. Check your key or use Add manually.`;
         }
         displayError(error, { action: `fetch ${PROVIDERS[provider]?.label || provider} models` });
     } finally {

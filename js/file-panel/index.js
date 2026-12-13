@@ -39,7 +39,7 @@ const INJECT_MODE_ICONS = {
 };
 
 const INJECT_MODE_TITLES = {
-    auto: 'Auto — loaded for a turn after each change, then read on demand. Click to pin.',
+    auto: 'Auto — kept in context after changes, then read on demand. Click to pin.',
     pin: 'Pinned — kept in context every turn. Click to mute.',
     mute: 'Muted — never loaded automatically. Click for auto.',
 };
@@ -347,7 +347,7 @@ export const FilePanel = {
         if (label) label.textContent = on ? 'Active' : 'Off';
         btn.title = on
             ? 'The assistant can see and edit this scratchpad — click to turn off'
-            : 'The assistant can’t see this scratchpad yet — click to turn on';
+            : "The assistant can't see this scratchpad yet — click to turn on";
     },
 
     /** Flip the per-conversation scratchpad override and persist it. */
@@ -404,7 +404,7 @@ export const FilePanel = {
                 this.maybeAutoArmScratchpad(text);
             } catch (err) {
                 console.error('Auto-save scratchpad on send failed:', err);
-                showToast('Could not save the scratchpad before sending.', { type: 'warning' });
+                showToast("Couldn't save the scratchpad before sending.", { type: 'warning' });
             }
         }
         if (this.file === file) this.returnToView();
@@ -470,7 +470,7 @@ export const FilePanel = {
         } catch (err) {
             console.error('Failed to load chat context:', err);
             if (seq === this._fetchSeq && this.browseMode && body) {
-                body.innerHTML = '<p class="file-panel-empty">Could not load files.</p>';
+                body.innerHTML = '<p class="file-panel-empty">Couldn\'t load files.</p>';
             }
             return;
         }
@@ -604,7 +604,7 @@ export const FilePanel = {
         row.innerHTML =
             `<input type="checkbox" class="project-file-toggle" ${f.enabled ? 'checked' : ''}
                     aria-label="Load ${escapeHtml(f.filename)} into this chat"
-                    title="Load this file into THIS chat. Other chats are unaffected.">`
+                    title="Load this file into this chat. Other chats aren't affected.">`
             + `<span class="project-file-badge">${escapeHtml(getFileTypeLabel(f.filename, f.mimeType))}</span>`
             + (viewable
                 ? `<button type="button" class="chat-file-name clickable">${escapeHtml(f.filename)}</button>`
@@ -643,7 +643,7 @@ export const FilePanel = {
                 ? `<button type="button" class="chat-file-name clickable">${escapeHtml(f.filename)}</button>`
                 : `<span class="chat-file-name">${escapeHtml(f.filename)}</span>`)
             + `<span class="project-file-size">${escapeHtml(formatFileSize(f.sizeBytes))}</span>`
-            + `<a class="project-file-download" href="${href}" download title="Download">⤓</a>`;
+            + `<a class="project-file-download" href="${href}" download title="Download" aria-label="Download ${escapeHtml(f.filename)}">⤓</a>`;
 
         if (viewable) {
             row.querySelector('.chat-file-name').addEventListener('click', () => {
@@ -680,7 +680,7 @@ export const FilePanel = {
             console.error('Failed to set per-chat context override:', err);
             checkbox.checked = prev.enabled;
             this.applyKnowledgeRowState(row, f, prev);
-            displayError(err, { action: 'update the file' });
+            displayError(err, { action: 'update file' });
         } finally {
             checkbox.disabled = false;
         }
@@ -701,7 +701,7 @@ export const FilePanel = {
         } catch (err) {
             console.error('Failed to reset per-chat context override:', err);
             this.applyKnowledgeRowState(row, f, prev);
-            displayError(err, { action: 'reset the file' });
+            displayError(err, { action: 'reset file' });
         } finally {
             if (btn) btn.disabled = false;
         }
@@ -733,7 +733,7 @@ export const FilePanel = {
         } catch (err) {
             console.error('Failed to set inject mode:', err);
             this.applyInjectMode(btn, row, f, current);
-            displayError(err, { action: 'update the file' });
+            displayError(err, { action: 'update file' });
         } finally {
             btn.disabled = false;
         }
@@ -1098,7 +1098,7 @@ export const FilePanel = {
             }
         } catch (err) {
             console.error('Failed to save scratchpad as file:', err);
-            displayError(err, { action: 'save the scratchpad as a file' });
+            displayError(err, { action: 'save scratchpad as file' });
         } finally {
             if (saveAsBtn) saveAsBtn.disabled = false;
         }
@@ -1318,7 +1318,7 @@ export const FilePanel = {
         } catch (err) {
             console.error('Failed to load file history:', err);
             if (seq === this._fetchSeq && this.historyMode && body) {
-                body.innerHTML = '<p class="file-panel-empty">Could not load history.</p>';
+                body.innerHTML = '<p class="file-panel-empty">Couldn\'t load history.</p>';
             }
             return;
         }
@@ -1342,6 +1342,8 @@ export const FilePanel = {
 
         const wrap = document.createElement('div');
         wrap.className = 'fp-history';
+        const opLabels = { create: 'Created', edit: 'Edited', restore: 'Restored', move: 'Moved' };
+        const formatOp = (op) => opLabels[op] || op;
 
         // Version rail (newest first). Index 0 is the current version.
         const rail = document.createElement('div');
@@ -1355,7 +1357,7 @@ export const FilePanel = {
             btn.innerHTML =
                 `<span class="fp-version-line">`
                 + `<span class="fp-version-who">${escapeHtml(who)}</span>`
-                + `<span class="fp-version-op">${escapeHtml(rev.op)}</span>`
+                + `<span class="fp-version-op">${escapeHtml(formatOp(rev.op))}</span>`
                 + (i === 0 ? `<span class="fp-version-current">current</span>` : '')
                 + `</span>`
                 + `<span class="fp-version-line fp-version-sub">`
@@ -1378,7 +1380,7 @@ export const FilePanel = {
         const head = document.createElement('div');
         head.className = 'fp-detail-head';
         const who = rev.author === 'user' ? 'You' : 'Assistant';
-        head.innerHTML = `<span class="fp-detail-title">${escapeHtml(who)} · ${escapeHtml(rev.op)} · ${escapeHtml(new Date(rev.createdAt).toLocaleString())}</span>`;
+        head.innerHTML = `<span class="fp-detail-title">${escapeHtml(who)} · ${escapeHtml(formatOp(rev.op))} · ${escapeHtml(new Date(rev.createdAt).toLocaleString())}</span>`;
         if (!isCurrent && rev.hasSnapshot) {
             const restore = document.createElement('button');
             restore.type = 'button';
@@ -1409,7 +1411,7 @@ export const FilePanel = {
         }
         const ok = await confirmDialog({
             title: 'Restore this version?',
-            body: 'The file’s current content is replaced with this version, and the replacement is added as a new entry in the history.',
+            body: "The file's current content is replaced with this version, and the replacement is added as a new entry in the history.",
             confirmLabel: 'Restore',
         });
         if (!ok) return;
@@ -1417,11 +1419,11 @@ export const FilePanel = {
             const updated = await API.files.restoreRevision(this.file.url, revId);
             if (updated && typeof updated.sizeBytes === 'number') this.file.sizeBytes = updated.sizeBytes;
             this._cache = null; // content changed server-side
-            showToast('Restored.', { type: 'success' });
+            showToast('Version restored', { type: 'success' });
             this.showHistory(); // refresh the log (restore appended a version)
         } catch (err) {
             console.error('Failed to restore version:', err);
-            displayError(err, { action: 'restore the version' });
+            displayError(err, { action: 'restore version' });
         }
     },
 
@@ -1519,7 +1521,7 @@ export const FilePanel = {
         // Mirrors the server's PROJECT_FILE_MAX_BYTES default — a friendlier
         // stop than the request bouncing off the body-size limit.
         if (new TextEncoder().encode(text).length > 10 * 1024 * 1024) {
-            showToast('This is too large to save (limit 10MB). Trim the content or download and edit locally.', { type: 'warning' });
+            showToast('This file is too large to save (10 MB limit). Trim the content, or download and edit it locally.', { type: 'warning' });
             return;
         }
 
@@ -1527,7 +1529,7 @@ export const FilePanel = {
         // choice to overwrite its version, so ask.
         if (!this.isNewDraft && this.conflict) {
             const ok = await confirmDialog({
-                title: 'Overwrite the assistant’s version?',
+                title: "Overwrite the assistant's version?",
                 body: 'The assistant updated this file while you were editing. Saving replaces its version with yours.',
                 confirmLabel: 'Save anyway',
                 danger: true,
@@ -1586,7 +1588,7 @@ export const FilePanel = {
             }
         } catch (err) {
             console.error('Failed to save file:', err);
-            displayError(err, { action: creatingNew ? 'create the file' : 'save the file' });
+            displayError(err, { action: creatingNew ? 'create file' : 'save file' });
         } finally {
             if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save'; }
             if (cancelBtn) cancelBtn.disabled = false;
@@ -1679,7 +1681,7 @@ export const FilePanel = {
             } catch (err) {
                 if (seq !== this._fetchSeq) return;
                 elements.filePanelBody.innerHTML =
-                    '<div class="file-panel-error">Could not load the file. It may have been deleted — try the download button, or ask the assistant to recreate it.</div>';
+                    '<div class="file-panel-error">Couldn\'t load this file. It may have been deleted — try downloading it, or ask the assistant to recreate it.</div>';
                 return;
             }
             if (seq !== this._fetchSeq || this.editMode) return;
@@ -1744,7 +1746,7 @@ export const FilePanel = {
         if (truncated) {
             const note = document.createElement('div');
             note.className = 'file-panel-error';
-            note.textContent = 'File is large — showing the beginning only. Use download for the full content.';
+            note.textContent = 'This file is large — showing the beginning only. Download it to view the full content.';
             body.appendChild(note);
         }
     },

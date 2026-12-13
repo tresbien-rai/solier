@@ -86,7 +86,7 @@ export function resolveNewTextFilename(rawInput, { existingNames = [] } = {}) {
             resolved: trimmed,
             ext: '',
             appendedDefault: false,
-            reason: 'Finish the extension (e.g. .md) or remove the trailing dot.',
+            reason: 'Finish the extension (e.g., .md) or remove the trailing dot.',
         };
     }
 
@@ -96,7 +96,7 @@ export function resolveNewTextFilename(rawInput, { existingNames = [] } = {}) {
             resolved: trimmed,
             ext: '',
             appendedDefault: false,
-            reason: 'Start with a filename before the dot (e.g. config.env).',
+            reason: 'Start with a filename before the dot (e.g., config.env).',
         };
     }
 
@@ -121,7 +121,7 @@ export function resolveNewTextFilename(rawInput, { existingNames = [] } = {}) {
             resolved,
             ext,
             appendedDefault,
-            reason: `"${ext}" is not a supported text file type. Check "Supported file types" below.`,
+            reason: `"${ext}" isn't a supported text file type. Check "Supported file types" below.`,
         };
     }
 

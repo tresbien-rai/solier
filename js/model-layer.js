@@ -219,12 +219,12 @@ export function modelParamRules(provider, modelId, params = null) {
         const maxEffortOk = claudeSupportsMaxEffort(modelId);
         if (current) {
             rules.notes.push({ group: 'sampling', paths: ['temperature', 'topP', 'topK'],
-                note: 'Temperature, Top P and Top K aren’t available on Claude 4.7 and later — the model sets its own sampling.' });
+                note: "Temperature, Top P, and Top K aren't available on Claude 4.7 and later — the model sets its own sampling." });
             rules.hidden.push('anthropic.thinkingBudget');
         }
         if (!claudeAcceptsPrefill(modelId)) {
             rules.notes.push({ group: 'sampling', paths: ['prefill'],
-                note: 'Response prefill isn’t supported on Claude 4.6 and later, so it isn’t sent.' });
+                note: "Response prefill isn't supported on Claude 4.6 and later, so it isn't sent." });
         }
         if (!effortOk) {
             rules.hidden.push('anthropic.effort');
@@ -244,9 +244,9 @@ export function modelParamRules(provider, modelId, params = null) {
             : 'Deeper reasoning, up to the token budget you set.' };
     } else if (provider === 'google' && isCurrentGemini(modelId)) {
         rules.notes.push({ group: 'sampling', paths: ['temperature', 'topP', 'topK'],
-            note: 'Gemini 3.5 and later ignore Temperature, Top P and Top K — only penalties and seed apply.' });
+            note: 'Gemini 3.5 and later ignore Temperature, Top P, and Top K — only penalties and seed apply.' });
         rules.notes.push({ group: 'sampling', paths: ['prefill'],
-            note: 'Response prefill isn’t supported on Gemini 3.5 and later, so it isn’t sent.' });
+            note: "Response prefill isn't supported on Gemini 3.5 and later, so it isn't sent." });
         // No budget mode: a budget stored from an older model shows as (and is
         // sent as) "Model default".
         rules.hidden.push('google.thinkingBudget');
@@ -269,7 +269,7 @@ export function modelParamRules(provider, modelId, params = null) {
                 paths: ['temperature', 'topP'],
                 note: canNone
                     ? 'Temperature and Top P are only available on this model when Reasoning effort is set to None.'
-                    : 'Temperature and Top P aren’t supported on OpenAI reasoning models — the model controls its own sampling.',
+                    : "Temperature and Top P aren't supported on OpenAI reasoning models — the model controls its own sampling.",
             });
         }
 
@@ -378,7 +378,7 @@ export function getModelDisplayName(modelId) {
 export function setModelIndicator(name) {
     const unset = !hasActiveModel();
     const label = unset ? 'No model set' : name;
-    const title = unset ? 'Set a model in Models' : 'Switch model';
+    const title = unset ? 'Pick a model in Models' : 'Switch model';
     if (elements.composerModelName) elements.composerModelName.textContent = label;
     if (elements.composerModelButton) {
         elements.composerModelButton.classList.toggle('is-unset', unset);

@@ -136,8 +136,8 @@ function tagsHTML(sec, traits) {
         const unknown = !t.known && !t.customised;
         const cls = ['trait-tag', t.customised && 'is-customised', unknown && 'is-unknown'].filter(Boolean).join(' ');
         const label = unknown ? `${t.label} (no longer available)` : t.label;
-        const title = unknown ? 'This trait was removed from the library. It is left out of the prompt.'
-            : `${t.customised ? 'Customised · ' : ''}Click to edit wording`;
+        const title = unknown ? "This trait was removed from the library. It's left out of the prompt."
+            : `${t.customised ? 'Customized · ' : ''}Click to edit wording`;
         return `<span class="${cls}" data-trait-key="${escapeHtml(keyOf(sec, t.id))}">`
             + `<button type="button" class="trait-tag-label" data-trait-action="edit" data-sec="${sec}" data-id="${escapeHtml(t.id)}"`
             + ` title="${escapeHtml(title)}"${unknown ? ' disabled' : ''}>${escapeHtml(label)}${t.customised ? ' <span aria-hidden="true">✎</span>' : ''}</button>`
@@ -168,19 +168,19 @@ function textHTML(sec, traits) {
         }
         items.push(`<li class="trait-list-item"><span class="trait-sentence${t.customised ? ' is-customised' : ''}" role="button" tabindex="0"`
             + ` data-trait-action="edit" data-sec="${sec}" data-id="${escapeHtml(t.id)}" data-trait-key="${escapeHtml(key)}"`
-            + ` title="${escapeHtml(t.label)}${t.customised ? ' (customised)' : ''}: click to edit">${labelPrefix}${escapeHtml(t.text)}</span></li>`);
+            + ` title="${escapeHtml(t.label)}${t.customised ? ' (customized)' : ''}: click to edit">${labelPrefix}${escapeHtml(t.text)}</span></li>`);
     }
     return items.length
         ? `<ul class="trait-list">${items.join('')}</ul>`
         : '<p class="trait-text-empty">No traits chosen yet — pick from the library above, or write in your own words below.</p>';
 }
 
-/** The status line under an open sentence: library text or customised, plus Reset and Done. */
+/** The status line under an open sentence: library text or customized, plus Reset and Done. */
 function editBarHTML(sec, id, value) {
     const found = findTrait(sec, id);
     const customised = !found || value.trim() !== found.trait.text;
     const label = found ? found.trait.label : id;
-    return `<span class="trait-edit-state">${escapeHtml(label)} · ${customised ? '<span class="is-customised">customised</span>' : 'library text'}</span>`
+    return `<span class="trait-edit-state">${escapeHtml(label)} · ${customised ? '<span class="is-customised">customized</span>' : 'library text'}</span>`
         + (customised && found ? `<button type="button" class="trait-link-btn" data-trait-action="reset" data-sec="${sec}" data-id="${escapeHtml(id)}">Reset to default</button>` : '')
         + `<button type="button" class="trait-link-btn" data-trait-action="done">Done</button>`;
 }

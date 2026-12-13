@@ -617,7 +617,7 @@ function wire() {
         if (btn.dataset.action === 'delete') {
             const label = section.title ? `"${section.title}"` : 'this section';
             const ok = await confirmDialog({
-                title: 'Delete section',
+                title: 'Delete section?',
                 body: `Delete ${label} and everything written in it? This can't be undone.`,
                 confirmLabel: 'Delete',
                 danger: true,
@@ -706,7 +706,7 @@ export async function renderProfileView() {
                     <h1 class="section-title">Profile</h1>
                 </div>
              </div>
-             <div class="settings-modal-body"><p class="help-text">Could not load your profile.</p></div>`;
+             <div class="settings-modal-body"><p class="help-text">Couldn't load your profile.</p></div>`;
         return;
     }
     if (!built) build();

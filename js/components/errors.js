@@ -127,7 +127,7 @@ export function displayError(error, context = {}) {
     // pointless, so AUTH_ERROR always takes the toast fallback regardless of
     // surface.
     if (code === 'AUTH_ERROR') {
-        showToast('Your session has expired. Please sign in again.', {
+        showToast('Your session expired. Please sign in again.', {
             type: 'warning', key: 'auth-expired',
         });
         return;
