@@ -853,6 +853,7 @@ function getSettingsByUser(userId) {
     imageModel: null,
     autoTitle: true,
     auxExpressions: false,
+    uiLanguage: null,
   };
 }
 
@@ -924,6 +925,10 @@ function upsertSettings(userId, data) {
       updates.push('image_model = ?');
       values.push(data.imageModel == null ? null : JSON.stringify(data.imageModel));
     }
+    if (data.uiLanguage !== undefined) {
+      updates.push('ui_language = ?');
+      values.push(data.uiLanguage || null);
+    }
 
     if (updates.length > 0) {
       updates.push('updated_at = ?');
@@ -935,8 +940,8 @@ function upsertSettings(userId, data) {
   } else {
     const id = generateId();
     db.prepare(`
-      INSERT INTO settings (id, user_id, avatar_size, avatar_position, show_avatar, custom_models, current_model_config, active_file_turns, active_media_turns, catalog_providers, default_preset_id, aux_model, auto_title, aux_expressions, image_model, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO settings (id, user_id, avatar_size, avatar_position, show_avatar, custom_models, current_model_config, active_file_turns, active_media_turns, catalog_providers, default_preset_id, aux_model, auto_title, aux_expressions, image_model, ui_language, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       userId,
@@ -953,6 +958,7 @@ function upsertSettings(userId, data) {
       data.autoTitle === false ? 0 : 1,
       data.auxExpressions === true ? 1 : 0,
       data.imageModel == null ? null : JSON.stringify(data.imageModel),
+      data.uiLanguage || null,
       timestamp,
       timestamp
     );
@@ -1086,6 +1092,7 @@ function parseSettingsJson(settings) {
     // ON, so the feature reaches existing users without them opting in.
     autoTitle: settings.auto_title == null ? true : Boolean(settings.auto_title),
     auxExpressions: Boolean(settings.aux_expressions),
+    uiLanguage: settings.ui_language == null ? null : settings.ui_language,
     createdAt: settings.created_at,
     updatedAt: settings.updated_at,
   };

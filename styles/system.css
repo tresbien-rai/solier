@@ -136,6 +136,44 @@
     text-underline-offset: 2px;
 }
 
+.login-language {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.login-language-label {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    margin: 0;
+}
+
+.login-language-select {
+    max-width: 220px;
+    padding: 6px 10px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-family: var(--font-main);
+    font-size: 13px;
+    line-height: 1.3;
+    cursor: pointer;
+}
+
+.login-language-select:hover {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border-color));
+}
+
+.login-language-select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
 /* ===== Account Section (Settings → Account, UIP-09) ===== */
 .account-info {
     word-break: break-word;

@@ -113,14 +113,18 @@ const LEGACY_THEME_MAP = {
 const THEMES = Object.keys(THEME_ACCENTS);
 const LIGHT_THEMES = new Set(['parchment', 'alabaster', 'camellia', 'celadon']);
 const CHAT_WIDTHS = { narrow: 620, comfortable: 780, wide: 1040 };
+const CJK_SANS_FALLBACK = "'Noto Sans KR', 'Noto Sans JP', 'Noto Sans SC', 'Noto Sans TC', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Hiragino Sans', 'Yu Gothic UI', 'PingFang SC', 'PingFang TC', 'Microsoft YaHei', sans-serif";
+const CJK_SERIF_FALLBACK = "'Noto Serif KR', 'Noto Serif JP', 'Noto Serif SC', 'Noto Serif TC', 'AppleMyungjo', 'Batang', 'Hiragino Mincho ProN', 'Yu Mincho', 'Songti SC', 'Songti TC', serif";
+const CJK_MONO_FALLBACK = "'Noto Sans KR', 'Noto Sans JP', 'Noto Sans SC', 'Noto Sans TC', 'Malgun Gothic', 'Yu Gothic UI', 'Microsoft YaHei', monospace";
+
 const FONTS = {
-    inter: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif",
-    jakarta: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-    newsreader: "'Newsreader', Georgia, 'Times New Roman', serif",
-    'source-serif': "'Source Serif 4', Georgia, 'Times New Roman', serif",
-    atkinson: "'Atkinson Hyperlegible', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-    'jetbrains-mono': "'JetBrains Mono', 'Fira Code', 'Consolas', monospace",
-    system: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif",
+    inter: `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, ${CJK_SANS_FALLBACK}`,
+    jakarta: `'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', ${CJK_SANS_FALLBACK}`,
+    newsreader: `'Newsreader', Georgia, 'Times New Roman', ${CJK_SERIF_FALLBACK}`,
+    'source-serif': `'Source Serif 4', Georgia, 'Times New Roman', ${CJK_SERIF_FALLBACK}`,
+    atkinson: `'Atkinson Hyperlegible', -apple-system, BlinkMacSystemFont, 'Segoe UI', ${CJK_SANS_FALLBACK}`,
+    'jetbrains-mono': `'JetBrains Mono', 'Fira Code', 'Consolas', ${CJK_MONO_FALLBACK}`,
+    system: `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, ${CJK_SANS_FALLBACK}`,
 };
 const FONT_SCOPES = new Set(['all', 'chat']);
 

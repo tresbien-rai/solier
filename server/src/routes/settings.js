@@ -118,8 +118,17 @@ function isValidImageModel(v) {
   return isImageCapableModel(v.provider, v.model);
 }
 
+// Supported UI display languages (I18N-02, D1). NULL / 'auto' means auto-detect.
+const VALID_UI_LANGUAGES = ['en', 'ko', 'ja', 'zh-Hans', 'zh-Hant', 'es', 'fr', 'de', 'pt-BR', 'it'];
+
+function normalizeUiLanguageInput(v) {
+  if (v === null || v === '' || v === 'auto') return { ok: true, value: null };
+  if (typeof v === 'string' && VALID_UI_LANGUAGES.includes(v)) return { ok: true, value: v };
+  return { ok: false, value: null };
+}
+
 router.put('/', asyncHandler(async (req, res) => {
-  const { avatarSize, avatarPosition, showAvatar, customModels, currentModelConfig, activeFileTurns, activeMediaTurns, catalogProviders, defaultPresetId, auxModel, imageModel, autoTitle, auxExpressions } = req.body;
+  const { avatarSize, avatarPosition, showAvatar, customModels, currentModelConfig, activeFileTurns, activeMediaTurns, catalogProviders, defaultPresetId, auxModel, imageModel, autoTitle, auxExpressions, uiLanguage } = req.body;
 
   // Validate avatarSize if provided (preset name or numeric px string)
   if (avatarSize !== undefined && !isValidAvatarSize(avatarSize)) {
@@ -201,6 +210,17 @@ router.put('/', asyncHandler(async (req, res) => {
     throw AppError.validation('auxExpressions must be a boolean');
   }
 
+  let normalizedUiLanguage;
+  if (uiLanguage !== undefined) {
+    const check = normalizeUiLanguageInput(uiLanguage);
+    if (!check.ok) {
+      throw AppError.validation(
+        `uiLanguage must be null, "auto", or one of: ${VALID_UI_LANGUAGES.join(', ')}`
+      );
+    }
+    normalizedUiLanguage = check.value;
+  }
+
   // Build update data (only include fields that were provided)
   const updateData = {};
   if (avatarSize !== undefined) updateData.avatarSize = avatarSize;
@@ -216,6 +236,7 @@ router.put('/', asyncHandler(async (req, res) => {
   if (imageModel !== undefined) updateData.imageModel = imageModel;
   if (autoTitle !== undefined) updateData.autoTitle = Boolean(autoTitle);
   if (auxExpressions !== undefined) updateData.auxExpressions = auxExpressions;
+  if (uiLanguage !== undefined) updateData.uiLanguage = normalizedUiLanguage;
 
   // Upsert settings
   const settings = dal.upsertSettings(req.user.userId, updateData);

@@ -32,6 +32,8 @@ export const elements = {
     // Appearance controls
     devModeToggle: document.getElementById('devModeToggle'),
     enterBehaviourOptions: document.getElementById('enterBehaviourOptions'),
+    uiLanguageSelect: document.getElementById('uiLanguageSelect'),
+    loginLanguageSelect: document.getElementById('loginLanguageSelect'),
 
     // Request inspector (developer mode)
     viewRequestBtn: document.getElementById('viewRequestBtn'),

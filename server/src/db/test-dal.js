@@ -158,6 +158,19 @@ try {
   }
   console.log(`   ✓ auxExpressions round-trip: false → true → false`);
 
+  if (defaultSettings.uiLanguage !== null) {
+    throw new Error(`Expected default uiLanguage=null, got ${JSON.stringify(defaultSettings.uiLanguage)}`);
+  }
+  const langKo = dal.upsertSettings(user.id, { uiLanguage: 'ko' });
+  if (langKo.uiLanguage !== 'ko') {
+    throw new Error(`Expected uiLanguage='ko' after upsert, got ${JSON.stringify(langKo.uiLanguage)}`);
+  }
+  const langAuto = dal.upsertSettings(user.id, { uiLanguage: null });
+  if (langAuto.uiLanguage !== null) {
+    throw new Error(`Expected uiLanguage=null after reset, got ${JSON.stringify(langAuto.uiLanguage)}`);
+  }
+  console.log(`   ✓ uiLanguage round-trip: null → "ko" → null`);
+
   // Test API keys
   console.log('\n7. Testing API key operations...');
   dal.upsertApiKey(user.id, 'anthropic', 'encrypted-key-data');

@@ -1204,7 +1204,8 @@
     display: none;
 }
 
-.settings-section .setting-card select.persona-preset-select {
+.settings-section .setting-card select.persona-preset-select,
+.settings-section .setting-card select.setting-select {
     width: auto;
     min-width: 190px;
     max-width: 260px;
@@ -1223,22 +1224,27 @@
     transition: border-color 0.15s, background-color 0.15s;
 }
 
-.settings-section .setting-card select.persona-preset-select:hover {
+.settings-section .setting-card select.persona-preset-select:hover,
+.settings-section .setting-card select.setting-select:hover {
     border-color: color-mix(in srgb, var(--accent) 55%, var(--border-color));
 }
 
-.settings-section .setting-card select.persona-preset-select:focus {
+.settings-section .setting-card select.persona-preset-select:focus,
+.settings-section .setting-card select.setting-select:focus {
     outline: none;
     border-color: var(--accent);
 }
 
 @supports (appearance: base-select) {
     .settings-section .setting-card select.persona-preset-select,
-    .settings-section .setting-card select.persona-preset-select::picker(select) {
+    .settings-section .setting-card select.persona-preset-select::picker(select),
+    .settings-section .setting-card select.setting-select,
+    .settings-section .setting-card select.setting-select::picker(select) {
         appearance: base-select;
     }
 
-    .settings-section .setting-card select.persona-preset-select {
+    .settings-section .setting-card select.persona-preset-select,
+    .settings-section .setting-card select.setting-select {
         display: inline-flex;
         align-items: center;
         justify-content: space-between;
@@ -1248,17 +1254,20 @@
         text-overflow: ellipsis;
     }
 
-    .settings-section .setting-card select.persona-preset-select::picker-icon {
+    .settings-section .setting-card select.persona-preset-select::picker-icon,
+    .settings-section .setting-card select.setting-select::picker-icon {
         flex-shrink: 0;
         color: var(--text-muted);
         transition: transform 0.15s ease;
     }
 
-    .settings-section .setting-card select.persona-preset-select:open::picker-icon {
+    .settings-section .setting-card select.persona-preset-select:open::picker-icon,
+    .settings-section .setting-card select.setting-select:open::picker-icon {
         transform: rotate(180deg);
     }
 
-    .settings-section .setting-card select.persona-preset-select::picker(select) {
+    .settings-section .setting-card select.persona-preset-select::picker(select),
+    .settings-section .setting-card select.setting-select::picker(select) {
         margin-top: 4px;
         padding: 4px;
         max-height: 280px;
@@ -1270,7 +1279,8 @@
         box-shadow: var(--shadow-lg);
     }
 
-    .settings-section .setting-card select.persona-preset-select option {
+    .settings-section .setting-card select.persona-preset-select option,
+    .settings-section .setting-card select.setting-select option {
         padding: 7px 10px;
         border-radius: calc(var(--radius-md) - 4px);
         font-size: var(--text-sm);
@@ -1279,18 +1289,22 @@
     }
 
     .settings-section .setting-card select.persona-preset-select option:hover,
-    .settings-section .setting-card select.persona-preset-select option:focus {
+    .settings-section .setting-card select.persona-preset-select option:focus,
+    .settings-section .setting-card select.setting-select option:hover,
+    .settings-section .setting-card select.setting-select option:focus {
         background: var(--accent-subtle);
         color: var(--accent);
     }
 
-    .settings-section .setting-card select.persona-preset-select option::checkmark {
+    .settings-section .setting-card select.persona-preset-select option::checkmark,
+    .settings-section .setting-card select.setting-select option::checkmark {
         color: var(--accent);
     }
 }
 
 @supports not (appearance: base-select) {
-    .settings-section .setting-card select.persona-preset-select {
+    .settings-section .setting-card select.persona-preset-select,
+    .settings-section .setting-card select.setting-select {
         appearance: none;
         -webkit-appearance: none;
         padding: 0 32px 0 12px;
@@ -1301,7 +1315,8 @@
 }
 
 @media (max-width: 640px) {
-    .settings-section .setting-card select.persona-preset-select {
+    .settings-section .setting-card select.persona-preset-select,
+    .settings-section .setting-card select.setting-select {
         width: 100%;
         max-width: none;
     }

@@ -48,7 +48,9 @@ export const state = {
         // server is the authority, this mirrors it for the Settings checkbox.
         autoTitle: true,
         // Pick avatar expressions with the aux model instead of inline tags.
-        auxExpressions: false
+        auxExpressions: false,
+        // Synced UI display language BCP-47 tag (I18N-02); null = browser auto-detect.
+        uiLanguage: null
     },
     // Prompt presets by id (from API.presets.list). The platform prompt layer's
     // override sets — see docs/design/ADVANCED_PROMPTS_PLAN.md.

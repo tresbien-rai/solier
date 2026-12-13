@@ -6,6 +6,8 @@
  * (`tests/time-ui.test.js`) can import it directly.
  */
 
+import { getLocale, t } from '../i18n.js';
+
 // Matches one or more leading server-format timestamps echoed by a model at the
 // start of an assistant reply, e.g. `[Wed 2026-12-09 14:38 PST]`.
 const LEADING_TIMESTAMPS = /^(?:\s*\[(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(?:\s+[^\]]{1,24})?\]\s*)+/;
@@ -66,6 +68,7 @@ export function formatMessageTimeDisplay(epochMs, {
     const d = new Date(epochMs);
     const now = new Date(Number.isFinite(nowMs) ? nowMs : Date.now());
     const activeTz = viewerTimeZone !== undefined ? viewerTimeZone : getClientTimeZone();
+    const activeLocale = locale !== undefined ? locale : getLocale();
     const tzOpt = activeTz ? { timeZone: activeTz } : {};
 
     // Compare calendar date in the viewer's timezone so midnight boundaries
@@ -103,15 +106,16 @@ export function formatMessageTimeDisplay(epochMs, {
     let label;
     let full;
     try {
-        label = d.toLocaleString(locale, labelOpts);
-        full = d.toLocaleString(locale, fullOpts);
+        label = d.toLocaleString(activeLocale, labelOpts);
+        full = d.toLocaleString(activeLocale, fullOpts);
     } catch {
-        label = d.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
-        full = d.toLocaleString(locale);
+        label = d.toLocaleTimeString(activeLocale, { hour: 'numeric', minute: '2-digit' });
+        full = d.toLocaleString(activeLocale);
     }
 
     if (typeof messageTimeZone === 'string' && messageTimeZone.trim() && activeTz && messageTimeZone.trim() !== activeTz) {
-        full += ` · sent in ${messageTimeZone.trim()}`;
+        const tz = messageTimeZone.trim();
+        full += ` · ${t('time.sentIn', { timeZone: tz }, `sent in ${tz}`, activeLocale)}`;
     }
 
     return { label, full, iso: d.toISOString() };
