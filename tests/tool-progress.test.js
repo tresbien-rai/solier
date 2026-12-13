@@ -68,7 +68,7 @@ check('long multi-category chains collapse into compact category counts', () => 
     assert.equal(res.mode, 'categories');
     assert.deepEqual(res.chips, [
         { category: 'search', label: '2 searches' },
-        { category: 'files', label: '4 file ops' },
+        { category: 'files', label: '4 file actions' },
         { category: 'scratchpad', label: 'Scratchpad' },
     ]);
     assert.equal(res.failedCount, 0);

@@ -150,7 +150,7 @@ export function showUsagePanel() {
     overlay.innerHTML = `
         <div class="modal-content usage-modal" role="dialog" aria-modal="true" aria-labelledby="usageModalTitle">
             <div class="modal-header">
-                <h2 id="usageModalTitle">Token Usage (This chat)</h2>
+                <h2 id="usageModalTitle">Token usage</h2>
                 <button class="modal-close" type="button" aria-label="Close">×</button>
             </div>
             <div class="modal-body">
@@ -163,7 +163,7 @@ export function showUsagePanel() {
                         ${totalRounds} provider call${totalRounds === 1 ? '' : 's'}</h3>
                     ${byModel.length > 0 ? byModel.map(modelRow).join('') : emptyTotalHTML}
                     ${hasRounds && usage.total?.outputPartial
-                        ? '<p class="usage-floor">≥ marks a figure held down by a stopped turn: those tokens were billed, but the final count never arrived.</p>'
+                        ? '<p class="usage-floor">≥ means a turn was stopped before the provider reported its final count.</p>'
                         : ''}
                 </section>
                 ${turns.length > 0 ? `

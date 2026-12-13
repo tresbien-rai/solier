@@ -101,11 +101,11 @@ export function pauseLocation({ storage } = {}) {
 
 /** Map browser GeolocationPositionError codes into plain, helpful messages. */
 export function describeGeolocationError(err) {
-    if (!err) return 'Could not read device location.';
+    if (!err) return "Couldn't read device location.";
     if (err.code === 1) return 'Location permission was denied. You can still enter a city manually below.';
     if (err.code === 2) return 'Device location is currently unavailable. Try again or enter a city manually.';
     if (err.code === 3) return 'Location request timed out. Try again or enter a city manually.';
-    return err.message || 'Could not resolve device location.';
+    return err.message || "Couldn't resolve device location.";
 }
 
 /**
@@ -122,7 +122,7 @@ export async function requestDeviceLocation(resolveFn, { geolocation, nowMs = Da
         : (typeof navigator !== 'undefined' ? navigator.geolocation : null);
 
     if (!geo || typeof geo.getCurrentPosition !== 'function') {
-        return { ok: false, error: 'Browser geolocation is not available here. Enter a city manually below.' };
+        return { ok: false, error: "Device location isn't available in this browser. Enter a city manually below." };
     }
 
     let coords;
@@ -140,13 +140,13 @@ export async function requestDeviceLocation(resolveFn, { geolocation, nowMs = Da
     }
 
     if (!coords || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) {
-        return { ok: false, error: 'Browser did not return valid coordinates.' };
+        return { ok: false, error: "Couldn't read your device location. Try again or enter a city manually." };
     }
 
     try {
         const res = await resolveFn(coords.latitude, coords.longitude);
         if (!res || !res.resolved || !res.location || !res.location.label) {
-            return { ok: false, error: 'Could not match a nearby city. You can enter your location manually below.' };
+            return { ok: false, error: "Couldn't match a nearby city. Enter your location manually below." };
         }
         const next = {
             mode: 'device',
@@ -157,7 +157,7 @@ export async function requestDeviceLocation(resolveFn, { geolocation, nowMs = Da
         writeStorage(next, storage);
         return { ok: true, state: next };
     } catch (err) {
-        return { ok: false, error: err?.message || 'Could not resolve city from coordinates.' };
+        return { ok: false, error: err?.message || "Couldn't resolve device location." };
     }
 }
 

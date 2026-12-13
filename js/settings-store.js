@@ -247,7 +247,7 @@ export async function saveProviderKey(provider, value) {
         } catch (refetchErr) {
             console.error('Failed to refetch apiKeyStatus:', refetchErr);
         }
-        displayError(err, { action: `save your ${provider} API key` });
+        displayError(err, { action: `save your ${providerLabel} API key` });
     }
     renderModelsCatalog();
     refreshAddModelModal(); // the key popover can be opened from inside the modal
@@ -262,15 +262,15 @@ export async function saveProviderKey(provider, value) {
 export async function clearStoredApiKey(provider) {
     if (!provider || !state.apiKeyStatus[provider]?.hasKey) return;
 
+    const providerLabel = PROVIDERS[provider]?.label || provider;
     const ok = await confirmDialog({
         title: 'Clear stored API key?',
-        body: `Your saved ${provider} key will be removed from the server. You'll need to re-enter it before you can chat.`,
+        body: `Your saved ${providerLabel} key will be removed from the server. You'll need to re-enter it to use ${providerLabel} models again.`,
         confirmLabel: 'Clear key',
         danger: true,
     });
     if (!ok) return;
 
-    const providerLabel = PROVIDERS[provider]?.label || provider;
     try {
         await trackSave(
             API.apiKeys.delete(provider),
@@ -278,7 +278,7 @@ export async function clearStoredApiKey(provider) {
         );
     } catch (err) {
         console.error(`Failed to delete API key for ${provider}:`, err);
-        displayError(err, { action: 'clear the saved key' });
+        displayError(err, { action: 'clear saved key' });
         return;
     }
 

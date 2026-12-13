@@ -140,11 +140,11 @@ export async function rerunFromMessage(msgIndex) {
 
     const modelConfig = getActiveModelConfig();
     if (!hasActiveModel(modelConfig)) {
-        showToast('Set a model in Models before re-running a message.', { type: 'warning' });
+        showToast('Pick a model in Models before re-running this message.', { type: 'warning' });
         return;
     }
     if (!state.apiKeyStatus[modelConfig.provider]?.hasKey) {
-        showToast('Add an API key in Models before re-running a message.', { type: 'warning' });
+        showToast('Add an API key in Models before re-running this message.', { type: 'warning' });
         return;
     }
 
@@ -1095,7 +1095,9 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
         }
         bubble.querySelectorAll('.message-attachments, .message-content, .message-sources').forEach(el => el.remove());
         if (!cleanText && imageAttachments.length > 0) {
-            renderMessageBody(bubble, '', attachments).innerHTML = '<em>Generated image(s)</em>';
+            renderMessageBody(bubble, '', attachments).innerHTML = imageAttachments.length === 1
+                ? '<em>Generated image</em>'
+                : '<em>Generated images</em>';
         } else {
             renderMessageBody(bubble, cleanText, attachments);
         }

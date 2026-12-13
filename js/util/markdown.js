@@ -129,7 +129,7 @@ export const ICON_SVG = {
 // the streaming and static render paths). rerunTitle differs by role.
 export function messageActionsHTML(rerunTitle, { showInfo = false } = {}) {
     const infoBtn = showInfo
-        ? `\n        <button class="message-action-btn" data-action="info" title="Message info" aria-label="Message info" aria-expanded="false">${ICON_SVG.info}</button>`
+        ? `\n        <button class="message-action-btn" data-action="info" title="Message details" aria-label="Message details" aria-expanded="false">${ICON_SVG.info}</button>`
         : '';
     return `
         <button class="message-action-btn" data-action="copy" title="Copy" aria-label="Copy">${ICON_SVG.copy}</button>

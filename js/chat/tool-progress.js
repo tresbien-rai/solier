@@ -125,13 +125,13 @@ export function describeToolStep(step) {
         category = 'scratchpad';
         activeVerb = 'Updating';
         doneVerb = 'Updated';
-        target = 'Scratchpad';
+        target = 'scratchpad';
         mono = false;
     } else if (tool === 'edit_scratchpad') {
         category = 'scratchpad';
         activeVerb = 'Editing';
         doneVerb = 'Edited';
-        target = 'Scratchpad';
+        target = 'scratchpad';
         mono = false;
     }
 
@@ -198,7 +198,7 @@ export function summarizeToolRun(steps) {
         chips.push({ category: 'image', label: counts.image === 1 ? '1 image' : `${counts.image} images` });
     }
     if (counts.files > 0) {
-        chips.push({ category: 'files', label: counts.files === 1 ? '1 file op' : `${counts.files} file ops` });
+        chips.push({ category: 'files', label: counts.files === 1 ? '1 file action' : `${counts.files} file actions` });
     }
     if (counts.scratchpad > 0) {
         chips.push({ category: 'scratchpad', label: counts.scratchpad === 1 ? 'Scratchpad' : `Scratchpad (${counts.scratchpad})` });

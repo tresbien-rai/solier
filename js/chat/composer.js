@@ -562,7 +562,8 @@ export function renderAttachmentPreviews() {
         const removeBtn = document.createElement('button');
         removeBtn.className = 'remove-attachment';
         removeBtn.textContent = '\u00D7';
-        removeBtn.title = 'Remove';
+        removeBtn.title = 'Remove attachment';
+        removeBtn.setAttribute('aria-label', 'Remove attachment');
         removeBtn.addEventListener('click', () => removeAttachment(att.id));
         item.appendChild(removeBtn);
 

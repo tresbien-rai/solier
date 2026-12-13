@@ -36,7 +36,7 @@ export function openImageLightbox(src, opts = {}) {
     closeImageLightbox();
 
     const prevFocus = document.activeElement;
-    const filename = opts.filename || opts.alt || 'image';
+    const filename = opts.filename || opts.alt || 'Image';
     const downloadHref = opts.downloadUrl || src;
 
     const overlay = document.createElement('div');
@@ -50,11 +50,11 @@ export function openImageLightbox(src, opts = {}) {
             <div class="media-lightbox-actions">
                 <div class="media-lightbox-zoom-group" role="group" aria-label="Zoom controls">
                     <button type="button" class="media-lightbox-btn media-lightbox-zoom-out" title="Zoom out (−)" aria-label="Zoom out">−</button>
-                    <button type="button" class="media-lightbox-btn media-lightbox-zoom-reset" title="Reset zoom (0)">100%</button>
+                    <button type="button" class="media-lightbox-btn media-lightbox-zoom-reset" title="Reset zoom (0)" aria-label="Reset zoom">100%</button>
                     <button type="button" class="media-lightbox-btn media-lightbox-zoom-in" title="Zoom in (+)" aria-label="Zoom in">+</button>
                 </div>
                 <a class="media-lightbox-btn" href="${escapeHtml(downloadHref)}" download="${escapeHtml(filename)}">Download</a>
-                <button type="button" class="media-lightbox-btn media-lightbox-close" aria-label="Close">×</button>
+                <button type="button" class="media-lightbox-btn media-lightbox-close" title="Close" aria-label="Close">×</button>
             </div>
         </div>
         <div class="media-lightbox-stage">

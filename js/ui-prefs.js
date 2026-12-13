@@ -227,13 +227,6 @@ export function syncAppearanceControls() {
     document.querySelectorAll('#enterBehaviourOptions button').forEach(b => {
         b.classList.toggle('active', b.dataset.enterBehaviour === enterBehaviour);
     });
-    // The composer placeholder names the shortcut, so it has to follow the
-    // setting — otherwise the app tells the user the wrong key.
-    if (elements.messageInput) {
-        elements.messageInput.placeholder = enterBehaviour === 'enter'
-            ? 'Type your message... (Enter to send)'
-            : 'Type your message... (Shift+Enter to send)';
-    }
     if (elements.composerKeyHint) {
         elements.composerKeyHint.textContent = enterBehaviour === 'enter'
             ? 'Enter to send · Shift+Enter for new line'

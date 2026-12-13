@@ -268,7 +268,7 @@ export async function setDefaultPreset(presetId) {
     }
     refreshPresetDependentUi();
     showToast(presetId
-        ? `“${state.presets[presetId].name}” is now your default prompt.`
+        ? `"${state.presets[presetId].name}" is now your default prompt.`
         : 'Back to the built-in prompt.');
 }
 
@@ -277,7 +277,7 @@ export async function createPreset() {
     const name = await promptName({
         title: 'New prompt preset',
         label: 'Preset name',
-        placeholder: 'e.g. Roleplay',
+        placeholder: 'e.g., Roleplay',
         confirmLabel: 'Create',
     });
     if (!name) return;
@@ -287,7 +287,7 @@ export async function createPreset() {
         state.presets[preset.id] = preset;
         renderPresetList();
         refreshPresetDependentUi(); // the first preset is what reveals the pill
-        showToast(`Created “${preset.name}”. Open Edit to change its blocks.`);
+        showToast(`Created "${preset.name}". Open Edit to change its blocks.`);
     } catch (err) {
         displayError(err, { action: 'create the preset' });
     }
@@ -310,7 +310,7 @@ export async function duplicatePreset(presetId) {
         state.presets[preset.id] = preset;
         renderPresetList();
         refreshPresetDependentUi();
-        showToast(`Duplicated as “${preset.name}”.`);
+        showToast(`Duplicated as "${preset.name}"`);
     } catch (err) {
         displayError(err, { action: 'duplicate the preset' });
     }
@@ -349,10 +349,10 @@ export async function deletePreset(presetId) {
 
     const wasDefault = state.settings.defaultPresetId === presetId;
     const ok = await confirmDialog({
-        title: `Delete “${preset.name}”?`,
+        title: `Delete "${preset.name}"?`,
         body: wasDefault
-            ? 'This is your default preset. Chats using it — and any new chat — will go back to the built-in prompt. This cannot be undone.'
-            : 'Any chat using it will go back to the built-in prompt. This cannot be undone.',
+            ? "This is your default preset. Chats using it — and any new chat — will go back to the built-in prompt. This can't be undone."
+            : "Any chat using it will go back to the built-in prompt. This can't be undone.",
         confirmLabel: 'Delete',
         danger: true,
     });
@@ -369,7 +369,7 @@ export async function deletePreset(presetId) {
     if (editingPresetId === presetId) closePresetEditor();
     renderPresetList();
     refreshPresetDependentUi();
-    showToast(`Deleted “${preset.name}”.`);
+    showToast(`Deleted "${preset.name}"`);
 }
 
 // =============================================================================
@@ -401,11 +401,11 @@ const BLOCK_INFO = {
     },
     capabilities: {
         label: 'Capabilities',
-        description: 'Protected <capabilities> sub-layer wrapping whichever features are active (Workspace & Project, File Tools, Scratchpad, Avatar Expressions). Position can move; wording is server-managed for reliable tool use.',
+        description: 'Protected <capabilities> sub-layer wrapping whichever features are active (workspaces, file tools, web search, image generation, scratchpad, expressions, time, and location). Position can move; wording is server-managed for reliable tool use.',
         positionOnly: true,
         locked: true,
         lockedLabel: 'Protected',
-        lockedTitle: 'Server-managed sub-layer — emitted automatically when any capability is active, and cannot be edited or turned off',
+        lockedTitle: "Server-managed sub-layer — emitted automatically when any capability is active, and can't be edited or turned off",
     },
     profile: {
         label: 'Your profile',
@@ -413,17 +413,17 @@ const BLOCK_INFO = {
         conditional: 'Sent only when you have written a profile and the persona is allowed to see it.',
     },
     context_ack: {
-        label: 'Context acknowledgement',
+        label: 'Context acknowledgment',
         description: 'Voice-neutral synthetic assistant reply after leading cached context (profile, persona, custom blocks, and/or Workspace/Project KB).',
-        conditional: 'Sent only when leading context is injected.',
+        conditional: 'Sent only when leading context is included.',
     },
     state: {
         label: 'Current context',
-        description: 'Live <current_context> (<session_state>, active files, scratchpad) injected alongside your latest message. Omitted on bare chats.',
+        description: 'Live <current_context> (<session_state>, active files, scratchpad) sent alongside your latest message. Omitted on bare chats.',
         positionOnly: true,
         locked: true,
         lockedLabel: 'Auto',
-        lockedTitle: 'Generated from live session state and omitted on bare chats — cannot be edited or turned off',
+        lockedTitle: "Generated from live session state and omitted on bare chats — can't be edited or turned off",
     },
 };
 
@@ -437,7 +437,7 @@ const INFO_CARDS = {
         roleClass: 'role-user',
         cacheTag: 'Cached',
         cacheClass: 'cache-cached',
-        description: 'Active Workspace and Project instructions plus reference files. Injected in the leading context turn right alongside Your profile so they stay 100% inside the cached prefix.',
+        description: 'Active Workspace and Project instructions plus reference files. Included in the leading context turn right alongside Your profile so they stay 100% inside the cached prefix.',
         note: 'Managed on each Workspace and Project page; omitted on unfiled chats.',
     },
     history: {
@@ -489,7 +489,7 @@ export async function openPresetEditor(presetId) {
         try {
             presetDefaults = await API.presets.defaults();
         } catch (err) {
-            displayError(err, { action: 'load the built-in prompt text' });
+            displayError(err, { action: 'load built-in prompt text' });
             closePresetEditor();
             return;
         }
@@ -638,10 +638,10 @@ export function renderPresetEditor() {
         <section class="preset-layer" aria-labelledby="presetLayerSystemHeading">
             <div class="preset-layer-head">
                 <div class="preset-layer-meta">
-                    <span class="preset-layer-title" id="presetLayerSystemHeading">System Layer</span>
+                    <span class="preset-layer-title" id="presetLayerSystemHeading">System layer</span>
                     <span class="preset-layer-hint">Cached prefix sent ahead of messages · drag to reorder</span>
                 </div>
-                <button type="button" class="preset-action preset-action-xs" id="presetAddSystemBtn" aria-label="Add block to System Layer"${atCustomCap ? ' disabled' : ''}>+ Add block</button>
+                <button type="button" class="preset-action preset-action-xs" id="presetAddSystemBtn" aria-label="Add block to System layer"${atCustomCap ? ' disabled' : ''}>+ Add block</button>
             </div>
             <div class="preset-blocks" id="presetSystemBlocks" data-drop-layer="system">
                 ${systemOrder.map((id, i) => blockCardHTML(id, blocks.blocks[id], {
@@ -657,10 +657,10 @@ export function renderPresetEditor() {
         <section class="preset-layer" aria-labelledby="presetLayerMessageHeading">
             <div class="preset-layer-head">
                 <div class="preset-layer-meta">
-                    <span class="preset-layer-title" id="presetLayerMessageHeading">Message Layer</span>
+                    <span class="preset-layer-title" id="presetLayerMessageHeading">Message layer</span>
                     <span class="preset-layer-hint">Leading cached context, native chat turns, and volatile per-turn tail</span>
                 </div>
-                <button type="button" class="preset-action preset-action-xs" id="presetAddMessageBtn" aria-label="Add block to Message Layer"${atCustomCap ? ' disabled' : ''}>+ Add block</button>
+                <button type="button" class="preset-action preset-action-xs" id="presetAddMessageBtn" aria-label="Add block to Message layer"${atCustomCap ? ' disabled' : ''}>+ Add block</button>
             </div>
             <div class="preset-blocks" id="presetMessageCachedBlocks" data-drop-layer="message">
                 ${messageCachedOrder.map((id, i) => blockCardHTML(id, blocks.blocks[id], {
@@ -732,9 +732,9 @@ async function addCustomBlock(layer) {
         return;
     }
     const name = await promptName({
-        title: `Add block to ${layer === 'system' ? 'System Layer' : 'Message Layer'}`,
+        title: `Add block to ${layer === 'system' ? 'System layer' : 'Message layer'}`,
         label: 'Block name',
-        placeholder: 'e.g. Style rules, Lore notes, Final reminder',
+        placeholder: 'e.g., Style rules, Lore notes, Final reminder',
         confirmLabel: 'Add block',
     });
     if (!name || editingPresetId !== targetPresetId) return;
@@ -774,7 +774,7 @@ async function removeCustomBlock(id) {
     const hasText = typeof initialBlock.text === 'string' && initialBlock.text.trim().length > 0;
     if (hasText) {
         const ok = await confirmDialog({
-            title: `Remove “${removedName}”?`,
+            title: `Remove "${removedName}"?`,
             body: 'This custom block and its text will be removed from this preset.',
             confirmLabel: 'Remove',
             danger: true,
@@ -791,7 +791,7 @@ async function removeCustomBlock(id) {
     expandedBlockIds.delete(id);
     renderPresetEditor();
     queuePresetSave();
-    showToast(`Removed “${removedName}”.`);
+    showToast(`Removed "${removedName}"`);
 }
 
 /** Role + cache metadata badges for each preset block id. */
@@ -816,10 +816,10 @@ function blockCardHTML(id, block, { layer = 'system', placement = 'cached', inde
         ? {
             label: block.name || 'Custom block',
             description: layer === 'system'
-                ? 'Custom block injected in the System Layer at this position. Supports macros like {{char}} and {{user}}.'
+                ? 'Custom block included in the System layer at this position. Supports macros like {{char}} and {{user}}.'
                 : (placement === 'tail'
                     ? 'Custom volatile block attached to your latest user message (below the cache boundary). Supports macros.'
-                    : 'Custom block injected in the leading cached context ahead of Conversation history. Supports macros.'),
+                    : 'Custom block included in the leading cached context ahead of Conversation history. Supports macros.'),
         }
         : (BLOCK_INFO[id] || { label: id, description: '' });
     const editable = isCustom || !info.positionOnly;
@@ -888,7 +888,7 @@ function blockCardHTML(id, block, { layer = 'system', placement = 'cached', inde
                     </div>` : ''}
                 ${crossLayer ? `
                     <button type="button" class="preset-action preset-action-xs" data-action="toggle-layer"
-                            title="${layer === 'system' ? 'Move to Message Layer (cached prefix)' : 'Move to System Layer'}">
+                            title="${layer === 'system' ? 'Move to Message layer (cached prefix)' : 'Move to System layer'}">
                         ${layer === 'system' ? '→ Message' : '↑ System'}
                     </button>` : ''}
                 ${showReorder ? `
@@ -900,7 +900,7 @@ function blockCardHTML(id, block, { layer = 'system', placement = 'cached', inde
                         <button type="button" data-action="state-pos" data-position="after" class="${statePosition === 'after' ? 'active' : ''}" aria-pressed="${statePosition === 'after'}">After</button>
                     </div>` : ''}
                 ${info.locked
-                    ? `<span class="preset-block-locked" title="${escapeHtml(info.lockedTitle || 'Managed by the server — cannot be edited or turned off')}">${escapeHtml(info.lockedLabel || 'Protected')}</span>`
+                    ? `<span class="preset-block-locked" title="${escapeHtml(info.lockedTitle || "Managed by the server — can't be edited or turned off")}">${escapeHtml(info.lockedLabel || 'Protected')}</span>`
                     : `<input type="checkbox" role="switch" class="setting-switch preset-block-switch" data-action="toggle"
                               aria-label="Enable ${escapeHtml(info.label)}"${block.enabled === false ? '' : ' checked'}>`}
             </div>
@@ -1667,9 +1667,9 @@ export function setPersonaPresetBase(value) {
  */
 const EXCLUSION_REASONS = {
     disabled: 'turned off in this preset',
-    'no-capabilities': 'no workspace, tools, scratchpad, or inline expressions are active',
+    'no-capabilities': 'no capabilities are active for this chat',
     'no-persona-prompt': 'the persona has no prompt text',
-    'no-profile': 'you have not written a profile yet',
+    'no-profile': "you haven't written a profile yet",
     'profile-off': 'this persona is set not to see your profile',
     'bare-chat': 'omitted on bare chats (no workspace, tools, scratchpad, or chat files)',
     'no-session-state': 'no session state was resolved for this request',
@@ -1708,15 +1708,15 @@ export async function renderPromptInspector(host, { presetId } = {}) {
         try {
             presetDefaults = await API.presets.defaults();
         } catch (err) {
-            host.innerHTML = '<p class="section-note">Could not assemble the prompt.</p>';
-            displayError(err, { action: 'load the built-in prompt text' });
+            host.innerHTML = '<p class="section-note">Couldn\'t assemble the prompt.</p>';
+            displayError(err, { action: 'load built-in prompt text' });
             return;
         }
     }
 
     const cfg = getActiveModelConfig();
     if (!hasActiveModel(cfg)) {
-        host.innerHTML = '<p class="setting-desc" style="padding-top:12px;">Set a model in <strong>Models</strong> to preview the assembled prompt.</p>';
+        host.innerHTML = '<p class="setting-desc" style="padding-top:12px;">Pick a model in <strong>Models</strong> to preview the assembled prompt.</p>';
         return;
     }
     let result;
@@ -1735,8 +1735,8 @@ export async function renderPromptInspector(host, { presetId } = {}) {
             ...(presetId ? { presetId } : {}),
         });
     } catch (err) {
-        host.innerHTML = '<p class="section-note">Could not assemble the prompt.</p>';
-        displayError(err, { action: 'preview the prompt' });
+        host.innerHTML = '<p class="section-note">Couldn\'t assemble the prompt.</p>';
+        displayError(err, { action: 'preview prompt' });
         return;
     }
 
@@ -1795,13 +1795,13 @@ function describeInspectorContext(presetId) {
     const convo = getActiveConversation();
     const persona = getActivePersona();
     const where = convo
-        ? `the open chat “${convo.title || 'Untitled'}”`
-        : 'no open chat (so no persona or per-chat override applies)';
+        ? `the open chat "${convo.title || 'Untitled'}"`
+        : 'no open chat (so no persona override applies)';
     const preset = presetId
-        ? `Previewing “${presetLabel(presetId)}”`
+        ? `Previewing "${presetLabel(presetId)}"`
         : `Previewing the prompt for ${where}`;
     return convo && persona
-        ? `${preset}, persona “${persona.name}”. This is the real assembly, not an approximation.`
+        ? `${preset}, persona "${persona.name}". This is the real assembly, not an approximation.`
         : `${preset}. This is the real assembly, not an approximation.`;
 }
 
@@ -1877,7 +1877,7 @@ export async function importPresetFromFile(file) {
     if (!bundle || bundle.kind !== 'preset' || !bundle.preset) {
         showToast(
             bundle && bundle.kind === 'persona'
-                ? 'That is a persona bundle — import it from the Personas section.'
+                ? "That's a persona bundle — import it from the Personas section."
                 : `That file isn't a ${CONFIG.brand} preset.`,
             { type: 'warning' }
         );
@@ -1892,10 +1892,10 @@ export async function importPresetFromFile(file) {
         state.presets[preset.id] = preset;
         renderPresetList();
         refreshPresetDependentUi();
-        showToast(`Imported “${preset.name}”.`, { type: 'success' });
+        showToast(`Imported "${preset.name}"`, { type: 'success' });
     } catch (err) {
         console.error('Failed to import preset:', err);
-        displayError(err, { action: 'import this preset' });
+        displayError(err, { action: 'import preset' });
     }
 }
 

@@ -1,6 +1,6 @@
 # Multilingual UI (i18n) & Pre-i18n Copy Audit — Design & Implementation Plan
 
-> **Status (2026-12-11):** Designed, not built — decisions D1–D6 locked; `I18N-01` (Pre-i18n Copy, Label & Tooltip Audit) is the first slice before extracting strings and rolling out 10 LTR locales (`en`, `ko`, `ja` first, then 7 more).
+> **Status (2026-12-13):** In progress — `I18N-01` (7-batch English copy audit & UI copy house conventions) is complete; `I18N-02` (core engine, synced locale preference & typography) is next.
 
 Arising from: the post-Multimodal feature milestone (Chats, Workspaces/Projects, Personas + 171-trait library + Profile + Expressions, Models across 3 providers, File Panel + Scratchpad + `CF-03`, Web Search, Time & Location Awareness, Multimodal, Prompt Preset Workbench, and Account/Danger Zone) and the 2026-12-11 planning discussion.
 
@@ -127,7 +127,7 @@ To keep review lightweight and thorough, `I18N-01` runs as 7 structured view-by-
 | **6. Models** | Models catalog, capability pills, Add Model modal (Browse/Manual) & Model Detail Setting Cards (`modelParamRules` descriptions & `popover="hint"` toggletips) | `index.html`, `js/views/models.js`, `js/model-layer.js` |
 | **7. Profile, Settings & Presets** | Profile page (`Basic details` + sections + preview), Settings (Appearance, Files/Context, Advanced, Account + Danger Zone) & Prompt Preset Workbench | `index.html`, `js/views/profile.js`, `js/views/settings.js`, `server/src/utils/userProfile.js` |
 
-**Audit workflow per batch:** Inspect all visible strings and tooltips in code → present a compact *Location · Current · Proposed · Reason* table for user sign-off → apply approved edits cleanly and verify English copy in-browser before starting string extraction.
+**Audit workflow per batch:** Inspect all visible strings and tooltips in code → present a compact *Location · Current · Proposed · Reason* table for user sign-off → apply approved edits cleanly and verify English copy in-browser before starting string extraction. The locked UI copy house conventions (US English, sentence case, natural contractions, punctuation/units, and plain terminology) are recorded under **UI Copy Conventions** in [`CLAUDE.md`](../../CLAUDE.md).
 
 ---
 
@@ -135,8 +135,8 @@ To keep review lightweight and thorough, `I18N-01` runs as 7 structured view-by-
 
 | Slice | Scope | Status / Notes |
 |---|---|---|
-| **`I18N-01`** | **Pre-i18n Copy, Label & Tooltip Audit (English baseline):** 7-batch view-by-view audit across `index.html`, `js/`, and user-facing server error/profile strings; align consistency, accuracy, naturalness, and tone before extracting keys. | Next up |
-| **`I18N-02`** | **Core i18n Engine, Locale Pref & Typography:** `js/i18n.js`, `locales/en.json` loader + fallback, `migration 028_ui_language.js` + `localStorage` fast-boot cache, browser auto-detect, Language picker (Settings → Appearance + Login), `Intl` formatters in `format.js`/`time.js`, OS CJK fallbacks + lazy CJK webfont loader, and `tests/i18n.test.js`. | Planned |
+| **`I18N-01`** | **Pre-i18n Copy, Label & Tooltip Audit (English baseline):** 7-batch view-by-view audit across `index.html`, `js/`, and user-facing server error/profile strings; align consistency, accuracy, naturalness, and tone before extracting keys; record standing UI Copy Conventions in `CLAUDE.md`. | ✅ Done |
+| **`I18N-02`** | **Core i18n Engine, Locale Pref & Typography:** `js/i18n.js`, `locales/en.json` loader + fallback, `migration 028_ui_language.js` + `localStorage` fast-boot cache, browser auto-detect, Language picker (Settings → Appearance + Login), `Intl` formatters in `format.js`/`time.js`, OS CJK fallbacks + lazy CJK webfont loader, and `tests/i18n.test.js`. | Next up |
 | **`I18N-03`** | **English String Extraction (`locales/en.json`):** Split into reviewable PRs:<br>• `I18N-03a`: `index.html` static markup (`data-i18n*`), global chrome, chat thread/composer, and file panel (`js/components/*`, `js/chat/*`, `js/file-panel/index.js`).<br>• `I18N-03b`: Views (`chats`, `workspaces`, `models`, `profile`, `settings`) + server `AppError` `i18nKey` mappings.<br>• `I18N-03c`: Personas editor, sections, and 171-trait library picker labels/groups/descriptions.<br>Zero visible change in English; full `frontend-smoke.js` + `i18n.test.js` pass. | Planned |
 | **`I18N-04`** | **Wave 1 Translations (`ko`, `ja`) + Layout/Typography Pass:** Author `locales/ko.json` and `locales/ja.json`, pass `tests/i18n.test.js`, and visually verify every major view on desktop (`1280×900`) and phone (`390×844`) for CJK font rendering, button wrapping, truncation, and date/plural formatting. | Planned |
 | **`I18N-05`** | **Wave 2 Translations (7 remaining LTR locales) + QA:** Author `zh-Hans.json`, `zh-Hant.json`, `es.json`, `fr.json`, `de.json`, `pt-BR.json`, `it.json`; run `tests/i18n.test.js` across all 10 locales and perform a desktop/phone overflow check in German (`de`) and French (`fr`). | Planned |

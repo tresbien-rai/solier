@@ -223,7 +223,7 @@ async function resetStarterPersonaPrompt(personaId) {
 
     const ok = await confirmDialog({
         title: `Reset ${persona.name} to defaults?`,
-        body: `This restores ${persona.name}’s name, avatar, expressions, traits, prompt, and model settings to the latest Solier defaults. Your existing conversations and files will stay intact.`,
+        body: `This restores ${persona.name}'s name, avatar, expressions, traits, prompt, and model settings to the latest Solier defaults. Your existing chats and files will stay intact.`,
         confirmLabel: 'Reset to defaults',
         cancelLabel: 'Cancel',
         danger: true,
@@ -302,7 +302,7 @@ export function renderPersonasListMain() {
                     <button type="button" class="btn btn-sm btn-pill btn-soft-accent persona-tile-btn" data-persona-chat="${escapeHtml(p.id)}">Chat</button>
                     <button type="button" class="btn btn-sm btn-pill btn-secondary persona-tile-btn" data-persona-edit="${escapeHtml(p.id)}">Edit</button>
                 </div>
-                <button type="button" class="project-menu-btn persona-tile-menu" data-persona-menu="${escapeHtml(p.id)}" title="Options" aria-label="Persona options">⋯</button>
+                <button type="button" class="project-menu-btn persona-tile-menu" data-persona-menu="${escapeHtml(p.id)}" title="Persona options" aria-label="Persona options">⋯</button>
             </div>`;
     }).join('');
 
@@ -314,7 +314,7 @@ export function renderPersonasListMain() {
                     <h1 class="section-title">Personas</h1>
                 </div>
                 <div class="section-head-actions">
-                    <button class="section-secondary-btn" id="personaImportBtn" type="button">Import</button>
+                    <button class="section-secondary-btn" id="personaImportBtn" type="button">Import…</button>
                     <button class="section-new-btn" id="personaNewBtn" type="button">+ New persona</button>
                 </div>
             </div>
@@ -478,7 +478,7 @@ async function exportPersona(personaId, opts = {}) {
         showToast(`Exported ${filename} (${formatFileSize(json.length)})`, { type: 'success' });
     } catch (err) {
         console.error('Failed to export persona:', err);
-        displayError(err, { action: 'export this persona' });
+        displayError(err, { action: 'export persona' });
     }
 }
 
@@ -505,7 +505,7 @@ async function importPersonaFromFile(file) {
         showToast(`Imported "${created.name}"`, { type: 'success' });
     } catch (err) {
         console.error('Failed to import persona:', err);
-        displayError(err, { action: 'import this persona' });
+        displayError(err, { action: 'import persona' });
     }
 }
 
@@ -533,7 +533,7 @@ function showPersonaCardMenu(anchorEl, personaId) {
     const menu = document.createElement('div');
     menu.className = 'context-menu';
     menu.innerHTML = `
-        <button class="context-menu-item" data-action="export">Export…</button>
+        <button class="context-menu-item" data-action="export">Export</button>
         <button class="context-menu-item" data-action="export-full">Export (full quality)</button>
         ${dangerAction}
     `;
@@ -731,9 +731,9 @@ export function syncPersonaSectionFields(persona) {
 // ===== Persona editor layout: 3-tab strip, live WYSIWYG card & fixed-model picker (UIP-05) =====
 
 const PERSONA_TABS = [
-    { id: 'identity', label: 'Identity & Prompt' },
-    { id: 'avatar', label: 'Avatar & Expressions' },
-    { id: 'defaults', label: 'Defaults & Capabilities' },
+    { id: 'identity', label: 'Identity & prompt' },
+    { id: 'avatar', label: 'Avatar & expressions' },
+    { id: 'defaults', label: 'Defaults & capabilities' },
 ];
 
 const DEFAULT_PERSONA_TAB = 'identity';
@@ -1054,7 +1054,7 @@ export function syncPersonaFixedModelPicker() {
     if (elements.personaFixedModelName) {
         elements.personaFixedModelName.textContent = modelId
             ? resolveModelDisplayName(provider, modelId)
-            : 'Select a model';
+            : 'Pick a model';
     }
     if (elements.personaFixedModelNoKey) {
         const hasKey = !!(provider && state.apiKeyStatus[provider]?.hasKey);

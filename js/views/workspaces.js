@@ -59,7 +59,7 @@ function workspaceRowHTML(w) {
                 <span class="project-name">${escapeHtml(w.name || 'Untitled workspace')}</span>
                 <span class="project-meta">${meta}</span>
             </div>
-            <button type="button" class="project-menu-btn ws-menu-btn" data-workspace-id="${w.id}" title="Options" aria-label="Workspace options">⋯</button>
+            <button type="button" class="project-menu-btn ws-menu-btn" data-workspace-id="${w.id}" title="Workspace options" aria-label="Workspace options">⋯</button>
         </div>
     `;
 }
@@ -73,7 +73,7 @@ function projectRowHTML(p) {
                 <span class="project-name">${escapeHtml(p.name || 'Untitled project')}</span>
                 <span class="project-meta">${meta}</span>
             </div>
-            <button type="button" class="project-menu-btn" data-project-id="${p.id}" title="Options" aria-label="Project options">⋯</button>
+            <button type="button" class="project-menu-btn" data-project-id="${p.id}" title="Project options" aria-label="Project options">⋯</button>
         </div>
     `;
 }
@@ -262,8 +262,11 @@ async function deleteWorkspacePrompt(workspaceId) {
     const pc = ws.projectCount || 0;
     const fc = ws.fileCount || 0;
     let body = `"${ws.name}" will be deleted.`;
-    if (pc > 0 || fc > 0) {
-        body += ` Its ${pc} project${pc !== 1 ? 's' : ''} and ${fc} file${fc !== 1 ? 's' : ''} will be moved to your Google Drive trash.`;
+    const parts = [];
+    if (pc > 0) parts.push(`${pc} project${pc !== 1 ? 's' : ''}`);
+    if (fc > 0) parts.push(`${fc} file${fc !== 1 ? 's' : ''}`);
+    if (parts.length > 0) {
+        body += ` Its ${parts.join(' and ')} will be moved to your Google Drive trash.`;
     }
     body += ' Chats in this workspace become unfiled — kept, but without its context.';
 
@@ -358,12 +361,12 @@ export function renderBreadcrumb() {
 
     let html = '';
     if (!workspace && !project) {
-        html = `<button type="button" class="breadcrumb-seg breadcrumb-unfiled" data-nav="chats"><span>Chats (unfiled)</span></button>`;
+        html = `<button type="button" class="breadcrumb-seg breadcrumb-unfiled" data-nav="chats" title="Open Chats"><span>Chats (unfiled)</span></button>`;
     } else {
-        html = `<button type="button" class="breadcrumb-seg" data-nav="workspace">${BREADCRUMB_FOLDER_SVG}<span>${escapeHtml(workspace ? (workspace.name || 'Untitled workspace') : 'Workspace')}</span></button>`;
+        html = `<button type="button" class="breadcrumb-seg" data-nav="workspace" title="Open workspace">${BREADCRUMB_FOLDER_SVG}<span>${escapeHtml(workspace ? (workspace.name || 'Untitled workspace') : 'Workspace')}</span></button>`;
         if (project) {
             html += `<span class="breadcrumb-sep" aria-hidden="true">›</span>`;
-            html += `<button type="button" class="breadcrumb-seg" data-nav="project"><span>${escapeHtml(project.name || 'Untitled project')}</span></button>`;
+            html += `<button type="button" class="breadcrumb-seg" data-nav="project" title="Open project"><span>${escapeHtml(project.name || 'Untitled project')}</span></button>`;
         }
     }
     el.innerHTML = html;
@@ -611,7 +614,7 @@ function containerChatsListHTML(kind, entity) {
                     <span class="cp-row-name">${escapeHtml(ch.title || 'New Chat')}</span>
                     <span class="cp-row-meta">${formatTimeAgo(conversationActivityAt(ch))}</span>
                 </button>
-                <button class="conversation-menu-btn cp-row-menu" data-chat-menu="${escapeHtml(ch.id)}" type="button" title="Options" aria-label="Chat options">⋯</button>
+                <button class="conversation-menu-btn cp-row-menu" data-chat-menu="${escapeHtml(ch.id)}" type="button" title="Chat options" aria-label="Chat options">⋯</button>
             </div>`).join('') + `</div>`
         : `<p class="empty-state small">No chats yet.</p>`;
 
@@ -923,8 +926,8 @@ async function loadContainerFiles(kind, id) {
             <span class="project-file-badge">${escapeHtml(label)}</span>
             <span class="project-file-name${viewable ? ' clickable' : ''}" title="${escapeHtml(f.filename)}">${escapeHtml(f.filename)}</span>
             <span class="project-file-size">${escapeHtml(formatFileSize(f.sizeBytes))}</span>
-            <a class="project-file-download" href="${href}" download title="Download">⤓</a>
-            <button class="project-file-delete" type="button" title="Delete">✕</button>
+            <a class="project-file-download" href="${href}" download title="Download" aria-label="Download ${escapeHtml(f.filename)}">⤓</a>
+            <button class="project-file-delete" type="button" title="Delete" aria-label="Delete ${escapeHtml(f.filename)}">✕</button>
         `;
         if (viewable) {
             row.querySelector('.project-file-name').addEventListener('click', () => {
@@ -966,7 +969,7 @@ async function toggleContainerFileContext(kind, id, file, checkbox, row) {
         console.error('Failed to set file context toggle:', err);
         checkbox.checked = !enabled;
         row.classList.toggle('is-context-off', enabled);
-        displayError(err, { action: 'update the file' });
+        displayError(err, { action: 'update file' });
     } finally {
         checkbox.disabled = false;
     }
@@ -1011,7 +1014,7 @@ async function uploadContainerFiles(kind, id, fileList) {
     await loadContainerFiles(kind, id);
 
     const ok = files.length - failures;
-    if (ok > 0) showToast(`Uploaded ${ok} file${ok !== 1 ? 's' : ''}.`, { type: 'success' });
+    if (ok > 0) showToast(`Uploaded ${ok} file${ok !== 1 ? 's' : ''}`, { type: 'success' });
 }
 
 /**

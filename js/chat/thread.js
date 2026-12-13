@@ -790,8 +790,9 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
             attEl.appendChild(link);
         } else if (isImage) {
             if (att.type === 'generated') {
-                // The "AI Generated" badge is drawn via CSS ::before.
+                // Badge label comes from data-badge so i18n can translate it cleanly.
                 attEl.classList.add('generated-image');
+                attEl.dataset.badge = 'AI generated';
             } else {
                 const badge = document.createElement('span');
                 badge.className = 'att-badge';

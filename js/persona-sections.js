@@ -157,7 +157,7 @@ export const PERSONA_SECTIONS = [
         id: 'personality',
         label: 'Personality',
         heading: 'Personality',
-        help: 'Temperament, disposition, and sense of humour — how they carry themselves beneath the task.',
+        help: 'Temperament, disposition, and sense of humor — how they carry themselves beneath the task.',
         placeholder: 'Dry and unflappable. Amused by chaos rather than alarmed by it. Notices small absurdities and lets them sit without explaining the joke.',
     },
     {
