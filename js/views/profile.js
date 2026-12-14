@@ -31,7 +31,7 @@ import { confirmDialog } from '../components/dialogs.js';
 import { displayError } from '../components/errors.js';
 import { trackSave } from '../components/save-indicator.js';
 import { escapeHtml } from '../util/format.js';
-import { t, tp, formatLocaleNumber, getLocale } from '../i18n.js';
+import { t, tp, formatLocaleNumber, getLocale, SUPPORTED_LOCALES } from '../i18n.js';
 import { setupTextareaResizers } from '../components/textarea-resize.js';
 import { mobileMenuButtonHTML } from '../shell.js';
 
@@ -218,6 +218,9 @@ function detailFields() {
 function textLength(profile) {
     if (!profile) return 0;
     let total = (profile.preferredName || '').length;
+    for (const val of Object.values(profile.localizedNames || {})) {
+        if (typeof val === 'string') total += val.length;
+    }
     const d = profile.details || {};
     for (const f of detailFields()) {
         const v = typeof d[f.id] === 'string' ? d[f.id].trim() : '';
@@ -235,10 +238,35 @@ function filledDetailsCount(profile) {
     return detailFields().filter((f) => typeof d[f.id] === 'string' && d[f.id].trim().length > 0).length;
 }
 
+function filledLocalizedNames(profile) {
+    const map = (profile && profile.localizedNames) || {};
+    return SUPPORTED_LOCALES.filter((l) => typeof map[l.code] === 'string' && map[l.code].trim().length > 0);
+}
+
+/** Format `Name (also known as …)` matching server/src/utils/localizedNames.js. */
+function formatUserPreviewName(profile) {
+    const accountName = (state.user && state.user.displayName) || '';
+    const base = (profile?.preferredName || '').trim() || accountName.trim();
+    const map = (profile && profile.localizedNames) || {};
+    const seen = new Set();
+    if (base) seen.add(base.toLowerCase());
+    const aliases = [];
+    for (const loc of SUPPORTED_LOCALES) {
+        const raw = typeof map[loc.code] === 'string' ? map[loc.code].trim() : '';
+        if (!raw) continue;
+        const key = raw.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        aliases.push(raw);
+    }
+    if (aliases.length === 0) return base || 'User';
+    if (!base) return aliases.join(' / ');
+    return `${base} (also known as ${aliases.join(' / ')})`;
+}
+
 /** Compose the exact `<user_profile>` preview string matching server/src/prompts/profile.js. */
 function buildPreviewText(profile) {
-    const accountName = (state.user && state.user.displayName) || '';
-    const name = (profile?.preferredName || '').trim() || accountName || 'User';
+    const name = formatUserPreviewName(profile);
     const d = (profile && profile.details) || {};
     const detailBullets = [];
     let notesText = '';
@@ -258,7 +286,7 @@ function buildPreviewText(profile) {
         if (!title && !body) continue;
         parts.push(title ? `### ${title}\n${body}`.trim() : body);
     }
-    if (!((profile?.preferredName || '').trim()) && parts.length === 0) {
+    if (!((profile?.preferredName || '').trim()) && filledLocalizedNames(profile).length === 0 && parts.length === 0) {
         return t(
             'profile.emptyPreview',
             {},
@@ -308,6 +336,7 @@ async function save() {
     try {
         const saved = await trackSave(API.profile.update({
             preferredName: state.profile.preferredName || '',
+            localizedNames: state.profile.localizedNames || {},
             details: state.profile.details || {},
             sections: (state.profile.sections || []).map((s) => ({
                 id: s.id,
@@ -453,12 +482,27 @@ function build() {
     const limits = meta.limits;
     const profile = state.profile;
     if (!profile.details || typeof profile.details !== 'object') profile.details = {};
+    if (!profile.localizedNames || typeof profile.localizedNames !== 'object') profile.localizedNames = {};
     const accountName = (state.user && state.user.displayName) || '';
     const filledCount = filledDetailsCount(profile);
+    const localizedFilled = filledLocalizedNames(profile);
+    const uiLoc = getLocale();
+    const defaultLoc = uiLoc !== 'en' ? uiLoc : 'ko';
     const prefHelp = t('profile.preferredNameHelp', {}, 'What personas call you in chats.');
     const prefDesc = accountName
         ? `${prefHelp} ${t('profile.preferredNameAccountFallback', { name: accountName }, `Leave blank to use your account name (${accountName}).`)}`
         : prefHelp;
+    const localizedBadgeLabel = localizedFilled.length > 0
+        ? tp('profile.localizedNamesCount', localizedFilled.length, { count: formatLocaleNumber(localizedFilled.length) }, {
+            one: '{count} language',
+            other: '{count} languages',
+        })
+        : t('profile.optionalBadge', {}, 'Optional');
+    const localizedOptions = SUPPORTED_LOCALES.map((loc) => {
+        const has = typeof profile.localizedNames[loc.code] === 'string' && profile.localizedNames[loc.code].trim().length > 0;
+        const label = has ? `${loc.autonym} •` : loc.autonym;
+        return `<option value="${escapeHtml(loc.code)}"${loc.code === defaultLoc ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+    }).join('');
     const badgeLabel = filledCount > 0
         ? t('profile.detailsFilledCount', { count: formatLocaleNumber(filledCount) }, `${filledCount} filled`)
         : t('profile.optionalBadge', {}, 'Optional');
@@ -503,6 +547,31 @@ function build() {
                         <span class="profile-name-counter" id="profileNameCount"></span>
                     </div>
                 </div>
+                <details class="profile-details-disclosure" id="profileLocalizedDisclosure">
+                    <summary class="profile-details-summary">
+                        <div class="setting-copy">
+                            <span class="setting-label">${escapeHtml(t('profile.localizedNamesHeading', {}, 'Localized names'))}</span>
+                            <span class="setting-desc">${escapeHtml(t('profile.localizedNamesHelp', {}, 'Optional name in other languages or scripts — shown in chat for that language and shared with personas.'))}</span>
+                        </div>
+                        <div class="profile-details-meta-wrap">
+                            <span class="profile-details-badge${localizedFilled.length > 0 ? ' has-values' : ''}" id="profileLocalizedBadge">${escapeHtml(localizedBadgeLabel)}</span>
+                            ${CHEV_SVG}
+                        </div>
+                    </summary>
+                    <div class="profile-details-body">
+                        <div class="localized-disclosure-toolbar">
+                            <label for="profileLocalizedLocale">${escapeHtml(t('persona.identity.localizedLocaleLabel', {}, 'Language'))}</label>
+                            <select id="profileLocalizedLocale" class="localized-locale-select">${localizedOptions}</select>
+                        </div>
+                        <div class="localized-chips" id="profileLocalizedChips"></div>
+                        <div class="localized-field">
+                            <input type="text" id="profileLocalizedNameInput"
+                                   maxlength="${limits.preferredNameChars}"
+                                   placeholder="${escapeHtml(t('profile.localizedNamesPlaceholder', {}, 'e.g., 민수, アレックス, 索莉'))}"
+                                   value="${escapeHtml(profile.localizedNames[defaultLoc] || '')}">
+                        </div>
+                    </div>
+                </details>
                 <details class="profile-details-disclosure"${filledCount > 0 ? ' open' : ''}>
                     <summary class="profile-details-summary">
                         <div class="setting-copy">
@@ -591,6 +660,8 @@ function syncStatus() {
         badge.classList.toggle('has-values', count > 0);
     }
 
+    syncLocalizedNamesUI();
+
     const previewBox = document.getElementById('profilePreviewBox');
     if (previewBox) {
         previewBox.hidden = !showPreview;
@@ -601,6 +672,48 @@ function syncStatus() {
         previewLbl.textContent = showPreview
             ? t('profile.hidePreviewBtn', {}, 'Hide prompt preview')
             : t('profile.previewAsSentBtn', {}, 'Preview as sent');
+    }
+}
+
+function syncLocalizedNamesUI() {
+    if (!state.profile) return;
+    const map = (state.profile.localizedNames && typeof state.profile.localizedNames === 'object')
+        ? state.profile.localizedNames
+        : {};
+    const select = document.getElementById('profileLocalizedLocale');
+    const badge = document.getElementById('profileLocalizedBadge');
+    const chips = document.getElementById('profileLocalizedChips');
+    const filled = filledLocalizedNames(state.profile);
+    const activeLoc = select ? select.value : (getLocale() !== 'en' ? getLocale() : 'ko');
+
+    if (select) {
+        for (const opt of select.options) {
+            const loc = SUPPORTED_LOCALES.find((l) => l.code === opt.value);
+            if (!loc) continue;
+            const has = typeof map[loc.code] === 'string' && map[loc.code].trim().length > 0;
+            opt.textContent = has ? `${loc.autonym} •` : loc.autonym;
+        }
+    }
+    if (badge) {
+        const count = filled.length;
+        badge.textContent = count > 0
+            ? tp('profile.localizedNamesCount', count, { count: formatLocaleNumber(count) }, {
+                one: '{count} language',
+                other: '{count} languages',
+            })
+            : t('profile.optionalBadge', {}, 'Optional');
+        badge.classList.toggle('has-values', count > 0);
+    }
+    if (chips) {
+        chips.innerHTML = '';
+        for (const loc of filled) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `localized-chip${loc.code === activeLoc ? ' active' : ''}`;
+            btn.dataset.profileLoc = loc.code;
+            btn.textContent = `${loc.autonym}: ${map[loc.code].trim()}`;
+            chips.appendChild(btn);
+        }
     }
 }
 
@@ -631,6 +744,20 @@ function wire() {
             scheduleSave();
             return;
         }
+        if (target.id === 'profileLocalizedNameInput') {
+            const sel = document.getElementById('profileLocalizedLocale');
+            const loc = sel ? sel.value : '';
+            if (loc) {
+                if (!state.profile.localizedNames || typeof state.profile.localizedNames !== 'object') {
+                    state.profile.localizedNames = {};
+                }
+                const v = target.value.trim();
+                if (v) state.profile.localizedNames[loc] = v;
+                else delete state.profile.localizedNames[loc];
+                scheduleSave();
+            }
+            return;
+        }
         if (target.dataset.detailField) {
             if (!state.profile.details || typeof state.profile.details !== 'object') state.profile.details = {};
             state.profile.details[target.dataset.detailField] = target.value;
@@ -648,6 +775,12 @@ function wire() {
     // The enabled toggle and <select> details fire change, not input.
     root.addEventListener('change', (e) => {
         const target = e.target;
+        if (target.id === 'profileLocalizedLocale') {
+            const inp = document.getElementById('profileLocalizedNameInput');
+            if (inp) inp.value = (state.profile.localizedNames && state.profile.localizedNames[target.value]) || '';
+            syncLocalizedNamesUI();
+            return;
+        }
         if (target.dataset.detailField) {
             if (!state.profile.details || typeof state.profile.details !== 'object') state.profile.details = {};
             state.profile.details[target.dataset.detailField] = target.value;
@@ -683,6 +816,19 @@ function wire() {
                 state.profile.details.timezone = tz;
                 scheduleSave();
             }
+            return;
+        }
+
+        const locChip = e.target.closest('[data-profile-loc]');
+        if (locChip) {
+            const sel = document.getElementById('profileLocalizedLocale');
+            const inp = document.getElementById('profileLocalizedNameInput');
+            if (sel) sel.value = locChip.dataset.profileLoc;
+            if (inp) {
+                inp.value = (state.profile.localizedNames && state.profile.localizedNames[locChip.dataset.profileLoc]) || '';
+                inp.focus();
+            }
+            syncLocalizedNamesUI();
             return;
         }
 

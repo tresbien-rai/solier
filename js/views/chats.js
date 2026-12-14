@@ -24,7 +24,9 @@ import {
 } from '../model-layer.js';
 import { persistSettings } from '../settings-store.js';
 import { setActiveConversation, forgetConversationDraft } from '../active-conversation.js';
-import { personaAvatarHTML, applyPersonaModelSettings } from '../persona-helpers.js';
+import {
+    personaAvatarHTML, applyPersonaModelSettings, personaDisplayName,
+} from '../persona-helpers.js';
 import { escapeHtml, formatTimeAgo } from '../util/format.js';
 import { displayError } from '../components/errors.js';
 import { confirmDialog, promptName } from '../components/dialogs.js';
@@ -301,7 +303,7 @@ export function conversationRowHTML(convo, showPersonaAvatar, { indented = false
     const indentCls = indented ? ' indented' : '';
     const persona = state.personas[convo.personaId];
     const personaName = persona
-        ? (persona.name || t('common.untitled', {}, 'Untitled'))
+        ? personaDisplayName(persona, t('common.untitled', {}, 'Untitled'))
         : t('chats.noPersona', {}, 'No persona');
     const metaText = showPersonaAvatar
         ? t('chats.rowMeta', { persona: personaName, timeAgo }, `${personaName} · ${timeAgo}`)
@@ -1094,14 +1096,14 @@ export function renderChatsListMain() {
 
     const locale = getLocale();
     const persona = getActivePersona();
-    const personaName = persona ? (persona.name || CONFIG.defaults.assistantName) : CONFIG.defaults.assistantName;
+    const personaName = personaDisplayName(persona);
     const modelName = getModelDisplayName(getActiveModelConfig().model);
     const nextHome = resolveNextChatHome();
     const homeLabel = formatNextHomeLabel(nextHome);
 
     const hasAnyChats = Object.keys(state.conversations).length > 0;
     const personasList = Object.values(state.personas)
-        .sort((a, b) => (a.name || '').localeCompare(b.name || '', locale));
+        .sort((a, b) => personaDisplayName(a, '').localeCompare(personaDisplayName(b, ''), locale));
     const activePersonaFilter = (state.ui.chatsPersonaFilter && state.ui.chatsPersonaFilter !== 'all' && state.personas[state.ui.chatsPersonaFilter])
         ? state.ui.chatsPersonaFilter
         : 'all';
@@ -1114,7 +1116,7 @@ export function renderChatsListMain() {
                 ${personasList.map(p => `
                     <button class="chats-filter-pill${activePersonaFilter === p.id ? ' active' : ''}" data-pf="${escapeAttr(p.id)}" type="button">
                         <span class="chats-next-ava" aria-hidden="true">${personaAvatarHTML(p)}</span>
-                        <span class="chats-filter-pill-name">${escapeHtml(p.name || t('common.untitled', {}, 'Untitled'))}</span>
+                        <span class="chats-filter-pill-name">${escapeHtml(personaDisplayName(p, t('common.untitled', {}, 'Untitled')))}</span>
                     </button>
                 `).join('')}
            </div>`

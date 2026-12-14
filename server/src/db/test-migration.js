@@ -207,6 +207,10 @@ try {
   const settingsColsAfter = db.prepare('PRAGMA table_info(settings)').all().map(c => c.name);
   check('028_ui_language applied', applied.includes('028_ui_language'));
   check('settings.ui_language column added', settingsColsAfter.includes('ui_language'));
+  const upColsAfter = db.prepare('PRAGMA table_info(user_profile)').all().map(c => c.name);
+  check('029_localized_names applied', applied.includes('029_localized_names'));
+  check('personas.localized_meta column added', personaCols.includes('localized_meta'));
+  check('user_profile.localized_names column added', upColsAfter.includes('localized_names'));
   check('an existing persona keeps its prompt and sections', legacyRow.system_prompt === 'You are helpful.' && legacyRow.sections === '{}');
   check('existing chats default to NULL (inherit)',
     db.prepare('SELECT tools_enabled FROM conversations WHERE id = ?').get(cP1).tools_enabled === null);

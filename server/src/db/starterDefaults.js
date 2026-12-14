@@ -12,6 +12,17 @@ const DEFAULT_STARTER_PERSONA = {
   name: 'Soli',
   roleLabel: 'Companion',
   tagline: 'Always a spare chair by the window.',
+  localizedMeta: {
+    ko: { name: '솔리', roleLabel: '동반자', tagline: '창가에 늘 빈 의자 하나.' },
+    ja: { name: 'ソリ', roleLabel: 'コンパニオン', tagline: '窓際にいつも空いた椅子を。' },
+    'zh-Hans': { name: '索莉', roleLabel: '伙伴', tagline: '窗边总留着一把空椅子。' },
+    'zh-Hant': { name: '索莉', roleLabel: '夥伴', tagline: '窗邊總留著一張空椅子。' },
+    es: { roleLabel: 'Compañera', tagline: 'Siempre hay una silla libre junto a la ventana.' },
+    fr: { roleLabel: 'Compagne', tagline: 'Toujours une chaise libre près de la fenêtre.' },
+    de: { roleLabel: 'Begleiterin', tagline: 'Immer ein freier Stuhl am Fenster.' },
+    'pt-BR': { roleLabel: 'Companheira', tagline: 'Sempre uma cadeira livre perto da janela.' },
+    it: { roleLabel: 'Compagna', tagline: 'Sempre una sedia libera vicino alla finestra.' },
+  },
   traits: {
     personality: [{ id: 'calm' }, { id: 'warm' }, { id: 'curious' }],
     speech: [{ id: 'conversational' }],
