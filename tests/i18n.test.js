@@ -138,7 +138,7 @@ await check('locales/en.json and all bundled locales/*.json pass schema & parity
     assert.ok(files.includes('en.json'));
     const diskCodes = files.map((f) => f.replace(/\.json$/i, '')).sort();
     assert.deepEqual(diskCodes, [...BUNDLED_LOCALE_FILES].sort(), 'Bundled locale set must match locales/*.json on disk');
-    assert.deepEqual(diskCodes, ['en', 'ja', 'ko']);
+    assert.deepEqual(diskCodes, [...SUPPORTED_LOCALE_CODES].sort());
     for (const file of files) {
         const code = file.replace(/\.json$/i, '');
         assert.ok(SUPPORTED_LOCALE_CODES.includes(code), `Unexpected locale file: ${file}`);
@@ -243,6 +243,7 @@ await check('onLocaleChange notifies on effective change and respects unsub', as
     clearCatalogs();
     registerCatalog('en', {});
     registerCatalog('ja', {});
+    registerCatalog('es', {});
     await setLocale('en', { cache: false, notify: false });
 
     const seen = [];
@@ -890,6 +891,62 @@ await check('Wave 1 bundled ko.json and ja.json translate UI cleanly while prese
     assert.ok(formatCompactNumber(1500).length > 0);
     assert.ok(formatRelativeTime(now - 5 * 60_000, { nowMs: now }).length > 0);
     assert.equal(assemblePersonaPrompt(samplePersona), promptEn);
+
+    await setLocale('en', { cache: false, notify: false });
+});
+
+await check('Wave 2 bundled catalogs (zh-Hans, zh-Hant, es, fr, de, pt-BR, it) translate UI cleanly and preserve prompt assembly (I18N-05)', async () => {
+    clearCatalogs();
+    const wave2Codes = ['zh-Hans', 'zh-Hant', 'es', 'fr', 'de', 'pt-BR', 'it'];
+    const loaded = new Map();
+    for (const code of ['en', ...wave2Codes]) {
+        const catalog = JSON.parse(fs.readFileSync(path.join(LOCALES_DIR, `${code}.json`), 'utf8'));
+        loaded.set(code, catalog);
+        registerCatalog(code, catalog);
+    }
+
+    const samplePersona = {
+        profile: { fullName: 'Soli Park', identity: 'Korean designer' },
+        traits: { personality: [{ id: 'calm' }] },
+        sections: { personality: 'Keeps replies concise.' },
+        systemPrompt: 'Follow user instructions carefully.',
+    };
+
+    const now = 1765300000000;
+    await setLocale('en', { cache: false, notify: false });
+    const promptEn = assemblePersonaPrompt(samplePersona);
+    const enCatalog = loaded.get('en');
+
+    // Simplified vs Traditional Chinese distinction
+    assert.match(loaded.get('zh-Hans')['nav.settings'], /[\u4e00-\u9fff]/);
+    assert.match(loaded.get('zh-Hant')['nav.settings'], /[\u4e00-\u9fff]/);
+    assert.notEqual(loaded.get('zh-Hans')['nav.settings'], loaded.get('zh-Hant')['nav.settings']);
+    assert.notEqual(loaded.get('zh-Hans')['common.save'], loaded.get('zh-Hant')['common.save']);
+
+    for (const code of wave2Codes) {
+        const cat = loaded.get(code);
+        await setLocale(code, { cache: false, notify: false });
+        assert.equal(getLocale(), code);
+
+        assert.notEqual(t('nav.settings'), enCatalog['nav.settings'], `${code}: nav.settings must be translated`);
+        assert.notEqual(t('traits.groups.energy'), enCatalog['traits.groups.energy'], `${code}: traits.groups.energy must be translated`);
+        assert.notEqual(t('traits.items.calm.label'), enCatalog['traits.items.calm.label'], `${code}: traits.items.calm.label must be translated`);
+
+        for (const n of [0, 1, 3]) {
+            const turned = tp('common.turn', n, { count: n });
+            assert.ok(turned.includes(String(n)), `${code}: common.turn(${n}) should include count`);
+        }
+
+        assert.equal(
+            t('errors.actionFailed', { action: t('errors.actions.saveLanguage'), message: 'HTTP 500' }),
+            cat['errors.actionFailed']
+                .replace('{action}', cat['errors.actions.saveLanguage'])
+                .replace('{message}', 'HTTP 500')
+        );
+        assert.ok(formatCompactNumber(1500).length > 0);
+        assert.ok(formatRelativeTime(now - 5 * 60_000, { nowMs: now }).length > 0);
+        assert.equal(assemblePersonaPrompt(samplePersona), promptEn, `${code}: assemblePersonaPrompt must remain English`);
+    }
 
     await setLocale('en', { cache: false, notify: false });
 });

@@ -391,7 +391,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | OpenAI provider (Responses API, full parity + model controls) | ✅ live-verified | OA-01…04, #261–#265 | `OPENAI_PROVIDER_DESIGN.md` |
 | OpenAI-compatible gateways (OpenRouter, Ollama, LM Studio, custom URL) | 📐 | GW-01…04 | `OPENAI_COMPAT_GATEWAY_DESIGN.md` |
 | Time & location awareness (Stage 1 opt-in persona clock + immutable user timestamps + subtle UI timestamps; Stage 2 opt-in coarse offline location + manual override; future Maps grounding & triggers) | 🟡 (TL-01…03 shipped, live checks owed; TL-03b/04 📐) | TL-01…03 (#281–#284); TL-03b/04 later | `TIME_LOCATION_AWARENESS_DESIGN.md` |
-| App UI localisation / multilingual UI (i18n) & pre-i18n copy audit | 🟡 (`I18N-01`–`04` ✅; `I18N-05` 📐) | `I18N-01`…05 | `I18N_DESIGN.md` |
+| App UI localisation / multilingual UI (i18n) & pre-i18n copy audit | ✅ (`I18N-01`–`05`; all 10 LTR locales shipped) | `I18N-01`…05 | `I18N_DESIGN.md` |
 | Docs consolidation + session workflow | ✅ | DOC-01…03, #204–#206 | `PROJECT.md`, `CLAUDE.md` |
 
 ---
@@ -399,7 +399,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 ## 7. Current focus and next targets
 
 **Next up (unless the user redirects):**
-1. **Multilingual UI (i18n) & Pre-i18n Copy Audit (`I18N-01`…`I18N-05`)** (`docs/design/I18N_DESIGN.md`):
+1. **Multilingual UI (i18n) & Pre-i18n Copy Audit (`I18N-01`…`I18N-05`) ✅ *(complete)*** (`docs/design/I18N_DESIGN.md`):
    - `I18N-01` ✅ *(done)*: 7-batch view-by-view English label, tooltip, help note, placeholder, modal, toast, and error audit + standing **UI Copy Conventions** recorded in `CLAUDE.md`.
    - `I18N-02` ✅ *(done)*: Zero-build `js/i18n.js` engine, synced/cached locale pref (`migration 028_ui_language.js`) + Language picker (Settings → Appearance + Login), `Intl` formatters (`format.js`, `time.js`, `model-layer.js`), OS CJK fallbacks + lazy CJK webfonts, and `tests/i18n.test.js`.
    - `I18N-03`:
@@ -407,7 +407,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
      - `I18N-03b` ✅ *(done)*: Views (`chats`, `workspaces`, `models`, `profile`, `settings`, `usage-panel`), Settings dynamic status notes + live locale refresh, and server `AppError` `i18nKey` mappings.
      - `I18N-03c` ✅ *(done)*: Personas editor, sections, and 171-trait library picker labels/descriptions (keeping LLM prompt fragments in English).
    - `I18N-04` ✅ *(done)*: Wave 1 translations (`ko`, `ja`) + desktop & `390px` phone layout/typography pass.
-   - `I18N-05` **(next)**: Wave 2 translations (`zh-Hans`, `zh-Hant`, `es`, `fr`, `de`, `pt-BR`, `it`) + German/French overflow pass (10 LTR languages total; RTL deferred).
+   - `I18N-05` ✅ *(done)*: Wave 2 translations (`zh-Hans`, `zh-Hant`, `es`, `fr`, `de`, `pt-BR`, `it`) + German/French overflow pass (10 LTR languages total; RTL deferred).
 2. **Multimodal capabilities (`MM-01`…`MM-05` + Pass 1–3 QoL shipped `#287`–`#297`; live localhost checks owed)** (`docs/design/MULTIMODAL_DESIGN.md`):
    Core multimodal slices (`#287`–`#291`), Pass 1 composer/media UX (`#293`–`#295`), QoL Pass 2 (`#296` pinning & save indicator), and QoL Pass 3 (`#297` Soli Option 2, Drive `Tessera` → `Solier` rename, Danger Zone) are merged to `main` and ready for live verification + follow-up polish (checklist in §8):
    - `MM-01` (`#287`, `#294`): Model capability metadata + catalog pills, pure image model discovery (`imagen-*`, `gpt-image-*`, `dall-e-*`) & composer guards.

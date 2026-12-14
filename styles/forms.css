@@ -1183,15 +1183,20 @@
     }
 
     #personaEditView .settings-tabs {
-        gap: 2px;
+        gap: 4px;
+        height: auto;
+        min-height: 40px;
     }
 
     #personaEditView .settings-tab {
-        flex: 1 1 auto;
-        padding: 8px 3px;
+        flex: 1 1 0;
+        min-width: 0;
+        padding: 8px 4px;
         font-size: 11.5px;
+        line-height: 1.25;
         text-align: center;
-        white-space: nowrap;
+        white-space: normal;
+        overflow-wrap: break-word;
     }
 }
 
