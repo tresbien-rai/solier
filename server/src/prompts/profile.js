@@ -30,6 +30,7 @@
  * @returns {string} the rendered body, or '' when there is nothing to say
  */
 const { DETAIL_FIELDS } = require('../utils/userProfile');
+const { formatNameWithAliases } = require('../utils/localizedNames');
 
 function renderProfile(profile) {
   if (!profile) return '';
@@ -72,23 +73,28 @@ function renderProfile(profile) {
 function hasProfileData(profile) {
   if (!profile) return false;
   if ((profile.preferredName || '').trim()) return true;
+  if (Object.values(profile.localizedNames || {}).some((v) => typeof v === 'string' && v.trim())) {
+    return true;
+  }
   return renderProfile(profile) !== '';
 }
 
 /**
- * The name to address the user by: their chosen one, else their account name.
+ * The name to address the user by: their chosen one, else their account name,
+ * with any distinct localized names appended (`Name (also known as …)`).
  *
  * This is what `{{user}}` resolves to from UP-03 onward. It used to be the
  * Google display name alone, which is frequently not what anyone wants to be
  * called — the whole reason `preferred_name` is a real field (D1).
  *
- * @param {{preferredName: string}|null} profile
+ * @param {{preferredName: string, localizedNames?: Object}|null} profile
  * @param {string} [accountName] - users.display_name
  * @returns {string}
  */
 function resolveUserName(profile, accountName) {
   const preferred = (profile && profile.preferredName || '').trim();
-  return preferred || (accountName || '').trim();
+  const baseName = preferred || (accountName || '').trim();
+  return formatNameWithAliases(baseName, profile?.localizedNames);
 }
 
 module.exports = { renderProfile, hasProfileData, resolveUserName };

@@ -35,6 +35,7 @@
 
 const crypto = require('crypto');
 const AppError = require('./AppError');
+const { normalizeLocalizedNames, validateLocalizedNames } = require('./localizedNames');
 
 /**
  * Caps. Guard rails against accidents — a runaway paste, a loop building a
@@ -81,7 +82,7 @@ function isValidTimeZone(tz) {
 
 /** A profile with nothing in it — what a user has before they write one. */
 function emptyProfile() {
-  return { preferredName: '', details: {}, sections: [] };
+  return { preferredName: '', localizedNames: {}, details: {}, sections: [] };
 }
 
 /**
@@ -124,6 +125,7 @@ function normalizeProfile(raw) {
   if (!raw || typeof raw !== 'object') return emptyProfile();
 
   const preferredName = str(raw.preferredName).trim().slice(0, MAX_PREFERRED_NAME_CHARS);
+  const localizedNames = normalizeLocalizedNames(raw.localizedNames);
 
   const details = {};
   if (raw.details && typeof raw.details === 'object' && !Array.isArray(raw.details)) {
@@ -157,7 +159,7 @@ function normalizeProfile(raw) {
     }
   }
 
-  return { preferredName, details, sections };
+  return { preferredName, localizedNames, details, sections };
 }
 
 /**
@@ -183,6 +185,8 @@ function validateProfile(raw) {
     throw AppError.validation(`Preferred name must be ${MAX_PREFERRED_NAME_CHARS} characters or fewer`)
       .withI18n('errors.server.profilePreferredNameTooLong', { max: MAX_PREFERRED_NAME_CHARS });
   }
+
+  const localizedNames = validateLocalizedNames(raw.localizedNames);
 
   if (raw.details !== undefined && (typeof raw.details !== 'object' || raw.details === null || Array.isArray(raw.details))) {
     throw AppError.validation('details must be an object');
@@ -249,7 +253,7 @@ function validateProfile(raw) {
     sections.push({ id, title, body: entry.body, enabled: entry.enabled !== false });
   }
 
-  const profile = { preferredName, details, sections };
+  const profile = { preferredName, localizedNames, details, sections };
   const total = JSON.stringify(profile).length;
   if (total > MAX_PROFILE_CHARS) {
     throw AppError.validation(`Profile is too large (${total} characters, limit ${MAX_PROFILE_CHARS})`)
@@ -267,6 +271,9 @@ function validateProfile(raw) {
  */
 function profileTextLength(profile) {
   let total = (profile.preferredName || '').length;
+  for (const val of Object.values(profile.localizedNames || {})) {
+    if (typeof val === 'string') total += val.length;
+  }
   const d = profile.details || {};
   for (const id of DETAIL_FIELD_IDS) {
     if (d[id]) total += d[id].length;

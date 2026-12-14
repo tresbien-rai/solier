@@ -43,6 +43,7 @@
 const config = require('../config');
 const { sanitizeExpressionNames } = require('../prompts/tessera');
 const AppError = require('./AppError');
+const { normalizeLocalizedMeta } = require('./localizedNames');
 
 // DATA, not branding — deliberately NOT `config.brand` (BR-01). This string is
 // written into every `.tessera` file a user has already exported, and imports
@@ -322,6 +323,7 @@ function validateBundle(bundle) {
       name,
       tagline: str(src.tagline, MAX_TAGLINE),
       roleLabel: str(src.roleLabel, MAX_ROLE_LABEL),
+      localizedMeta: normalizeLocalizedMeta(src.localizedMeta),
       systemPrompt: str(src.systemPrompt, MAX_SYSTEM_PROMPT),
       sections: sanitizeSections(src.sections),
       traits: sanitizeTraits(src.traits),

@@ -16,6 +16,7 @@ import { CONFIG } from './config.js';
 import { API } from './api-client.js';
 import { getActivePersona } from './state.js';
 import { autoSaveSettings } from './settings-store.js';
+import { personaDisplayName } from './persona-helpers.js';
 
 // ===== Floating avatar size/position (named presets OR free values) =====
 // avatarSize: a preset name OR a numeric px string. avatarPosition: a corner
@@ -308,5 +309,5 @@ export async function updateFloatingAvatar() {
 
     // The card's only text. The expression is shown, never named — the
     // portrait, the mood badge and the emoji fallback all carry it.
-    elements.floatingAvatarName.textContent = persona ? persona.name : CONFIG.defaults.assistantName;
+    elements.floatingAvatarName.textContent = personaDisplayName(persona);
 }

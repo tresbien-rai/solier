@@ -65,6 +65,7 @@ export function savePersonas() {
                 name: p.name,
                 tagline: p.tagline || '',
                 roleLabel: p.roleLabel || '',
+                localizedMeta: p.localizedMeta || {},
                 systemPrompt: p.systemPrompt,
                 sections: p.sections || {},
                 traits: p.traits || {},

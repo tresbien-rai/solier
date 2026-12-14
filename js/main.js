@@ -78,7 +78,8 @@ import {
     requestDeviceLocation, setManualLocation, pauseLocation,
 } from './location-store.js';
 import {
-    applyPersonaModelSettings, hydratePersonas, } from './persona-helpers.js';
+    applyPersonaModelSettings, hydratePersonas, personaDisplayName,
+} from './persona-helpers.js';
 import {
     restoreConversationModel, loadConversationMessages,
     switchConversation, startNewConversation, renderConversation,
@@ -98,8 +99,8 @@ import {
 import { openModelModal, setupModelsEvents } from './views/models.js';
 import { navigate, registerShell, renderShell, renderRail, renderMainView, renderModelsCatalog, mobileMenuButtonHTML } from './shell.js';
 import {
-    initI18n, setLocale, getLanguagePref, getLocale,
-    populateLanguageSelect, onLocaleChange, t, tp, renderInlineTemplate, LOGIN_LANGUAGE_CHOSEN_KEY,
+    initI18n, setLocale, getLanguagePref, getLocale, SUPPORTED_LOCALES,
+    populateLanguageSelect, onLocaleChange, t, tp, formatLocaleNumber, renderInlineTemplate, LOGIN_LANGUAGE_CHOSEN_KEY,
 } from './i18n.js';
 import {
     getModelDisplayName, getActiveModelConfig, getActiveModelCapabilities, hasActiveModel, personaModelMode,
@@ -901,7 +902,7 @@ function updateSettingsUI() {
     // Update header with assistant name
     const headerName = document.querySelector('.assistant-name');
     if (headerName) {
-        headerName.textContent = persona ? persona.name : CONFIG.defaults.assistantName;
+        headerName.textContent = personaDisplayName(persona);
     }
 
     // Update model display
@@ -936,6 +937,7 @@ async function updateUI() {
     elements.personaTagline.value = persona ? (persona.tagline || '') : '';
     elements.personaRoleLabel.value = persona ? (persona.roleLabel || '') : '';
     syncPersonaFieldCounters();
+    syncPersonaLocalizedFields(persona);
     elements.systemPrompt.value = persona ? persona.systemPrompt : CONFIG.defaults.systemPrompt;
     // The five named sections (PS-02). `systemPrompt` above is the sixth.
     syncPersonaSectionFields(persona);
@@ -976,7 +978,7 @@ async function updateUI() {
     if ((state.ui.mainView || {}).type === 'models') renderModelsCatalog();
 
     // Update header
-    elements.headerAssistantName.textContent = persona ? persona.name : CONFIG.defaults.assistantName;
+    elements.headerAssistantName.textContent = personaDisplayName(persona);
     setModelIndicator(getModelDisplayName(modelConfig.model));
     syncPersonaEditTitle();
 
@@ -1030,6 +1032,107 @@ function syncPersonaFieldCounters() {
         if (!input || !counter) continue;
         counter.textContent = `${input.value.length}/${input.maxLength}`;
     }
+}
+
+/**
+ * Sync the Persona Editor's collapsible "Localized labels" section with the
+ * active persona's `localizedMeta` map.
+ * @param {Object|null} [persona]
+ */
+function syncPersonaLocalizedFields(persona = getActivePersona()) {
+    const select = document.getElementById('personaLocalizedLocale');
+    const nameEl = document.getElementById('personaLocalizedName');
+    const roleEl = document.getElementById('personaLocalizedRole');
+    const taglineEl = document.getElementById('personaLocalizedTagline');
+    const badge = document.getElementById('personaLocalizedBadge');
+    const chips = document.getElementById('personaLocalizedChips');
+    if (!select || !nameEl || !roleEl || !taglineEl) return;
+
+    const meta = (persona && persona.localizedMeta && typeof persona.localizedMeta === 'object')
+        ? persona.localizedMeta
+        : {};
+    const uiLoc = getLocale();
+    const prev = select.value;
+    const targetLoc = SUPPORTED_LOCALES.some((l) => l.code === prev)
+        ? prev
+        : (uiLoc !== 'en' ? uiLoc : 'ko');
+
+    select.innerHTML = '';
+    for (const loc of SUPPORTED_LOCALES) {
+        const opt = document.createElement('option');
+        opt.value = loc.code;
+        const has = meta[loc.code] && (meta[loc.code].name || meta[loc.code].roleLabel || meta[loc.code].tagline);
+        opt.textContent = has ? `${loc.autonym} •` : loc.autonym;
+        select.appendChild(opt);
+    }
+    select.value = targetLoc;
+
+    const entry = meta[targetLoc] || {};
+    nameEl.value = entry.name || '';
+    roleEl.value = entry.roleLabel || '';
+    taglineEl.value = entry.tagline || '';
+
+    const filledLocales = SUPPORTED_LOCALES.filter((l) => {
+        const e = meta[l.code];
+        return e && (e.name || e.roleLabel || e.tagline);
+    });
+
+    if (badge) {
+        const count = filledLocales.length;
+        badge.textContent = count > 0
+            ? tp('persona.identity.localizedCount', count, { count: formatLocaleNumber(count) }, {
+                one: '{count} language',
+                other: '{count} languages',
+            })
+            : t('profile.optionalBadge', {}, 'Optional');
+        badge.classList.toggle('has-values', count > 0);
+    }
+
+    if (chips) {
+        chips.innerHTML = '';
+        for (const loc of filledLocales) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `localized-chip${loc.code === targetLoc ? ' active' : ''}`;
+            btn.dataset.loc = loc.code;
+            const preview = meta[loc.code].name || meta[loc.code].roleLabel || meta[loc.code].tagline;
+            btn.textContent = preview ? `${loc.autonym}: ${preview}` : loc.autonym;
+            chips.appendChild(btn);
+        }
+    }
+}
+
+function updatePersonaLocalizedFromInputs() {
+    const persona = getActivePersona();
+    const select = document.getElementById('personaLocalizedLocale');
+    const nameEl = document.getElementById('personaLocalizedName');
+    const roleEl = document.getElementById('personaLocalizedRole');
+    const taglineEl = document.getElementById('personaLocalizedTagline');
+    if (!persona || !select || !nameEl || !roleEl || !taglineEl) return;
+
+    const loc = select.value;
+    if (!loc) return;
+    if (!persona.localizedMeta || typeof persona.localizedMeta !== 'object') {
+        persona.localizedMeta = {};
+    }
+    const clean = {};
+    const n = nameEl.value.trim();
+    const r = roleEl.value.trim();
+    const tg = taglineEl.value.trim();
+    if (n) clean.name = n;
+    if (r) clean.roleLabel = r;
+    if (tg) clean.tagline = tg;
+
+    if (Object.keys(clean).length > 0) {
+        persona.localizedMeta[loc] = clean;
+    } else {
+        delete persona.localizedMeta[loc];
+    }
+    persona.updatedAt = Date.now();
+    syncPersonaLocalizedFields(persona);
+    syncPersonaEditTitle();
+    syncPersonaEditorPreview({ fromInputs: true });
+    autoSaveSettings();
 }
 
 
@@ -1737,6 +1840,7 @@ function setupEventListeners() {
         syncAuxExpressionsSource();
         refreshSettingsLocale();
         refreshPersonaEditorLocale();
+        syncPersonaLocalizedFields();
         renderExpressionList();
         syncPersonaModelModeControls();
         syncPersonaEditTitle();
@@ -2236,6 +2340,27 @@ function setupEventListeners() {
         syncPersonaFieldCounters();
         syncPersonaEditorPreview({ fromInputs: true });
     });
+
+    const locSelect = document.getElementById('personaLocalizedLocale');
+    const locName = document.getElementById('personaLocalizedName');
+    const locRole = document.getElementById('personaLocalizedRole');
+    const locTagline = document.getElementById('personaLocalizedTagline');
+    const locChips = document.getElementById('personaLocalizedChips');
+    if (locSelect) {
+        locSelect.addEventListener('change', () => syncPersonaLocalizedFields());
+    }
+    [locName, locRole, locTagline].forEach((el) => {
+        if (el) el.addEventListener('input', updatePersonaLocalizedFromInputs);
+    });
+    if (locChips) {
+        locChips.addEventListener('click', (e) => {
+            const chip = e.target.closest('[data-loc]');
+            if (!chip || !locSelect) return;
+            locSelect.value = chip.dataset.loc;
+            syncPersonaLocalizedFields();
+            if (locName) locName.focus();
+        });
+    }
 }
 
 // ===== File Upload Handlers =====

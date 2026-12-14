@@ -15,6 +15,49 @@ import {
     personaModelMode, applyModelToLayer, getCatalogEntry, } from './model-layer.js';
 import { persistSettings } from './settings-store.js';
 import { escapeHtml } from './util/format.js';
+import { getLocale } from './i18n.js';
+
+/**
+ * Resolve a persona's display name for the active UI locale, falling back to
+ * its canonical name (or `fallback` when empty/missing).
+ * @param {Object|null} persona
+ * @param {string} [fallback]
+ * @returns {string}
+ */
+export function personaDisplayName(persona, fallback = CONFIG.defaults.assistantName) {
+    if (!persona) return fallback;
+    const loc = getLocale();
+    const localized = persona.localizedMeta?.[loc]?.name?.trim();
+    if (localized) return localized;
+    const canonical = (persona.name || '').trim();
+    return canonical || fallback;
+}
+
+/**
+ * Resolve a persona's role label for the active UI locale.
+ * @param {Object|null} persona
+ * @returns {string}
+ */
+export function personaDisplayRole(persona) {
+    if (!persona) return '';
+    const loc = getLocale();
+    const localized = persona.localizedMeta?.[loc]?.roleLabel?.trim();
+    if (localized) return localized;
+    return (persona.roleLabel || '').trim();
+}
+
+/**
+ * Resolve a persona's tagline for the active UI locale.
+ * @param {Object|null} persona
+ * @returns {string}
+ */
+export function personaDisplayTagline(persona) {
+    if (!persona) return '';
+    const loc = getLocale();
+    const localized = persona.localizedMeta?.[loc]?.tagline?.trim();
+    if (localized) return localized;
+    return (persona.tagline || '').trim();
+}
 
 /**
  * Create a new persona server-side and set it as active.
@@ -70,6 +113,7 @@ export function normalizePersonaRecord(p, fallbackExpressions = null, fallbackMo
         name: p.name,
         tagline: p.tagline || '',
         roleLabel: p.roleLabel || '',
+        localizedMeta: (p.localizedMeta && typeof p.localizedMeta === 'object') ? p.localizedMeta : {},
         systemPrompt: p.systemPrompt || '',
         // PS-01: the authored persona parts. `systemPrompt` remains the
         // general-guidance section, which is why nothing migrates.
@@ -145,7 +189,7 @@ export function personaAvatarHTML(persona) {
         // Cache-bust by updatedAt so a re-upload is reflected immediately.
         const cacheBust = persona.updatedAt ? `?v=${persona.updatedAt}` : '';
         const imageUrl = `${API.avatars.getUrl(persona.id)}${cacheBust}`;
-        return `<img src="${imageUrl}" alt="${escapeHtml(persona.name || '')}">`;
+        return `<img src="${imageUrl}" alt="${escapeHtml(personaDisplayName(persona, ''))}">`;
     }
     const firstExpr = Object.values(persona.expressions || {})[0];
     const avatarEmoji = firstExpr?.emoji || '🤖';

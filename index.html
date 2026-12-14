@@ -391,6 +391,40 @@
                     </label>
                     <input type="text" id="personaRoleLabel" maxlength="24" placeholder="Researcher" data-i18n-placeholder="persona.identity.rolePlaceholder">
                     <p class="help-text" data-i18n="persona.identity.roleHelp">Optional short label shown as a chip on the card.</p>
+
+                    <details class="profile-details-disclosure persona-localized-disclosure" id="personaLocalizedDisclosure">
+                        <summary class="profile-details-summary">
+                            <div class="setting-copy">
+                                <span class="setting-label" data-i18n="persona.identity.localizedHeading">Localized labels</span>
+                                <span class="setting-desc" data-i18n="persona.identity.localizedHelp">Optional name, role, and tagline per language. Distinct names are also shared with the model.</span>
+                            </div>
+                            <div class="profile-details-meta-wrap">
+                                <span class="profile-details-badge" id="personaLocalizedBadge" data-i18n="profile.optionalBadge">Optional</span>
+                                <svg class="profile-details-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                            </div>
+                        </summary>
+                        <div class="profile-details-body">
+                            <div class="localized-disclosure-toolbar">
+                                <label for="personaLocalizedLocale" data-i18n="persona.identity.localizedLocaleLabel">Language</label>
+                                <select id="personaLocalizedLocale" class="localized-locale-select"></select>
+                            </div>
+                            <div class="localized-chips" id="personaLocalizedChips"></div>
+                            <div class="localized-fields-grid">
+                                <div class="localized-field">
+                                    <label for="personaLocalizedName" data-i18n="persona.identity.nameLabel">Name</label>
+                                    <input type="text" id="personaLocalizedName" maxlength="60" placeholder="Optional localized name" data-i18n-placeholder="persona.identity.localizedNamePlaceholder">
+                                </div>
+                                <div class="localized-field">
+                                    <label for="personaLocalizedRole" data-i18n="persona.identity.roleLabel">Role</label>
+                                    <input type="text" id="personaLocalizedRole" maxlength="24" placeholder="Optional localized role" data-i18n-placeholder="persona.identity.localizedRolePlaceholder">
+                                </div>
+                                <div class="localized-field full">
+                                    <label for="personaLocalizedTagline" data-i18n="persona.identity.taglineLabel">Tagline</label>
+                                    <input type="text" id="personaLocalizedTagline" maxlength="80" placeholder="Optional localized tagline" data-i18n-placeholder="persona.identity.localizedTaglinePlaceholder">
+                                </div>
+                            </div>
+                        </div>
+                    </details>
                 </div>
 
                 <!-- Persona prompt sections + general guidance (re-parented into #personaEditView on load) -->

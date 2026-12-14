@@ -28,6 +28,8 @@ import { updateStatusBar } from '../status-bar.js';
 import { renderMarkdown, messageActionsHTML } from '../util/markdown.js';
 import { escapeHtml, getFileIcon, getFileTypeLabel } from '../util/format.js';
 import { getClientTimeZone, formatMessageTimeDisplay } from '../util/time.js';
+import { personaDisplayName } from '../persona-helpers.js';
+import { getLocale } from '../i18n.js';
 import { openImageLightbox } from '../components/lightbox.js';
 import { ImageStore } from '../util/image-store.js';
 import { FilePanel } from '../file-panel/index.js';
@@ -235,7 +237,7 @@ export function paintStreamingBubble() {
     const labelDiv = document.createElement('div');
     labelDiv.className = 'message-label';
     const persona = getActivePersona();
-    labelDiv.textContent = persona ? persona.name : CONFIG.defaults.assistantName;
+    labelDiv.textContent = personaDisplayName(persona);
     messageDiv.appendChild(labelDiv);
 
     // Rebuild the whole interleaved body from state, not just an empty shell:
@@ -259,7 +261,7 @@ export function renderChatThread() {
     const activeConvo = getActiveConversation();
     const messages = activeConvo ? activeConvo.messages : [];
     const persona = getActivePersona();
-    const assistantName = persona ? persona.name : CONFIG.defaults.assistantName;
+    const assistantName = personaDisplayName(persona);
 
     if (messages.length === 0 && !threadIsVisible(state.streamingConversationId)) {
         const modelConfig = getActiveModelConfig();
@@ -402,6 +404,8 @@ function resolveUserSpeakerLabel() {
     const persona = getActivePersona();
     const profileShared = persona?.modelConfig?.profileEnabled !== false;
     if (profileShared) {
+        const localized = (state.profile?.localizedNames?.[getLocale()] || '').trim();
+        if (localized) return localized;
         const preferred = (state.profile?.preferredName || '').trim();
         if (preferred) return preferred;
         const accountName = (state.user?.displayName || '').trim();
@@ -448,7 +452,7 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
     } else if (role === 'assistant') {
         const persona = getActivePersona();
         const who = document.createElement('span');
-        who.textContent = persona ? persona.name : CONFIG.defaults.assistantName;
+        who.textContent = personaDisplayName(persona);
         labelDiv.appendChild(who);
         if (messageModel) {
             labelDiv.appendChild(createModelTagButton(messageModel));

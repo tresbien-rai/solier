@@ -57,6 +57,13 @@ async function main() {
   check('starter persona is named Soli', soli.name === 'Soli', `got ${soli.name}`);
   check('role_label is Companion', soli.role_label === 'Companion', `got ${soli.role_label}`);
   check('tagline is set', soli.tagline === 'Always a spare chair by the window.', `got ${soli.tagline}`);
+  check('localizedMeta includes ko/ja/zh-Hans/zh-Hant names and non-en roles/taglines',
+    soli.localizedMeta?.ko?.name === '솔리'
+      && soli.localizedMeta?.ja?.name === 'ソリ'
+      && soli.localizedMeta?.['zh-Hans']?.name === '索莉'
+      && soli.localizedMeta?.['zh-Hant']?.name === '索莉'
+      && Boolean(soli.localizedMeta?.fr?.tagline),
+    JSON.stringify(soli.localizedMeta));
   check('modelConfig uses shared mode with no hardcoded model',
     soli.modelConfig?.mode === 'shared' && !soli.modelConfig?.model && !soli.modelConfig?.provider,
     JSON.stringify(soli.modelConfig));

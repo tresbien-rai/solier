@@ -21,6 +21,7 @@ const { authenticate } = require('../middleware/authenticate');
 const { asyncHandler } = require('../middleware/errorHandler');
 const AppError = require('../utils/AppError');
 const { logger } = require('../utils/logger');
+const { normalizeLocalizedMeta, validateLocalizedMeta } = require('../utils/localizedNames');
 const {
   validateBundle,
   MAX_TRAIT_PICKS: TRAIT_MAX_PICKS,
@@ -245,6 +246,7 @@ function formatPersona(persona) {
     name: persona.name,
     tagline: persona.tagline || '',
     roleLabel: persona.role_label || '',
+    localizedMeta: normalizeLocalizedMeta(persona.localizedMeta ?? persona.localized_meta),
     systemPrompt: persona.system_prompt,
     sections: persona.sections || {},
     traits: persona.traits || {},
@@ -307,7 +309,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
  * Creates a persona linked to the authenticated user.
  */
 router.post('/', asyncHandler(async (req, res) => {
-  const { name, tagline, roleLabel, systemPrompt, sections, traits, profile, prefill, expressions, modelConfig } = req.body;
+  const { name, tagline, roleLabel, localizedMeta, systemPrompt, sections, traits, profile, prefill, expressions, modelConfig } = req.body;
 
   if (!name || typeof name !== 'string' || name.trim() === '') {
     throw AppError.validation('Name is required').withI18n('errors.server.personaNameRequired');
@@ -319,6 +321,7 @@ router.post('/', asyncHandler(async (req, res) => {
   if (sections !== undefined) validatePersonaSections(sections);
   const cleanTraits = traits === undefined ? undefined : validatePersonaTraits(traits);
   const cleanProfile = profile === undefined ? undefined : validatePersonaProfile(profile);
+  const cleanLocalizedMeta = localizedMeta === undefined ? undefined : validateLocalizedMeta(localizedMeta);
   if (prefill !== undefined && typeof prefill !== 'string') {
     throw AppError.validation('prefill must be a string');
   }
@@ -333,6 +336,7 @@ router.post('/', asyncHandler(async (req, res) => {
     name: name.trim(),
     tagline: tagline === undefined ? '' : normalizeDisplayField(tagline, 'tagline', TAGLINE_MAX),
     roleLabel: roleLabel === undefined ? '' : normalizeDisplayField(roleLabel, 'roleLabel', ROLE_LABEL_MAX),
+    localizedMeta: cleanLocalizedMeta,
     systemPrompt,
     sections,
     traits: cleanTraits,
@@ -367,6 +371,7 @@ router.post('/import', express.json({ limit: '32mb' }), asyncHandler(async (req,
     name: incoming.name,
     tagline: incoming.tagline,
     roleLabel: incoming.roleLabel,
+    localizedMeta: incoming.localizedMeta,
     systemPrompt: incoming.systemPrompt,
     sections: incoming.sections,
     traits: incoming.traits,
@@ -425,7 +430,7 @@ router.post('/import', express.json({ limit: '32mb' }), asyncHandler(async (req,
  * Updates persona (only if owned by user) and bumps updatedAt.
  */
 router.put('/:id', asyncHandler(async (req, res) => {
-  const { name, tagline, roleLabel, systemPrompt, sections, traits, profile, prefill, avatarFilename, expressions, modelConfig } = req.body;
+  const { name, tagline, roleLabel, localizedMeta, systemPrompt, sections, traits, profile, prefill, avatarFilename, expressions, modelConfig } = req.body;
   const updateData = {};
 
   if (name !== undefined) {
@@ -439,6 +444,9 @@ router.put('/:id', asyncHandler(async (req, res) => {
   }
   if (roleLabel !== undefined) {
     updateData.roleLabel = normalizeDisplayField(roleLabel, 'roleLabel', ROLE_LABEL_MAX);
+  }
+  if (localizedMeta !== undefined) {
+    updateData.localizedMeta = validateLocalizedMeta(localizedMeta);
   }
   if (systemPrompt !== undefined) {
     if (typeof systemPrompt !== 'string') {

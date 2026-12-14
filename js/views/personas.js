@@ -21,6 +21,7 @@ import {
 import { isPureImageModel } from '../util/model-rules.js';
 import {
     personaAvatarHTML, createPersona, applyPersonaModelSettings, hydratePersonas, normalizePersonaRecord,
+    personaDisplayName, personaDisplayRole, personaDisplayTagline,
 } from '../persona-helpers.js';
 import { savePersonas, autoSaveSettings } from '../settings-store.js';
 import {
@@ -113,13 +114,13 @@ export function showPersonaPopover(anchorEl) {
     }
 
     const personas = Object.values(state.personas)
-        .sort((a, b) => (a.name || '').localeCompare(b.name || '', getLocale()));
+        .sort((a, b) => personaDisplayName(a, '').localeCompare(personaDisplayName(b, ''), getLocale()));
     if (personas.length > 0) {
         html += `<div class="context-menu-separator"></div>`;
         html += `<div class="context-menu-label">${escapeHtml(t('persona.popover.switchHeading', {}, 'Switch persona'))}</div>`;
         personas.forEach(p => {
             const active = p.id === state.activePersonaId ? ' active' : '';
-            html += `<button class="context-menu-item${active}" data-persona-id="${escapeHtml(p.id)}">${escapeHtml(p.name || t('common.untitled', {}, 'Untitled'))}</button>`;
+            html += `<button class="context-menu-item${active}" data-persona-id="${escapeHtml(p.id)}">${escapeHtml(personaDisplayName(p, t('common.untitled', {}, 'Untitled')))}</button>`;
         });
     }
     menu.innerHTML = html;
@@ -158,12 +159,13 @@ async function deletePersonaPrompt(personaId) {
     // Count linked conversations
     const linkedConvos = Object.values(state.conversations).filter(c => c.personaId === personaId);
 
+    const displayName = personaDisplayName(persona);
     const body = linkedConvos.length > 0
-        ? tp('persona.delete.bodyWithChats', linkedConvos.length, { name: persona.name }, {
-            one: `"${persona.name}", its avatar, and its expressions will be deleted. This also deletes ${linkedConvos.length} linked chat. This can't be undone.`,
-            other: `"${persona.name}", its avatar, and its expressions will be deleted. This also deletes ${linkedConvos.length} linked chats. This can't be undone.`,
+        ? tp('persona.delete.bodyWithChats', linkedConvos.length, { name: displayName }, {
+            one: `"${displayName}", its avatar, and its expressions will be deleted. This also deletes ${linkedConvos.length} linked chat. This can't be undone.`,
+            other: `"${displayName}", its avatar, and its expressions will be deleted. This also deletes ${linkedConvos.length} linked chats. This can't be undone.`,
         })
-        : t('persona.delete.body', { name: persona.name }, `"${persona.name}", its avatar, and its expressions will be deleted. This can't be undone.`);
+        : t('persona.delete.body', { name: displayName }, `"${displayName}", its avatar, and its expressions will be deleted. This can't be undone.`);
 
     const ok = await confirmDialog({
         title: t('persona.delete.title', {}, 'Delete persona?'),
@@ -229,12 +231,13 @@ async function resetStarterPersonaPrompt(personaId) {
     const persona = state.personas[personaId];
     if (!persona || !persona.isStarter) return;
 
+    const displayName = personaDisplayName(persona);
     const ok = await confirmDialog({
-        title: t('persona.reset.title', { name: persona.name }, `Reset ${persona.name} to defaults?`),
+        title: t('persona.reset.title', { name: displayName }, `Reset ${displayName} to defaults?`),
         body: t(
             'persona.reset.body',
-            { name: persona.name, brand: CONFIG.brand },
-            `This restores ${persona.name}'s name, avatar, expressions, traits, prompt, and model settings to the latest ${CONFIG.brand} defaults. Your existing chats and files will stay intact.`,
+            { name: displayName, brand: CONFIG.brand },
+            `This restores ${displayName}'s name, avatar, expressions, traits, prompt, and model settings to the latest ${CONFIG.brand} defaults. Your existing chats and files will stay intact.`,
         ),
         confirmLabel: t('persona.reset.confirmBtn', {}, 'Reset to defaults'),
         cancelLabel: t('common.cancel', {}, 'Cancel'),
@@ -257,7 +260,7 @@ async function resetStarterPersonaPrompt(personaId) {
             if ((state.ui.mainView || {}).type === 'personas') {
                 renderPersonasListMain();
             }
-            showToast(t('persona.reset.doneToast', { name: state.personas[personaId].name }, `${state.personas[personaId].name} reset to defaults`));
+            showToast(t('persona.reset.doneToast', { name: personaDisplayName(state.personas[personaId]) }, `${personaDisplayName(state.personas[personaId])} reset to defaults`));
         }
     } catch (err) {
         console.error('Failed to reset starter persona:', err);
@@ -291,7 +294,7 @@ export function renderPersonasListMain() {
         ? document.activeElement.closest('[data-persona-open]')?.dataset.personaOpen
         : null;
     const personas = Object.values(state.personas)
-        .sort((a, b) => (a.name || '').localeCompare(b.name || '', getLocale()));
+        .sort((a, b) => personaDisplayName(a, '').localeCompare(personaDisplayName(b, ''), getLocale()));
 
     const activeBadge = escapeHtml(t('common.active', {}, 'Active'));
     const untitled = t('common.untitled', {}, 'Untitled');
@@ -302,8 +305,8 @@ export function renderPersonasListMain() {
 
     const cards = personas.map(p => {
         const active = p.id === state.activePersonaId;
-        const tagline = (p.tagline || '').trim();
-        const role = (p.roleLabel || '').trim();
+        const tagline = personaDisplayTagline(p);
+        const role = personaDisplayRole(p);
         return `
             <div class="persona-tile${active ? ' active' : ''}">
                 <div class="persona-tile-open" data-persona-open="${escapeHtml(p.id)}" role="button" tabindex="0">
@@ -312,7 +315,7 @@ export function renderPersonasListMain() {
                         ${active ? `<span class="persona-tile-active">${activeBadge}</span>` : ''}
                     </div>
                     <div class="persona-tile-caption">
-                        <span class="persona-tile-name">${escapeHtml(p.name || untitled)}</span>
+                        <span class="persona-tile-name">${escapeHtml(personaDisplayName(p, untitled))}</span>
                         ${role ? `<span class="persona-tile-role">${escapeHtml(role)}</span>` : ''}
                         <span class="persona-tile-tagline${tagline ? '' : ' empty'}">${tagline ? escapeHtml(tagline) : addTagline}</span>
                     </div>
@@ -455,7 +458,7 @@ async function exportPersona(personaId, opts = {}) {
     if (!persona) return;
     const fullQuality = !!opts.fullQuality;
 
-    showToast(t('persona.export.preparingToast', { name: persona.name }, `Preparing ${persona.name}…`));
+    showToast(t('persona.export.preparingToast', { name: personaDisplayName(persona) }, `Preparing ${personaDisplayName(persona)}…`));
     try {
         const cacheBust = persona.updatedAt ? `?v=${persona.updatedAt}` : '';
         const avatar = persona.avatarFilename
@@ -482,6 +485,7 @@ async function exportPersona(personaId, opts = {}) {
                 name: persona.name || 'Untitled',
                 tagline: persona.tagline || '',
                 roleLabel: persona.roleLabel || '',
+                localizedMeta: persona.localizedMeta || {},
                 systemPrompt: persona.systemPrompt || '',
                 sections: persona.sections || {},
                 traits: persona.traits || {},
@@ -964,16 +968,20 @@ export function showPersonaEditorTab(tabId) {
 export function syncPersonaEditorPreview({ fromInputs = false } = {}) {
     if (!personaEditorBuilt) return;
     const persona = getActivePersona();
-    const rawName = fromInputs && elements.assistantName
+    const locale = getLocale();
+    const locEntry = persona?.localizedMeta?.[locale];
+    const baseName = fromInputs && elements.assistantName
         ? elements.assistantName.value
         : (persona ? persona.name : CONFIG.defaults.assistantName);
-    const name = rawName || CONFIG.defaults.assistantName;
-    const tagline = (fromInputs && elements.personaTagline
+    const name = (locEntry?.name || '').trim() || baseName || CONFIG.defaults.assistantName;
+    const baseTagline = fromInputs && elements.personaTagline
         ? elements.personaTagline.value
-        : (persona?.tagline || '')).trim();
-    const role = (fromInputs && elements.personaRoleLabel
+        : (persona?.tagline || '');
+    const tagline = ((locEntry?.tagline || '').trim() || baseTagline || '').trim();
+    const baseRole = fromInputs && elements.personaRoleLabel
         ? elements.personaRoleLabel.value
-        : (persona?.roleLabel || '')).trim();
+        : (persona?.roleLabel || '');
+    const role = ((locEntry?.roleLabel || '').trim() || baseRole || '').trim();
 
     const isActive = !!(persona && persona.id === state.activePersonaId);
     const hasCustom = !!(persona && persona.avatarFilename);
@@ -981,7 +989,6 @@ export function syncPersonaEditorPreview({ fromInputs = false } = {}) {
         ? t('persona.editor.artTypeCustom', {}, 'Custom')
         : t('persona.editor.artTypeEmoji', {}, 'Emoji');
     const firstEmoji = Object.values(persona?.expressions || {})[0]?.emoji || '';
-    const locale = getLocale();
     const avatarKey = persona
         ? `${persona.id}|${persona.avatarFilename || ''}|${persona.updatedAt || 0}|${firstEmoji}|${isActive ? 1 : 0}|${locale}`
         : `none|${locale}`;

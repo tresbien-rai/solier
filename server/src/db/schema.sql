@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS personas (
     name            TEXT NOT NULL,
     tagline         TEXT DEFAULT '',     -- one-line in-character intro (card display only)
     role_label      TEXT DEFAULT '',     -- short role chip, e.g. "Researcher" (card display only)
+    localized_meta  TEXT DEFAULT '{}',   -- sparse per-locale overrides: { [locale]: { name?, roleLabel?, tagline? } } (migration 029)
     -- The general-guidance section of the persona prompt (PS-01). Named
     -- `system_prompt` for its whole history and kept that way: every existing
     -- persona's text lives here, and repurposing the column in place means no
@@ -371,6 +372,7 @@ CREATE TABLE IF NOT EXISTS user_profile (
     id              TEXT PRIMARY KEY,
     user_id         TEXT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     preferred_name  TEXT DEFAULT '',
+    localized_names TEXT DEFAULT '{}',  -- sparse per-locale name overrides: { [locale]: string } (migration 029)
     details         TEXT DEFAULT '{}',  -- JSON object: { fullName, pronouns, age, role, location, timezone, language, notes }
     sections        TEXT DEFAULT '[]',  -- JSON array: [{ id, title, body, enabled }]
     source          TEXT DEFAULT 'user',

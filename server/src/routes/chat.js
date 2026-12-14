@@ -39,6 +39,7 @@ const {
   attachBlocksToLastUserMessage,
 } = require('../utils/chatMedia');
 const { resolveWebLinksInMessages } = require('../utils/webLinks');
+const { formatNameWithAliases } = require('../utils/localizedNames');
 const AppError = require('../utils/AppError');
 const { logger } = require('../utils/logger');
 
@@ -747,8 +748,11 @@ function resolvePromptOptions(req, containers, model, presetOverride) {
     homeLocation: typeof profile?.details?.location === 'string' ? profile.details.location.trim() : '',
     auxExpressions: resolveAuxExpressionsActive(userId),
     macros: {
-      personaName: (typeof persona?.name === 'string' ? persona.name.trim() : '')
-        || (typeof req.body?.personaName === 'string' ? req.body.personaName.trim() : ''),
+      personaName: formatNameWithAliases(
+        (typeof persona?.name === 'string' ? persona.name.trim() : '')
+          || (typeof req.body?.personaName === 'string' ? req.body.personaName.trim() : ''),
+        persona?.localizedMeta
+      ),
       userName: resolveUserName(profile, dal.findUserById(userId)?.display_name),
       profileText: renderProfile(profile),
       workspaceName: containers.workspace?.name || '',

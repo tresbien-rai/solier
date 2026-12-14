@@ -8,6 +8,7 @@
 const { getDb, generateId, now } = require('./connection');
 const { DEFAULT_STARTER_PERSONA, seedNewUserDefaults } = require('./starterDefaults');
 const { normalizeProfile } = require('../utils/userProfile');
+const { normalizeLocalizedMeta, normalizeLocalizedNames } = require('../utils/localizedNames');
 const { sanitizeWebSources } = require('../utils/webSources');
 const { normalizeTimeZone } = require('../utils/timeAwareness');
 
@@ -144,14 +145,14 @@ function getPersonaById(personaId, userId) {
  * @param {Object} data - Persona data
  * @returns {Object} The created persona record
  */
-function createPersona(userId, { name, tagline, roleLabel, systemPrompt, sections, traits, profile, prefill, avatarFilename, expressions, modelConfig, isStarter = false }) {
+function createPersona(userId, { name, tagline, roleLabel, localizedMeta, systemPrompt, sections, traits, profile, prefill, avatarFilename, expressions, modelConfig, isStarter = false }) {
   const db = getDb();
   const id = generateId();
   const timestamp = now();
 
   const stmt = db.prepare(`
-    INSERT INTO personas (id, user_id, name, tagline, role_label, system_prompt, sections, traits, profile, prefill, avatar_filename, expressions, model_config, is_starter, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO personas (id, user_id, name, tagline, role_label, localized_meta, system_prompt, sections, traits, profile, prefill, avatar_filename, expressions, model_config, is_starter, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   stmt.run(
@@ -160,6 +161,7 @@ function createPersona(userId, { name, tagline, roleLabel, systemPrompt, section
     name || 'New Persona',
     tagline || '',
     roleLabel || '',
+    JSON.stringify(normalizeLocalizedMeta(localizedMeta)),
     systemPrompt || '',
     JSON.stringify(sections || {}),
     JSON.stringify(traits || {}),
@@ -203,6 +205,10 @@ function updatePersona(personaId, userId, data) {
   if (data.roleLabel !== undefined) {
     updates.push('role_label = ?');
     values.push(data.roleLabel);
+  }
+  if (data.localizedMeta !== undefined) {
+    updates.push('localized_meta = ?');
+    values.push(JSON.stringify(normalizeLocalizedMeta(data.localizedMeta)));
   }
   if (data.systemPrompt !== undefined) {
     updates.push('system_prompt = ?');
@@ -321,6 +327,7 @@ function resetStarterPersona(personaId, userId) {
     name: DEFAULT_STARTER_PERSONA.name,
     tagline: DEFAULT_STARTER_PERSONA.tagline,
     roleLabel: DEFAULT_STARTER_PERSONA.roleLabel,
+    localizedMeta: DEFAULT_STARTER_PERSONA.localizedMeta,
     systemPrompt: DEFAULT_STARTER_PERSONA.systemPrompt,
     sections: {},
     traits: DEFAULT_STARTER_PERSONA.traits,
@@ -420,6 +427,8 @@ function parsePersonaJson(persona) {
     traits: parsePersonaObjectColumn(persona.traits),
     // Optional character-sheet profile fields (migration 018).
     profile: parsePersonaObjectColumn(persona.profile),
+    // Sparse per-locale display overrides (migration 029).
+    localizedMeta: normalizeLocalizedMeta(parsePersonaObjectColumn(persona.localized_meta)),
   };
 }
 
@@ -1002,8 +1011,15 @@ function getUserProfile(userId) {
   } catch {
     parsedDetails = null;
   }
+  let parsedLocalizedNames = null;
+  try {
+    parsedLocalizedNames = row.localized_names ? JSON.parse(row.localized_names) : null;
+  } catch {
+    parsedLocalizedNames = null;
+  }
   const profile = normalizeProfile({
     preferredName: row.preferred_name,
+    localizedNames: parsedLocalizedNames,
     details: parsedDetails,
     sections: parsedSections,
   });
@@ -1032,18 +1048,19 @@ function upsertUserProfile(userId, profile) {
   const timestamp = now();
   const sections = JSON.stringify(profile.sections || []);
   const details = JSON.stringify(profile.details || {});
+  const localizedNames = JSON.stringify(normalizeLocalizedNames(profile.localizedNames));
   const preferredName = profile.preferredName || '';
 
   const existing = db.prepare('SELECT id FROM user_profile WHERE user_id = ?').get(userId);
   if (existing) {
     db.prepare(
-      'UPDATE user_profile SET preferred_name = ?, details = ?, sections = ?, updated_at = ? WHERE user_id = ?'
-    ).run(preferredName, details, sections, timestamp, userId);
+      'UPDATE user_profile SET preferred_name = ?, localized_names = ?, details = ?, sections = ?, updated_at = ? WHERE user_id = ?'
+    ).run(preferredName, localizedNames, details, sections, timestamp, userId);
   } else {
     db.prepare(
-      `INSERT INTO user_profile (id, user_id, preferred_name, details, sections, source, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, 'user', ?, ?)`
-    ).run(generateId(), userId, preferredName, details, sections, timestamp, timestamp);
+      `INSERT INTO user_profile (id, user_id, preferred_name, localized_names, details, sections, source, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'user', ?, ?)`
+    ).run(generateId(), userId, preferredName, localizedNames, details, sections, timestamp, timestamp);
   }
 
   return getUserProfile(userId);

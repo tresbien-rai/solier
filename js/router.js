@@ -42,7 +42,7 @@ import { autoResizeTextarea } from './chat/composer.js';
 import { renderRailRecent } from './rail-recent.js';
 import { CONFIG } from './config.js';
 import { UiPrefs } from './ui-prefs.js';
-import { personaAvatarHTML } from './persona-helpers.js';
+import { personaAvatarHTML, personaDisplayName } from './persona-helpers.js';
 import { getSessionLocationState } from './location-store.js';
 import { t } from './i18n.js';
 
@@ -284,7 +284,7 @@ export function syncPersonaEditTitle() {
     if (!title) return;
     const persona = getActivePersona();
     title.textContent = persona
-        ? (persona.name || t('common.untitled', {}, 'Untitled'))
+        ? personaDisplayName(persona, t('common.untitled', {}, 'Untitled'))
         : t('persona.defaultLabel', {}, 'Persona');
 }
 
@@ -446,9 +446,7 @@ export function renderTopBar() {
 
     const persona = (convo && convo.personaId && state.personas[convo.personaId]) || getActivePersona();
     if (elements.headerAssistantName) {
-        elements.headerAssistantName.textContent = persona
-            ? (persona.name || CONFIG.defaults.assistantName)
-            : CONFIG.defaults.assistantName;
+        elements.headerAssistantName.textContent = personaDisplayName(persona);
     }
     if (elements.chatPersonaAvatarBtn) {
         elements.chatPersonaAvatarBtn.innerHTML = personaAvatarHTML(persona);
