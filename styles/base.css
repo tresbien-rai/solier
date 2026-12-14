@@ -120,6 +120,11 @@ html:lang(ja) body {
     overflow-wrap: break-word;
 }
 
+html:lang(zh) body {
+    line-break: strict;
+    overflow-wrap: break-word;
+}
+
 /* Fallback for browsers without font-size-adjust: gently scale low x-height serifs. */
 @supports not (font-size-adjust: 0.54) {
     html[data-font="newsreader"] body,
