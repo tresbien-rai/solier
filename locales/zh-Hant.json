@@ -592,7 +592,7 @@
   "settings.accessibility.enter": "Enter",
   "settings.files.heading": "上下文中的檔案",
   "settings.files.editedTurns": "將已編輯的檔案保留在上下文",
-  "settings.files.editedTurnsDesc": "已建立或編輯的檔案在助理需要重新讀取前，會在上下文中保持可見的輪數。設為 0 可停用。預設值：1。",
+  "settings.files.editedTurnsDesc": "已建立或編輯的檔案在助理需要重新讀取前，會在上下文中保持可見的輪數。設為 0 可停用。預設值：2。",
   "settings.files.editedTurnsAria": "已編輯檔案保留於上下文的輪數",
   "settings.files.imagesTurns": "將生成的圖片保留在上下文",
   "settings.files.imagesTurnsDesc": "生成的圖片在助理需要重新檢視前，於上下文中保留視覺內容以供後續追問的輪數。設為 0 可停用。預設值：2。",

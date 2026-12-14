@@ -592,7 +592,7 @@
   "settings.accessibility.enter": "Enter",
   "settings.files.heading": "File nel contesto",
   "settings.files.editedTurns": "Mantieni nel contesto i file modificati",
-  "settings.files.editedTurnsDesc": "Per quanti turni un file creato o modificato resta visibile all'assistente prima che debba rileggerlo. Imposta 0 per disattivare. Predefinito: 1.",
+  "settings.files.editedTurnsDesc": "Per quanti turni un file creato o modificato resta visibile all'assistente prima che debba rileggerlo. Imposta 0 per disattivare. Predefinito: 2.",
   "settings.files.editedTurnsAria": "Turni per cui mantenere i file modificati nel contesto",
   "settings.files.imagesTurns": "Mantieni nel contesto le immagini generate",
   "settings.files.imagesTurnsDesc": "Per quanti turni un'immagine generata resta visivamente nel contesto per le domande successive prima che l'assistente debba riesaminarla. Imposta 0 per disattivare. Predefinito: 2.",

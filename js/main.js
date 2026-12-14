@@ -399,7 +399,7 @@ function setPersonaModelMode(mode) {
 // hydrates the in-memory `state` object, then wires the UI.
 async function init() {
     // Parallel fetch — these are independent endpoints.
-    const [settings, personas, conversations, apiKeyStatus, workspaces, projects, presets] = await Promise.all([
+    const [settings, personas, conversations, apiKeyStatus, workspaces, projects, presets, profile] = await Promise.all([
         API.settings.get(),
         API.personas.list(),
         API.conversations.list(),
@@ -422,9 +422,16 @@ async function init() {
             console.warn('Failed to load prompt presets; continuing without them:', err);
             return [];
         }),
+        // User profile (UP-02). Hydrated at boot so chat speaker labels can
+        // show the user's preferred name before visiting the Profile view.
+        API.profile.get().catch(err => {
+            console.warn('Failed to load user profile; continuing without it:', err);
+            return null;
+        }),
     ]);
 
     hydrateSettings(settings);
+    if (profile) state.profile = profile;
     // I18N-02: reconcile account language preference with any choice made on the
     // login screen before authentication.
     let loginLanguageChosen = false;

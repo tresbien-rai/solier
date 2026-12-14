@@ -592,7 +592,7 @@
   "settings.accessibility.enter": "Enter",
   "settings.files.heading": "Fichiers dans le contexte",
   "settings.files.editedTurns": "Conserver les fichiers modifiés dans le contexte",
-  "settings.files.editedTurnsDesc": "Nombre de tours pendant lesquels un fichier créé ou modifié reste visible par l'assistant avant qu'il ne doive le relire. Définir sur 0 pour désactiver. Par défaut : 1.",
+  "settings.files.editedTurnsDesc": "Nombre de tours pendant lesquels un fichier créé ou modifié reste visible par l'assistant avant qu'il ne doive le relire. Définir sur 0 pour désactiver. Par défaut : 2.",
   "settings.files.editedTurnsAria": "Nombre de tours pour conserver les fichiers modifiés dans le contexte",
   "settings.files.imagesTurns": "Conserver les images générées dans le contexte",
   "settings.files.imagesTurnsDesc": "Nombre de tours pendant lesquels une image générée reste visible dans le contexte pour les questions de suivi avant que l'assistant ne doive l'examiner de nouveau. Définir sur 0 pour désactiver. Par défaut : 2.",

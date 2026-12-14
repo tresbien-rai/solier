@@ -332,7 +332,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
 
   const currentTurn = countUserTurns(messages);
   const conversationId = containers.conversation?.id || null;
-  let activeFileTurns = 1;
+  let activeFileTurns = 2;
   let activeMediaTurns = 2;
   try {
     const userSettings = dal.getSettingsByUser(userId);

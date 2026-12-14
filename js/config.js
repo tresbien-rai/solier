@@ -29,7 +29,7 @@ export const CONFIG = {
         avatarSize: 'medium',
         avatarPosition: 'top-right',
         showAvatar: true,
-        activeFileTurns: 1,
+        activeFileTurns: 2,
         activeMediaTurns: 2
     },
     // `keywords` is gone — expressions are declared by the model, never inferred

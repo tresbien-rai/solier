@@ -183,7 +183,7 @@ function buildRequestBody(params) {
   if (thinkingApi === 'level' && g.thinkingLevel && g.thinkingLevel !== 'off') {
     generationConfig.thinkingConfig = { thinkingLevel: g.thinkingLevel };
   } else if (thinkingApi === 'budget' && !current
-    && typeof g.thinkingBudget === 'number' && g.thinkingBudget !== 0) {
+    && typeof g.thinkingBudget === 'number' && g.thinkingBudget >= -1) {
     // A budget left on a profile from before the switch to a current model is
     // dropped: the model then thinks at its default level ("Model default").
     generationConfig.thinkingConfig = { thinkingBudget: g.thinkingBudget };
@@ -1046,6 +1046,30 @@ async function listModels(apiKey) {
   return models;
 }
 
+/**
+ * Build minimal-reasoning model parameters for short, deterministic background
+ * jobs (chat auto-naming, aux expressions) so reasoning models don't burn
+ * the output budget on internal thoughts before emitting a label.
+ *
+ * @param {string} model
+ * @param {{ maxTokens?: number }} [opts]
+ * @returns {Object}
+ */
+function buildAuxModelParams(model, { maxTokens = 512 } = {}) {
+  const base = { maxTokens, temperature: 0, temperatureEnabled: true };
+  const id = String(model || '');
+  if (isCurrentGenerationModel(id) || /^gemini-3(?:\.|$|-)/i.test(id)) {
+    return { ...base, google: { thinkingApi: 'level', thinkingLevel: 'low' } };
+  }
+  if (/^gemini-2\.5-flash/i.test(id)) {
+    return { ...base, google: { thinkingApi: 'budget', thinkingBudget: 0 } };
+  }
+  if (/^gemini-2\.5-pro/i.test(id)) {
+    return { ...base, google: { thinkingApi: 'budget', thinkingBudget: 128 } };
+  }
+  return base;
+}
+
 module.exports = {
   chat,
   chatRaw,
@@ -1058,6 +1082,7 @@ module.exports = {
   // Exposed for the request inspector (P2-U4): builds the exact provider body
   // without sending it. The API key is never part of the body (it's a header).
   buildRequestBody,
+  buildAuxModelParams,
   isCurrentGenerationModel,
   // Tool contract (Track A, P2-01) — consumed by the chat tool loop.
   formatTools,
