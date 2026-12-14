@@ -398,6 +398,18 @@ export function renderMessageBody(messageDiv, displayText, attachments, { isStre
     return addSegment(text.slice(cursor));
 }
 
+function resolveUserSpeakerLabel() {
+    const persona = getActivePersona();
+    const profileShared = persona?.modelConfig?.profileEnabled !== false;
+    if (profileShared) {
+        const preferred = (state.profile?.preferredName || '').trim();
+        if (preferred) return preferred;
+        const accountName = (state.user?.displayName || '').trim();
+        if (accountName) return accountName;
+    }
+    return t('common.you', {}, 'You');
+}
+
 export async function appendMessage(role, content, save = true, explicitIndex = null, attachments = null, model = null, sources = null, meta = null) {
     // F-03: only touch the DOM when this conversation's thread is the view on
     // screen. Without this, a reply arriving after the user navigated away is
@@ -431,7 +443,7 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
     labelDiv.className = 'message-label';
     if (role === 'user') {
         const who = document.createElement('span');
-        who.textContent = t('common.you', {}, 'You');
+        who.textContent = resolveUserSpeakerLabel();
         labelDiv.appendChild(who);
     } else if (role === 'assistant') {
         const persona = getActivePersona();

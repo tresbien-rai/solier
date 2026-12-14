@@ -592,7 +592,7 @@
   "settings.accessibility.enter": "Enter",
   "settings.files.heading": "컨텍스트 내 파일",
   "settings.files.editedTurns": "편집한 파일을 컨텍스트에 유지",
-  "settings.files.editedTurnsDesc": "생성하거나 편집한 파일을 어시스턴트가 다시 읽지 않고도 볼 수 있는 턴 수예요. 0으로 설정하면 비활성화돼요. 기본값: 1.",
+  "settings.files.editedTurnsDesc": "생성하거나 편집한 파일을 어시스턴트가 다시 읽지 않고도 볼 수 있는 턴 수예요. 0으로 설정하면 비활성화돼요. 기본값: 2.",
   "settings.files.editedTurnsAria": "편집한 파일을 컨텍스트에 유지할 턴 수",
   "settings.files.imagesTurns": "생성된 이미지를 컨텍스트에 유지",
   "settings.files.imagesTurnsDesc": "후속 질문을 위해 어시스턴트가 이미지를 다시 확인하지 않고도 시각적 컨텍스트에 유지할 턴 수예요. 0으로 설정하면 비활성화돼요. 기본값: 2.",

@@ -1050,6 +1050,23 @@ async function listModels(apiKey) {
     }));
 }
 
+/**
+ * Build minimal-reasoning model parameters for short, deterministic background
+ * jobs (chat auto-naming, aux expressions) using the lowest effort supported
+ * by the model family so reasoning models don't exhaust `max_output_tokens`.
+ *
+ * @param {string} model
+ * @param {{ maxTokens?: number }} [opts]
+ * @returns {Object}
+ */
+function buildAuxModelParams(model, { maxTokens = 512 } = {}) {
+  const base = { maxTokens, temperature: 0, temperatureEnabled: true };
+  if (!isReasoningModel(model)) return base;
+  const allowed = allowedReasoningEfforts(model);
+  const effort = ['none', 'minimal', 'low'].find((e) => allowed.has(e));
+  return effort ? { ...base, openai: { reasoningEffort: effort } } : base;
+}
+
 module.exports = {
   chat,
   chatRaw,
@@ -1059,6 +1076,7 @@ module.exports = {
   extractUsage,
   formatChatResult,
   buildRequestBody,
+  buildAuxModelParams,
   mapApiError,
   // Tool contract (OA-02)
   formatTools,

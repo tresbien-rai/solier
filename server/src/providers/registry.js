@@ -35,4 +35,28 @@ function getProviderModule(id) {
   return providers[id] || null;
 }
 
-module.exports = { providers, IMPLEMENTED_PROVIDER_IDS, getProviderModule };
+/**
+ * Build model parameters for short, deterministic background tasks (chat
+ * auto-naming, aux expressions).
+ *
+ * Delegates to an optional `buildAuxModelParams(model, opts)` hook on the
+ * provider module so reasoning-capable models are pinned to their lowest
+ * supported reasoning effort while future providers (OpenRouter, local models)
+ * fall back safely with zero extra boilerplate unless they need overrides.
+ *
+ * @param {string|Object} providerOrModule - Provider id or resolved module
+ * @param {string} model
+ * @param {{ maxTokens?: number }} [opts]
+ * @returns {Object}
+ */
+function buildAuxModelParams(providerOrModule, model, { maxTokens = 512 } = {}) {
+  const mod = typeof providerOrModule === 'string'
+    ? getProviderModule(providerOrModule)
+    : providerOrModule;
+  if (typeof mod?.buildAuxModelParams === 'function') {
+    return mod.buildAuxModelParams(model, { maxTokens });
+  }
+  return { maxTokens, temperature: 0, temperatureEnabled: true };
+}
+
+module.exports = { providers, IMPLEMENTED_PROVIDER_IDS, getProviderModule, buildAuxModelParams };

@@ -33,7 +33,7 @@ const { saveTextOverFile, restoreFileRevision, writeContentToStore } = require('
 const { validateFilename, resolveMime } = require('../tools/createFile');
 const { applyScratchpadWrite, revertScratchpad } = require('../tools/scratchpad');
 const { revertConversationFiles } = require('../tools/revertFiles');
-const { getProviderModule } = require('../providers/registry');
+const { getProviderModule, buildAuxModelParams } = require('../providers/registry');
 const { getDecryptedApiKey } = require('./apiKeys');
 const { buildTitleRequest, sanitizeTitle, fallbackTitle } = require('../prompts/title');
 const { sanitizeExpressionNames } = require('../prompts/tessera');
@@ -1243,8 +1243,9 @@ router.post('/:id/title', asyncHandler(async (req, res) => {
           model: aux.model,
           messages: titleMessages,
           systemPrompt: system,
-          // Small and deterministic: a title is a label, not a composition.
-          modelParams: { maxTokens: 32, temperature: 0, temperatureEnabled: true },
+          // Small, deterministic, and pinned to minimal reasoning so thinking
+          // tokens don't exhaust the cap before emitting a title.
+          modelParams: buildAuxModelParams(providerModule, aux.model, { maxTokens: 512 }),
         });
         const clean = sanitizeTitle(providerModule.formatChatResult(data, aux.model).text);
         if (clean) {
@@ -1353,7 +1354,7 @@ router.post('/:id/expression', asyncHandler(async (req, res) => {
       model: aux.model,
       messages: exprMessages,
       systemPrompt: system,
-      modelParams: { maxTokens: 128, temperature: 0, temperatureEnabled: true },
+      modelParams: buildAuxModelParams(providerModule, aux.model, { maxTokens: 512 }),
     });
 
     try {

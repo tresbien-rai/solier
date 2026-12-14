@@ -592,7 +592,7 @@
   "settings.accessibility.enter": "Enter",
   "settings.files.heading": "Archivos en contexto",
   "settings.files.editedTurns": "Mantener archivos editados en contexto",
-  "settings.files.editedTurnsDesc": "Cuántos turnos permanece visible un archivo creado o editado para el asistente antes de que necesite volver a leerlo. Ponlo en 0 para desactivar. Predeterminado: 1.",
+  "settings.files.editedTurnsDesc": "Cuántos turnos permanece visible un archivo creado o editado para el asistente antes de que necesite volver a leerlo. Ponlo en 0 para desactivar. Predeterminado: 2.",
   "settings.files.editedTurnsAria": "Turnos para mantener archivos editados en contexto",
   "settings.files.imagesTurns": "Mantener imágenes generadas en contexto",
   "settings.files.imagesTurnsDesc": "Cuántos turnos permanece visible en contexto una imagen generada para preguntas de seguimiento antes de que el asistente necesite volver a inspeccionarla. Ponlo en 0 para desactivar. Predeterminado: 2.",

@@ -592,7 +592,7 @@
   "settings.accessibility.enter": "Enter",
   "settings.files.heading": "コンテキスト内のファイル",
   "settings.files.editedTurns": "編集したファイルをコンテキストに保持",
-  "settings.files.editedTurnsDesc": "作成または編集されたファイルを、アシスタントが再読み込みせずに参照できるターン数を設定します。0に設定すると無効になります。デフォルト: 1。",
+  "settings.files.editedTurnsDesc": "作成または編集されたファイルを、アシスタントが再読み込みせずに参照できるターン数を設定します。0に設定すると無効になります。デフォルト: 2。",
   "settings.files.editedTurnsAria": "編集したファイルをコンテキストに保持するターン数",
   "settings.files.imagesTurns": "生成された画像をコンテキストに保持",
   "settings.files.imagesTurnsDesc": "生成された画像を、アシスタントが再確認せずに後続の質問で視覚的に参照できるターン数を設定します。0に設定すると無効になります。デフォルト: 2。",

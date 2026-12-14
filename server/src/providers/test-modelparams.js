@@ -18,6 +18,7 @@ const assert = require('node:assert');
 const anthropic = require('./anthropic');
 const gemini = require('./gemini');
 const openai = require('./openai');
+const registry = require('./registry');
 const capabilities = require('./capabilities');
 
 let failures = 0;
@@ -496,6 +497,123 @@ const IDS = ['claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude
     assert.strictEqual(gemini.isSelectableModel({ name: 'models/gemini-4-argon', supportedGenerationMethods: ['generateContent'] }), true);
     assert.strictEqual(gemini.isSelectableModel({ name: 'models/imagen-4.0-generate-001', supportedGenerationMethods: ['predict'] }), true);
     assert.strictEqual(gemini.isSelectableModel({ name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] }), false);
+  });
+
+  // ---------------------------------------------------------------------------
+  console.log('\n8. Aux model params (AX-02): minimal reasoning + headroom...');
+
+  check('Gemini 2.5 Flash honors explicit thinkingBudget: 0; current-gen drops it', () => {
+    const zeroBudget = { ...STOCK, google: { thinkingApi: 'budget', thinkingBudget: 0 } };
+    assert.deepStrictEqual(
+      gem('gemini-2.5-flash', { modelParams: zeroBudget }).generationConfig.thinkingConfig,
+      { thinkingBudget: 0 }
+    );
+    assert.ok(!('thinkingConfig' in gem('gemini-3.8-flash', { modelParams: zeroBudget }).generationConfig));
+  });
+
+  check('OpenAI aux params pick lowest supported reasoning effort per family', () => {
+    const nonReasoning = openai.buildRequestBody({
+      model: 'gpt-4.1',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: registry.buildAuxModelParams('openai', 'gpt-4.1'),
+    });
+    assert.strictEqual(nonReasoning.max_output_tokens, 512);
+    assert.strictEqual(nonReasoning.temperature, 0);
+    assert.ok(!('reasoning' in nonReasoning));
+
+    const gpt52 = openai.buildRequestBody({
+      model: 'gpt-5.2',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: registry.buildAuxModelParams('openai', 'gpt-5.2'),
+    });
+    assert.deepStrictEqual(gpt52.reasoning, { effort: 'none' });
+    assert.strictEqual(gpt52.temperature, 0);
+    assert.strictEqual(gpt52.max_output_tokens, 512);
+
+    const gpt5Mini = openai.buildRequestBody({
+      model: 'gpt-5-mini',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: registry.buildAuxModelParams('openai', 'gpt-5-mini'),
+    });
+    assert.deepStrictEqual(gpt5Mini.reasoning, { effort: 'minimal' });
+    assert.ok(!('temperature' in gpt5Mini));
+
+    for (const id of ['gpt-6-luna', 'o4-mini']) {
+      const body = openai.buildRequestBody({
+        model: id,
+        messages: [{ role: 'user', content: 'hi' }],
+        modelParams: registry.buildAuxModelParams('openai', id),
+      });
+      assert.deepStrictEqual(body.reasoning, { effort: 'low' }, `${id} should use low effort`);
+      assert.ok(!('temperature' in body), `${id} should omit temperature`);
+    }
+  });
+
+  check('Gemini aux params pick lowest thinking config per generation', () => {
+    for (const id of ['gemini-3.8-flash', 'gemini-4-argon']) {
+      const body = gemini.buildRequestBody({
+        model: id,
+        messages: [{ role: 'user', content: 'hi' }],
+        modelParams: registry.buildAuxModelParams('google', id),
+      });
+      assert.deepStrictEqual(body.generationConfig.thinkingConfig, { thinkingLevel: 'low' }, id);
+      assert.ok(!('temperature' in body.generationConfig), `${id} omits temperature`);
+      assert.strictEqual(body.generationConfig.maxOutputTokens, 512);
+    }
+
+    const gem3Preview = gemini.buildRequestBody({
+      model: 'gemini-3-flash-preview',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: registry.buildAuxModelParams('google', 'gemini-3-flash-preview'),
+    });
+    assert.deepStrictEqual(gem3Preview.generationConfig.thinkingConfig, { thinkingLevel: 'low' });
+
+    const gem25Flash = gemini.buildRequestBody({
+      model: 'gemini-2.5-flash',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: registry.buildAuxModelParams('google', 'gemini-2.5-flash'),
+    });
+    assert.deepStrictEqual(gem25Flash.generationConfig.thinkingConfig, { thinkingBudget: 0 });
+    assert.strictEqual(gem25Flash.generationConfig.temperature, 0);
+
+    const gem25Pro = gemini.buildRequestBody({
+      model: 'gemini-2.5-pro',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: registry.buildAuxModelParams('google', 'gemini-2.5-pro'),
+    });
+    assert.deepStrictEqual(gem25Pro.generationConfig.thinkingConfig, { thinkingBudget: 128 });
+
+    const gem20Flash = gemini.buildRequestBody({
+      model: 'gemini-2.0-flash',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: registry.buildAuxModelParams('google', 'gemini-2.0-flash'),
+    });
+    assert.ok(!('thinkingConfig' in gem20Flash.generationConfig));
+    assert.strictEqual(gem20Flash.generationConfig.temperature, 0);
+  });
+
+  check('Anthropic & fallback providers get safe defaults without thinking', () => {
+    const haiku45 = anthropic.buildRequestBody({
+      model: 'claude-haiku-4-5-20251001',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: registry.buildAuxModelParams('anthropic', 'claude-haiku-4-5-20251001'),
+    });
+    assert.strictEqual(haiku45.max_tokens, 512);
+    assert.strictEqual(haiku45.temperature, 0);
+    assert.ok(!('thinking' in haiku45));
+
+    const haiku55 = anthropic.buildRequestBody({
+      model: 'claude-haiku-5-5',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: registry.buildAuxModelParams('anthropic', 'claude-haiku-5-5'),
+    });
+    assert.strictEqual(haiku55.max_tokens, 512);
+    assert.ok(!('thinking' in haiku55));
+
+    assert.deepStrictEqual(
+      registry.buildAuxModelParams({}, 'openrouter/some-model'),
+      { maxTokens: 512, temperature: 0, temperatureEnabled: true }
+    );
   });
 
   console.log('');

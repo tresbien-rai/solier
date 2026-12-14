@@ -806,17 +806,18 @@
 /* Per-message model tag (WR-14): small pill after the speaker name on
    assistant messages, recording which model generated the reply. */
 .message-model-tag {
+    display: inline-flex;
+    align-items: center;
     margin-left: 8px;
-    padding: 1px 7px;
+    padding: 2px 7px;
     border-radius: var(--radius-full);
     background: var(--bg-tertiary);
     border: 1px solid var(--border-color);
     color: var(--text-muted);
     font-family: inherit;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 400;
-    line-height: 1.5;
-    vertical-align: middle;
+    line-height: 1.2;
     cursor: pointer;
     transition: border-color 0.15s, color 0.15s, background-color 0.15s;
 }

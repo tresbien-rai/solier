@@ -592,7 +592,7 @@
   "settings.accessibility.enter": "Enter",
   "settings.files.heading": "Files in context",
   "settings.files.editedTurns": "Keep edited files in context",
-  "settings.files.editedTurnsDesc": "How many turns a created or edited file stays visible to the assistant before it needs to re-read it. Set to 0 to disable. Default: 1.",
+  "settings.files.editedTurnsDesc": "How many turns a created or edited file stays visible to the assistant before it needs to re-read it. Set to 0 to disable. Default: 2.",
   "settings.files.editedTurnsAria": "Turns to keep edited files in context",
   "settings.files.imagesTurns": "Keep generated images in context",
   "settings.files.imagesTurnsDesc": "How many turns a generated image stays visually in context for follow-up questions before the assistant needs to re-inspect it. Set to 0 to disable. Default: 2.",

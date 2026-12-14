@@ -134,6 +134,27 @@ async function applyReplyExpression(rawText, targetConvoId) {
     settleGeneratingExpression();
 }
 
+/**
+ * Post-reply housekeeping shared by streaming and non-streaming turns:
+ * replace the rough token estimate with server-recorded billing (U-04), and
+ * auto-name a brand-new chat from its opening exchange (AX-02).
+ * @param {string|null} targetConvoId
+ */
+function runPostReplyHousekeeping(targetConvoId) {
+    loadUsage(targetConvoId).then((current) => {
+        if (!current) return;
+        state.estimatedTokens = 0;   // superseded by the real figure
+        updateStatusBar();
+    });
+
+    const targetConvo = targetConvoId
+        ? state.conversations[targetConvoId]
+        : getActiveConversation();
+    if (targetConvo && targetConvo.title === 'New Chat' && state.settings.autoTitle !== false) {
+        maybeAutoTitle(targetConvo.id);
+    }
+}
+
 export async function rerunFromMessage(msgIndex) {
     const activeConvo = getActiveConversation();
     if (!activeConvo || !activeConvo.messages[msgIndex]) return;
@@ -256,6 +277,7 @@ export async function sendMessageFromText(text, attachments = []) {
                 if (elements.sendButton) elements.sendButton.style.display = '';
             }
         } else {
+            const targetConvoId = state.activeConversationId;
             response = await callAPI(text, attachments);
             hideTypingIndicator();
 
@@ -271,7 +293,8 @@ export async function sendMessageFromText(text, attachments = []) {
             await appendMessage('assistant', responseText, true, null, responseAttachments.length > 0 ? responseAttachments : null, response.meta?.model || null, response.sources || null, {
                 ...(response.meta ? { meta: response.meta } : {}),
             });
-            await applyReplyExpression(responseText, state.activeConversationId);
+            await applyReplyExpression(responseText, targetConvoId);
+            runPostReplyHousekeeping(targetConvoId);
         }
     } catch (error) {
         hideTypingIndicator();
@@ -545,6 +568,7 @@ export async function sendMessage() {
         setExpression(CONFIG.generatingExpression); // restored from the response below
 
         try {
+            const targetConvoId = state.activeConversationId;
             const response = await callAPI(userMessage, requestAtts);
 
             hideTypingIndicator();
@@ -564,7 +588,8 @@ export async function sendMessage() {
             await appendMessage('assistant', responseText, true, null, responseAttachments.length > 0 ? responseAttachments : null, response.meta?.model || null, response.sources || null, {
                 ...(response.meta ? { meta: response.meta } : {}),
             });
-            await applyReplyExpression(responseText, state.activeConversationId);
+            await applyReplyExpression(responseText, targetConvoId);
+            runPostReplyHousekeeping(targetConvoId);
 
         } catch (error) {
             hideTypingIndicator();
@@ -1181,30 +1206,16 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
     state.estimatedTokens += Math.ceil(fullText.length / 4);
     updateStatusBar();
 
-    // Replace the estimate with what the provider actually billed (U-04). The
-    // rows are written server-side during the turn, so this reads them back
-    // rather than guessing. Deliberately not awaited: the reply is already on
-    // screen and a slow or failed usage read must not hold up the UI.
-    const usageConvId = state.streamingConversationId;
-    loadUsage(usageConvId).then((current) => {
-        // `current` is false when the user has moved on — loadUsage discards
-        // the response rather than stamping this chat's totals onto another's.
-        if (!current) return;
-        state.estimatedTokens = 0;   // superseded by the real figure
-        updateStatusBar();
-    });
-
-    // AX-02: name the chat from its opening exchange. Fire-and-forget, after
-    // the reply is already on screen — a title is a nicety and must never make
-    // the user wait for it, or cost them their turn if it fails.
+    // Replace the estimate with what the provider actually billed (U-04), and
+    // auto-name a brand-new chat from its opening exchange (AX-02). Fire-and-
+    // forget after the reply is already on screen — a title is a nicety and
+    // must never make the user wait for it, or cost them their turn if it fails.
     //
-    // The condition here is only a cheap client-side filter to avoid a pointless
-    // round trip; the SERVER owns the real rule (auto-naming on? still the
-    // default title? aux model set?), so a client that asked anyway could not
-    // rename an established chat or spend twice.
-    if (targetConvo && targetConvo.title === 'New Chat' && state.settings.autoTitle !== false) {
-        maybeAutoTitle(targetConvo.id);
-    }
+    // The condition in runPostReplyHousekeeping is only a cheap client-side
+    // filter to avoid a pointless round trip; the SERVER owns the real rule
+    // (auto-naming on? still the default title? aux model set?), so a client
+    // that asked anyway could not rename an established chat or spend twice.
+    runPostReplyHousekeeping(targetConvo ? targetConvo.id : state.streamingConversationId);
 
     const finishedIn = state.streamingConversationId;
     state.streamingConversationId = null;

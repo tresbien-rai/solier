@@ -592,7 +592,7 @@
   "settings.accessibility.enter": "Enter",
   "settings.files.heading": "Dateien im Kontext",
   "settings.files.editedTurns": "Bearbeitete Dateien im Kontext behalten",
-  "settings.files.editedTurnsDesc": "Wie viele Runden eine erstellte oder bearbeitete Datei für den Assistenten sichtbar bleibt, bevor er sie erneut lesen muss. 0 zum Deaktivieren. Standard: 1.",
+  "settings.files.editedTurnsDesc": "Wie viele Runden eine erstellte oder bearbeitete Datei für den Assistenten sichtbar bleibt, bevor er sie erneut lesen muss. 0 zum Deaktivieren. Standard: 2.",
   "settings.files.editedTurnsAria": "Runden, die bearbeitete Dateien im Kontext bleiben",
   "settings.files.imagesTurns": "Generierte Bilder im Kontext behalten",
   "settings.files.imagesTurnsDesc": "Wie viele Runden ein generiertes Bild für Rückfragen visuell im Kontext bleibt, bevor der Assistent es erneut prüfen muss. 0 zum Deaktivieren. Standard: 2.",

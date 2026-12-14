@@ -845,7 +845,7 @@ function getSettingsByUser(userId) {
     showAvatar: true,
     customModels: {},
     currentModelConfig: null,
-    activeFileTurns: 1,
+    activeFileTurns: 2,
     activeMediaTurns: 2,
     catalogProviders: null,
     defaultPresetId: null,
@@ -950,7 +950,7 @@ function upsertSettings(userId, data) {
       data.showAvatar !== undefined ? (data.showAvatar ? 1 : 0) : 1,
       JSON.stringify(data.customModels || {}),
       data.currentModelConfig ? JSON.stringify(data.currentModelConfig) : null,
-      data.activeFileTurns !== undefined ? data.activeFileTurns : 1,
+      data.activeFileTurns !== undefined ? data.activeFileTurns : 2,
       data.activeMediaTurns !== undefined ? data.activeMediaTurns : 2,
       data.catalogProviders == null ? null : JSON.stringify(data.catalogProviders),
       data.defaultPresetId || null,
@@ -1074,8 +1074,8 @@ function parseSettingsJson(settings) {
     customModels: JSON.parse(settings.custom_models || '{}'),
     currentModelConfig: settings.current_model_config ? JSON.parse(settings.current_model_config) : null,
     // FC-03b: turns a file stays live in context after a change. NULL (pre-migration
-    // rows) reads as the default of 1.
-    activeFileTurns: settings.active_file_turns == null ? 1 : settings.active_file_turns,
+    // rows) reads as the default of 2.
+    activeFileTurns: settings.active_file_turns == null ? 2 : settings.active_file_turns,
     activeMediaTurns: settings.active_media_turns == null ? 2 : settings.active_media_turns,
     // Models catalog "daily drivers" filter: a JSON array of provider ids, or
     // NULL (pre-migration rows and un-curated users) which reads as "All".

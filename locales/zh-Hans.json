@@ -592,7 +592,7 @@
   "settings.accessibility.enter": "Enter",
   "settings.files.heading": "上下文中的文件",
   "settings.files.editedTurns": "在上下文中保留已编辑文件",
-  "settings.files.editedTurnsDesc": "新建或编辑后的文件在需要助手重新读取之前，保持在上下文中可见的轮数。设为 0 表示禁用。默认值：1。",
+  "settings.files.editedTurnsDesc": "新建或编辑后的文件在需要助手重新读取之前，保持在上下文中可见的轮数。设为 0 表示禁用。默认值：2。",
   "settings.files.editedTurnsAria": "在上下文中保留已编辑文件的轮数",
   "settings.files.imagesTurns": "在上下文中保留生成图像",
   "settings.files.imagesTurnsDesc": "生成的图像在需要助手重新查看之前，在上下文中保持视觉可见以供后续追问的轮数。设为 0 表示禁用。默认值：2。",
