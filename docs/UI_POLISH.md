@@ -378,13 +378,14 @@ Redesigned `#profileView` (`js/views/profile.js`, `styles/views.css`, migration 
 
 ---
 
-## UIP-14 — Inline (messaging-style) avatar display mode
+## UIP-14 — Stage & Inline avatar display modes, profile photo, and expression persistence
 
-**Status:** planned (raised 2026-12-09).
+**Status:** shipped (2026-12-14).
 
-Today the avatar display setting is binary: **Show floating avatar** ON (floating draggable PIP card over the chat area) or OFF (disables the persona avatar & expression portraits entirely in the thread).
-
-**Goal:** Turn avatar display into a clean mode choice (e.g., **Floating PIP** · **Inline (messaging-style)** · **Off**) so users who prefer an unobstructed chat canvas — or who simply like a classic messaging-app look — still see the persona's portrait and live expression changes directly alongside assistant messages:
-- **Inline mode:** Renders a compact persona portrait / emoji avatar beside each assistant message bubble (or grouped per assistant turn) in the message thread, reflecting the persona's current expression (or per-message expression if persisted later) and keeping the floating PIP hidden so it never overlaps message headers or timestamps on narrow screens.
-- **Settings & chat popover:** Upgrade **Settings → Appearance → Avatar display** and the chat top-bar Avatar PIP popover from a single on/off switch to a 3-way segmented mode selector (`Floating` / `Inline` / `Off`), migrating existing `showAvatar: true/false` preferences cleanly without breaking synced settings.
-- **Responsive fit:** Ensure inline message avatars stay crisp and proportional on both desktop and `390px` phone widths without squeezing message width or introducing horizontal scroll.
+Expanded avatar display from binary Floating PIP on/off into four mutually exclusive modes (only one avatar system ever renders at a time), fixed the floating card desktop right-edge overflow, persisted per-message expressions, and delivered the deferred `UIP-03` D11 custom user profile photo:
+- **Four mutually exclusive modes:** Synced between **Settings → Appearance → Avatar display** (`Stage`, `Inline`, `Floating`, `Off`) and the chat top-bar **Avatar options** popover (`avatarMode` persisted via migration `030_avatar_modes_and_user_avatar`, mapping legacy `showAvatar === false` to `off` and `true` to `stage`).
+- **Stage mode (default):** Sticky left persona portrait card (`S 96` / `M 128` / `L 160`, default `M` `128px`, clean name-only look with no mood label) + mirrored sticky right user portrait card (shown when a user profile picture is uploaded). Optional **Sync expression on scroll** (ON by default) updates the Stage/Floating persona expression as the user scrolls through messages, with `@container chat-area` responsive fallback into compact header-tuck portraits when the chat area narrows (e.g. File Panel open or phone viewports).
+- **Inline mode:** Non-sticky gutter portraits beside assistant replies (`S 36` / `M 48` / `L 64`, default `L` `64px`) displaying each message's persisted expression, and mirrored user profile photos beside user messages (omitted cleanly when no photo is uploaded), tucking into `.message-label` (`28` / `34` / `40px`) under `600px`.
+- **Floating mode:** Classic draggable & resizable (`32–480px`) floating card with optional scroll-sync expression and desktop right-edge bounds clamping (`ResizeObserver` on `#chatArea` and `#floatingAvatar`, `transitionend` re-clamp, target-dimension clamping, and `compact` class ordering before `applyAvatarPosition`).
+- **Per-message expression persistence & restore:** Saves resolved expressions into `messages.meta.expression` (both inline `[expression: name]` tags and async aux-model `/api/conversations/:id/expression` picks) and restores the last assistant message's expression when reopening a conversation (falling back to `neutral` on legacy/new chats).
+- **User profile picture upload (`UIP-03` D11):** Upload/remove `PNG`/`JPG`/`GIF`/`WebP` (max `5 MB`) on **Profile** (`POST/DELETE /api/profile/avatar`, served at `GET /api/avatars/user/avatar`), protected from orphan sweep (`avatarSweep.js`), deleted on account reset/delete, rendered in the Stage right card and Inline user bubbles, and replacing the sidebar rail footer's generic `Profile` icon when set.

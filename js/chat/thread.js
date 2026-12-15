@@ -34,6 +34,7 @@ import { openImageLightbox } from '../components/lightbox.js';
 import { ImageStore } from '../util/image-store.js';
 import { FilePanel } from '../file-panel/index.js';
 import { stripExpressionTag, stripPrefillText, splitLeadingExpressionTag } from './expressions.js';
+import { createInlineAvatarEl, syncAvatarDisplayState, syncScrollExpression } from '../avatar.js';
 import { buildToolRunDisclosure } from './tool-progress.js';
 import { buildSourcesDisclosure } from './sources.js';
 import { t, renderInlineTemplate } from '../i18n.js';
@@ -231,13 +232,31 @@ export function paintStreamingBubble() {
     const welcome = elements.messagesContainer.querySelector('.welcome-message');
     if (welcome) welcome.remove();
 
+    const rowDiv = document.createElement('div');
+    rowDiv.className = 'message-row assistant';
+
+    const gutterDiv = document.createElement('div');
+    gutterDiv.className = 'inline-avatar-gutter';
+    const gutterAvatar = createInlineAvatarEl('assistant', CONFIG.generatingExpression, { isHeader: false });
+    if (gutterAvatar) gutterDiv.appendChild(gutterAvatar);
+    rowDiv.appendChild(gutterDiv);
+
     const messageDiv = document.createElement('div');
     messageDiv.className = 'message assistant streaming awaiting-first-token';
+    messageDiv.dataset.expression = CONFIG.generatingExpression;
 
     const labelDiv = document.createElement('div');
     labelDiv.className = 'message-label';
+    const headerSlot = document.createElement('span');
+    headerSlot.className = 'inline-avatar-header-slot';
+    const headerAvatar = createInlineAvatarEl('assistant', CONFIG.generatingExpression, { isHeader: true });
+    if (headerAvatar) headerSlot.appendChild(headerAvatar);
+    labelDiv.appendChild(headerSlot);
+
     const persona = getActivePersona();
-    labelDiv.textContent = personaDisplayName(persona);
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = personaDisplayName(persona);
+    labelDiv.appendChild(nameSpan);
     messageDiv.appendChild(labelDiv);
 
     // Rebuild the whole interleaved body from state, not just an empty shell:
@@ -248,7 +267,8 @@ export function paintStreamingBubble() {
         ...ev,
         textOffset: Number.isInteger(ev.rawOffset) ? displayOffsetFor(ev.rawOffset) : undefined,
     })), { isStreaming: true });
-    elements.messagesContainer.appendChild(messageDiv);
+    rowDiv.appendChild(messageDiv);
+    elements.messagesContainer.appendChild(rowDiv);
 
     renderStreamingContent();
     scrollToBottom();
@@ -324,6 +344,8 @@ export function renderChatThread() {
     // mid-response show a live, still-growing bubble.
     paintStreamingBubble();
 
+    syncAvatarDisplayState();
+    syncScrollExpression();
     scrollToBottom();
 }
 
@@ -441,15 +463,31 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
 
     const messageDiv = document.createElement('div');
     messageDiv.className = `message ${role}`;
+    const msgExpr = role === 'assistant'
+        ? (typeof messageMeta?.expression === 'string' && messageMeta.expression ? messageMeta.expression : 'neutral')
+        : null;
+    if (msgExpr) messageDiv.dataset.expression = msgExpr;
 
     // Add speaker label + subtle muted timestamp (TL-01/TL-02)
     const labelDiv = document.createElement('div');
     labelDiv.className = 'message-label';
     if (role === 'user') {
+        const headerSlot = document.createElement('span');
+        headerSlot.className = 'inline-avatar-header-slot user-avatar-slot';
+        const headerAvatar = createInlineAvatarEl('user', 'neutral', { isHeader: true });
+        if (headerAvatar) headerSlot.appendChild(headerAvatar);
+        labelDiv.appendChild(headerSlot);
+
         const who = document.createElement('span');
         who.textContent = resolveUserSpeakerLabel();
         labelDiv.appendChild(who);
     } else if (role === 'assistant') {
+        const headerSlot = document.createElement('span');
+        headerSlot.className = 'inline-avatar-header-slot';
+        const headerAvatar = createInlineAvatarEl('assistant', msgExpr, { isHeader: true });
+        if (headerAvatar) headerSlot.appendChild(headerAvatar);
+        labelDiv.appendChild(headerSlot);
+
         const persona = getActivePersona();
         const who = document.createElement('span');
         who.textContent = personaDisplayName(persona);
@@ -492,7 +530,29 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
         messageDiv.appendChild(actionsDiv);
     }
 
-    if (visible) elements.messagesContainer.appendChild(messageDiv);
+    if (visible) {
+        if (role === 'assistant') {
+            const rowDiv = document.createElement('div');
+            rowDiv.className = 'message-row assistant';
+            const gutterDiv = document.createElement('div');
+            gutterDiv.className = 'inline-avatar-gutter';
+            const gutterAvatar = createInlineAvatarEl('assistant', msgExpr, { isHeader: false });
+            if (gutterAvatar) gutterDiv.appendChild(gutterAvatar);
+            rowDiv.append(gutterDiv, messageDiv);
+            elements.messagesContainer.appendChild(rowDiv);
+        } else if (role === 'user') {
+            const rowDiv = document.createElement('div');
+            rowDiv.className = 'message-row user';
+            const gutterDiv = document.createElement('div');
+            gutterDiv.className = 'inline-avatar-gutter user-avatar-slot';
+            const gutterAvatar = createInlineAvatarEl('user', 'neutral', { isHeader: false });
+            if (gutterAvatar) gutterDiv.appendChild(gutterAvatar);
+            rowDiv.append(messageDiv, gutterDiv);
+            elements.messagesContainer.appendChild(rowDiv);
+        } else {
+            elements.messagesContainer.appendChild(messageDiv);
+        }
+    }
 
     if (save) {
         // Auto-create conversation if none exists. createConversation is now

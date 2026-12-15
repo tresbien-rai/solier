@@ -106,6 +106,30 @@ function avatarFilename(personaId, ext) {
 }
 
 /**
+ * Get the profile avatar filename for a user
+ * @param {string} userId
+ * @param {string} ext - File extension including dot
+ * @returns {string} Filename like "user_{userId}_avatar.jpg"
+ */
+function userAvatarFilename(userId, ext) {
+  return `user_${userId}_avatar${ext}`;
+}
+
+/**
+ * Delete any uploaded profile avatar file belonging to a user. Best-effort.
+ * @param {string} userId
+ * @returns {number} count of deleted files
+ */
+function deleteUserAvatarImage(userId) {
+  const base = `user_${userId}_avatar`;
+  const existingPath = findFileByPattern(base);
+  if (!existingPath) return 0;
+  assertInsideAvatarsDir(existingPath);
+  safeDelete(existingPath);
+  return 1;
+}
+
+/**
  * Get the expression image filename
  * @param {string} personaId
  * @param {string} expressionName
@@ -411,11 +435,91 @@ personaRouter.delete('/:id/expressions/:name/image', asyncHandler(async (req, re
 }));
 
 // =============================================================================
+// USER PROFILE AVATAR UPLOAD / DELETE ROUTES (mounted at /api/profile)
+// =============================================================================
+
+const profileAvatarRouter = express.Router();
+profileAvatarRouter.use(authenticate);
+
+/**
+ * POST /api/profile/avatar
+ * Upload or replace the authenticated user's profile picture
+ */
+profileAvatarRouter.post('/avatar', upload.single('avatar'), handleMulterError, asyncHandler(async (req, res) => {
+  const userId = req.user.userId;
+
+  if (!req.file) {
+    throw AppError.validation('No image file provided. Send a file in the "avatar" field.');
+  }
+
+  const ext = MIME_TO_EXT[req.file.mimetype] || path.extname(req.file.originalname);
+  const finalName = userAvatarFilename(userId, ext);
+  const finalPath = path.join(AVATARS_DIR, finalName);
+  assertInsideAvatarsDir(finalPath);
+
+  const existingPath = findFileByPattern(`user_${userId}_avatar`);
+  if (existingPath && existingPath !== finalPath) {
+    assertInsideAvatarsDir(existingPath);
+    safeDelete(existingPath);
+  }
+
+  fs.renameSync(req.file.path, finalPath);
+  const profile = dal.setUserProfileAvatar(userId, finalName);
+
+  logger.info({ userId, filename: finalName }, 'User profile avatar uploaded');
+
+  res.json({
+    avatarFilename: finalName,
+    avatarUrl: '/api/avatars/user/avatar',
+    updatedAt: profile.updatedAt,
+  });
+}));
+
+/**
+ * DELETE /api/profile/avatar
+ * Remove the authenticated user's profile picture
+ */
+profileAvatarRouter.delete('/avatar', asyncHandler(async (req, res) => {
+  const userId = req.user.userId;
+  deleteUserAvatarImage(userId);
+  const profile = dal.setUserProfileAvatar(userId, '');
+
+  logger.info({ userId }, 'User profile avatar deleted');
+
+  res.json({ removed: true, updatedAt: profile.updatedAt });
+}));
+
+// =============================================================================
 // SERVING ROUTES (mounted at /api/avatars)
 // =============================================================================
 
 const servingRouter = express.Router();
 servingRouter.use(authenticate);
+
+/**
+ * GET /api/avatars/user/avatar
+ * Serve the authenticated user's uploaded profile picture.
+ * Registered before `/:personaId/avatar` so `user` is never parsed as a persona ID.
+ */
+servingRouter.get('/user/avatar', asyncHandler(async (req, res) => {
+  const userId = req.user.userId;
+  const profile = dal.getUserProfile(userId);
+
+  if (!profile.avatarFilename) {
+    throw AppError.notFound('Avatar');
+  }
+
+  const filePath = path.join(AVATARS_DIR, profile.avatarFilename);
+  assertInsideAvatarsDir(filePath);
+
+  if (!fs.existsSync(filePath)) {
+    dal.setUserProfileAvatar(userId, '');
+    throw AppError.notFound('Avatar');
+  }
+
+  res.set('Cache-Control', 'private, max-age=86400, must-revalidate');
+  res.sendFile(filePath);
+}));
 
 /**
  * GET /api/avatars/:personaId/avatar
@@ -491,14 +595,17 @@ servingRouter.get('/:personaId/expressions/:name', asyncHandler(async (req, res)
 
 module.exports = {
   personaAvatarRouter: personaRouter,
+  profileAvatarRouter,
   avatarServingRouter: servingRouter,
   // Shared with the persona import route so bundles land in exactly the same
   // place, under the same naming convention, as a normal upload.
   AVATARS_DIR,
   avatarFilename,
+  userAvatarFilename,
   expressionFilename,
   findFileByPattern,
   safeDelete,
   personaImageRefs,
   deletePersonaImages,
+  deleteUserAvatarImage,
 };

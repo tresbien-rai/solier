@@ -131,6 +131,9 @@ How we work (branches, verification, merging, wrap-up) lives in
 > 2026-12-13: shipped **`I18N-02`** (core `js/i18n.js` engine with `t`/`tp`/`Intl` formatters, `locales/en.json` starter keys, `migration 028_ui_language.js` + `PUT /api/settings` validation + `localStorage` fast-boot cache, Language pickers on Login & Settings → Appearance, OS CJK font fallbacks + lazy Google Fonts CJK loader `#solierCjkFont`, localized `formatTimeAgo`/`formatMessageTimeDisplay`/`formatNumber`, and `tests/i18n.test.js`).
 > 2026-12-13: shipped **`I18N-03a`** (English string extraction into `locales/en.json` — 609 keys — across `index.html` via `[data-i18n*]`, global chrome `shell`/`router`/`rail-recent`/`status-bar`/`location-store`/`ui-prefs`/`main`, `js/components/*`, `js/chat/*`, `js/file-panel/index.js`, and `js/util/*`, adding pure-DOM `renderInlineTemplate()`, `tp()` inline fallbacks, safe inline-tag attributes, `model-rules.js` dependency-free `reasonKey` plumbing, and static key-integrity validation in `tests/i18n.test.js`).
 > 2026-12-13: shipped **`I18N-03b`** (English string extraction into `locales/en.json` — 1,281 total keys — across `js/views/chats.js`, `js/views/workspaces.js`, `js/views/usage-panel.js`, `js/model-layer.js`, `js/views/models.js`, `js/views/profile.js`, `js/views/settings.js` + live `refreshSettingsLocale()`, and `js/main.js` `syncAutoTitleSource`/`syncAuxExpressionsSource`, plus server `AppError.withI18n()` / validation `i18nKey` mappings across `server/src/**`, client `resolveErrorMessage()` translation in `js/components/errors.js`, and expanded static/unit tests in `tests/i18n.test.js` and `server/src/utils/test-driveerror.js`).
+> 2026-12-13: shipped **`WS-06a`** / **`WS-06b`** (`#304`–`#306`: `fetch_url` companion tool + SSRF guards + auto-attached editable web link chips).
+> 2026-12-14: shipped **`I18N-03c`**, **`I18N-04`**, **`I18N-05`**, and multilingual polish (`#317`–`#321`: remaining dynamic UI string sweeps, Wave 1 `ko`/`ja` + Wave 2 `zh-Hans`/`zh-Hant`/`es`/`fr`/`de`/`pt-BR`/`it` locale catalogs, localized speaker labels/titles/aux params, and user-localized Soli names).
+> 2026-12-14: shipped **`UIP-14`** (migration `030_avatar_modes_and_user_avatar`: four mutually exclusive avatar modes `Stage` [default `M`/`128px` clean name-only + scroll-sync expression + `@container` fallback] / `Inline` [non-sticky Option A default `L`/`64px` + phone tuck] / `Floating` [desktop right-edge bounds fix] / `Off`, custom User Profile Picture upload/removal replacing the rail `Profile` icon [`UIP-03` D11], and `messages.meta.expression` persistence + conversation-reopen expression restore).
 
 ---
 
@@ -379,11 +382,11 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Persona notes (tier 2, aux-written) | 📐 | UP-05, UP-06 | `PROFILE_DESIGN.md` |
 | File digests | 📐 | — | `SESSION_STATE_DESIGN.md` §7 |
 | Tool trail in history | ✅ live-verified | TT-01…03, #214–#216, #218 | `TOOL_TRAIL_DESIGN.md` |
-| UI polish backlog | 📐 (UIP-01…13 ✅; UIP-14 planned) | UIP-01…13 (#230–#245, #268–#275); UIP-14 planned | `../UI_POLISH.md` |
+| UI polish backlog | ✅ (UIP-01…14) | UIP-01…13 (#230–#245, #268–#275); UIP-14 | `../UI_POLISH.md` |
 | Defaults v2 (Soli starter, unset model, v2 prompt & Workbench editor) | 🟡 (live send check owed) | DF-01…04, #246–#249 | `DEFAULTS_V2_DESIGN.md` |
 | Persona traits (ready-made, combinable, customisable) | ✅ (PT-06/07 later) | PT-01…05, #222–#226, #251 | `PERSONA_TRAITS_DESIGN.md`, `PERSONA_TRAITS_LIBRARY.md` |
 | Persona Profile section (optional appearance/age/gender/language) | ✅ | migration 018, #252 | — |
-| Web search (Stage 1 native Anthropic/OpenAI/Gemini + Gemini Search Bridge; Stage 2 external key planned) | 🟡 (Stage 1 shipped, live checks owed; Stage 2 📐) | WS-01…04 (#276–#280); WS-05…06 later | `WEB_SEARCH_DESIGN.md` |
+| Web search (Stage 1 native + WS-06 `fetch_url`/link chips shipped; WS-05 external key planned) | 🟡 (Stage 1 + WS-06 shipped, live checks owed; WS-05 📐) | WS-01…04 (#276–#280), WS-06 (#304–#306); WS-05 later | `WEB_SEARCH_DESIGN.md` |
 | Multimodal capabilities (capabilities + Drive chat media, native PDFs, video/YT, image gen + vision QC, Pass 1 UX & `activeMediaTurns`; Audio/TTS later) | 🟡 (MM-01…05 + Pass 1 shipped, live checks owed; MM-06 Audio/TTS 📐) | MM-01…05 (#286–#295) + Pass 1; MM-06 Audio/TTS later | `MULTIMODAL_DESIGN.md` |
 | Post-Multimodal QoL (chat pinning & Recent menu, quiet save/sync pill, Soli Option 2 starter protection, Drive `Tessera` → `Solier` rename, Account Danger Zone) | 🟡 (Pass 2–3 shipped, live checks owed) | QoL-Pass2/Pass3 (#296–#297) | — |
 | Solier Studio (dedicated image/video/creative workspace alongside study) | ⏸ horizon | ST-* | (in `MULTIMODAL_DESIGN.md` D6) |
@@ -426,13 +429,12 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
    and Defaults v2 / expression streaming (`#243`, `#246–#249`) on a real phone
    and with real provider keys (checklist in §8). PT-06 (bundles) and PT-07
    (user-saved traits) stay parked unless living with traits asks for them.
-5. **Web search — Stage 2** (`docs/design/WEB_SEARCH_DESIGN.md`, `WS-05`…`WS-06`):
+5. **Web search — Stage 2 remaining (`WS-05`)** (`docs/design/WEB_SEARCH_DESIGN.md`):
    Stage 1 (`WS-01`…`WS-04`, provider-native Anthropic + OpenAI + Gemini/Search Bridge,
    C1 composer pill, S2 collapsible sources strip, `<tool_trail>`, and Usage search counts)
-   is shipped alongside `UIP-10`. Stage 2 adds an optional external search key (Brave/Tavily)
-   + `fetch_url` for users who prefer it or for providers/local LLMs without native search,
-   and can extend the `MM-Pass1` auto-attached YouTube link chip pattern to general
-   pasted hyperlinks so URLs render as compact attachment chips backed by `fetch_url`.
+   and `WS-06` (`#304`–`#306`, `fetch_url` companion tool + auto-attached editable web link
+   chips) are shipped. `WS-05` adds an optional external search key (Brave/Tavily) for
+   users who prefer it or for providers/local LLMs without native search.
 
 **Later:**
 6. **Solier Studio (`ST-*`)** *(horizon)* — a dedicated creative Studio view alongside
@@ -459,10 +461,10 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
     contextual top-bar popover) are shipped (`#281–#284`). Next on this track: `TL-03b`
     (external reverse geocoding & Google Maps API / Gemini Maps grounding for routes and
     nearby recommendations) and `TL-04` (time- & location-based triggers/scheduled tasks).
-11. **Inline (messaging-style) avatar mode (`UIP-14`)** (`docs/UI_POLISH.md`):
-    expand avatar display from binary Floating PIP on/off to a 3-way mode (`Floating` /
-    `Inline` / `Off`) so persona portraits & expressions still appear beside assistant
-    bubbles when the floating PIP is turned off.
+11. ~~**Inline (messaging-style) avatar mode (`UIP-14`)**~~ *(shipped 2026-12-14 in `docs/UI_POLISH.md`)*:
+    4-way mutually exclusive avatar modes (`Stage` default `M`/`128px` + `Inline` default
+    `L`/`64px` + `Floating` w/ bounds fix + `Off`), user profile photo upload/rail icon
+    replacement, and `messages.meta.expression` persistence + restore.
 
 ---
 
@@ -522,9 +524,9 @@ server log and against Drive, not just from the model's reply:
   feature*; not a phase of its own.
 - **Lost-update guard for file saves** — cross-tab saves are last-write-wins;
   the upgrade path is If-Match on `drive_file_id` → 409.
-- **Custom Profile avatar upload** — allow users to upload their own profile
+- ~~**Custom Profile avatar upload** — allow users to upload their own profile
   icon and replace the single-person `Profile` icon in the rail footer when
-  present; deferred until after the UI polish pass (`UIP-03` D11).
+  present; deferred until after the UI polish pass (`UIP-03` D11).~~ *(Shipped 2026-12-14 in `UIP-14`.)*
 - **Custom OKLCH palette builder** — shelved in UIP-07 (#238) in favour of
   8 curated Light/Dark themes (`Parchment` default); revisit only if custom
   user palettes are wanted later.

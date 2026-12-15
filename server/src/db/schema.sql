@@ -327,6 +327,10 @@ CREATE TABLE IF NOT EXISTS settings (
     avatar_size     TEXT DEFAULT 'medium',
     avatar_position TEXT DEFAULT 'top-right',
     show_avatar     INTEGER DEFAULT 1,  -- SQLite boolean (0/1)
+    avatar_mode     TEXT DEFAULT 'stage', -- 'stage' | 'inline' | 'floating' | 'off' (UIP-14, migration 030)
+    inline_avatar_size TEXT DEFAULT 'large', -- 'small' | 'medium' | 'large' (UIP-14)
+    stage_avatar_size  TEXT DEFAULT 'medium', -- 'small' | 'medium' | 'large' (UIP-14)
+    avatar_scroll_sync INTEGER DEFAULT 1, -- sync expression on scroll in Stage/Floating modes (UIP-14)
     custom_models   TEXT DEFAULT '{}',  -- JSON for custom model definitions
     current_model_config TEXT,          -- JSON: the active model layer (WR-12); NULL until the client seeds it
     active_file_turns INTEGER DEFAULT 2, -- turns a file stays live in context after a change (FC-03b)
@@ -375,6 +379,7 @@ CREATE TABLE IF NOT EXISTS user_profile (
     localized_names TEXT DEFAULT '{}',  -- sparse per-locale name overrides: { [locale]: string } (migration 029)
     details         TEXT DEFAULT '{}',  -- JSON object: { fullName, pronouns, age, role, location, timezone, language, notes }
     sections        TEXT DEFAULT '[]',  -- JSON array: [{ id, title, body, enabled }]
+    avatar_filename TEXT DEFAULT '',    -- uploaded user profile picture in AVATARS_DIR (UIP-14, migration 030)
     source          TEXT DEFAULT 'user',
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL

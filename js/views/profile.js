@@ -34,6 +34,7 @@ import { escapeHtml } from '../util/format.js';
 import { t, tp, formatLocaleNumber, getLocale, SUPPORTED_LOCALES } from '../i18n.js';
 import { setupTextareaResizers } from '../components/textarea-resize.js';
 import { mobileMenuButtonHTML } from '../shell.js';
+import { getUserAvatarUrl, syncUserProfileAvatarUI } from '../avatar.js';
 
 /**
  * Server limits + suggested sections, fetched once and cached.
@@ -534,6 +535,22 @@ function build() {
                 <span class="profile-group-title">${escapeHtml(t('profile.identityHeading', {}, 'Identity'))}</span>
             </div>
             <div class="setting-card profile-identity-card">
+                <div class="setting-row profile-avatar-row">
+                    <div class="profile-avatar-preview" id="profileAvatarPreview"></div>
+                    <div class="setting-copy">
+                        <span class="setting-label">${escapeHtml(t('profile.avatar.heading', {}, 'Profile picture'))}</span>
+                        <span class="setting-desc">${escapeHtml(t('profile.avatar.help', {}, 'PNG, JPG, GIF, or WebP up to 5 MB. Shown in the sidebar and beside your chat messages.'))}</span>
+                    </div>
+                    <div class="setting-control profile-avatar-actions">
+                        <input type="file" id="profileAvatarInput" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
+                        <button type="button" class="btn btn-secondary btn-pill btn-sm" id="profileAvatarChooseBtn">
+                            <span class="ui-btn-label">${escapeHtml(t('common.chooseImage', {}, 'Choose image'))}</span>
+                        </button>
+                        <button type="button" class="btn btn-danger-quiet btn-pill btn-sm" id="profileAvatarRemoveBtn" hidden>
+                            <span class="ui-btn-label">${escapeHtml(t('common.removeImage', {}, 'Remove image'))}</span>
+                        </button>
+                    </div>
+                </div>
                 <div class="setting-row">
                     <div class="setting-copy">
                         <label class="setting-label" for="profilePreferredName">${escapeHtml(t('profile.preferredNameLabel', {}, 'Preferred name'))}</label>
@@ -661,6 +678,7 @@ function syncStatus() {
     }
 
     syncLocalizedNamesUI();
+    syncProfileAvatarPreview();
 
     const previewBox = document.getElementById('profilePreviewBox');
     if (previewBox) {
@@ -672,6 +690,76 @@ function syncStatus() {
         previewLbl.textContent = showPreview
             ? t('profile.hidePreviewBtn', {}, 'Hide prompt preview')
             : t('profile.previewAsSentBtn', {}, 'Preview as sent');
+    }
+}
+
+function syncProfileAvatarPreview() {
+    const preview = document.getElementById('profileAvatarPreview');
+    const removeBtn = document.getElementById('profileAvatarRemoveBtn');
+    const url = getUserAvatarUrl();
+    if (preview) {
+        if (url) {
+            preview.innerHTML = '';
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = t('profile.avatar.heading', {}, 'Profile picture');
+            preview.appendChild(img);
+        } else {
+            preview.innerHTML = '<svg class="profile-avatar-placeholder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.8"></circle><path d="M5 20a7 7 0 0 1 14 0"></path></svg>';
+        }
+    }
+    if (removeBtn) removeBtn.hidden = !url;
+}
+
+const PROFILE_AVATAR_ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+const PROFILE_AVATAR_MAX_BYTES = 5 * 1024 * 1024;
+
+async function handleProfileAvatarSelect(file) {
+    if (!file) return;
+    if (!PROFILE_AVATAR_ALLOWED_TYPES.has(file.type)) {
+        showToast(
+            t('profile.avatar.invalidTypeToast', {}, 'Choose a PNG, JPG, GIF, or WebP image.'),
+            { type: 'warning' }
+        );
+        return;
+    }
+    if (file.size > PROFILE_AVATAR_MAX_BYTES) {
+        showToast(
+            t('profile.avatar.tooLargeToast', {}, 'Image is too large. Choose an image under 5 MB.'),
+            { type: 'warning' }
+        );
+        return;
+    }
+    try {
+        const res = await trackSave(
+            API.profile.uploadAvatar(file),
+            { savedLabel: t('profile.avatar.uploadedToast', {}, 'Profile picture updated') }
+        );
+        if (!state.profile) state.profile = {};
+        state.profile.avatarFilename = res?.avatarFilename || '1';
+        state.profile.updatedAt = res?.updatedAt || Date.now();
+        syncProfileAvatarPreview();
+        syncUserProfileAvatarUI();
+    } catch (err) {
+        console.error('Failed to upload profile avatar:', err);
+        displayError(err, { action: t('errors.actions.uploadImage', {}, 'upload image') });
+    }
+}
+
+async function handleProfileAvatarRemove() {
+    if (!state.profile?.avatarFilename) return;
+    try {
+        const res = await trackSave(
+            API.profile.deleteAvatar(),
+            { savedLabel: t('profile.avatar.removedToast', {}, 'Profile picture removed') }
+        );
+        state.profile.avatarFilename = '';
+        state.profile.updatedAt = res?.updatedAt || Date.now();
+        syncProfileAvatarPreview();
+        syncUserProfileAvatarUI();
+    } catch (err) {
+        console.error('Failed to remove profile avatar:', err);
+        displayError(err, { action: t('errors.actions.removeAvatar', {}, 'remove avatar') });
     }
 }
 
@@ -741,6 +829,7 @@ function wire() {
         const target = e.target;
         if (target.id === 'profilePreferredName') {
             state.profile.preferredName = target.value;
+            syncUserProfileAvatarUI();
             scheduleSave();
             return;
         }
@@ -754,6 +843,7 @@ function wire() {
                 const v = target.value.trim();
                 if (v) state.profile.localizedNames[loc] = v;
                 else delete state.profile.localizedNames[loc];
+                syncUserProfileAvatarUI();
                 scheduleSave();
             }
             return;
@@ -772,13 +862,20 @@ function wire() {
         scheduleSave();
     });
 
-    // The enabled toggle and <select> details fire change, not input.
+    // The enabled toggle, <select> details, and file input fire change, not input.
     root.addEventListener('change', (e) => {
         const target = e.target;
+        if (target.id === 'profileAvatarInput') {
+            const file = target.files && target.files[0];
+            target.value = '';
+            if (file) handleProfileAvatarSelect(file);
+            return;
+        }
         if (target.id === 'profileLocalizedLocale') {
             const inp = document.getElementById('profileLocalizedNameInput');
             if (inp) inp.value = (state.profile.localizedNames && state.profile.localizedNames[target.value]) || '';
             syncLocalizedNamesUI();
+    syncProfileAvatarPreview();
             return;
         }
         if (target.dataset.detailField) {
@@ -800,6 +897,17 @@ function wire() {
     });
 
     root.addEventListener('click', async (e) => {
+        const chooseAvatarBtn = e.target.closest('#profileAvatarChooseBtn');
+        if (chooseAvatarBtn) {
+            const inp = document.getElementById('profileAvatarInput');
+            if (inp) inp.click();
+            return;
+        }
+        const removeAvatarBtn = e.target.closest('#profileAvatarRemoveBtn');
+        if (removeAvatarBtn) {
+            await handleProfileAvatarRemove();
+            return;
+        }
         const deviceTzBtn = e.target.closest('#profileUseDeviceTz');
         if (deviceTzBtn) {
             const tz = getDeviceTimeZone();
@@ -829,6 +937,7 @@ function wire() {
                 inp.focus();
             }
             syncLocalizedNamesUI();
+    syncProfileAvatarPreview();
             return;
         }
 

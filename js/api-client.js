@@ -735,6 +735,16 @@ const API = (function () {
       suggested() {
         return request('GET', '/api/profile/suggested');
       },
+      /** Upload or replace the user's profile picture. */
+      uploadAvatar(file) {
+        const fd = new FormData();
+        fd.append('avatar', file);
+        return request('POST', '/api/profile/avatar', { body: fd });
+      },
+      /** Remove the user's profile picture. */
+      deleteAvatar() {
+        return request('DELETE', '/api/profile/avatar');
+      },
     },
 
     // -------------------------------------------------------------------------
@@ -929,6 +939,11 @@ const API = (function () {
       /** Returns a URL the browser can load via <img src>. */
       getUrl(personaId) {
         return `/api/avatars/${encodeURIComponent(personaId)}/avatar`;
+      },
+
+      /** Returns the URL for the authenticated user's uploaded profile picture. */
+      getUserAvatarUrl() {
+        return '/api/avatars/user/avatar';
       },
 
       /**

@@ -55,9 +55,14 @@ import {
 import { checkAttachmentSupport } from './util/model-rules.js';
 import { FilePanel } from './file-panel/index.js';
 import {
-    updateFloatingAvatar, setAvatarSize, setAvatarPosition, setShowAvatar,
-    setupAvatarDrag, syncAvatarSizeControls, syncAvatarPositionControls,
+    updateFloatingAvatar, setAvatarSize, setAvatarPosition,
+    setAvatarMode, setStageAvatarSize, setInlineAvatarSize, setAvatarScrollSync,
+    setupAvatarDrag, setupAvatarScrollSync,
+    syncAvatarSizeControls, syncAvatarPositionControls,
+    syncAvatarModeControls, syncAvatarDisplayState, syncUserProfileAvatarUI,
+    getAvatarMode,
 } from './avatar.js';
+import { restoreConversationExpression } from './chat/expressions.js';
 import { updateStatusBar } from './status-bar.js';
 import { loadUsage, showUsagePanel } from './views/usage-panel.js';
 import {
@@ -514,6 +519,7 @@ async function init() {
         }
         restoreConversationModel(restoredConvo);
     }
+    restoreConversationExpression(restoredConvo || null);
 
     // (Appearance/layout prefs are applied early in bootstrap so they cover the
     // login screen too — no need to re-apply here.)
@@ -561,7 +567,22 @@ function hydrateSettings(settings) {
     layerNeedsPrefillSeed = settings.currentModelConfig?.modelParams?.prefill === undefined;
     state.settings.avatarSize = settings.avatarSize || CONFIG.defaults.avatarSize;
     state.settings.avatarPosition = settings.avatarPosition || CONFIG.defaults.avatarPosition;
-    state.settings.showAvatar = settings.showAvatar !== undefined ? settings.showAvatar : CONFIG.defaults.showAvatar;
+    const validModes = ['stage', 'inline', 'floating', 'off'];
+    const rawMode = settings.avatarMode;
+    state.settings.avatarMode = validModes.includes(rawMode)
+        ? rawMode
+        : (settings.showAvatar === false ? 'off' : CONFIG.defaults.avatarMode);
+    state.settings.showAvatar = state.settings.avatarMode !== 'off';
+    const validCompact = ['small', 'medium', 'large'];
+    state.settings.inlineAvatarSize = validCompact.includes(settings.inlineAvatarSize)
+        ? settings.inlineAvatarSize
+        : CONFIG.defaults.inlineAvatarSize;
+    state.settings.stageAvatarSize = validCompact.includes(settings.stageAvatarSize)
+        ? settings.stageAvatarSize
+        : CONFIG.defaults.stageAvatarSize;
+    state.settings.avatarScrollSync = settings.avatarScrollSync !== undefined
+        ? Boolean(settings.avatarScrollSync)
+        : CONFIG.defaults.avatarScrollSync;
     state.settings.activeFileTurns = settings.activeFileTurns !== undefined ? settings.activeFileTurns : CONFIG.defaults.activeFileTurns;
     state.settings.activeMediaTurns = settings.activeMediaTurns !== undefined ? settings.activeMediaTurns : CONFIG.defaults.activeMediaTurns;
     // customModels arrives as an object keyed by provider (parsed JSON from
@@ -941,7 +962,7 @@ async function updateUI() {
     elements.systemPrompt.value = persona ? persona.systemPrompt : CONFIG.defaults.systemPrompt;
     // The five named sections (PS-02). `systemPrompt` above is the sixth.
     syncPersonaSectionFields(persona);
-    elements.showAvatar.checked = state.settings.showAvatar;
+    syncAvatarModeControls();
     if (elements.activeFileTurns) syncActiveFileTurnsStepper(state.settings.activeFileTurns);
     if (elements.activeMediaTurns) syncActiveMediaTurnsStepper(state.settings.activeMediaTurns);
     if (elements.autoTitleToggle) elements.autoTitleToggle.checked = state.settings.autoTitle !== false;
@@ -988,11 +1009,9 @@ async function updateUI() {
     // Update avatar preview in settings (async - loads from IndexedDB)
     await updateAvatarPreview();
 
-    // Update floating avatar (async - loads from IndexedDB)
+    // Update floating/stage avatars and user profile picture surfaces
+    syncUserProfileAvatarUI();
     await updateFloatingAvatar();
-
-    // Update avatar toggle button
-    elements.avatarToggleBtn.classList.toggle('active', state.settings.showAvatar);
 
     // Update status bar
     updateStatusBar();
@@ -1422,57 +1441,125 @@ function showAvatarMenu(anchorEl) {
     const existing = document.querySelector('.context-menu');
     if (existing) existing.remove();
 
-    const sizes = [
-        ['small', t('avatarMenu.sizeSmall', {}, 'S')],
-        ['medium', t('avatarMenu.sizeMedium', {}, 'M')],
-        ['large', t('avatarMenu.sizeLarge', {}, 'L')],
-        ['xlarge', t('avatarMenu.sizeXLarge', {}, 'XL')],
-    ];
-    const corners = [
-        ['top-left', '↖', t('avatarMenu.posTopLeft', {}, 'Position top left')],
-        ['top-right', '↗', t('avatarMenu.posTopRight', {}, 'Position top right')],
-        ['bottom-left', '↙', t('avatarMenu.posBottomLeft', {}, 'Position bottom left')],
-        ['bottom-right', '↘', t('avatarMenu.posBottomRight', {}, 'Position bottom right')],
-    ];
-
     const menu = document.createElement('div');
     menu.className = 'context-menu avatar-menu';
-    menu.innerHTML = `
-        <button class="context-menu-item avatar-menu-toggle" data-avatar-show type="button">
-            <span>${escapeHtml(t('avatarMenu.showFloating', {}, 'Show floating avatar'))}</span>
-            <span class="avatar-menu-check${state.settings.showAvatar ? '' : ' off'}">✓</span>
-        </button>
-        <div class="context-menu-separator"></div>
-        <div class="context-menu-label">${escapeHtml(t('avatarMenu.size', {}, 'Size'))}</div>
-        <div class="avatar-menu-row size-preset-buttons">
-            ${sizes.map(([s, label]) =>
-                `<button class="size-preset-btn${state.settings.avatarSize === s ? ' active' : ''}" data-size="${s}" type="button">${escapeHtml(label)}</button>`).join('')}
-        </div>
-        <div class="context-menu-label">${escapeHtml(t('avatarMenu.position', {}, 'Position'))}</div>
-        <div class="avatar-menu-row position-preset-buttons">
-            ${corners.map(([pos, glyph, ariaLabel]) =>
-                `<button class="position-preset-btn${state.settings.avatarPosition === pos ? ' active' : ''}" data-position="${pos}" type="button" aria-label="${escapeHtml(ariaLabel).replace(/"/g, '&quot;')}">${glyph}</button>`).join('')}
-        </div>
-        <div class="context-menu-separator"></div>
-        <button class="context-menu-item" data-avatar-settings type="button">${escapeHtml(t('avatarMenu.allSettings', {}, 'All avatar settings…'))}</button>
-    `;
+
+    const renderMenuContent = () => {
+        const mode = getAvatarMode();
+        const modes = [
+            ['stage', t('settings.avatar.modeStage', {}, 'Stage')],
+            ['inline', t('settings.avatar.modeInline', {}, 'Inline')],
+            ['floating', t('settings.avatar.modeFloating', {}, 'Floating')],
+            ['off', t('settings.avatar.modeOff', {}, 'Off')],
+        ];
+        const compactSizes = [
+            ['small', t('avatarMenu.sizeSmall', {}, 'S')],
+            ['medium', t('avatarMenu.sizeMedium', {}, 'M')],
+            ['large', t('avatarMenu.sizeLarge', {}, 'L')],
+        ];
+        const floatingSizes = [
+            ...compactSizes,
+            ['xlarge', t('avatarMenu.sizeXLarge', {}, 'XL')],
+        ];
+        const corners = [
+            ['top-left', '↖', t('avatarMenu.posTopLeft', {}, 'Position top left')],
+            ['top-right', '↗', t('avatarMenu.posTopRight', {}, 'Position top right')],
+            ['bottom-left', '↙', t('avatarMenu.posBottomLeft', {}, 'Position bottom left')],
+            ['bottom-right', '↘', t('avatarMenu.posBottomRight', {}, 'Position bottom right')],
+        ];
+
+        const activeCompactSize = mode === 'inline'
+            ? (state.settings.inlineAvatarSize || 'large')
+            : (state.settings.stageAvatarSize || 'medium');
+
+        let controlsHtml = '';
+        if (mode === 'stage' || mode === 'inline') {
+            controlsHtml = `
+                <div class="context-menu-separator"></div>
+                <div class="context-menu-label">${escapeHtml(t('avatarMenu.size', {}, 'Size'))}</div>
+                <div class="avatar-menu-row compact-size-buttons">
+                    ${compactSizes.map(([s, label]) =>
+                        `<button class="size-preset-btn${activeCompactSize === s ? ' active' : ''}" data-compact-size="${s}" type="button">${escapeHtml(label)}</button>`).join('')}
+                </div>
+            `;
+        } else if (mode === 'floating') {
+            controlsHtml = `
+                <div class="context-menu-separator"></div>
+                <div class="context-menu-label">${escapeHtml(t('avatarMenu.size', {}, 'Size'))}</div>
+                <div class="avatar-menu-row size-preset-buttons">
+                    ${floatingSizes.map(([s, label]) =>
+                        `<button class="size-preset-btn${state.settings.avatarSize === s ? ' active' : ''}" data-size="${s}" type="button">${escapeHtml(label)}</button>`).join('')}
+                </div>
+                <div class="context-menu-label">${escapeHtml(t('avatarMenu.position', {}, 'Position'))}</div>
+                <div class="avatar-menu-row position-preset-buttons">
+                    ${corners.map(([pos, glyph, ariaLabel]) =>
+                        `<button class="position-preset-btn${state.settings.avatarPosition === pos ? ' active' : ''}" data-position="${pos}" type="button" aria-label="${escapeHtml(ariaLabel).replace(/"/g, '&quot;')}">${glyph}</button>`).join('')}
+                </div>
+            `;
+        }
+
+        const scrollSyncHtml = (mode === 'stage' || mode === 'floating')
+            ? `
+                <button class="context-menu-item avatar-menu-toggle" data-avatar-scroll-sync type="button">
+                    <span>${escapeHtml(t('avatarMenu.scrollSync', {}, 'Sync on scroll'))}</span>
+                    <span class="avatar-menu-check${state.settings.avatarScrollSync !== false ? '' : ' off'}">✓</span>
+                </button>
+            `
+            : '';
+
+        menu.innerHTML = `
+            <div class="context-menu-label">${escapeHtml(t('avatarMenu.displayMode', {}, 'Avatar display'))}</div>
+            <div class="avatar-menu-row avatar-mode-row">
+                ${modes.map(([m, label]) =>
+                    `<button class="avatar-mode-pill${mode === m ? ' active' : ''}" data-menu-mode="${m}" type="button">${escapeHtml(label)}</button>`).join('')}
+            </div>
+            ${controlsHtml}
+            ${scrollSyncHtml}
+            <div class="context-menu-separator"></div>
+            <button class="context-menu-item" data-avatar-settings type="button">${escapeHtml(t('avatarMenu.allSettings', {}, 'All avatar settings…'))}</button>
+        `;
+
+        menu.querySelectorAll('[data-menu-mode]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                await setAvatarMode(btn.dataset.menuMode);
+                renderMenuContent();
+                positionPopover(menu, anchorEl, 'right');
+            });
+        });
+        menu.querySelectorAll('[data-compact-size]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                if (getAvatarMode() === 'inline') await setInlineAvatarSize(btn.dataset.compactSize);
+                else await setStageAvatarSize(btn.dataset.compactSize);
+                renderMenuContent();
+            });
+        });
+        menu.querySelectorAll('.size-preset-btn[data-size]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                await setAvatarSize(btn.dataset.size);
+                renderMenuContent();
+            });
+        });
+        menu.querySelectorAll('.position-preset-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                await setAvatarPosition(btn.dataset.position);
+                renderMenuContent();
+            });
+        });
+        const syncBtn = menu.querySelector('[data-avatar-scroll-sync]');
+        if (syncBtn) {
+            syncBtn.addEventListener('click', async () => {
+                await setAvatarScrollSync(!(state.settings.avatarScrollSync !== false));
+                renderMenuContent();
+            });
+        }
+        menu.querySelector('[data-avatar-settings]').addEventListener('click', () => {
+            menu.remove();
+            navigate({ type: 'settings' });
+        });
+    };
+
+    renderMenuContent();
     positionPopover(menu, anchorEl, 'right');
-
-    // Controls act immediately and keep the popover open (it's a mini panel,
-    // not a pick-one menu); only the settings link closes it.
-    menu.querySelector('[data-avatar-show]').addEventListener('click', async () => {
-        await setShowAvatar(!state.settings.showAvatar);
-        menu.querySelector('.avatar-menu-check').classList.toggle('off', !state.settings.showAvatar);
-    });
-    menu.querySelectorAll('.size-preset-btn').forEach(btn =>
-        btn.addEventListener('click', () => setAvatarSize(btn.dataset.size)));
-    menu.querySelectorAll('.position-preset-btn').forEach(btn =>
-        btn.addEventListener('click', () => setAvatarPosition(btn.dataset.position)));
-    menu.querySelector('[data-avatar-settings]').addEventListener('click', () => {
-        menu.remove();
-        navigate({ type: 'settings' });
-    });
-
     attachPopoverOutsideClose(menu, anchorEl);
 }
 
@@ -1844,6 +1931,8 @@ function setupEventListeners() {
         renderExpressionList();
         syncPersonaModelModeControls();
         syncPersonaEditTitle();
+        syncUserProfileAvatarUI();
+        updateFloatingAvatar();
         const activeView = state.ui.mainView?.type;
         if (activeView && activeView !== 'settings') {
             renderMainView();
@@ -2153,13 +2242,31 @@ function setupEventListeners() {
         elements.avatarSizeSlider.addEventListener('change', () => autoSaveSettings());
     }
 
-    // Drag the floating avatar to position it freely.
-    setupAvatarDrag();
+    // Avatar display mode + Stage/Inline/Floating size + scroll-sync (UIP-14)
+    if (elements.avatarModeButtons) {
+        elements.avatarModeButtons.querySelectorAll('[data-avatar-mode]').forEach(btn => {
+            btn.addEventListener('click', () => setAvatarMode(btn.dataset.avatarMode));
+        });
+    }
+    if (elements.stageAvatarSizeButtons) {
+        elements.stageAvatarSizeButtons.querySelectorAll('[data-stage-size]').forEach(btn => {
+            btn.addEventListener('click', () => setStageAvatarSize(btn.dataset.stageSize));
+        });
+    }
+    if (elements.inlineAvatarSizeButtons) {
+        elements.inlineAvatarSizeButtons.querySelectorAll('[data-inline-size]').forEach(btn => {
+            btn.addEventListener('click', () => setInlineAvatarSize(btn.dataset.inlineSize));
+        });
+    }
+    if (elements.avatarScrollSync) {
+        elements.avatarScrollSync.addEventListener('change', () => {
+            setAvatarScrollSync(elements.avatarScrollSync.checked);
+        });
+    }
 
-    // Show avatar checkbox - auto-save
-    elements.showAvatar.addEventListener('change', () => {
-        setShowAvatar(elements.showAvatar.checked);
-    });
+    // Drag the floating avatar to position it freely, and sync scroll expressions.
+    setupAvatarDrag();
+    setupAvatarScrollSync();
 
     // Avatar button in the top bar → options popover (WR-10)
     elements.avatarToggleBtn.addEventListener('click', (e) => {

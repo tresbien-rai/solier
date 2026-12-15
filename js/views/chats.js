@@ -35,6 +35,7 @@ import { positionPopover, positionPopoverAtPoint, attachPopoverOutsideClose } fr
 import { trackSave } from '../components/save-indicator.js';
 import { updateStatusBar } from '../status-bar.js';
 import { loadUsage } from './usage-panel.js';
+import { restoreConversationExpression } from '../chat/expressions.js';
 import { t, tp, formatLocaleNumber, getLocale } from '../i18n.js';
 
 function displayChatTitle(convo) {
@@ -651,6 +652,7 @@ export async function switchConversation(conversationId) {
     // The chat also remembers its engine: reactivate the model that wrote its
     // last reply (unless the persona above pinned one — fixed mode wins).
     restoreConversationModel(convo);
+    restoreConversationExpression(convo);
 
     navigate({ type: 'chat', id: conversationId });
     updateUI();
@@ -907,6 +909,7 @@ export async function clearConversationPrompt(conversationId) {
     if (state.activeConversationId === conversationId) {
         state.estimatedTokens = 0;
         updateStatusBar();
+        restoreConversationExpression(stillThere);
         renderConversation();
     }
     renderConversationList();
@@ -956,6 +959,7 @@ export async function deleteConversationPrompt(conversationId) {
         setActiveConversation(next, { outgoing: 'discard' });
         // Lazy-load the newly-active conversation's messages.
         if (next) await loadConversationMessages(next);
+        restoreConversationExpression(next ? state.conversations[next] : null);
     } else {
         // Deleted from the list while a different chat is open: the active
         // conversation does not move, but this one's draft still has to go.
@@ -993,6 +997,7 @@ export async function startNewConversation(container = null) {
         (projId && state.projects[projId] ? state.projects[projId].workspaceId : null) || null;
     state.activeProjectId = projId;
     state.activeWorkspaceId = wsId;
+    restoreConversationExpression(created || null);
     navigate({ type: 'chat', id: state.activeConversationId });
 }
 

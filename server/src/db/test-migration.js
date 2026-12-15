@@ -125,6 +125,11 @@ try {
   db.prepare('INSERT INTO personas (id, user_id, name, system_prompt, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
     .run(legacyPersona, userA, 'Legacy', 'You are helpful.', t, t);
 
+  db.prepare('INSERT INTO settings (id, user_id, show_avatar, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+    .run(uuid(), userA, 1, t, t);
+  db.prepare('INSERT INTO settings (id, user_id, show_avatar, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+    .run(uuid(), userB, 0, t, t);
+
   // --- Run migrations -------------------------------------------------------
   console.log('\n1. Running migrations...');
   const applied = runMigrations(db);
@@ -211,6 +216,18 @@ try {
   check('029_localized_names applied', applied.includes('029_localized_names'));
   check('personas.localized_meta column added', personaCols.includes('localized_meta'));
   check('user_profile.localized_names column added', upColsAfter.includes('localized_names'));
+  check('030_avatar_modes_and_user_avatar applied', applied.includes('030_avatar_modes_and_user_avatar'));
+  check('settings.avatar_mode column added', settingsColsAfter.includes('avatar_mode'));
+  check('settings.inline_avatar_size column added', settingsColsAfter.includes('inline_avatar_size'));
+  check('settings.stage_avatar_size column added', settingsColsAfter.includes('stage_avatar_size'));
+  check('settings.avatar_scroll_sync column added', settingsColsAfter.includes('avatar_scroll_sync'));
+  check('user_profile.avatar_filename column added', upColsAfter.includes('avatar_filename'));
+  const settingsRowA = db.prepare('SELECT avatar_mode, inline_avatar_size, stage_avatar_size, avatar_scroll_sync FROM settings WHERE user_id = ?').get(userA);
+  const settingsRowB = db.prepare('SELECT avatar_mode FROM settings WHERE user_id = ?').get(userB);
+  check('030 backfilled show_avatar=1 to avatar_mode=stage with defaults',
+    settingsRowA.avatar_mode === 'stage' && settingsRowA.inline_avatar_size === 'large' && settingsRowA.stage_avatar_size === 'medium' && settingsRowA.avatar_scroll_sync === 1);
+  check('030 backfilled show_avatar=0 to avatar_mode=off',
+    settingsRowB.avatar_mode === 'off');
   check('an existing persona keeps its prompt and sections', legacyRow.system_prompt === 'You are helpful.' && legacyRow.sections === '{}');
   check('existing chats default to NULL (inherit)',
     db.prepare('SELECT tools_enabled FROM conversations WHERE id = ?').get(cP1).tools_enabled === null);

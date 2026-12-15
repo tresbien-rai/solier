@@ -33,7 +33,7 @@ const locationRoutes = require('./routes/location');
 const accountRoutes = require('./routes/account');
 const legalRoutes = require('./routes/legal');
 const { chatRouter, modelsRouter } = require('./routes/chat');
-const { personaAvatarRouter, avatarServingRouter } = require('./routes/avatars');
+const { personaAvatarRouter, profileAvatarRouter, avatarServingRouter } = require('./routes/avatars');
 const { startAvatarSweep } = require('./tools/avatarSweep');
 
 // Initialize Express app
@@ -107,6 +107,7 @@ app.use('/api/settings', settingsRoutes);
 
 // User profile (UP-01) — who the user is, in their own words
 app.use('/api/profile', profileRoutes);
+app.use('/api/profile', profileAvatarRouter);
 
 // Prompt presets (AP-02) — the platform prompt layer's override sets
 app.use('/api/presets', presetsRoutes);

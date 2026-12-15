@@ -104,10 +104,19 @@ const exists = (name) => fs.existsSync(path.join(AVATARS_DIR, name));
       writeFile(tmpUpload, { ageMs: 10 * 60 * 1000 });  // old, but tmp_ prefix
       writeFile(dotfile, { ageMs: 10 * 60 * 1000 });    // old, but dotfile
 
+      const refUserAvatar = `user_${userId}_avatar.png`;
+      dal.setUserProfileAvatar(userId, refUserAvatar);
+      writeFile(refUserAvatar, { ageMs: 10 * 60 * 1000 });
+
+      const unrefUserAvatar = `user_stale_${stamp}_avatar.png`;
+      writeFile(unrefUserAvatar, { ageMs: 10 * 60 * 1000 });
+
       const result = sweepOrphanedAvatars(); // default 5-min grace
 
       assert.ok(!exists(oldOrphan), 'aged, unreferenced orphan is deleted');
+      assert.ok(!exists(unrefUserAvatar), 'aged, unreferenced user profile avatar is deleted');
       assert.ok(exists(refAvatar), 'referenced avatar is kept');
+      assert.ok(exists(refUserAvatar), 'referenced user profile avatar is kept');
       assert.ok(exists(refExpr), 'referenced expression image is kept');
       assert.ok(exists(tmpUpload), 'in-flight tmp_ upload is kept');
       assert.ok(exists(dotfile), 'dotfile (e.g. .gitkeep) is kept');
