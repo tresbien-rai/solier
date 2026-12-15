@@ -49,6 +49,10 @@ function seedNewUserDefaults(userId, dalApi = null) {
     avatarSize: 'medium',
     avatarPosition: 'top-right',
     showAvatar: true,
+    avatarMode: 'stage',
+    inlineAvatarSize: 'large',
+    stageAvatarSize: 'medium',
+    avatarScrollSync: true,
     currentModelConfig: { provider: null, model: null },
   });
 }

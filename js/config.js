@@ -29,6 +29,10 @@ export const CONFIG = {
         avatarSize: 'medium',
         avatarPosition: 'top-right',
         showAvatar: true,
+        avatarMode: 'stage',
+        inlineAvatarSize: 'large',
+        stageAvatarSize: 'medium',
+        avatarScrollSync: true,
         activeFileTurns: 2,
         activeMediaTurns: 2
     },

@@ -553,6 +553,20 @@ input:where([type="range"])::-moz-range-thumb {
     flex: 0 0 18px;
 }
 
+.rail-icon[hidden],
+.rail-profile-avatar[hidden] {
+    display: none !important;
+}
+
+.rail-profile-avatar {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    border-radius: 5px;
+    object-fit: cover;
+    border: 1px solid var(--border-color);
+}
+
 /* Recent chats block */
 .rail-recent {
     flex: 1;

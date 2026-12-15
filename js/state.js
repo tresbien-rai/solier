@@ -20,6 +20,10 @@ export const state = {
         avatarSize: CONFIG.defaults.avatarSize,
         avatarPosition: CONFIG.defaults.avatarPosition,
         showAvatar: CONFIG.defaults.showAvatar,
+        avatarMode: CONFIG.defaults.avatarMode,
+        inlineAvatarSize: CONFIG.defaults.inlineAvatarSize,
+        stageAvatarSize: CONFIG.defaults.stageAvatarSize,
+        avatarScrollSync: CONFIG.defaults.avatarScrollSync,
         // User-defined models keyed by provider — persisted server-side as
         // part of the settings row. Each entry is { id, name, params? } where
         // `params` is the model's own profile (full modelParams bag, prefill

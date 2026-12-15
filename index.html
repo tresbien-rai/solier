@@ -118,7 +118,8 @@
                 </div>
                 <div class="rail-footer">
                     <button class="rail-item" data-section="profile" type="button">
-                        <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="7.5" r="3.8"></circle><path d="M5 20.5a7 7 0 0 1 14 0"></path></svg>
+                        <svg class="rail-icon" id="railProfileDefaultIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="7.5" r="3.8"></circle><path d="M5 20.5a7 7 0 0 1 14 0"></path></svg>
+                        <img class="rail-profile-avatar" id="railProfileAvatar" src="" alt="" hidden>
                         <span data-i18n="nav.profile">Profile</span>
                     </button>
                     <button class="rail-item" data-section="settings" type="button">
@@ -624,17 +625,48 @@
                     </div>
 
                     <div class="setting-card">
-                        <div class="setting-row row-inline-mobile">
+                        <div class="setting-row">
                             <div class="setting-copy">
-                                <label class="setting-label" for="showAvatar" data-i18n="settings.avatar.showFloating">Show floating avatar</label>
-                                <span class="setting-desc" data-i18n="settings.avatar.showFloatingDesc">Display the persona's portrait floating in the chat area.</span>
+                                <span class="setting-label" data-i18n="settings.avatar.modeLabel">Avatar display</span>
+                                <span class="setting-desc" data-i18n="settings.avatar.modeDesc">Choose where persona and profile portraits appear in chat.</span>
                             </div>
                             <div class="setting-control">
-                                <input type="checkbox" role="switch" id="showAvatar" class="setting-switch" checked>
+                                <div class="segmented" id="avatarModeButtons">
+                                    <button type="button" class="avatar-mode-btn active" data-avatar-mode="stage"><span class="ui-btn-label" data-i18n="settings.avatar.modeStage">Stage</span></button>
+                                    <button type="button" class="avatar-mode-btn" data-avatar-mode="inline"><span class="ui-btn-label" data-i18n="settings.avatar.modeInline">Inline</span></button>
+                                    <button type="button" class="avatar-mode-btn" data-avatar-mode="floating"><span class="ui-btn-label" data-i18n="settings.avatar.modeFloating">Floating</span></button>
+                                    <button type="button" class="avatar-mode-btn" data-avatar-mode="off"><span class="ui-btn-label" data-i18n="settings.avatar.modeOff">Off</span></button>
+                                </div>
                             </div>
                         </div>
 
-                        <div class="setting-row stacked">
+                        <div class="setting-row row-inline-mobile" id="stageAvatarSizeRow">
+                            <div class="setting-copy">
+                                <span class="setting-label" data-i18n="settings.avatar.stageSize">Stage size</span>
+                            </div>
+                            <div class="setting-control">
+                                <div class="segmented size-seg" id="stageAvatarSizeButtons">
+                                    <button type="button" class="stage-size-btn" data-stage-size="small"><span class="ui-btn-label" data-i18n="avatarMenu.sizeSmall">S</span></button>
+                                    <button type="button" class="stage-size-btn active" data-stage-size="medium"><span class="ui-btn-label" data-i18n="avatarMenu.sizeMedium">M</span></button>
+                                    <button type="button" class="stage-size-btn" data-stage-size="large"><span class="ui-btn-label" data-i18n="avatarMenu.sizeLarge">L</span></button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="setting-row row-inline-mobile" id="inlineAvatarSizeRow" hidden>
+                            <div class="setting-copy">
+                                <span class="setting-label" data-i18n="settings.avatar.inlineSize">Inline size</span>
+                            </div>
+                            <div class="setting-control">
+                                <div class="segmented size-seg" id="inlineAvatarSizeButtons">
+                                    <button type="button" class="inline-size-btn" data-inline-size="small"><span class="ui-btn-label" data-i18n="avatarMenu.sizeSmall">S</span></button>
+                                    <button type="button" class="inline-size-btn" data-inline-size="medium"><span class="ui-btn-label" data-i18n="avatarMenu.sizeMedium">M</span></button>
+                                    <button type="button" class="inline-size-btn active" data-inline-size="large"><span class="ui-btn-label" data-i18n="avatarMenu.sizeLarge">L</span></button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="setting-row stacked" id="floatingAvatarSizeRow" hidden>
                             <div class="setting-subhead">
                                 <div class="setting-copy">
                                     <span class="setting-label" data-i18n="settings.avatar.size">Avatar size</span>
@@ -654,7 +686,7 @@
                             </div>
                         </div>
 
-                        <div class="setting-row">
+                        <div class="setting-row" id="floatingAvatarPositionRow" hidden>
                             <div class="setting-copy">
                                 <span class="setting-label" data-i18n="settings.avatar.position">Avatar position</span>
                                 <span class="setting-desc" data-i18n="settings.avatar.positionDesc">Drag the avatar in chat to place it anywhere. A corner preset snaps it back.</span>
@@ -686,6 +718,16 @@
                                         </svg>
                                     </button>
                                 </div>
+                            </div>
+                        </div>
+
+                        <div class="setting-row row-inline-mobile" id="avatarScrollSyncRow">
+                            <div class="setting-copy">
+                                <label class="setting-label" for="avatarScrollSync" data-i18n="settings.avatar.scrollSync">Sync expression on scroll</label>
+                                <span class="setting-desc" data-i18n="settings.avatar.scrollSyncDesc">Update the portrait to match the reply you're reading.</span>
+                            </div>
+                            <div class="setting-control">
+                                <input type="checkbox" role="switch" id="avatarScrollSync" class="setting-switch" checked>
                             </div>
                         </div>
                     </div>
@@ -956,14 +998,42 @@
             </header>
             
             <!-- Chat Messages Area -->
-            <div class="chat-area" id="chatArea">
+            <div class="chat-area" id="chatArea" data-avatar-mode="stage" data-stage-size="medium" data-inline-size="large" data-has-user-avatar="false">
                 <div class="drag-overlay" id="dragOverlay" data-i18n="chat.dropFilesToAttach">Drop files to attach</div>
-                <div class="messages-container" id="messagesContainer">
-                    <div class="welcome-message">
-                        <h1 data-i18n="chat.welcomeHeadingDefault">Welcome to Solier</h1>
-                        <p data-i18n="chat.welcomeSetupBoth" data-i18n-strong-key="models:nav.models">Add an API key and pick a model in <strong>Models</strong> to start.</p>
-                        <button type="button" class="btn btn-primary btn-pill welcome-models-btn" id="welcomeModelsBtn" data-i18n="chat.welcomeCta">Go to Models</button>
+                <div class="chat-stage-shell" id="chatStageShell">
+                    <aside class="chat-stage-col stage-left" id="stageLeft" aria-hidden="true">
+                        <div class="stage-card" id="stagePersonaCard">
+                            <div class="stage-portrait" id="stagePersonaPortrait">
+                                <div class="stage-portrait-inner" id="stagePersonaPortraitInner">
+                                    <span class="avatar-emoji" id="stagePersonaEmoji">🤖</span>
+                                    <img class="avatar-img" id="stagePersonaImg" src="" alt="" style="display: none;">
+                                </div>
+                                <span class="avatar-mood-badge" id="stagePersonaMoodBadge" hidden aria-hidden="true"></span>
+                            </div>
+                            <div class="stage-label">
+                                <div class="stage-name" id="stagePersonaName" data-i18n="common.assistant">Assistant</div>
+                            </div>
+                        </div>
+                    </aside>
+                    <div class="messages-container" id="messagesContainer">
+                        <div class="welcome-message">
+                            <h1 data-i18n="chat.welcomeHeadingDefault">Welcome to Solier</h1>
+                            <p data-i18n="chat.welcomeSetupBoth" data-i18n-strong-key="models:nav.models">Add an API key and pick a model in <strong>Models</strong> to start.</p>
+                            <button type="button" class="btn btn-primary btn-pill welcome-models-btn" id="welcomeModelsBtn" data-i18n="chat.welcomeCta">Go to Models</button>
+                        </div>
                     </div>
+                    <aside class="chat-stage-col stage-right" id="stageRight" aria-hidden="true" hidden>
+                        <div class="stage-card" id="stageUserCard">
+                            <div class="stage-portrait">
+                                <div class="stage-portrait-inner">
+                                    <img class="avatar-img" id="stageUserImg" src="" alt="">
+                                </div>
+                            </div>
+                            <div class="stage-label">
+                                <div class="stage-name" id="stageUserName" data-i18n="common.you">You</div>
+                            </div>
+                        </div>
+                    </aside>
                 </div>
 
                 <!-- Settings section (WR-07b): the settings form is re-parented

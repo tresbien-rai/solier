@@ -18,9 +18,11 @@ const { isPureImageModel, isImageCapableModel } = require('../providers/capabili
 
 const router = express.Router();
 
-// Valid avatar sizes and positions for validation
+// Valid avatar sizes, positions, and display modes for validation
 const VALID_AVATAR_SIZES = ['small', 'medium', 'large', 'xlarge'];
 const VALID_AVATAR_POSITIONS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+const VALID_AVATAR_MODES = ['stage', 'inline', 'floating', 'off'];
+const VALID_COMPACT_AVATAR_SIZES = ['small', 'medium', 'large'];
 
 // Avatar size/position accept EITHER a named preset OR a free value:
 //   size:     a preset name, or a numeric px string in [32, 480]
@@ -128,7 +130,7 @@ function normalizeUiLanguageInput(v) {
 }
 
 router.put('/', asyncHandler(async (req, res) => {
-  const { avatarSize, avatarPosition, showAvatar, customModels, currentModelConfig, activeFileTurns, activeMediaTurns, catalogProviders, defaultPresetId, auxModel, imageModel, autoTitle, auxExpressions, uiLanguage } = req.body;
+  const { avatarSize, avatarPosition, showAvatar, avatarMode, inlineAvatarSize, stageAvatarSize, avatarScrollSync, customModels, currentModelConfig, activeFileTurns, activeMediaTurns, catalogProviders, defaultPresetId, auxModel, imageModel, autoTitle, auxExpressions, uiLanguage } = req.body;
 
   // Validate avatarSize if provided (preset name or numeric px string)
   if (avatarSize !== undefined && !isValidAvatarSize(avatarSize)) {
@@ -147,6 +149,20 @@ router.put('/', asyncHandler(async (req, res) => {
   // Validate showAvatar if provided
   if (showAvatar !== undefined && typeof showAvatar !== 'boolean') {
     throw AppError.validation('showAvatar must be a boolean');
+  }
+
+  // Validate UIP-14 avatarMode / inlineAvatarSize / stageAvatarSize / avatarScrollSync
+  if (avatarMode !== undefined && (typeof avatarMode !== 'string' || !VALID_AVATAR_MODES.includes(avatarMode))) {
+    throw AppError.validation(`Invalid avatarMode: ${avatarMode}. Must be one of: ${VALID_AVATAR_MODES.join(', ')}.`);
+  }
+  if (inlineAvatarSize !== undefined && (typeof inlineAvatarSize !== 'string' || !VALID_COMPACT_AVATAR_SIZES.includes(inlineAvatarSize))) {
+    throw AppError.validation(`Invalid inlineAvatarSize: ${inlineAvatarSize}. Must be one of: ${VALID_COMPACT_AVATAR_SIZES.join(', ')}.`);
+  }
+  if (stageAvatarSize !== undefined && (typeof stageAvatarSize !== 'string' || !VALID_COMPACT_AVATAR_SIZES.includes(stageAvatarSize))) {
+    throw AppError.validation(`Invalid stageAvatarSize: ${stageAvatarSize}. Must be one of: ${VALID_COMPACT_AVATAR_SIZES.join(', ')}.`);
+  }
+  if (avatarScrollSync !== undefined && typeof avatarScrollSync !== 'boolean') {
+    throw AppError.validation('avatarScrollSync must be a boolean');
   }
 
   // Validate customModels if provided
@@ -226,6 +242,10 @@ router.put('/', asyncHandler(async (req, res) => {
   if (avatarSize !== undefined) updateData.avatarSize = avatarSize;
   if (avatarPosition !== undefined) updateData.avatarPosition = avatarPosition;
   if (showAvatar !== undefined) updateData.showAvatar = showAvatar;
+  if (avatarMode !== undefined) updateData.avatarMode = avatarMode;
+  if (inlineAvatarSize !== undefined) updateData.inlineAvatarSize = inlineAvatarSize;
+  if (stageAvatarSize !== undefined) updateData.stageAvatarSize = stageAvatarSize;
+  if (avatarScrollSync !== undefined) updateData.avatarScrollSync = avatarScrollSync;
   if (customModels !== undefined) updateData.customModels = customModels;
   if (currentModelConfig !== undefined) updateData.currentModelConfig = currentModelConfig;
   if (activeFileTurns !== undefined) updateData.activeFileTurns = activeFileTurns;

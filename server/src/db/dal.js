@@ -781,6 +781,48 @@ function updateMessage(messageId, { content, attachments }) {
 }
 
 /**
+ * Shallow-merge `patch` into a message's `meta` JSON object after verifying
+ * conversation ownership. Preserves existing fields (provider, model, usage,
+ * thinking, latencyMs, toolCount) while adding/updating keys like `expression`.
+ * @param {string} conversationId
+ * @param {string} messageId
+ * @param {string} userId
+ * @param {Object} patch
+ * @returns {Object|null} Updated parsed message or null if not found
+ */
+function updateMessageMeta(conversationId, messageId, userId, patch) {
+  const db = getDb();
+  const convo = db.prepare('SELECT id FROM conversations WHERE id = ? AND user_id = ?').get(conversationId, userId);
+  if (!convo) return null;
+
+  const existing = db.prepare('SELECT * FROM messages WHERE id = ? AND conversation_id = ?').get(messageId, conversationId);
+  if (!existing) return null;
+
+  let currentMeta = {};
+  if (typeof existing.meta === 'string' && existing.meta) {
+    try {
+      const parsed = JSON.parse(existing.meta);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        currentMeta = parsed;
+      }
+    } catch {
+      currentMeta = {};
+    }
+  }
+
+  const nextMeta = { ...currentMeta };
+  for (const [k, v] of Object.entries(patch || {})) {
+    if (v === undefined) continue;
+    if (v === null) delete nextMeta[k];
+    else nextMeta[k] = v;
+  }
+
+  const serialized = Object.keys(nextMeta).length > 0 ? JSON.stringify(nextMeta) : null;
+  db.prepare('UPDATE messages SET meta = ? WHERE id = ?').run(serialized, messageId);
+  return parseMessageJson(db.prepare('SELECT * FROM messages WHERE id = ?').get(messageId));
+}
+
+/**
  * Delete a message
  * @param {string} messageId - The message's UUID
  * @returns {boolean} True if deleted, false if not found
@@ -833,6 +875,18 @@ function parseMessageJson(message) {
 // SETTINGS
 // =============================================================================
 
+const VALID_AVATAR_MODES = ['stage', 'inline', 'floating', 'off'];
+const VALID_COMPACT_AVATAR_SIZES = ['small', 'medium', 'large'];
+
+function normalizeAvatarMode(mode, showAvatarFallback) {
+  if (typeof mode === 'string' && VALID_AVATAR_MODES.includes(mode)) return mode;
+  return showAvatarFallback === 0 || showAvatarFallback === false ? 'off' : 'stage';
+}
+
+function normalizeCompactAvatarSize(size, fallback) {
+  return typeof size === 'string' && VALID_COMPACT_AVATAR_SIZES.includes(size) ? size : fallback;
+}
+
 /**
  * Get settings for a user
  * @param {string} userId - The user's UUID
@@ -852,6 +906,10 @@ function getSettingsByUser(userId) {
     avatarSize: 'medium',
     avatarPosition: 'top-right',
     showAvatar: true,
+    avatarMode: 'stage',
+    inlineAvatarSize: 'large',
+    stageAvatarSize: 'medium',
+    avatarScrollSync: true,
     customModels: {},
     currentModelConfig: null,
     activeFileTurns: 2,
@@ -876,7 +934,7 @@ function upsertSettings(userId, data) {
   const db = getDb();
   const timestamp = now();
 
-  const existing = db.prepare('SELECT id FROM settings WHERE user_id = ?').get(userId);
+  const existing = db.prepare('SELECT id, show_avatar, avatar_mode FROM settings WHERE user_id = ?').get(userId);
 
   if (existing) {
     const updates = [];
@@ -890,9 +948,32 @@ function upsertSettings(userId, data) {
       updates.push('avatar_position = ?');
       values.push(data.avatarPosition);
     }
-    if (data.showAvatar !== undefined) {
+    if (data.avatarMode !== undefined) {
+      const mode = normalizeAvatarMode(data.avatarMode, existing.show_avatar);
+      updates.push('avatar_mode = ?');
+      values.push(mode);
       updates.push('show_avatar = ?');
-      values.push(data.showAvatar ? 1 : 0);
+      values.push(mode === 'off' ? 0 : 1);
+    } else if (data.showAvatar !== undefined) {
+      const show = Boolean(data.showAvatar);
+      const currentMode = normalizeAvatarMode(existing.avatar_mode, existing.show_avatar);
+      const nextMode = show ? (currentMode === 'off' ? 'stage' : currentMode) : 'off';
+      updates.push('show_avatar = ?');
+      values.push(show ? 1 : 0);
+      updates.push('avatar_mode = ?');
+      values.push(nextMode);
+    }
+    if (data.inlineAvatarSize !== undefined) {
+      updates.push('inline_avatar_size = ?');
+      values.push(normalizeCompactAvatarSize(data.inlineAvatarSize, 'large'));
+    }
+    if (data.stageAvatarSize !== undefined) {
+      updates.push('stage_avatar_size = ?');
+      values.push(normalizeCompactAvatarSize(data.stageAvatarSize, 'medium'));
+    }
+    if (data.avatarScrollSync !== undefined) {
+      updates.push('avatar_scroll_sync = ?');
+      values.push(data.avatarScrollSync ? 1 : 0);
     }
     if (data.customModels !== undefined) {
       updates.push('custom_models = ?');
@@ -948,15 +1029,26 @@ function upsertSettings(userId, data) {
     }
   } else {
     const id = generateId();
+    const initialMode = data.avatarMode !== undefined
+      ? normalizeAvatarMode(data.avatarMode, data.showAvatar)
+      : (data.showAvatar === false ? 'off' : 'stage');
+    const initialShow = initialMode === 'off' ? 0 : 1;
+    const initialInlineSize = normalizeCompactAvatarSize(data.inlineAvatarSize, 'large');
+    const initialStageSize = normalizeCompactAvatarSize(data.stageAvatarSize, 'medium');
+    const initialScrollSync = data.avatarScrollSync === false ? 0 : 1;
     db.prepare(`
-      INSERT INTO settings (id, user_id, avatar_size, avatar_position, show_avatar, custom_models, current_model_config, active_file_turns, active_media_turns, catalog_providers, default_preset_id, aux_model, auto_title, aux_expressions, image_model, ui_language, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO settings (id, user_id, avatar_size, avatar_position, show_avatar, avatar_mode, inline_avatar_size, stage_avatar_size, avatar_scroll_sync, custom_models, current_model_config, active_file_turns, active_media_turns, catalog_providers, default_preset_id, aux_model, auto_title, aux_expressions, image_model, ui_language, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       userId,
       data.avatarSize || 'medium',
       data.avatarPosition || 'top-right',
-      data.showAvatar !== undefined ? (data.showAvatar ? 1 : 0) : 1,
+      initialShow,
+      initialMode,
+      initialInlineSize,
+      initialStageSize,
+      initialScrollSync,
       JSON.stringify(data.customModels || {}),
       data.currentModelConfig ? JSON.stringify(data.currentModelConfig) : null,
       data.activeFileTurns !== undefined ? data.activeFileTurns : 2,
@@ -997,7 +1089,7 @@ function upsertSettings(userId, data) {
 function getUserProfile(userId) {
   const db = getDb();
   const row = db.prepare('SELECT * FROM user_profile WHERE user_id = ?').get(userId);
-  if (!row) return { ...normalizeProfile(null), updatedAt: null };
+  if (!row) return { ...normalizeProfile(null), avatarFilename: '', updatedAt: null };
 
   let parsedSections = null;
   try {
@@ -1023,7 +1115,11 @@ function getUserProfile(userId) {
     details: parsedDetails,
     sections: parsedSections,
   });
-  return { ...profile, updatedAt: row.updated_at };
+  return {
+    ...profile,
+    avatarFilename: row.avatar_filename || '',
+    updatedAt: row.updated_at,
+  };
 }
 
 /**
@@ -1066,6 +1162,41 @@ function upsertUserProfile(userId, profile) {
   return getUserProfile(userId);
 }
 
+/**
+ * Update (or clear) the user's uploaded profile picture filename, creating a
+ * default user_profile row if none exists yet.
+ * @param {string} userId
+ * @param {string} filename
+ * @returns {Object}
+ */
+function setUserProfileAvatar(userId, filename) {
+  const db = getDb();
+  const timestamp = now();
+  const cleanName = typeof filename === 'string' ? filename : '';
+  const existing = db.prepare('SELECT id FROM user_profile WHERE user_id = ?').get(userId);
+  if (existing) {
+    db.prepare('UPDATE user_profile SET avatar_filename = ?, updated_at = ? WHERE user_id = ?')
+      .run(cleanName, timestamp, userId);
+  } else {
+    db.prepare(
+      `INSERT INTO user_profile (id, user_id, preferred_name, localized_names, details, sections, avatar_filename, source, created_at, updated_at)
+       VALUES (?, ?, '', '{}', '{}', '[]', ?, 'user', ?, ?)`
+    ).run(generateId(), userId, cleanName, timestamp, timestamp);
+  }
+  return getUserProfile(userId);
+}
+
+/**
+ * Maintenance-only projection returning every non-empty user profile avatar
+ * filename across all users so the orphan sweep preserves them.
+ * @returns {string[]}
+ */
+function getAllUserProfileAvatarRefs() {
+  const db = getDb();
+  const rows = db.prepare("SELECT avatar_filename FROM user_profile WHERE avatar_filename IS NOT NULL AND avatar_filename != ''").all();
+  return rows.map((r) => r.avatar_filename);
+}
+
 /** The stored aux model, or null if absent/unparseable/the wrong shape. */
 function parseAuxModel(raw) {
   if (raw == null) return null;
@@ -1082,12 +1213,17 @@ function parseAuxModel(raw) {
  * Parse JSON fields in a settings record and convert to camelCase
  */
 function parseSettingsJson(settings) {
+  const avatarMode = normalizeAvatarMode(settings.avatar_mode, settings.show_avatar);
   return {
     id: settings.id,
     userId: settings.user_id,
     avatarSize: settings.avatar_size,
     avatarPosition: settings.avatar_position,
-    showAvatar: Boolean(settings.show_avatar),
+    showAvatar: avatarMode !== 'off',
+    avatarMode,
+    inlineAvatarSize: normalizeCompactAvatarSize(settings.inline_avatar_size, 'large'),
+    stageAvatarSize: normalizeCompactAvatarSize(settings.stage_avatar_size, 'medium'),
+    avatarScrollSync: settings.avatar_scroll_sync == null ? true : Boolean(settings.avatar_scroll_sync),
     customModels: JSON.parse(settings.custom_models || '{}'),
     currentModelConfig: settings.current_model_config ? JSON.parse(settings.current_model_config) : null,
     // FC-03b: turns a file stays live in context after a change. NULL (pre-migration
@@ -2766,6 +2902,7 @@ module.exports = {
   getMessagesByConversation,
   createMessage,
   updateMessage,
+  updateMessageMeta,
   deleteMessage,
 
   // Settings
@@ -2775,6 +2912,8 @@ module.exports = {
   // User profile (UP-01)
   getUserProfile,
   upsertUserProfile,
+  setUserProfileAvatar,
+  getAllUserProfileAvatarRefs,
 
   // API Keys
   getApiKey,

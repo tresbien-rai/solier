@@ -119,6 +119,20 @@ try {
   }
   console.log('   ✓ updateMessage updates attachments when provided and preserves them when omitted');
 
+  const withMeta = dal.createMessage(conversation.id, {
+    role: 'assistant',
+    content: 'Hello',
+    meta: { provider: 'anthropic', model: 'claude-sonnet', latencyMs: 120 },
+  });
+  const updatedMeta = dal.updateMessageMeta(conversation.id, withMeta.id, user.id, { expression: 'happy' });
+  if (!updatedMeta || updatedMeta.meta?.expression !== 'happy' || updatedMeta.meta?.provider !== 'anthropic') {
+    throw new Error('dal.updateMessageMeta failed to merge expression while preserving existing meta');
+  }
+  if (dal.updateMessageMeta(conversation.id, withMeta.id, 'wrong-user', { expression: 'sad' }) !== null) {
+    throw new Error('dal.updateMessageMeta ignored user scoping');
+  }
+  console.log('   ✓ updateMessageMeta merges patch and enforces user scoping');
+
   // Test settings
   console.log('\n6. Testing settings operations...');
   const defaultSettings = dal.getSettingsByUser(user.id);
@@ -128,7 +142,32 @@ try {
     avatarSize: 'large',
     showAvatar: false,
   });
-  console.log(`   ✓ Updated settings: avatarSize=${updatedSettings.avatarSize}, showAvatar=${updatedSettings.showAvatar}`);
+  if (defaultSettings.avatarMode !== 'stage' || defaultSettings.inlineAvatarSize !== 'large' || defaultSettings.stageAvatarSize !== 'medium' || defaultSettings.avatarScrollSync !== true) {
+    throw new Error(`Unexpected avatar mode defaults: ${JSON.stringify(defaultSettings)}`);
+  }
+  if (updatedSettings.avatarMode !== 'off' || updatedSettings.showAvatar !== false) {
+    throw new Error(`showAvatar=false did not map to avatarMode='off': ${JSON.stringify(updatedSettings)}`);
+  }
+  const inlineSettings = dal.upsertSettings(user.id, {
+    avatarMode: 'inline',
+    inlineAvatarSize: 'medium',
+    stageAvatarSize: 'large',
+    avatarScrollSync: false,
+  });
+  if (inlineSettings.avatarMode !== 'inline' || inlineSettings.showAvatar !== true || inlineSettings.inlineAvatarSize !== 'medium' || inlineSettings.stageAvatarSize !== 'large' || inlineSettings.avatarScrollSync !== false) {
+    throw new Error(`avatarMode/size round-trip failed: ${JSON.stringify(inlineSettings)}`);
+  }
+  console.log(`   ✓ Updated settings: avatarMode=${inlineSettings.avatarMode}, inline=${inlineSettings.inlineAvatarSize}, stage=${inlineSettings.stageAvatarSize}`);
+
+  const withUserPhoto = dal.setUserProfileAvatar(user.id, `user_${user.id}_avatar.png`);
+  if (withUserPhoto.avatarFilename !== `user_${user.id}_avatar.png`) {
+    throw new Error('setUserProfileAvatar failed');
+  }
+  const afterProfileReplace = dal.upsertUserProfile(user.id, { preferredName: 'Tester', details: {}, sections: [] });
+  if (afterProfileReplace.avatarFilename !== `user_${user.id}_avatar.png` || afterProfileReplace.preferredName !== 'Tester') {
+    throw new Error('upsertUserProfile clobbered avatarFilename');
+  }
+  console.log('   ✓ setUserProfileAvatar persists and survives upsertUserProfile');
 
   // catalogProviders round-trip (Models tab redesign, Slice 2): default null,
   // stores/reads back a JSON array, and clears back to null.

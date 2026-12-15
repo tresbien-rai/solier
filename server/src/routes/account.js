@@ -16,7 +16,7 @@ const { authenticate } = require('../middleware/authenticate');
 const { asyncHandler } = require('../middleware/errorHandler');
 const AppError = require('../utils/AppError');
 const { logger } = require('../utils/logger');
-const { deletePersonaImages } = require('./avatars');
+const { deletePersonaImages, deleteUserAvatarImage } = require('./avatars');
 
 const router = express.Router();
 router.use(authenticate);
@@ -39,6 +39,11 @@ function cleanupAllPersonaImages(userId) {
     }
   } catch (err) {
     logger.warn({ userId, msg: err.message }, 'Best-effort persona image cleanup failed');
+  }
+  try {
+    deleteUserAvatarImage(userId);
+  } catch (err) {
+    logger.warn({ userId, msg: err.message }, 'Best-effort user profile avatar cleanup failed');
   }
 }
 

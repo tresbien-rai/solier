@@ -1380,8 +1380,21 @@ router.post('/:id/expression', asyncHandler(async (req, res) => {
     return res.json({ expression: null, source: 'error' });
   }
 
+  let targetMsgId = null;
+  if (picked) {
+    const requestedId = typeof req.body?.messageId === 'string' ? req.body.messageId : null;
+    const assistantMessages = messages.filter((m) => m.role === 'assistant');
+    const targetMsg = (requestedId && assistantMessages.find((m) => m.id === requestedId))
+      || assistantMessages[assistantMessages.length - 1]
+      || null;
+    if (targetMsg) {
+      dal.updateMessageMeta(req.params.id, targetMsg.id, userId, { expression: picked });
+      targetMsgId = targetMsg.id;
+    }
+  }
+
   logger.info({ userId, conversationId: req.params.id, expression: picked || null }, 'aux expression picked');
-  res.json({ expression: picked, source: picked ? 'model' : 'none' });
+  res.json({ expression: picked, source: picked ? 'model' : 'none', messageId: targetMsgId });
 }));
 
 module.exports = router;

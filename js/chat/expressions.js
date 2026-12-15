@@ -11,9 +11,8 @@
  * keyword-matching fallback was removed deliberately.
  */
 
-import { state } from '../state.js';
+import { state, getActivePersona } from '../state.js';
 import { CONFIG } from '../config.js';
-import { getActivePersona } from '../state.js';
 import { updateFloatingAvatar } from '../avatar.js';
 import { updateStatusBar } from '../status-bar.js';
 import {
@@ -109,4 +108,33 @@ export async function setExpression(exprName) {
         await updateFloatingAvatar();
         updateStatusBar();
     }
+}
+
+/**
+ * Restore the avatar expression from the last assistant message in `conversation`
+ * when reopening an older chat, falling back to 'neutral' for fresh/legacy chats.
+ * @param {Object|null} conversation
+ */
+export function restoreConversationExpression(conversation) {
+    const persona = (conversation && conversation.personaId && state.personas[conversation.personaId])
+        || getActivePersona();
+    const expressions = persona ? (persona.expressions || {}) : CONFIG.defaultExpressions;
+
+    let restored = 'neutral';
+    if (conversation && Array.isArray(conversation.messages)) {
+        for (let i = conversation.messages.length - 1; i >= 0; i--) {
+            const m = conversation.messages[i];
+            if (m && m.role === 'assistant') {
+                const expr = m.meta && typeof m.meta.expression === 'string' ? m.meta.expression : null;
+                if (expr && expr !== CONFIG.generatingExpression && expressions[expr]) {
+                    restored = expr;
+                }
+                break;
+            }
+        }
+    }
+
+    state.currentExpression = expressions[restored] ? restored : 'neutral';
+    updateFloatingAvatar();
+    updateStatusBar();
 }

@@ -44,6 +44,7 @@ import { CONFIG } from './config.js';
 import { UiPrefs } from './ui-prefs.js';
 import { personaAvatarHTML, personaDisplayName } from './persona-helpers.js';
 import { getSessionLocationState } from './location-store.js';
+import { syncAvatarDisplayState } from './avatar.js';
 import { t } from './i18n.js';
 
 /**
@@ -312,9 +313,7 @@ export function syncChatChrome() {
             autoResizeTextarea(elements.messageInput);
         }
     }
-    if (elements.floatingAvatar) {
-        elements.floatingAvatar.classList.toggle('hidden', !inChat || !state.settings.showAvatar);
-    }
+    syncAvatarDisplayState();
     // Reflect this chat's effective file-tools & web-search state on the composer toggles.
     if (inChat) {
         syncToolsToggle();
@@ -355,6 +354,9 @@ export function renderMainView() {
     if (elements.profileView) elements.profileView.hidden = !isProfile;
     if (elements.messagesContainer) {
         elements.messagesContainer.hidden = isSettings || isPersonaEdit || isModels || isProfile;
+    }
+    if (elements.chatStageShell) {
+        elements.chatStageShell.hidden = isSettings || isPersonaEdit || isModels || isProfile;
     }
     // Leaving the Profile or Workspace/Project view commits whatever is still
     // sitting in its save debounce so a quick navigation never loses edits.

@@ -1,6 +1,6 @@
 # Web Search — Design & Implementation Plan
 
-> **Status (2026-12-08):** Stage 1 shipped (`WS-01`…`WS-04`, PRs #276–#280): core plumbing + migration `021_web_search`, Anthropic native `web_search`, OpenAI Responses API native `web_search`, Gemini native `google_search` + automatic Search Bridge, and frontend Persona/Composer C1 toggles + live `UIP-10` progress + persisted Variant S2 `Sources` strip + `<tool_trail>` + Usage count. Live real-key checks owed (see `docs/PROJECT.md` §8). Stage 2 (`WS-05`…`WS-06`: external search key + `fetch_url`) remains planned for later.
+> **Status (2026-12-14):** Stage 1 shipped (`WS-01`…`WS-04`, PRs #276–#280): core plumbing + migration `021_web_search`, Anthropic native `web_search`, OpenAI Responses API native `web_search`, Gemini native `google_search` + automatic Search Bridge, and frontend Persona/Composer C1 toggles + live `UIP-10` progress + persisted Variant S2 `Sources` strip + `<tool_trail>` + Usage count. `WS-06` (`WS-06a` `fetch_url` #304 + `WS-06b` auto-attached web links #305–#306) also shipped. Live real-key checks owed (see `docs/PROJECT.md` §8). Stage 2 (`WS-05`: external search key) remains planned for later.
 
 Arising from: the 2026-12-01 / 2026-12-05 roadmap & design session.
 
@@ -118,11 +118,11 @@ Researching the current Anthropic Messages API and Google Gemini API surfaces on
 | **WS-03** | Gemini native `google_search` + Search Bridge fallback | `providers/gemini.js` (`google_search` grounding + `groundingMetadata` parsing), `tools/webSearchBridge.js` (inner Gemini `google_search` execution when File Tools/Scratchpad are active), fixture tests from real wire bytes |
 | **WS-04** | Frontend toggles, live search steps & S2 collapsible `Sources` strip | `views/personas.js` (Defaults & Capabilities toggle), composer sibling pill toggle (`C1`, collapses to icon on phone), `js/chat/send.js` & `js/chat/thread.js` (live `UIP-10` search steps + persisted `S2` collapsible `N sources` list + safe `searchEntryPoint` rendering), `views/usage-panel.js` (search request count), `styles/chat.css` |
 
-### Stage 2 — External Search Provider & `fetch_url` (optional, later)
+### Stage 2 — External Search Provider & `fetch_url` (`WS-06` shipped; `WS-05` optional, later)
 | Slice | Scope | Key Files |
 |---|---|---|
 | **WS-05** | External search provider (`web_search` tool via Brave/Tavily key) | `routes/apiKeys.js`, `settings`, `tools/webSearch.js`, Settings UI (`Auto` vs `External` selector + key entry) |
-| **WS-06** | `fetch_url` companion tool (read a specific page cleanly) | `tools/fetchUrl.js` (HTML-to-text/markdown extraction, SSRF & size guards, timeout), `<capabilities>` note |
+| **WS-06** ✅ | `fetch_url` companion tool + auto-attached web link chips (#304–#306) | `tools/fetchUrl.js` (HTML-to-text/markdown extraction, SSRF & size guards, timeout), composer link chips |
 
 ---
 

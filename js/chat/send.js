@@ -52,6 +52,7 @@ import { buildSourcesDisclosure } from './sources.js';
 import {
     detectDeclaredExpression, setExpression, settleGeneratingExpression,
     stripExpressionTag, stripPrefillText, } from './expressions.js';
+import { createInlineAvatarEl } from '../avatar.js';
 import {
     buildAttachmentContentBlocks, storeAttachmentsToIndexedDB, renderAttachmentPreviews,
     isTextWorkingFileUpload, createWorkingFilesFromUploads, clearDraft,
@@ -71,20 +72,45 @@ function shouldUseAuxExpressions() {
 }
 
 /**
+ * Update an already-rendered assistant message's inline avatar & dataset.expression
+ * after an async aux-model expression resolves.
+ */
+function updateRenderedMessageExpression(convoId, msgIndex, exprName) {
+    if (!threadIsVisible(convoId) || !Number.isInteger(msgIndex) || msgIndex < 0) return;
+    const msgEl = elements.messagesContainer?.querySelector(`.message.assistant[data-msg-index="${msgIndex}"]`);
+    if (!msgEl) return;
+    msgEl.dataset.expression = exprName;
+    const rowEl = msgEl.closest('.message-row');
+    const gutterSlot = rowEl?.querySelector(':scope > .inline-avatar-gutter');
+    if (gutterSlot) {
+        const el = createInlineAvatarEl('assistant', exprName, { isHeader: false });
+        if (el) gutterSlot.replaceChildren(el);
+    }
+    const headerSlot = msgEl.querySelector(':scope > .message-label > .inline-avatar-header-slot');
+    if (headerSlot) {
+        const el = createInlineAvatarEl('assistant', exprName, { isHeader: true });
+        if (el) headerSlot.replaceChildren(el);
+    }
+}
+
+/**
  * Resolve the avatar pose for a completed assistant reply. Uses any expression
  * declared inline by the main model first; otherwise delegates to the aux
  * model when opted in, or settles `generating` back to neutral.
  * @param {string} rawText
  * @param {string|null} targetConvoId
+ * @param {{ msg?: Object|null, msgIndex?: number }} [opts]
  */
-async function applyReplyExpression(rawText, targetConvoId) {
-    if (targetConvoId && state.activeConversationId !== targetConvoId) {
-        settleGeneratingExpression();
-        return;
-    }
-
+async function applyReplyExpression(rawText, targetConvoId, { msg = null, msgIndex = -1 } = {}) {
     const declared = detectDeclaredExpression(rawText);
     if (declared) {
+        if (msg) {
+            msg.meta = { ...(msg.meta || {}), expression: declared };
+        }
+        if (targetConvoId && state.activeConversationId !== targetConvoId) {
+            settleGeneratingExpression();
+            return;
+        }
         await setExpression(declared);
         return;
     }
@@ -108,10 +134,15 @@ async function applyReplyExpression(rawText, targetConvoId) {
                 const res = await API.conversations.expression(targetConvoId, {
                     personaPrompt,
                     expressionNames,
+                    ...(msg?.id ? { messageId: msg.id } : {}),
                 });
                 picked = res && res.expression ? res.expression : null;
             } catch (err) {
                 console.warn('Aux expression request failed:', err);
+            }
+            if (picked && msg) {
+                msg.meta = { ...(msg.meta || {}), expression: picked };
+                updateRenderedMessageExpression(targetConvoId, msgIndex, picked);
             }
             if (seq !== auxExpressionSeq) return;
             if (state.activeConversationId !== targetConvoId) {
@@ -269,7 +300,7 @@ export async function sendMessageFromText(text, attachments = []) {
                 // surfaced here because API.chat.stream returns normally on
                 // user-initiated abort.
                 const failedBubble = streamingBubble();
-                if (failedBubble) failedBubble.remove();
+                if (failedBubble) (failedBubble.closest('.message-row') || failedBubble).remove();
                 state.streamingConversationId = null;
                 throw error;
             } finally {
@@ -290,10 +321,17 @@ export async function sendMessageFromText(text, attachments = []) {
                 state.currentPrefill = '';
             }
 
+            const declaredExpr = detectDeclaredExpression(responseText);
+            const replyMeta = (response.meta || declaredExpr)
+                ? { ...(response.meta || {}), ...(declaredExpr ? { expression: declaredExpr } : {}) }
+                : null;
             await appendMessage('assistant', responseText, true, null, responseAttachments.length > 0 ? responseAttachments : null, response.meta?.model || null, response.sources || null, {
-                ...(response.meta ? { meta: response.meta } : {}),
+                ...(replyMeta ? { meta: replyMeta } : {}),
             });
-            await applyReplyExpression(responseText, targetConvoId);
+            const convo = targetConvoId ? state.conversations[targetConvoId] : null;
+            const msgIndex = convo && Array.isArray(convo.messages) ? convo.messages.length - 1 : -1;
+            const savedMsg = msgIndex >= 0 ? convo.messages[msgIndex] : null;
+            await applyReplyExpression(responseText, targetConvoId, { msg: savedMsg, msgIndex });
             runPostReplyHousekeeping(targetConvoId);
         }
     } catch (error) {
@@ -550,7 +588,7 @@ export async function sendMessage() {
         } catch (error) {
             // Real error path; abort flows through normally now.
             const abortedBubble = streamingBubble();
-            if (abortedBubble) abortedBubble.remove();
+            if (abortedBubble) (abortedBubble.closest('.message-row') || abortedBubble).remove();
             state.streamingConversationId = null;
             hideTypingIndicator();
             settleGeneratingExpression();
@@ -585,10 +623,17 @@ export async function sendMessage() {
             }
 
             // Strip expression tag and display (with any generated attachments)
+            const declaredExpr = detectDeclaredExpression(responseText);
+            const replyMeta = (response.meta || declaredExpr)
+                ? { ...(response.meta || {}), ...(declaredExpr ? { expression: declaredExpr } : {}) }
+                : null;
             await appendMessage('assistant', responseText, true, null, responseAttachments.length > 0 ? responseAttachments : null, response.meta?.model || null, response.sources || null, {
-                ...(response.meta ? { meta: response.meta } : {}),
+                ...(replyMeta ? { meta: replyMeta } : {}),
             });
-            await applyReplyExpression(responseText, targetConvoId);
+            const convo = targetConvoId ? state.conversations[targetConvoId] : null;
+            const msgIndex = convo && Array.isArray(convo.messages) ? convo.messages.length - 1 : -1;
+            const savedMsg = msgIndex >= 0 ? convo.messages[msgIndex] : null;
+            await applyReplyExpression(responseText, targetConvoId, { msg: savedMsg, msgIndex });
             runPostReplyHousekeeping(targetConvoId);
 
         } catch (error) {
@@ -1102,7 +1147,7 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
     // arrived). Persisting an empty assistant turn would pollute the
     // conversation context on the next send. Remove the empty bubble too.
     if (!cleanText.trim() && attachments.length === 0 && !msgSources) {
-        if (bubble) bubble.remove();
+        if (bubble) (bubble.closest('.message-row') || bubble).remove();
         state.streamingConversationId = null;
         state.streamingAccumulator = '';
         state.streamingGeneratedImages = [];
@@ -1170,9 +1215,16 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
     // Uses the convo this stream was started against (NOT the current active
     // convo) so a mid-stream conversation switch still writes the reply to
     // the original conversation.
+    const declaredExpr = detectDeclaredExpression(fullText);
+    const persistedMeta = (meta || declaredExpr)
+        ? { ...(meta || {}), ...(declaredExpr ? { expression: declaredExpr } : {}) }
+        : null;
+
     const targetConvo = targetConvoId
         ? state.conversations[targetConvoId]
         : getActiveConversation();
+    let savedMsg = null;
+    let savedMsgIndex = -1;
     if (targetConvo) {
         const msg = {
             role: 'assistant',
@@ -1181,11 +1233,13 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
             ...(messageModel ? { model: messageModel } : {}),
             ...(msgSources ? { sources: msgSources } : {}),
             ...(msgTimezone ? { timezone: msgTimezone } : {}),
-            ...(meta ? { meta } : {}),
+            ...(persistedMeta ? { meta: persistedMeta } : {}),
             createdAt: msgCreatedAt,
         };
         targetConvo.messages.push(msg);
-        if (bubble) bubble.dataset.msgIndex = targetConvo.messages.length - 1;
+        savedMsg = msg;
+        savedMsgIndex = targetConvo.messages.length - 1;
+        if (bubble) bubble.dataset.msgIndex = savedMsgIndex;
         targetConvo.updatedAt = Date.now();
         targetConvo.lastMessageAt = Date.now();
         renderRail();
@@ -1201,7 +1255,7 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
         }
     }
 
-    await applyReplyExpression(fullText, targetConvo ? targetConvo.id : targetConvoId);
+    await applyReplyExpression(fullText, targetConvo ? targetConvo.id : targetConvoId, { msg: savedMsg, msgIndex: savedMsgIndex });
 
     state.estimatedTokens += Math.ceil(fullText.length / 4);
     updateStatusBar();

@@ -143,10 +143,13 @@ export function saveAllSettingsFromUI() {
     // applyModelToLayer (catalog cards). The API key is provider-owned and saved
     // straight from its popover (saveProviderKey), not via this settings tick.
 
-    // Avatar visibility is read here; size/position are kept authoritative in
-    // state by their own controls (presets, the size slider, and drag), so we
-    // don't read the preset buttons — that would clobber a free value.
-    state.settings.showAvatar = elements.showAvatar.checked;
+    // Avatar mode/size/position are maintained in state directly by their own
+    // controls (mode buttons, presets, size slider, scroll sync, and drag); keep
+    // legacy showAvatar mirrored in state so old callers never go stale.
+    state.settings.showAvatar = state.settings.avatarMode !== 'off';
+    if (elements.avatarScrollSync) {
+        state.settings.avatarScrollSync = elements.avatarScrollSync.checked;
+    }
 
     // Model params are edited in the per-model detail view (Slice 5), which
     // writes them straight into the profile. This tick still mirrors the active
@@ -302,7 +305,11 @@ export function persistSettings() {
     const settingsPayload = {
         avatarSize: state.settings.avatarSize,
         avatarPosition: state.settings.avatarPosition,
-        showAvatar: state.settings.showAvatar,
+        showAvatar: state.settings.avatarMode !== 'off',
+        avatarMode: state.settings.avatarMode,
+        inlineAvatarSize: state.settings.inlineAvatarSize,
+        stageAvatarSize: state.settings.stageAvatarSize,
+        avatarScrollSync: Boolean(state.settings.avatarScrollSync),
         activeFileTurns: state.settings.activeFileTurns,
         activeMediaTurns: state.settings.activeMediaTurns,
         customModels: state.settings.customModels,

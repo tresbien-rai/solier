@@ -242,6 +242,15 @@ function httpJson(port, method, reqPath, { token, body } = {}) {
     });
     dal.createMessage(dzConvo.id, { role: 'user', content: 'Temp message' });
 
+    const fs = require('fs');
+    const path = require('path');
+    const { AVATARS_DIR, userAvatarFilename } = require('./avatars');
+    const dzUserAvatar = userAvatarFilename(dzUser.id, '.png');
+    dal.setUserProfileAvatar(dzUser.id, dzUserAvatar);
+    fs.mkdirSync(AVATARS_DIR, { recursive: true });
+    const dzUserAvatarPath = path.join(AVATARS_DIR, dzUserAvatar);
+    fs.writeFileSync(dzUserAvatarPath, 'png');
+
     const dzToken = generateToken({
       userId: dzUser.id,
       email: dzUser.email,
@@ -302,6 +311,7 @@ function httpJson(port, method, reqPath, { token, body } = {}) {
       assert.equal(resetWipe.body.keepApiKeys, false);
       assert.equal(dal.getApiKey(dzUser.id, 'openai'), undefined);
       assert.equal(dal.getPersonasByUser(dzUser.id).length, 1);
+      assert.equal(fs.existsSync(dzUserAvatarPath), false);
     });
 
     await check('DELETE /api/account validates phrase, deletes user cascade, and clears auth cookie', async () => {

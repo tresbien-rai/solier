@@ -43,6 +43,9 @@ function collectReferencedFiles() {
       referenced.add(filename);
     }
   }
+  for (const filename of dal.getAllUserProfileAvatarRefs()) {
+    if (filename) referenced.add(filename);
+  }
   return referenced;
 }
 

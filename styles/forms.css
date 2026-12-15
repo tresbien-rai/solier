@@ -634,6 +634,10 @@
     padding: 14px 18px;
 }
 
+.setting-row[hidden] {
+    display: none;
+}
+
 .setting-row + .setting-row {
     border-top: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
 }
