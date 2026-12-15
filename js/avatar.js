@@ -15,7 +15,7 @@
  */
 
 import { state } from './state.js';
-import { elements } from './dom.js';
+import { elements, getChatScroller } from './dom.js';
 import { CONFIG } from './config.js';
 import { API } from './api-client.js';
 import { getActivePersona } from './state.js';
@@ -136,6 +136,17 @@ export function applyAvatarSize(image, size) {
     }
 }
 
+function getFloatingBounds(chatArea, targetW, targetH) {
+    const scroller = getChatScroller();
+    const scrollbarW = scroller ? Math.max(0, scroller.offsetWidth - scroller.clientWidth) : 0;
+    const MARGIN = 16;
+    const minLeft = MARGIN;
+    const maxLeft = Math.max(minLeft, chatArea.clientWidth - targetW - MARGIN - scrollbarW);
+    const minTop = MARGIN;
+    const maxTop = Math.max(minTop, chatArea.clientHeight - targetH - MARGIN);
+    return { minLeft, maxLeft, minTop, maxTop };
+}
+
 // Only the corner classes are this function's to own — `hidden`, `generating`,
 // `compact` and `dragging` are set elsewhere and must survive a reposition, so
 // it edits the class list rather than reassigning className.
@@ -163,10 +174,9 @@ export function applyAvatarPosition(avatar, pos) {
     const isCompact = targetPx < 72;
     const targetW = Math.max(avatar.offsetWidth || 0, targetPx + 18);
     const targetH = Math.max(avatar.offsetHeight || 0, targetPx + (isCompact ? 18 : 44));
-    const maxLeft = Math.max(0, chatArea.clientWidth - targetW);
-    const maxTop = Math.max(0, chatArea.clientHeight - targetH);
-    avatar.style.left = `${(free.x / 100) * maxLeft}px`;
-    avatar.style.top = `${(free.y / 100) * maxTop}px`;
+    const { minLeft, maxLeft, minTop, maxTop } = getFloatingBounds(chatArea, targetW, targetH);
+    avatar.style.left = `${minLeft + (free.x / 100) * (maxLeft - minLeft)}px`;
+    avatar.style.top = `${minTop + (free.y / 100) * (maxTop - minTop)}px`;
     avatar.style.right = 'auto';
     avatar.style.bottom = 'auto';
 }
@@ -252,6 +262,7 @@ export function syncAvatarDisplayState() {
 
     const applyAttrs = (el) => {
         if (!el) return;
+        el.dataset.inChat = String(inChat);
         el.dataset.avatarMode = mode;
         el.dataset.stageSize = stageSize;
         el.dataset.inlineSize = inlineSize;
@@ -360,10 +371,9 @@ export function setupAvatarDrag() {
     frame.addEventListener('pointermove', (e) => {
         if (!dragging) return;
         moved = true;
-        const maxLeft = Math.max(0, chatArea.clientWidth - avatar.offsetWidth);
-        const maxTop = Math.max(0, chatArea.clientHeight - avatar.offsetHeight);
-        const left = Math.max(0, Math.min(maxLeft, startLeft + (e.clientX - startX)));
-        const top = Math.max(0, Math.min(maxTop, startTop + (e.clientY - startY)));
+        const { minLeft, maxLeft, minTop, maxTop } = getFloatingBounds(chatArea, avatar.offsetWidth, avatar.offsetHeight);
+        const left = Math.max(minLeft, Math.min(maxLeft, startLeft + (e.clientX - startX)));
+        const top = Math.max(minTop, Math.min(maxTop, startTop + (e.clientY - startY)));
         avatar.classList.remove('top-left', 'top-right', 'bottom-left', 'bottom-right');
         avatar.style.left = `${left}px`;
         avatar.style.top = `${top}px`;
@@ -379,10 +389,11 @@ export function setupAvatarDrag() {
         if (!moved) return;
         const cRect = chatArea.getBoundingClientRect();
         const aRect = avatar.getBoundingClientRect();
-        const maxLeft = Math.max(1, chatArea.clientWidth - avatar.offsetWidth);
-        const maxTop = Math.max(1, chatArea.clientHeight - avatar.offsetHeight);
-        const xPct = Math.max(0, Math.min(100, ((aRect.left - cRect.left) / maxLeft) * 100));
-        const yPct = Math.max(0, Math.min(100, ((aRect.top - cRect.top) / maxTop) * 100));
+        const { minLeft, maxLeft, minTop, maxTop } = getFloatingBounds(chatArea, avatar.offsetWidth, avatar.offsetHeight);
+        const travelX = Math.max(1, maxLeft - minLeft);
+        const travelY = Math.max(1, maxTop - minTop);
+        const xPct = Math.max(0, Math.min(100, ((aRect.left - cRect.left - minLeft) / travelX) * 100));
+        const yPct = Math.max(0, Math.min(100, ((aRect.top - cRect.top - minTop) / travelY) * 100));
         state.settings.avatarPosition = `${xPct.toFixed(2)},${yPct.toFixed(2)}`;
         syncAvatarPositionControls();
         autoSaveSettings();
@@ -610,13 +621,13 @@ export function syncScrollExpression() {
         return;
     }
 
-    if (state.settings.avatarScrollSync === false || !elements.messagesContainer) {
+    const scroller = getChatScroller();
+    if (state.settings.avatarScrollSync === false || !scroller || !elements.messagesContainer) {
         updateFloatingAvatar(state.currentExpression || 'neutral');
         return;
     }
 
-    const scroller = elements.messagesContainer;
-    const rows = Array.from(scroller.querySelectorAll('.message.assistant[data-expression]'));
+    const rows = Array.from(elements.messagesContainer.querySelectorAll('.message.assistant[data-expression]'));
     if (rows.length === 0) {
         updateFloatingAvatar(state.currentExpression || 'neutral');
         return;
@@ -646,8 +657,9 @@ export function syncScrollExpression() {
 }
 
 export function setupAvatarScrollSync() {
-    if (!elements.messagesContainer) return;
-    elements.messagesContainer.addEventListener('scroll', () => {
+    const scroller = getChatScroller();
+    if (!scroller) return;
+    scroller.addEventListener('scroll', () => {
         if (scrollSyncRaf) return;
         scrollSyncRaf = requestAnimationFrame(() => {
             scrollSyncRaf = 0;

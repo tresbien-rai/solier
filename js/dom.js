@@ -258,12 +258,23 @@ export const elements = {
 };
 
 /**
+ * Active scroll container for the chat thread (`#chatStageShell`, falling back
+ * to `#messagesContainer` if missing). Keeping scrolling on the stage shell lets
+ * sticky Stage cards flank the message edges without moving the scrollbar
+ * inside the stage columns.
+ */
+export function getChatScroller() {
+    return elements.chatStageShell || elements.messagesContainer;
+}
+
+/**
  * Pin the message thread to the bottom. Lives here rather than with the chat
  * code because it is a bare DOM operation on a cached element, and both the
  * thread and components/errors.js need it.
  */
 export function scrollToBottom() {
-    elements.messagesContainer.scrollTop = elements.messagesContainer.scrollHeight;
+    const scroller = getChatScroller();
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
 }
 
 /**
@@ -278,7 +289,7 @@ const STICK_THRESHOLD_PX = 120;
  * cannot scroll counts as pinned, so the first messages behave normally.
  */
 export function isPinnedToBottom() {
-    const el = elements.messagesContainer;
+    const el = getChatScroller();
     if (!el) return true;
     return el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_THRESHOLD_PX;
 }

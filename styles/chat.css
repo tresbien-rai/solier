@@ -315,6 +315,7 @@
     --inline-avatar-size: 64px;
     --inline-avatar-radius: 12px;
     --inline-header-size: 40px;
+    --inline-gutter-track: calc(var(--inline-avatar-size) + 12px);
 }
 
 .chat-area[data-stage-size="small"] { --stage-avatar-size: 96px; }
@@ -335,6 +336,7 @@
     --inline-avatar-size: 64px;
     --inline-avatar-radius: 12px;
     --inline-header-size: 40px;
+    --inline-gutter-track: calc(var(--inline-avatar-size) + 12px);
 }
 
 .chat-stage-shell {
@@ -342,8 +344,10 @@
     min-height: 0;
     width: 100%;
     display: flex;
-    align-items: stretch;
-    overflow: hidden;
+    flex-direction: column;
+    align-items: center;
+    overflow-y: auto;
+    overflow-x: hidden;
 }
 
 .chat-stage-shell[hidden] {
@@ -354,11 +358,11 @@
     display: none;
     flex: 0 0 auto;
     align-items: flex-start;
-    padding: 20px 10px 20px 18px;
+    padding: 20px 16px;
 }
 
 .chat-stage-col.stage-right {
-    padding: 20px 18px 20px 10px;
+    padding: 20px 16px;
 }
 
 .chat-stage-col[hidden] {
@@ -433,9 +437,9 @@
 }
 
 .messages-container {
-    flex: 1;
+    flex: 1 0 auto;
+    width: 100%;
     min-width: 0;
-    overflow-y: auto;
     padding: 20px;
     display: flex;
     flex-direction: column;
@@ -729,6 +733,14 @@
     min-width: 0;
 }
 
+.message-row > .message.user {
+    margin-left: 0;
+}
+
+.message-row > .message.assistant {
+    margin-right: 0;
+}
+
 .inline-avatar-gutter {
     display: none;
     flex: 0 0 auto;
@@ -787,17 +799,47 @@
 
 /* Inline mode: non-sticky gutter on >= 600px chat area, header tuck below */
 @container chat-area (min-width: 600px) {
-    .chat-area[data-avatar-mode="inline"] .message-row.assistant {
+    .chat-area[data-avatar-mode="inline"] .message-row {
+        width: min(100%, calc(var(--chat-max-width) + var(--inline-gutter-track)));
         gap: 12px;
     }
-    .chat-area[data-avatar-mode="inline"] .message-row.user {
-        gap: 12px;
+    .chat-area[data-avatar-mode="inline"] .message-row > .message {
+        max-width: var(--chat-max-width);
     }
     .chat-area[data-avatar-mode="inline"] .inline-avatar-gutter {
         display: block;
     }
-    .chat-area[data-avatar-mode="inline"][data-has-user-avatar="false"] .message-row.user > .message.user {
-        max-width: calc(100% - var(--inline-avatar-size) - 12px);
+}
+
+/* On wide chat areas, place Inline avatars in outer grid tracks so both
+   assistant and user bubbles hold full --chat-max-width aligned over the composer. */
+@container chat-area (min-width: 980px) {
+    .chat-area[data-avatar-mode="inline"] .message-row {
+        width: min(100%, calc(var(--chat-max-width) + var(--inline-gutter-track) * 2));
+        display: grid;
+        grid-template-columns: var(--inline-gutter-track) minmax(0, var(--chat-max-width)) var(--inline-gutter-track);
+        align-items: start;
+        gap: 0;
+    }
+    .chat-area[data-avatar-mode="inline"] .message-row > .message {
+        grid-column: 2;
+        grid-row: 1;
+        width: 100%;
+        max-width: var(--chat-max-width);
+        margin-left: 0;
+        margin-right: 0;
+    }
+    .chat-area[data-avatar-mode="inline"] .message-row.assistant > .inline-avatar-gutter {
+        grid-column: 1;
+        grid-row: 1;
+        justify-self: start;
+        padding-right: 12px;
+    }
+    .chat-area[data-avatar-mode="inline"] .message-row.user > .inline-avatar-gutter {
+        grid-column: 3;
+        grid-row: 1;
+        justify-self: end;
+        padding-left: 12px;
     }
 }
 
@@ -807,16 +849,53 @@
     }
 }
 
-/* Stage mode: flanking cards when wide enough; graceful fallback when File Panel opens or on phone */
+/* Stage mode: flanking cards anchored to message edges when wide enough; graceful
+   fallback when File Panel opens or on phone */
 @container chat-area (min-width: 740px) {
-    .chat-area[data-avatar-mode="stage"][data-has-user-avatar="false"] .chat-stage-col.stage-left:not([hidden]) {
+    .chat-area[data-in-chat="true"][data-avatar-mode="stage"][data-has-user-avatar="false"] .chat-stage-shell {
+        display: grid;
+        grid-template-columns: minmax(calc(var(--stage-avatar-size) + 50px), 1fr) minmax(0, var(--chat-max-width)) minmax(20px, 1fr);
+        align-items: start;
+    }
+    .chat-area[data-in-chat="true"][data-avatar-mode="stage"][data-has-user-avatar="false"] .chat-stage-col.stage-left:not([hidden]) {
         display: flex;
+        grid-column: 1;
+        justify-self: end;
+        position: sticky;
+        top: 0;
+        padding: 20px 16px;
+    }
+    .chat-area[data-in-chat="true"][data-avatar-mode="stage"][data-has-user-avatar="false"] .messages-container {
+        grid-column: 2;
+        padding: 20px 0;
     }
 }
 
 @container chat-area (min-width: 920px) {
-    .chat-area[data-avatar-mode="stage"][data-has-user-avatar="true"] .chat-stage-col:not([hidden]) {
+    .chat-area[data-in-chat="true"][data-avatar-mode="stage"][data-has-user-avatar="true"] .chat-stage-shell {
+        display: grid;
+        grid-template-columns: minmax(calc(var(--stage-avatar-size) + 50px), 1fr) minmax(0, var(--chat-max-width)) minmax(calc(var(--stage-avatar-size) + 50px), 1fr);
+        align-items: start;
+    }
+    .chat-area[data-in-chat="true"][data-avatar-mode="stage"][data-has-user-avatar="true"] .chat-stage-col.stage-left:not([hidden]) {
         display: flex;
+        grid-column: 1;
+        justify-self: end;
+        position: sticky;
+        top: 0;
+        padding: 20px 16px;
+    }
+    .chat-area[data-in-chat="true"][data-avatar-mode="stage"][data-has-user-avatar="true"] .chat-stage-col.stage-right:not([hidden]) {
+        display: flex;
+        grid-column: 3;
+        justify-self: start;
+        position: sticky;
+        top: 0;
+        padding: 20px 16px;
+    }
+    .chat-area[data-in-chat="true"][data-avatar-mode="stage"][data-has-user-avatar="true"] .messages-container {
+        grid-column: 2;
+        padding: 20px 0;
     }
 }
 
@@ -2830,7 +2909,7 @@
 
 .floating-avatar.top-right {
     top: 20px;
-    right: 20px;
+    right: 28px;
 }
 
 .floating-avatar.bottom-left {
@@ -2840,7 +2919,7 @@
 
 .floating-avatar.bottom-right {
     bottom: 20px;
-    right: 20px;
+    right: 28px;
 }
 
 /* Mirrors the persona tile (.persona-tile / -portrait / -name in views.css):

@@ -19,7 +19,7 @@
 
 import { state } from '../state.js';
 import { assemblePersonaPrompt } from '../persona-sections.js';
-import { elements, scrollToBottom, scrollToBottomIfPinned, isPinnedToBottom } from '../dom.js';
+import { elements, getChatScroller, scrollToBottom, scrollToBottomIfPinned, isPinnedToBottom } from '../dom.js';
 import { API } from '../api-client.js';
 import { CONFIG } from '../config.js';
 import { getActivePersona, getActiveConversation } from '../state.js';
@@ -1290,10 +1290,11 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
     // live one it replaces, so restoring the offset is visually stable.
     if (threadIsVisible(finishedIn)) {
         const pinned = isPinnedToBottom();
-        const prevScroll = elements.messagesContainer ? elements.messagesContainer.scrollTop : 0;
+        const scroller = getChatScroller();
+        const prevScroll = scroller ? scroller.scrollTop : 0;
         renderChatThread();
-        if (!pinned && elements.messagesContainer) {
-            elements.messagesContainer.scrollTop = prevScroll;
+        if (!pinned && scroller) {
+            scroller.scrollTop = prevScroll;
         }
     }
 }
