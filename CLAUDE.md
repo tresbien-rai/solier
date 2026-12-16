@@ -45,7 +45,9 @@ These are standing rules learned over many sessions. They apply every session.
   per-user scoping, encrypted keys) still hold, because release is the plan.
 - **Prototype new UI before building it.** When a feature's UI shape is
   open, build two or three throwaway prototypes for the user to pick from
-  before writing the real thing.
+  before writing the real thing. For visual verification of local UI work, keep
+  the dev server running on `http://localhost:3457` so the user can inspect it
+  directly in their browser when they prefer.
 
 ### Model tiering / sub-agents
 
@@ -185,7 +187,7 @@ The data model, server layout and prompt assembly are described in
 | `js/rail-recent.js` | Recent chats rail | Top 8 recent chats across homes, grouped by workspace/project or flat |
 | `js/file-panel/` | The file panel | viewer, editor, browser, revision history, context toggles |
 | `js/util/` | Dependency-free helpers | `markdown.js`, `format.js`, `diff.js`, `image-store.js`, … |
-| `js/components/` | Reusable UI primitives | `dialogs.js` (`confirmDialog`/`promptName`), `toast.js`, `errors.js` (`displayError`), `menus.js` (popover positioning), `textarea-resize.js`, `collapsible.js` |
+| `js/components/` | Reusable UI primitives | `dialogs.js` (`confirmDialog`/`promptName`), `toast.js`, `save-indicator.js`, `errors.js` (`displayError`), `menus.js` (popover positioning), `locale-switcher.js` (10-language inline switcher & canonical derivation), `textarea-resize.js`, `collapsible.js` |
 | `server/src/index.js` | Server entry point | Express app setup, middleware, route mounting |
 | `server/src/config.js` | Configuration | Environment variables, constants, `BRAND` |
 | `server/src/db/` | Database layer | connection, `schema.sql`, `migrations/`, `dal.js` |
@@ -195,7 +197,7 @@ The data model, server layout and prompt assembly are described in
 | `server/src/tools/` | Model tools | file + scratchpad tools; `storeWriter.js` is the one write path |
 | `server/src/middleware/` | Express middleware | authenticate, errorHandler, rateLimiter |
 | `server/src/utils/` | Utilities | context gathering, provenance, Drive, logger, encryption, AppError |
-| `tests/` | Frontend tests | `frontend-smoke.js` (run in the browser), `persona-sections.test.js`, `tool-trail.test.js` (node) |
+| `tests/` | Frontend tests | `frontend-smoke.js` (run in the browser), `i18n.test.js`, `locale-switcher.test.js`, `persona-sections.test.js`, `tool-trail.test.js` (node) |
 | `docs/` | Documentation | `PROJECT.md` (master), `design/` (one decision record per feature), `UI_POLISH.md`, `DEPLOY_RAILWAY.md`, `archive/` |
 
 ## Error Handling

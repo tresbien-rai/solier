@@ -70,9 +70,15 @@ export async function createPersona(name = CONFIG.defaults.assistantName) {
     // (params, prefill) live on model profiles, not here.
     const modelConfig = {};
     const expressions = { ...CONFIG.defaultExpressions };
+    const uiLoc = getLocale();
+    const localizedMeta = {
+        _base: uiLoc,
+        [uiLoc]: { name },
+    };
 
     const created = await API.personas.create({
         name,
+        localizedMeta,
         systemPrompt: CONFIG.defaults.systemPrompt,
         prefill: '',
         expressions,
@@ -124,6 +130,7 @@ export function normalizePersonaRecord(p, fallbackExpressions = null, fallbackMo
         profile: (p.profile && typeof p.profile === 'object') ? p.profile : {},
         prefill: p.prefill || '',
         avatarFilename: p.avatarFilename || '',
+        avatarVersion: p.avatarFilename ? String(p.updatedAt || p.avatarFilename) : '',
         expressions,
         // Model profiles: a persona's modelConfig is a slim pin
         // ({ mode:'fixed', provider, model }) or {} for shared. Kept raw —
@@ -186,8 +193,9 @@ export function hydratePersonas(personas) {
 export function personaAvatarHTML(persona) {
     if (!persona) return `<span class="avatar-emoji">🤖</span>`;
     if (persona.avatarFilename) {
-        // Cache-bust by updatedAt so a re-upload is reflected immediately.
-        const cacheBust = persona.updatedAt ? `?v=${persona.updatedAt}` : '';
+        // Cache-bust by avatarVersion so text edits never re-fetch the portrait.
+        const version = persona.avatarVersion || persona.avatarFilename;
+        const cacheBust = version ? `?v=${encodeURIComponent(version)}` : '';
         const imageUrl = `${API.avatars.getUrl(persona.id)}${cacheBust}`;
         return `<img src="${imageUrl}" alt="${escapeHtml(personaDisplayName(persona, ''))}">`;
     }

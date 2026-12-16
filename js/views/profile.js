@@ -14,13 +14,10 @@
  * re-rendering one while it has focus destroys the caret mid-word. So:
  *
  *   - `renderProfileView()` builds the page only when it has to (first visit,
- *     or when the underlying profile was replaced).
+ *     or when the underlying profile or UI language was replaced).
  *   - Typing mutates `state.profile` in place and schedules a save. No re-render.
  *   - Structural edits (add / delete / move a section) mutate BOTH the model and
  *     the DOM directly, then restore focus deliberately.
- *
- * Nothing here reaches the model yet — UP-03 adds the `profile` system block.
- * This slice ships a page you can fill in before it has anywhere to go.
  */
 
 import { state } from '../state.js';
@@ -31,10 +28,20 @@ import { confirmDialog } from '../components/dialogs.js';
 import { displayError } from '../components/errors.js';
 import { trackSave } from '../components/save-indicator.js';
 import { escapeHtml } from '../util/format.js';
-import { t, tp, formatLocaleNumber, getLocale, SUPPORTED_LOCALES } from '../i18n.js';
+import { t, formatLocaleNumber, getLocale, SUPPORTED_LOCALE_CODES } from '../i18n.js';
 import { setupTextareaResizers } from '../components/textarea-resize.js';
 import { mobileMenuButtonHTML } from '../shell.js';
-import { getUserAvatarUrl, syncUserProfileAvatarUI } from '../avatar.js';
+import { getUserAvatarUrl, bumpUserAvatarVersion, syncUserProfileAvatarUI } from '../avatar.js';
+import {
+    formatClientAliases,
+    getUserBaseLocale,
+    getUserCanonicalField,
+    getUserLocalizedField,
+    getUserFilledLocales,
+    setUserLocalizedField,
+    localePillHTML,
+    localePopoverHTML,
+} from '../components/locale-switcher.js';
 
 /**
  * Server limits + suggested sections, fetched once and cached.
@@ -45,24 +52,24 @@ import { getUserAvatarUrl, syncUserProfileAvatarUI } from '../avatar.js';
 let meta = null;
 const FALLBACK_DETAIL_FIELDS = [
     { id: 'fullName', label: 'Full name', width: 'half', type: 'text', placeholder: 'e.g., Jordan Taylor' },
-    { id: 'pronouns', label: 'Pronouns', width: 'half', type: 'text', placeholder: 'e.g., she/her, he/him, they/them' },
+    { id: 'gender', label: 'Gender / Sex', width: 'half', type: 'text', placeholder: 'e.g., Woman (she/her), Male, Non-binary' },
     { id: 'age', label: 'Age', width: 'half', type: 'text', placeholder: 'e.g., 28, early 30s' },
     { id: 'role', label: 'Role / Occupation', width: 'half', type: 'text', placeholder: 'e.g., Product designer, grad student' },
     { id: 'location', label: 'Location', width: 'half', type: 'text', placeholder: 'e.g., Vancouver, BC or Tokyo' },
     { id: 'timezone', label: 'Time zone', width: 'half', type: 'timezone', placeholder: 'Not set' },
-    { id: 'language', label: 'Language & culture', width: 'full', type: 'text', placeholder: 'e.g., English & Korean; metric units' },
-    { id: 'notes', label: 'Quick notes', width: 'full', type: 'textarea', rows: 3, isNotes: true, placeholder: 'Communication style, accessibility, or quick reminders…' },
+    { id: 'identity', label: 'Identity', width: 'half', type: 'text', placeholder: 'e.g., Nationality, heritage, or how you describe yourself' },
+    { id: 'language', label: 'Language & culture', width: 'half', type: 'text', placeholder: 'e.g., English & Korean; metric units' },
 ];
 
 const DETAIL_FIELD_KEYS = {
     fullName: { labelKey: 'profile.details.fullNameLabel', placeholderKey: 'profile.details.fullNamePlaceholder' },
-    pronouns: { labelKey: 'profile.details.pronounsLabel', placeholderKey: 'profile.details.pronounsPlaceholder' },
+    gender:   { labelKey: 'profile.details.genderLabel',   placeholderKey: 'profile.details.genderPlaceholder' },
     age:      { labelKey: 'profile.details.ageLabel',      placeholderKey: 'profile.details.agePlaceholder' },
     role:     { labelKey: 'profile.details.roleLabel',     placeholderKey: 'profile.details.rolePlaceholder' },
     location: { labelKey: 'profile.details.locationLabel', placeholderKey: 'profile.details.locationPlaceholder' },
     timezone: { labelKey: 'profile.details.timezoneLabel', placeholderKey: 'profile.details.timezonePlaceholder' },
+    identity: { labelKey: 'profile.details.identityLabel', placeholderKey: 'profile.details.identityPlaceholder' },
     language: { labelKey: 'profile.details.languageLabel', placeholderKey: 'profile.details.languagePlaceholder' },
-    notes:    { labelKey: 'profile.details.notesLabel',    placeholderKey: 'profile.details.notesPlaceholder' },
 };
 
 const TZ_REGION_KEYS = {
@@ -182,6 +189,7 @@ function timezoneOptionsHTML(selectedValue) {
     }
     return html;
 }
+
 const FALLBACK_META = {
     detailFields: FALLBACK_DETAIL_FIELDS,
     sections: [],
@@ -193,17 +201,28 @@ const DN_SVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stro
 const DEL_SVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
 const CHEV_SVG = '<svg class="profile-details-chev" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
 
-/** Debounce handle for the profile PUT. Mirrors autoSaveSettings' 300ms. */
+/** Debounce handle for the profile PUT. Mirrors autoSaveSettings' 1000ms. */
 let saveTimeout = null;
 /** Set when the DOM has been built for the current profile object. */
 let built = false;
 let builtLocale = null;
 let wired = false;
-/** Whether the "Preview as sent" box is expanded. */
-let showPreview = false;
+let escapeWired = false;
+/** Synced 10-language switcher locale across Preferred name and Full name. */
+let profileEditLocale = null;
+let activeProfileTriggerField = 'preferredName';
+/** Active bottom-bar drawer (`null | 'preview' | 'breakdown'`). */
+let activeProfileDrawer = null;
 
 /** The id of whatever created a newly added section, so focus can land on it. */
 let focusSectionId = null;
+
+function ensureProfileEditLocale() {
+    if (!profileEditLocale || !SUPPORTED_LOCALE_CODES.includes(profileEditLocale)) {
+        profileEditLocale = getLocale();
+    }
+    return profileEditLocale;
+}
 
 // ---------------------------------------------------------------------------
 // Data
@@ -215,86 +234,75 @@ function detailFields() {
         : FALLBACK_DETAIL_FIELDS;
 }
 
-/** Characters that would actually reach the model (mirrors profileTextLength). */
-function textLength(profile) {
-    if (!profile) return 0;
-    let total = (profile.preferredName || '').length;
-    for (const val of Object.values(profile.localizedNames || {})) {
-        if (typeof val === 'string') total += val.length;
-    }
-    const d = profile.details || {};
-    for (const f of detailFields()) {
-        const v = typeof d[f.id] === 'string' ? d[f.id].trim() : '';
-        if (v) total += v.length;
-    }
-    for (const s of profile.sections || []) {
-        if (s.enabled === false) continue;
-        total += (s.title || '').length + (s.body || '').length;
-    }
-    return total;
-}
-
 function filledDetailsCount(profile) {
     const d = (profile && profile.details) || {};
-    return detailFields().filter((f) => typeof d[f.id] === 'string' && d[f.id].trim().length > 0).length;
+    return detailFields().filter((f) => {
+        if (f.id === 'fullName') {
+            return Boolean(getUserCanonicalField(profile, 'fullName').trim())
+                || getUserFilledLocales(profile, 'fullName').length > 0;
+        }
+        return typeof d[f.id] === 'string' && d[f.id].trim().length > 0;
+    }).length;
 }
 
-function filledLocalizedNames(profile) {
-    const map = (profile && profile.localizedNames) || {};
-    return SUPPORTED_LOCALES.filter((l) => typeof map[l.code] === 'string' && map[l.code].trim().length > 0);
-}
-
-/** Format `Name (also known as …)` matching server/src/utils/localizedNames.js. */
-function formatUserPreviewName(profile) {
+/**
+ * Assemble the exact `<user_profile>` prompt string (matching `server/src/prompts/profile.js`)
+ * together with per-block breakdown rows for the shared bottom bar.
+ */
+function computeProfilePromptAndBreakdown(profile) {
     const accountName = (state.user && state.user.displayName) || '';
-    const base = (profile?.preferredName || '').trim() || accountName.trim();
-    const map = (profile && profile.localizedNames) || {};
-    const seen = new Set();
-    if (base) seen.add(base.toLowerCase());
-    const aliases = [];
-    for (const loc of SUPPORTED_LOCALES) {
-        const raw = typeof map[loc.code] === 'string' ? map[loc.code].trim() : '';
-        if (!raw) continue;
-        const key = raw.toLowerCase();
-        if (seen.has(key)) continue;
-        seen.add(key);
-        aliases.push(raw);
-    }
-    if (aliases.length === 0) return base || 'User';
-    if (!base) return aliases.join(' / ');
-    return `${base} (also known as ${aliases.join(' / ')})`;
-}
+    const canonicalPref = getUserCanonicalField(profile, 'preferredName').trim() || accountName.trim();
+    const formattedName = formatClientAliases(canonicalPref, profile?.localizedNames) || 'User';
+    const headerBlock = `<user_profile>\n# User: ${formattedName}`;
 
-/** Compose the exact `<user_profile>` preview string matching server/src/prompts/profile.js. */
-function buildPreviewText(profile) {
-    const name = formatUserPreviewName(profile);
     const d = (profile && profile.details) || {};
     const detailBullets = [];
-    let notesText = '';
     for (const f of detailFields()) {
+        if (f.id === 'fullName') {
+            const canonicalFull = getUserCanonicalField(profile, 'fullName').trim();
+            const formattedFull = formatClientAliases(canonicalFull, profile?.localizedFullNames);
+            if (formattedFull) detailBullets.push(`- ${f.label}: ${formattedFull}`);
+            continue;
+        }
         const val = typeof d[f.id] === 'string' ? d[f.id].trim() : '';
         if (!val) continue;
-        if (f.isNotes) notesText = val;
-        else detailBullets.push(`- ${f.label}: ${val}`);
+        detailBullets.push(`- ${f.label}: ${val}`);
     }
-    const parts = [];
-    if (detailBullets.length > 0) parts.push(detailBullets.join('\n'));
-    if (notesText) parts.push(notesText);
+    const basicText = detailBullets.join('\n');
+
+    const sectionItems = [];
+    const fallbackTitle = t('profile.sectionTitlePlaceholder', {}, 'Section title');
     for (const s of (profile?.sections || [])) {
-        if (!s || s.enabled === false) continue;
+        if (!s) continue;
+        const enabled = s.enabled !== false;
         const title = (s.title || '').trim();
         const body = (s.body || '').trim();
-        if (!title && !body) continue;
-        parts.push(title ? `### ${title}\n${body}`.trim() : body);
+        const secText = (!enabled || (!title && !body))
+            ? ''
+            : (title ? `### ${title}\n${body}`.trim() : body);
+        sectionItems.push({
+            id: `sec_${s.id}`,
+            label: title || fallbackTitle,
+            text: secText,
+        });
     }
-    if (!((profile?.preferredName || '').trim()) && filledLocalizedNames(profile).length === 0 && parts.length === 0) {
-        return t(
-            'profile.emptyPreview',
-            {},
-            '(Empty — nothing is sent to personas until you add a preferred name, basic detail, or enabled section.)',
-        );
-    }
-    return ['<user_profile>', `# User: ${name}`, ...(parts.length ? ['', parts.join('\n\n')] : []), '</user_profile>'].join('\n');
+
+    const hasPrefName = Boolean(getUserCanonicalField(profile, 'preferredName').trim())
+        || getUserFilledLocales(profile, 'preferredName').length > 0;
+    const innerParts = [basicText, ...sectionItems.map((item) => item.text)].filter(Boolean);
+    const hasContent = hasPrefName || innerParts.length > 0;
+
+    const breakdown = [
+        { id: 'header', label: t('persona.breakdown.headerName', {}, 'Header & name'), text: hasContent ? headerBlock : '' },
+        { id: 'details', label: t('profile.basicDetailsHeading', {}, 'Basic details'), text: basicText },
+        ...sectionItems,
+    ];
+
+    const fullPrompt = hasContent
+        ? ['<user_profile>', `# User: ${formattedName}`, ...(innerParts.length ? ['', innerParts.join('\n\n')] : []), '</user_profile>'].join('\n')
+        : '';
+
+    return { hasContent, fullPrompt, breakdown };
 }
 
 /**
@@ -324,20 +332,18 @@ async function ensureLoaded() {
  */
 function scheduleSave() {
     if (saveTimeout) clearTimeout(saveTimeout);
-    saveTimeout = setTimeout(save, 300);
+    saveTimeout = setTimeout(save, 1000);
     syncStatus();
 }
 
 async function save() {
     if (!state.profile) return;
-    // Release the debounce handle: it has already fired, and syncStatus reads
-    // it as "a save is still pending". Left set, the status line sticks on
-    // "Saving…" forever after the first successful save.
     saveTimeout = null;
     try {
         const saved = await trackSave(API.profile.update({
             preferredName: state.profile.preferredName || '',
             localizedNames: state.profile.localizedNames || {},
+            localizedFullNames: state.profile.localizedFullNames || {},
             details: state.profile.details || {},
             sections: (state.profile.sections || []).map((s) => ({
                 id: s.id,
@@ -346,8 +352,6 @@ async function save() {
                 enabled: s.enabled !== false,
             })),
         }));
-        // Keep the server's view of ids/updatedAt without disturbing what the
-        // user is typing: only the bookkeeping fields are copied back.
         state.profile.updatedAt = saved.updatedAt;
         state.profile.textLength = saved.textLength;
     } catch (err) {
@@ -358,11 +362,7 @@ async function save() {
 }
 
 /**
- * Flush a pending save immediately.
- *
- * Called when the view is navigated away from: the 300ms debounce is longer
- * than it takes to click the rail, and losing the last sentence you typed
- * because you switched pages would be the worst bug this page could have.
+ * Flush a pending save immediately when navigating away from the view.
  */
 export function flushProfileSave() {
     if (!saveTimeout) return;
@@ -377,12 +377,6 @@ export function flushProfileSave() {
 
 /**
  * One section's markup.
- *
- * The section id appears twice on purpose: as `data-section-id` on the wrapper,
- * which is how event delegation finds the model object, and as the textarea's
- * own `id`, which is what setupTextareaResizers keys a dragged height on. Without
- * the second one a resized box would snap back every time the list re-renders —
- * which it does on every add, delete and reorder.
  */
 function sectionMarkup(section, index, total, limits) {
     const enabled = section.enabled !== false;
@@ -434,6 +428,7 @@ function sectionMarkup(section, index, total, limits) {
 function detailFieldsMarkup(profile, limits) {
     const d = (profile && profile.details) || {};
     const max = limits.detailValueChars || 300;
+    const loc = ensureProfileEditLocale();
     const deviceTz = getDeviceTimeZone();
     const dragTitle = escapeHtml(t('common.dragToResize', {}, 'Drag to resize'));
     return detailFields().map((f) => {
@@ -442,6 +437,18 @@ function detailFieldsMarkup(profile, limits) {
         const keys = DETAIL_FIELD_KEYS[f.id];
         const label = keys ? t(keys.labelKey, {}, f.label) : f.label;
         const placeholder = keys ? t(keys.placeholderKey, {}, f.placeholder || '') : (f.placeholder || '');
+        if (f.id === 'fullName') {
+            const locVal = getUserLocalizedField(profile, 'fullName', loc);
+            const fallbackPh = getUserCanonicalField(profile, 'fullName').trim() || placeholder;
+            return `<div class="${cls}">
+                <label for="profileDetail_fullName">${escapeHtml(label)}</label>
+                <div class="localized-input-wrap">
+                    <input type="text" id="profileDetail_fullName" data-detail-field="fullName"
+                           maxlength="80" placeholder="${escapeHtml(fallbackPh)}" value="${escapeHtml(locVal)}">
+                    <span class="inside-pill-slot" id="profileFullNameLocSlot"></span>
+                </div>
+            </div>`;
+        }
         if (f.type === 'textarea') {
             return `<div class="${cls}">
                 <label for="profileDetail_${escapeHtml(f.id)}">${escapeHtml(label)}</label>
@@ -478,155 +485,140 @@ function detailFieldsMarkup(profile, limits) {
     }).join('');
 }
 
-/** Build the whole page (UIP-13 Option A — Prompt Section Cards + Basic details). */
+/** Build the whole page (unified with Persona Editor: inline 10-language switcher + centered sticky bottom dock). */
 function build() {
     const limits = meta.limits;
     const profile = state.profile;
     if (!profile.details || typeof profile.details !== 'object') profile.details = {};
     if (!profile.localizedNames || typeof profile.localizedNames !== 'object') profile.localizedNames = {};
+    if (!profile.localizedFullNames || typeof profile.localizedFullNames !== 'object') profile.localizedFullNames = {};
+    const loc = ensureProfileEditLocale();
     const accountName = (state.user && state.user.displayName) || '';
     const filledCount = filledDetailsCount(profile);
-    const localizedFilled = filledLocalizedNames(profile);
-    const uiLoc = getLocale();
-    const defaultLoc = uiLoc !== 'en' ? uiLoc : 'ko';
     const prefHelp = t('profile.preferredNameHelp', {}, 'What personas call you in chats.');
     const prefDesc = accountName
         ? `${prefHelp} ${t('profile.preferredNameAccountFallback', { name: accountName }, `Leave blank to use your account name (${accountName}).`)}`
         : prefHelp;
-    const localizedBadgeLabel = localizedFilled.length > 0
-        ? tp('profile.localizedNamesCount', localizedFilled.length, { count: formatLocaleNumber(localizedFilled.length) }, {
-            one: '{count} language',
-            other: '{count} languages',
-        })
-        : t('profile.optionalBadge', {}, 'Optional');
-    const localizedOptions = SUPPORTED_LOCALES.map((loc) => {
-        const has = typeof profile.localizedNames[loc.code] === 'string' && profile.localizedNames[loc.code].trim().length > 0;
-        const label = has ? `${loc.autonym} •` : loc.autonym;
-        return `<option value="${escapeHtml(loc.code)}"${loc.code === defaultLoc ? ' selected' : ''}>${escapeHtml(label)}</option>`;
-    }).join('');
+    const prefLocVal = getUserLocalizedField(profile, 'preferredName', loc);
+    const prefFallbackPh = getUserCanonicalField(profile, 'preferredName').trim()
+        || accountName
+        || t('profile.preferredNamePlaceholderFallback', {}, 'Your name');
     const badgeLabel = filledCount > 0
         ? t('profile.detailsFilledCount', { count: formatLocaleNumber(filledCount) }, `${filledCount} filled`)
         : t('profile.optionalBadge', {}, 'Optional');
-    const zeroStatus = t(
-        'profile.charTokensSummary',
-        { chars: formatLocaleNumber(0), tokens: formatLocaleNumber(0) },
-        '0 chars (~0 tokens)',
-    );
     const limitsSummary = t(
         'profile.limitsSummary',
         { chars: formatLocaleNumber(limits.profileChars), sections: formatLocaleNumber(limits.sections) },
         `Limit: ${limits.profileChars.toLocaleString()} chars · Up to ${limits.sections} sections`,
     );
 
+    elements.profileView.classList.add('editor-docked-panel');
     elements.profileView.innerHTML = `
-        <div class="profile-page">
-            <div class="profile-header">
-                <div class="section-head-left">
-                    ${mobileMenuButtonHTML()}
-                    <h1 class="section-title">${escapeHtml(t('profile.heading', {}, 'Profile'))}</h1>
-                    <span class="profile-sync-pill">${escapeHtml(t('common.synced', {}, 'Synced'))}</span>
+        <div class="editor-panel-scroll">
+            <div class="profile-page">
+                <div class="profile-header">
+                    <div class="section-head-left">
+                        ${mobileMenuButtonHTML()}
+                        <h1 class="section-title">${escapeHtml(t('profile.heading', {}, 'Profile'))}</h1>
+                        <span class="profile-sync-pill">${escapeHtml(t('common.synced', {}, 'Synced'))}</span>
+                    </div>
                 </div>
-                <div class="profile-status-pill" id="profileStatus" title="${escapeHtml(t('profile.sentStatusTitle', {}, 'Included in chats with personas that have profile access enabled'))}">
-                    <span id="profileStatusText">${escapeHtml(zeroStatus)}</span>
-                </div>
-            </div>
 
-            <div class="profile-group-head">
-                <span class="profile-group-title">${escapeHtml(t('profile.identityHeading', {}, 'Identity'))}</span>
-            </div>
-            <div class="setting-card profile-identity-card">
-                <div class="setting-row profile-avatar-row">
-                    <div class="profile-avatar-preview" id="profileAvatarPreview"></div>
-                    <div class="setting-copy">
-                        <span class="setting-label">${escapeHtml(t('profile.avatar.heading', {}, 'Profile picture'))}</span>
-                        <span class="setting-desc">${escapeHtml(t('profile.avatar.help', {}, 'PNG, JPG, GIF, or WebP up to 5 MB. Shown in the sidebar and beside your chat messages.'))}</span>
-                    </div>
-                    <div class="setting-control profile-avatar-actions">
-                        <input type="file" id="profileAvatarInput" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
-                        <button type="button" class="btn btn-secondary btn-pill btn-sm" id="profileAvatarChooseBtn">
-                            <span class="ui-btn-label">${escapeHtml(t('common.chooseImage', {}, 'Choose image'))}</span>
-                        </button>
-                        <button type="button" class="btn btn-danger-quiet btn-pill btn-sm" id="profileAvatarRemoveBtn" hidden>
-                            <span class="ui-btn-label">${escapeHtml(t('common.removeImage', {}, 'Remove image'))}</span>
-                        </button>
-                    </div>
-                </div>
-                <div class="setting-row">
-                    <div class="setting-copy">
-                        <label class="setting-label" for="profilePreferredName">${escapeHtml(t('profile.preferredNameLabel', {}, 'Preferred name'))}</label>
-                        <div class="setting-desc">${escapeHtml(prefDesc)}</div>
-                    </div>
-                    <div class="setting-control profile-name-control">
-                        <input type="text" class="profile-name-input" id="profilePreferredName"
-                               maxlength="${limits.preferredNameChars}"
-                               placeholder="${escapeHtml(accountName || t('profile.preferredNamePlaceholderFallback', {}, 'Your name'))}"
-                               value="${escapeHtml(profile.preferredName || '')}">
-                        <span class="profile-name-counter" id="profileNameCount"></span>
-                    </div>
-                </div>
-                <details class="profile-details-disclosure" id="profileLocalizedDisclosure">
-                    <summary class="profile-details-summary">
+                <div class="setting-card profile-identity-card">
+                    <div class="setting-row profile-avatar-row">
+                        <div class="profile-avatar-preview" id="profileAvatarPreview"></div>
                         <div class="setting-copy">
-                            <span class="setting-label">${escapeHtml(t('profile.localizedNamesHeading', {}, 'Localized names'))}</span>
-                            <span class="setting-desc">${escapeHtml(t('profile.localizedNamesHelp', {}, 'Optional name in other languages or scripts — shown in chat for that language and shared with personas.'))}</span>
+                            <span class="setting-label">${escapeHtml(t('profile.avatar.heading', {}, 'Profile picture'))}</span>
+                            <span class="setting-desc">${escapeHtml(t('profile.avatar.help', {}, 'PNG, JPG, GIF, or WebP up to 5 MB. Shown in the sidebar and beside your chat messages.'))}</span>
                         </div>
-                        <div class="profile-details-meta-wrap">
-                            <span class="profile-details-badge${localizedFilled.length > 0 ? ' has-values' : ''}" id="profileLocalizedBadge">${escapeHtml(localizedBadgeLabel)}</span>
-                            ${CHEV_SVG}
-                        </div>
-                    </summary>
-                    <div class="profile-details-body">
-                        <div class="localized-disclosure-toolbar">
-                            <label for="profileLocalizedLocale">${escapeHtml(t('persona.identity.localizedLocaleLabel', {}, 'Language'))}</label>
-                            <select id="profileLocalizedLocale" class="localized-locale-select">${localizedOptions}</select>
-                        </div>
-                        <div class="localized-chips" id="profileLocalizedChips"></div>
-                        <div class="localized-field">
-                            <input type="text" id="profileLocalizedNameInput"
-                                   maxlength="${limits.preferredNameChars}"
-                                   placeholder="${escapeHtml(t('profile.localizedNamesPlaceholder', {}, 'e.g., 민수, アレックス, 索莉'))}"
-                                   value="${escapeHtml(profile.localizedNames[defaultLoc] || '')}">
+                        <div class="setting-control profile-avatar-actions">
+                            <input type="file" id="profileAvatarInput" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
+                            <button type="button" class="btn btn-secondary btn-pill btn-sm" id="profileAvatarChooseBtn">
+                                <span class="ui-btn-label">${escapeHtml(t('common.chooseImage', {}, 'Choose image'))}</span>
+                            </button>
+                            <button type="button" class="btn btn-danger-quiet btn-pill btn-sm" id="profileAvatarRemoveBtn" hidden>
+                                <span class="ui-btn-label">${escapeHtml(t('common.removeImage', {}, 'Remove image'))}</span>
+                            </button>
                         </div>
                     </div>
-                </details>
-                <details class="profile-details-disclosure"${filledCount > 0 ? ' open' : ''}>
-                    <summary class="profile-details-summary">
+                    <div class="setting-row">
                         <div class="setting-copy">
-                            <span class="setting-label">${escapeHtml(t('profile.basicDetailsHeading', {}, 'Basic details'))}</span>
-                            <span class="setting-desc">${escapeHtml(t('profile.basicDetailsHelp', {}, 'Share only what you want personas to know — blank fields are never sent.'))}</span>
+                            <label class="setting-label" for="profilePreferredName">${escapeHtml(t('profile.preferredNameLabel', {}, 'Preferred name'))}</label>
+                            <div class="setting-desc">${escapeHtml(prefDesc)}</div>
                         </div>
-                        <div class="profile-details-meta-wrap">
-                            <span class="profile-details-badge${filledCount > 0 ? ' has-values' : ''}" id="profileDetailsBadge">${escapeHtml(badgeLabel)}</span>
-                            ${CHEV_SVG}
-                        </div>
-                    </summary>
-                    <div class="profile-details-body">
-                        <div class="profile-details-grid">
-                            ${detailFieldsMarkup(profile, limits)}
+                        <div class="setting-control profile-name-control">
+                            <div class="localized-input-wrap">
+                                <input type="text" class="profile-name-input" id="profilePreferredName"
+                                       maxlength="${limits.preferredNameChars}"
+                                       placeholder="${escapeHtml(prefFallbackPh)}"
+                                       value="${escapeHtml(prefLocVal)}">
+                                <span class="inside-pill-slot" id="profilePreferredNameLocSlot"></span>
+                            </div>
+                            <span class="profile-name-counter" id="profileNameCount"></span>
                         </div>
                     </div>
-                </details>
-            </div>
+                    <details class="profile-details-disclosure"${filledCount > 0 ? ' open' : ''}>
+                        <summary class="profile-details-summary">
+                            <div class="setting-copy">
+                                <span class="setting-label">${escapeHtml(t('profile.basicDetailsHeading', {}, 'Basic details'))}</span>
+                                <span class="setting-desc">${escapeHtml(t('profile.basicDetailsHelp', {}, 'Share only what you want personas to know — blank fields are never sent.'))}</span>
+                            </div>
+                            <div class="profile-details-meta-wrap">
+                                <span class="profile-details-badge${filledCount > 0 ? ' has-values' : ''}" id="profileDetailsBadge">${escapeHtml(badgeLabel)}</span>
+                                ${CHEV_SVG}
+                            </div>
+                        </summary>
+                        <div class="profile-details-body">
+                            <div class="profile-details-grid">
+                                ${detailFieldsMarkup(profile, limits)}
+                            </div>
+                        </div>
+                    </details>
+                </div>
 
-            <div class="profile-group-head">
-                <span class="profile-group-title">${escapeHtml(t('profile.sectionsHeading', {}, 'Context sections'))}</span>
-                <button type="button" class="btn btn-secondary btn-pill btn-sm" id="profileAddSection">
-                    <span class="ui-btn-label">${escapeHtml(t('profile.addSectionBtn', {}, '+ Add section'))}</span>
+                <div class="profile-group-head">
+                    <span class="profile-group-title">${escapeHtml(t('profile.sectionsHeading', {}, 'Context sections'))}</span>
+                    <button type="button" class="btn btn-secondary btn-pill btn-sm" id="profileAddSection">
+                        <span class="ui-btn-label">${escapeHtml(t('profile.addSectionBtn', {}, '+ Add section'))}</span>
+                    </button>
+                </div>
+                <p class="profile-group-desc">
+                    ${escapeHtml(t('profile.sectionsHelp', {}, 'Shared with personas that have profile access enabled. Toggle a section off to keep it saved without sending it.'))}
+                </p>
+                <div class="profile-sections-list" id="profileSections"></div>
+            </div>
+        </div>
+
+        <div class="editor-bottom-dock" id="profileBottomDock">
+            <div class="editor-bottom-drawer-wrap" id="profileDrawerWrap" hidden>
+                <div class="editor-bottom-drawer" id="profilePreviewDrawer" hidden>
+                    <div class="editor-bottom-drawer-head">
+                        <span class="editor-bottom-drawer-title">${escapeHtml(t('persona.drawer.previewTitle', {}, 'Prompt preview as sent'))}</span>
+                    </div>
+                    <pre class="profile-preview-box" id="profilePreviewBox"></pre>
+                </div>
+                <div class="editor-bottom-drawer" id="profileBreakdownDrawer" hidden>
+                    <div class="editor-bottom-drawer-head">
+                        <span class="editor-bottom-drawer-title">${escapeHtml(t('persona.drawer.breakdownTitle', {}, 'Prompt size breakdown'))}</span>
+                        <span class="editor-bottom-drawer-meta">${escapeHtml(limitsSummary)}</span>
+                    </div>
+                    <div class="usage-breakdown-list" id="profileBreakdownList"></div>
+                </div>
+            </div>
+            <div class="editor-bottom-bar-inner">
+                <div class="bottom-bar-left">
+                    <button type="button" class="btn btn-secondary btn-pill btn-sm" id="profileTogglePreview">
+                        <span class="ui-btn-label" id="profilePreviewBtnLabel">${escapeHtml(t('profile.previewAsSentBtn', {}, 'Preview as sent'))}</span>
+                    </button>
+                </div>
+                <button type="button" class="btn btn-secondary btn-pill btn-sm editor-usage-pill" id="profileUsageToggleBtn" title="${escapeHtml(t('profile.sentStatusTitle', {}, 'Included in chats with personas that have profile access enabled'))}">
+                    <span id="profileUsageSummaryText"></span>
+                    <span aria-hidden="true">▾</span>
                 </button>
             </div>
-            <p class="profile-group-desc">
-                ${escapeHtml(t('profile.sectionsHelp', {}, 'Shared with personas that have profile access enabled. Toggle a section off to keep it saved without sending it.'))}
-            </p>
-            <div class="profile-sections-list" id="profileSections"></div>
+        </div>
 
-            <div class="profile-footer-row">
-                <button type="button" class="btn btn-secondary btn-pill btn-sm" id="profileTogglePreview">
-                    <span class="ui-btn-label" id="profilePreviewBtnLabel">${escapeHtml(t('profile.previewAsSentBtn', {}, 'Preview as sent'))}</span>
-                </button>
-                <span class="setting-desc">${escapeHtml(limitsSummary)}</span>
-            </div>
-            <pre class="profile-preview-box" id="profilePreviewBox" hidden></pre>
-        </div>`;
+        <div id="profileLocalePopover" popover="auto" class="loc-popover"></div>`;
 
     renderSections();
     setupTextareaResizers();
@@ -648,25 +640,79 @@ function renderSections() {
     setupTextareaResizers();
 }
 
-/** Update the prompt-budget pill, name counter, basic-details badge, and preview box. */
-function syncStatus() {
-    const textEl = document.getElementById('profileStatusText');
-    const chars = textLength(state.profile);
+function syncLocalizedFieldsUI() {
+    const profile = state.profile;
+    if (!profile) return;
+    const loc = ensureProfileEditLocale();
     const limits = meta ? meta.limits : FALLBACK_META.limits;
-    const tokens = Math.round(chars / 4);
-    if (textEl) {
-        textEl.textContent = t(
-            'profile.charTokensSummary',
-            { chars: formatLocaleNumber(chars), tokens: formatLocaleNumber(tokens) },
-            `${chars.toLocaleString()} chars (~${tokens.toLocaleString()} tokens)`,
-        );
+    const accountName = (state.user && state.user.displayName) || '';
+
+    const prefInput = document.getElementById('profilePreferredName');
+    if (prefInput) {
+        const canonicalPref = getUserCanonicalField(profile, 'preferredName').trim();
+        prefInput.placeholder = canonicalPref
+            || accountName
+            || t('profile.preferredNamePlaceholderFallback', {}, 'Your name');
+        if (document.activeElement !== prefInput) {
+            prefInput.value = getUserLocalizedField(profile, 'preferredName', loc);
+        }
+        const counter = document.getElementById('profileNameCount');
+        if (counter) {
+            counter.textContent = `${prefInput.value.length}/${limits.preferredNameChars}`;
+        }
     }
 
-    const counter = document.getElementById('profileNameCount');
-    if (counter) {
-        const n = (state.profile.preferredName || '').length;
-        counter.textContent = `${n}/${limits.preferredNameChars}`;
+    const fullInput = document.getElementById('profileDetail_fullName');
+    if (fullInput) {
+        const fullKeys = DETAIL_FIELD_KEYS.fullName;
+        const defaultFullPh = t(fullKeys.placeholderKey, {}, 'e.g., Jordan Taylor');
+        const canonicalFull = getUserCanonicalField(profile, 'fullName').trim();
+        fullInput.placeholder = canonicalFull || defaultFullPh;
+        if (document.activeElement !== fullInput) {
+            fullInput.value = getUserLocalizedField(profile, 'fullName', loc);
+        }
     }
+
+    const prefSlot = document.getElementById('profilePreferredNameLocSlot');
+    if (prefSlot) {
+        prefSlot.innerHTML = localePillHTML({
+            activeLocale: loc,
+            filledLocales: getUserFilledLocales(profile, 'preferredName'),
+            popoverId: 'profileLocalePopover',
+            triggerKey: 'preferredName',
+        });
+    }
+    const fullSlot = document.getElementById('profileFullNameLocSlot');
+    if (fullSlot) {
+        fullSlot.innerHTML = localePillHTML({
+            activeLocale: loc,
+            filledLocales: getUserFilledLocales(profile, 'fullName'),
+            popoverId: 'profileLocalePopover',
+            triggerKey: 'fullName',
+        });
+    }
+}
+
+function populateProfileLocalePopover(popEl, fieldKey) {
+    if (!popEl || !state.profile) return;
+    activeProfileTriggerField = fieldKey === 'fullName' ? 'fullName' : 'preferredName';
+    const loc = ensureProfileEditLocale();
+    const filled = getUserFilledLocales(state.profile, activeProfileTriggerField);
+    const base = getUserBaseLocale(state.profile, activeProfileTriggerField);
+    popEl.innerHTML = localePopoverHTML({
+        activeLocale: loc,
+        filledLocales: filled,
+        baseLocale: base,
+        getPreview: (code) => getUserLocalizedField(state.profile, activeProfileTriggerField, code),
+    });
+}
+
+/** Update localized name pills/counters, basic-details badge, avatar preview, and sticky bottom bar. */
+function syncStatus() {
+    if (!state.profile) return;
+
+    syncLocalizedFieldsUI();
+    syncProfileAvatarPreview();
 
     const badge = document.getElementById('profileDetailsBadge');
     if (badge) {
@@ -677,20 +723,68 @@ function syncStatus() {
         badge.classList.toggle('has-values', count > 0);
     }
 
-    syncLocalizedNamesUI();
-    syncProfileAvatarPreview();
+    const { hasContent, fullPrompt, breakdown } = computeProfilePromptAndBreakdown(state.profile);
+    const totalChars = fullPrompt.length;
+    const totalTokens = Math.round(totalChars / 4);
+
+    const summaryEl = document.getElementById('profileUsageSummaryText');
+    if (summaryEl) {
+        summaryEl.textContent = t(
+            'profile.charTokensSummary',
+            { chars: formatLocaleNumber(totalChars), tokens: formatLocaleNumber(totalTokens) },
+            `${totalChars.toLocaleString()} chars (~${totalTokens.toLocaleString()} tokens)`,
+        );
+    }
 
     const previewBox = document.getElementById('profilePreviewBox');
     if (previewBox) {
-        previewBox.hidden = !showPreview;
-        if (showPreview) previewBox.textContent = buildPreviewText(state.profile);
+        previewBox.textContent = hasContent
+            ? fullPrompt
+            : t(
+                'profile.emptyPreview',
+                {},
+                '(Empty — nothing is sent to personas until you add a preferred name, basic detail, or enabled section.)',
+            );
     }
-    const previewLbl = document.getElementById('profilePreviewBtnLabel');
-    if (previewLbl) {
-        previewLbl.textContent = showPreview
-            ? t('profile.hidePreviewBtn', {}, 'Hide prompt preview')
-            : t('profile.previewAsSentBtn', {}, 'Preview as sent');
+
+    const listEl = document.getElementById('profileBreakdownList');
+    if (listEl) {
+        const maxLen = Math.max(1, ...breakdown.map((b) => b.text.length));
+        listEl.innerHTML = breakdown.map((b) => {
+            const chars = b.text.length;
+            const tok = Math.round(chars / 4);
+            const pct = totalChars ? Math.round((chars / totalChars) * 100) : 0;
+            const barW = chars ? Math.max(3, Math.round((chars / maxLen) * 100)) : 0;
+            const numLabel = chars
+                ? t('persona.breakdown.rowFigures', { tokens: formatLocaleNumber(tok), pct: formatLocaleNumber(pct) }, `~${tok.toLocaleString()} tok (${pct}%)`)
+                : '—';
+            return `
+                <div class="usage-row${chars === 0 ? ' empty' : ''}">
+                    <span class="usage-row-label">${escapeHtml(b.label)}</span>
+                    <div class="usage-bar-track"><div class="usage-bar-fill" style="width:${barW}%"></div></div>
+                    <span class="usage-row-num">${escapeHtml(numLabel)}</span>
+                </div>`;
+        }).join('');
     }
+
+    const wrap = document.getElementById('profileDrawerWrap');
+    const prevDrawer = document.getElementById('profilePreviewDrawer');
+    const brkDrawer = document.getElementById('profileBreakdownDrawer');
+    const prevBtn = document.getElementById('profileTogglePreview');
+    const usgBtn = document.getElementById('profileUsageToggleBtn');
+    if (wrap) wrap.hidden = !activeProfileDrawer;
+    if (prevDrawer) prevDrawer.hidden = activeProfileDrawer !== 'preview';
+    if (brkDrawer) brkDrawer.hidden = activeProfileDrawer !== 'breakdown';
+    if (prevBtn) {
+        prevBtn.classList.toggle('active', activeProfileDrawer === 'preview');
+        const previewLbl = document.getElementById('profilePreviewBtnLabel');
+        if (previewLbl) {
+            previewLbl.textContent = activeProfileDrawer === 'preview'
+                ? t('profile.hidePreviewBtn', {}, 'Hide prompt preview')
+                : t('profile.previewAsSentBtn', {}, 'Preview as sent');
+        }
+    }
+    if (usgBtn) usgBtn.classList.toggle('active', activeProfileDrawer === 'breakdown');
 }
 
 function syncProfileAvatarPreview() {
@@ -698,14 +792,18 @@ function syncProfileAvatarPreview() {
     const removeBtn = document.getElementById('profileAvatarRemoveBtn');
     const url = getUserAvatarUrl();
     if (preview) {
-        if (url) {
-            preview.innerHTML = '';
-            const img = document.createElement('img');
-            img.src = url;
-            img.alt = t('profile.avatar.heading', {}, 'Profile picture');
-            preview.appendChild(img);
-        } else {
-            preview.innerHTML = '<svg class="profile-avatar-placeholder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.8"></circle><path d="M5 20a7 7 0 0 1 14 0"></path></svg>';
+        const nextUrl = url || '';
+        if (preview.dataset.avatarUrl !== nextUrl) {
+            preview.dataset.avatarUrl = nextUrl;
+            if (url) {
+                preview.innerHTML = '';
+                const img = document.createElement('img');
+                img.src = url;
+                img.alt = t('profile.avatar.heading', {}, 'Profile picture');
+                preview.appendChild(img);
+            } else {
+                preview.innerHTML = '<svg class="profile-avatar-placeholder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.8"></circle><path d="M5 20a7 7 0 0 1 14 0"></path></svg>';
+            }
         }
     }
     if (removeBtn) removeBtn.hidden = !url;
@@ -738,6 +836,7 @@ async function handleProfileAvatarSelect(file) {
         if (!state.profile) state.profile = {};
         state.profile.avatarFilename = res?.avatarFilename || '1';
         state.profile.updatedAt = res?.updatedAt || Date.now();
+        bumpUserAvatarVersion(state.profile.updatedAt);
         syncProfileAvatarPreview();
         syncUserProfileAvatarUI();
     } catch (err) {
@@ -755,53 +854,12 @@ async function handleProfileAvatarRemove() {
         );
         state.profile.avatarFilename = '';
         state.profile.updatedAt = res?.updatedAt || Date.now();
+        bumpUserAvatarVersion('');
         syncProfileAvatarPreview();
         syncUserProfileAvatarUI();
     } catch (err) {
         console.error('Failed to remove profile avatar:', err);
         displayError(err, { action: t('errors.actions.removeAvatar', {}, 'remove avatar') });
-    }
-}
-
-function syncLocalizedNamesUI() {
-    if (!state.profile) return;
-    const map = (state.profile.localizedNames && typeof state.profile.localizedNames === 'object')
-        ? state.profile.localizedNames
-        : {};
-    const select = document.getElementById('profileLocalizedLocale');
-    const badge = document.getElementById('profileLocalizedBadge');
-    const chips = document.getElementById('profileLocalizedChips');
-    const filled = filledLocalizedNames(state.profile);
-    const activeLoc = select ? select.value : (getLocale() !== 'en' ? getLocale() : 'ko');
-
-    if (select) {
-        for (const opt of select.options) {
-            const loc = SUPPORTED_LOCALES.find((l) => l.code === opt.value);
-            if (!loc) continue;
-            const has = typeof map[loc.code] === 'string' && map[loc.code].trim().length > 0;
-            opt.textContent = has ? `${loc.autonym} •` : loc.autonym;
-        }
-    }
-    if (badge) {
-        const count = filled.length;
-        badge.textContent = count > 0
-            ? tp('profile.localizedNamesCount', count, { count: formatLocaleNumber(count) }, {
-                one: '{count} language',
-                other: '{count} languages',
-            })
-            : t('profile.optionalBadge', {}, 'Optional');
-        badge.classList.toggle('has-values', count > 0);
-    }
-    if (chips) {
-        chips.innerHTML = '';
-        for (const loc of filled) {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = `localized-chip${loc.code === activeLoc ? ' active' : ''}`;
-            btn.dataset.profileLoc = loc.code;
-            btn.textContent = `${loc.autonym}: ${map[loc.code].trim()}`;
-            chips.appendChild(btn);
-        }
     }
 }
 
@@ -817,35 +875,34 @@ function sectionFor(target) {
     return (state.profile.sections || []).find((s) => s.id === id) || null;
 }
 
-/** Wire the page once. Delegation, so section nodes can come and go freely. */
+/** Wire the page once via delegation on `elements.profileView`. */
 function wire() {
     const root = elements.profileView;
     if (!root || wired) return;
     wired = true;
 
-    // Typing: mutate the model, save, and touch NOTHING else in the DOM. The
-    // status pill and optional preview box are not ancestors of any input.
+    if (!escapeWired) {
+        escapeWired = true;
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && activeProfileDrawer && !root.hidden) {
+                activeProfileDrawer = null;
+                syncStatus();
+            }
+        });
+    }
+
+    // Typing: mutate the model, save, and keep caret intact.
     root.addEventListener('input', (e) => {
         const target = e.target;
         if (target.id === 'profilePreferredName') {
-            state.profile.preferredName = target.value;
+            setUserLocalizedField(state.profile, 'preferredName', ensureProfileEditLocale(), target.value);
             syncUserProfileAvatarUI();
             scheduleSave();
             return;
         }
-        if (target.id === 'profileLocalizedNameInput') {
-            const sel = document.getElementById('profileLocalizedLocale');
-            const loc = sel ? sel.value : '';
-            if (loc) {
-                if (!state.profile.localizedNames || typeof state.profile.localizedNames !== 'object') {
-                    state.profile.localizedNames = {};
-                }
-                const v = target.value.trim();
-                if (v) state.profile.localizedNames[loc] = v;
-                else delete state.profile.localizedNames[loc];
-                syncUserProfileAvatarUI();
-                scheduleSave();
-            }
+        if (target.dataset.detailField === 'fullName') {
+            setUserLocalizedField(state.profile, 'fullName', ensureProfileEditLocale(), target.value);
+            scheduleSave();
             return;
         }
         if (target.dataset.detailField) {
@@ -871,14 +928,7 @@ function wire() {
             if (file) handleProfileAvatarSelect(file);
             return;
         }
-        if (target.id === 'profileLocalizedLocale') {
-            const inp = document.getElementById('profileLocalizedNameInput');
-            if (inp) inp.value = (state.profile.localizedNames && state.profile.localizedNames[target.value]) || '';
-            syncLocalizedNamesUI();
-    syncProfileAvatarPreview();
-            return;
-        }
-        if (target.dataset.detailField) {
+        if (target.dataset.detailField && target.dataset.detailField !== 'fullName') {
             if (!state.profile.details || typeof state.profile.details !== 'object') state.profile.details = {};
             state.profile.details[target.dataset.detailField] = target.value;
             scheduleSave();
@@ -897,6 +947,24 @@ function wire() {
     });
 
     root.addEventListener('click', async (e) => {
+        const locTrigger = e.target.closest('[data-loc-trigger]');
+        if (locTrigger) {
+            const popEl = document.getElementById(locTrigger.dataset.popId || 'profileLocalePopover');
+            populateProfileLocalePopover(popEl, locTrigger.dataset.locTrigger);
+            return;
+        }
+
+        const locPick = e.target.closest('[data-pick-loc]');
+        if (locPick) {
+            const nextLoc = locPick.dataset.pickLoc;
+            if (SUPPORTED_LOCALE_CODES.includes(nextLoc)) {
+                profileEditLocale = nextLoc;
+                document.getElementById('profileLocalePopover')?.hidePopover?.();
+                syncStatus();
+            }
+            return;
+        }
+
         const chooseAvatarBtn = e.target.closest('#profileAvatarChooseBtn');
         if (chooseAvatarBtn) {
             const inp = document.getElementById('profileAvatarInput');
@@ -927,26 +995,19 @@ function wire() {
             return;
         }
 
-        const locChip = e.target.closest('[data-profile-loc]');
-        if (locChip) {
-            const sel = document.getElementById('profileLocalizedLocale');
-            const inp = document.getElementById('profileLocalizedNameInput');
-            if (sel) sel.value = locChip.dataset.profileLoc;
-            if (inp) {
-                inp.value = (state.profile.localizedNames && state.profile.localizedNames[locChip.dataset.profileLoc]) || '';
-                inp.focus();
-            }
-            syncLocalizedNamesUI();
-    syncProfileAvatarPreview();
-            return;
-        }
-
         const addBtn = e.target.closest('#profileAddSection');
         if (addBtn) return addSection();
 
         const previewBtn = e.target.closest('#profileTogglePreview');
         if (previewBtn) {
-            showPreview = !showPreview;
+            activeProfileDrawer = activeProfileDrawer === 'preview' ? null : 'preview';
+            syncStatus();
+            return;
+        }
+
+        const usageBtn = e.target.closest('#profileUsageToggleBtn');
+        if (usageBtn) {
+            activeProfileDrawer = activeProfileDrawer === 'breakdown' ? null : 'breakdown';
             syncStatus();
             return;
         }
@@ -985,10 +1046,6 @@ function wire() {
 
 /**
  * Put focus back after a structural repaint.
- *
- * Reordering with the keyboard is unusable if focus is lost on every press —
- * the button you just hit has to still be under your finger for the second
- * press. So the moved section's matching button is re-focused by id.
  */
 function restoreFocus(action) {
     if (!focusSectionId) return;
@@ -1010,8 +1067,6 @@ function addSection() {
         );
         return;
     }
-    // Offer the suggestions in order, skipping any title already used, so the
-    // second and third "Add section" keep teaching rather than repeating.
     const used = new Set(sections.map((s) => (s.title || '').toLowerCase()));
     const suggestion = meta.sections.find((s, idx) => {
         const keys = SUGGESTED_SECTION_KEYS[idx];
@@ -1028,8 +1083,6 @@ function addSection() {
     sections.push({ id, title, body: '', enabled: true });
     renderSections();
 
-    // Land the caret in the new section: an empty titled box is an invitation,
-    // but only if the cursor is already in it.
     const host = elements.profileView.querySelector(`[data-section-id="${CSS.escape(id)}"]`);
     if (host) {
         const field = host.querySelector(suggestion ? '.profile-section-body' : '.profile-section-title');
@@ -1044,10 +1097,6 @@ function addSection() {
 
 /**
  * Render the Profile view. Called by the router when the section is active.
- *
- * Async because the first visit fetches; the router does not await it, so the
- * panel is briefly empty on a cold open. That is the same shape as every other
- * view that loads (and it is one request against localhost-or-better).
  */
 export async function renderProfileView() {
     if (!elements.profileView) return;
@@ -1055,6 +1104,7 @@ export async function renderProfileView() {
         await ensureLoaded();
     } catch (err) {
         displayError(err, { action: t('errors.actions.loadProfile', {}, 'load your profile') });
+        elements.profileView.classList.remove('editor-docked-panel');
         elements.profileView.innerHTML =
             `<div class="section-head">
                 <div class="section-head-left">
@@ -1065,6 +1115,12 @@ export async function renderProfileView() {
              <div class="settings-modal-body"><p class="help-text">${escapeHtml(t('profile.loadError', {}, "Couldn't load your profile."))}</p></div>`;
         return;
     }
-    if (!built || builtLocale !== getLocale()) build();
+    const currentUiLoc = getLocale();
+    if (!built || builtLocale !== currentUiLoc) {
+        if (builtLocale !== currentUiLoc) {
+            profileEditLocale = currentUiLoc;
+        }
+        build();
+    }
     syncStatus();
 }

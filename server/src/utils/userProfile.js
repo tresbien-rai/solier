@@ -35,7 +35,11 @@
 
 const crypto = require('crypto');
 const AppError = require('./AppError');
-const { normalizeLocalizedNames, validateLocalizedNames } = require('./localizedNames');
+const {
+  normalizeLocalizedNames,
+  validateLocalizedNames,
+  MAX_LOCALIZED_FULL_NAME_CHARS,
+} = require('./localizedNames');
 
 /**
  * Caps. Guard rails against accidents — a runaway paste, a loop building a
@@ -59,13 +63,13 @@ const MAX_PROFILE_CHARS = 16000;
  */
 const DETAIL_FIELDS = [
   { id: 'fullName', label: 'Full name', width: 'half', type: 'text', placeholder: 'e.g., Jordan Taylor' },
-  { id: 'pronouns', label: 'Pronouns', width: 'half', type: 'text', placeholder: 'e.g., she/her, he/him, they/them' },
+  { id: 'gender', label: 'Gender / Sex', width: 'half', type: 'text', placeholder: 'e.g., Woman (she/her), Male, Non-binary' },
   { id: 'age', label: 'Age', width: 'half', type: 'text', placeholder: 'e.g., 28, early 30s' },
   { id: 'role', label: 'Role / Occupation', width: 'half', type: 'text', placeholder: 'e.g., Product designer, grad student' },
   { id: 'location', label: 'Location', width: 'half', type: 'text', placeholder: 'e.g., Vancouver, BC or Tokyo' },
   { id: 'timezone', label: 'Time zone', width: 'half', type: 'timezone', placeholder: 'Not set' },
-  { id: 'language', label: 'Language & culture', width: 'full', type: 'text', placeholder: 'e.g., English & Korean; metric units' },
-  { id: 'notes', label: 'Quick notes', width: 'full', type: 'textarea', rows: 3, isNotes: true, placeholder: 'Communication style, accessibility, or quick reminders…' },
+  { id: 'identity', label: 'Identity', width: 'half', type: 'text', placeholder: 'e.g., Nationality, heritage, or how you describe yourself' },
+  { id: 'language', label: 'Language & culture', width: 'half', type: 'text', placeholder: 'e.g., English & Korean; metric units' },
 ];
 const DETAIL_FIELD_IDS = DETAIL_FIELDS.map((f) => f.id);
 
@@ -82,7 +86,7 @@ function isValidTimeZone(tz) {
 
 /** A profile with nothing in it — what a user has before they write one. */
 function emptyProfile() {
-  return { preferredName: '', localizedNames: {}, details: {}, sections: [] };
+  return { preferredName: '', localizedNames: {}, localizedFullNames: {}, details: {}, sections: [] };
 }
 
 /**
@@ -126,6 +130,7 @@ function normalizeProfile(raw) {
 
   const preferredName = str(raw.preferredName).trim().slice(0, MAX_PREFERRED_NAME_CHARS);
   const localizedNames = normalizeLocalizedNames(raw.localizedNames);
+  const localizedFullNames = normalizeLocalizedNames(raw.localizedFullNames, MAX_LOCALIZED_FULL_NAME_CHARS);
 
   const details = {};
   if (raw.details && typeof raw.details === 'object' && !Array.isArray(raw.details)) {
@@ -159,7 +164,7 @@ function normalizeProfile(raw) {
     }
   }
 
-  return { preferredName, localizedNames, details, sections };
+  return { preferredName, localizedNames, localizedFullNames, details, sections };
 }
 
 /**
@@ -187,6 +192,10 @@ function validateProfile(raw) {
   }
 
   const localizedNames = validateLocalizedNames(raw.localizedNames);
+  const localizedFullNames = validateLocalizedNames(raw.localizedFullNames, {
+    maxChars: MAX_LOCALIZED_FULL_NAME_CHARS,
+    fieldName: 'localizedFullNames',
+  });
 
   if (raw.details !== undefined && (typeof raw.details !== 'object' || raw.details === null || Array.isArray(raw.details))) {
     throw AppError.validation('details must be an object');
@@ -253,7 +262,7 @@ function validateProfile(raw) {
     sections.push({ id, title, body: entry.body, enabled: entry.enabled !== false });
   }
 
-  const profile = { preferredName, localizedNames, details, sections };
+  const profile = { preferredName, localizedNames, localizedFullNames, details, sections };
   const total = JSON.stringify(profile).length;
   if (total > MAX_PROFILE_CHARS) {
     throw AppError.validation(`Profile is too large (${total} characters, limit ${MAX_PROFILE_CHARS})`)
@@ -271,8 +280,11 @@ function validateProfile(raw) {
  */
 function profileTextLength(profile) {
   let total = (profile.preferredName || '').length;
-  for (const val of Object.values(profile.localizedNames || {})) {
-    if (typeof val === 'string') total += val.length;
+  for (const [k, val] of Object.entries(profile.localizedNames || {})) {
+    if (k !== '_base' && typeof val === 'string') total += val.length;
+  }
+  for (const [k, val] of Object.entries(profile.localizedFullNames || {})) {
+    if (k !== '_base' && typeof val === 'string') total += val.length;
   }
   const d = profile.details || {};
   for (const id of DETAIL_FIELD_IDS) {

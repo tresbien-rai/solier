@@ -91,10 +91,7 @@ export const elements = {
 
     // Settings inputs
     assistantName: document.getElementById('assistantName'),
-    personaTagline: document.getElementById('personaTagline'),
-    personaTaglineCount: document.getElementById('personaTaglineCount'),
-    personaRoleLabel: document.getElementById('personaRoleLabel'),
-    personaRoleLabelCount: document.getElementById('personaRoleLabelCount'),
+    assistantNameCount: document.getElementById('assistantNameCount'),
     systemPrompt: document.getElementById('systemPrompt'),
     // Model parameter controls (temperature, prefill, thinking, safety, …) moved
     // to the per-model detail view (renderModelDetail, Slice 5) — rendered from

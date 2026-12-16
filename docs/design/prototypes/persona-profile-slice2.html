@@ -1,0 +1,2721 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solier — Slice 2 Prototype v3</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../../../styles/tokens.css">
+<style>
+/* Inline fallback tokens when opened directly from file:// without tokens.css */
+:root {
+    --bg-primary: #f4ede0;
+    --bg-secondary: #fbf7ee;
+    --bg-tertiary: #e8decb;
+    --text-primary: #33281b;
+    --text-secondary: #685843;
+    --text-muted: #7d6c55;
+    --accent: #9c4a2f;
+    --accent-hover: #863d25;
+    --accent-subtle: rgba(156, 74, 47, 0.13);
+    --accent-light: #863d25;
+    --on-accent: #ffffff;
+    --border-color: #d9ccb3;
+    --error: #c93b3b;
+    --success: #247a3f;
+    --warning: #9a5b00;
+    --surface-tint: rgba(45, 34, 20, 0.045);
+    --surface-tint-strong: rgba(45, 34, 20, 0.085);
+    --font-main: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Noto Sans JP', sans-serif;
+    --font-mono: 'JetBrains Mono', Consolas, monospace;
+    --text-xs: 0.75rem;
+    --text-sm: 0.875rem;
+    --text-base: 1rem;
+    --text-lg: 1.125rem;
+    --text-xl: 1.375rem;
+    --section-max-width: 720px;
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 18px;
+    --radius-full: 9999px;
+    --shadow-xs: 0 1px 2px rgba(45, 34, 20, 0.06);
+    --shadow-sm: 0 1px 3px rgba(45, 34, 20, 0.08);
+    --shadow-lg: 0 8px 32px rgba(45, 34, 20, 0.16);
+    --code-bg: #ebe2d0;
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: var(--font-main);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+}
+
+button, input, textarea, select {
+    font: inherit;
+    color: inherit;
+}
+
+/* ===== Prototype Control Strip (top) ===== */
+.proto-bar {
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+    padding: 12px 24px;
+}
+
+.proto-bar-inner {
+    max-width: var(--section-max-width);
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.proto-bar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.proto-badge-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.proto-tag {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    background: var(--accent-subtle);
+    color: var(--accent);
+}
+
+.proto-title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.proto-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+}
+
+.proto-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.proto-group-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.seg {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    gap: 2px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+}
+
+.seg button {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: calc(var(--radius-md) - 3px);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.seg button:hover { color: var(--text-primary); }
+
+.seg button.active {
+    background: var(--bg-secondary);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border-color));
+    color: var(--accent);
+    box-shadow: var(--shadow-xs);
+}
+
+/* ===== Main View Container + Wide Stage Grid ===== */
+.main-stage {
+    padding: 24px 24px 110px;
+}
+
+.main-stage[data-view="profile"] {
+    padding-bottom: 48px;
+}
+
+.stage-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+}
+
+.editor-column {
+    width: 100%;
+    max-width: var(--section-max-width);
+    min-width: 0;
+}
+
+.persona-stage-aside {
+    display: none;
+}
+
+@media (min-width: 1260px) {
+    .stage-layout {
+        grid-template-columns: minmax(0, 1fr) minmax(0, var(--section-max-width)) minmax(0, 1fr);
+        column-gap: 24px;
+        align-items: start;
+        justify-items: stretch;
+    }
+
+    .editor-column {
+        grid-column: 2;
+    }
+
+    .persona-stage-aside {
+        grid-column: 3;
+        display: block;
+        width: 232px;
+        justify-self: start;
+        position: sticky;
+        top: 24px;
+    }
+}
+
+.crumb-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.cp-crumb {
+    background: none;
+    border: none;
+    padding: 2px 4px;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.cp-crumb:hover { color: var(--accent); }
+
+.page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    margin-bottom: 16px;
+}
+
+.page-header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.page-title {
+    margin: 0;
+    font-size: var(--text-xl);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.scope-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: var(--radius-full);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+}
+
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    padding: 5px 11px;
+    border-radius: var(--radius-full);
+    box-shadow: var(--shadow-xs);
+}
+
+/* Tabs */
+.settings-tabs {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    height: 40px;
+    margin: 0 0 22px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.settings-tab {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 14px;
+    margin-bottom: -1px;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.settings-tab:hover { color: var(--text-primary); }
+
+.settings-tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+}
+
+/* ===== Shared Form Controls & Cards ===== */
+.section-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 24px 0 8px 2px;
+}
+
+.section-group-head.first {
+    margin-top: 0;
+}
+
+.section-eyebrow {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin: 0;
+}
+
+.section-intro {
+    margin: 0 0 12px 2px;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    line-height: 1.45;
+}
+
+.setting-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    box-shadow: var(--shadow-xs);
+    overflow: hidden;
+}
+
+.field-label-sm {
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.field-counter {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--text-muted);
+    min-width: 34px;
+    text-align: right;
+}
+
+.help-text {
+    margin: 0 0 2px;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+
+input[type="text"].text-input,
+textarea.text-input {
+    width: 100%;
+    padding: 8px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    transition: border-color 0.15s, background-color 0.15s;
+}
+
+input[type="text"].text-input {
+    height: 36px;
+    padding: 0 11px;
+}
+
+input[type="text"].text-input::placeholder,
+textarea.text-input::placeholder {
+    color: var(--text-muted);
+    opacity: 0.78;
+}
+
+input[type="text"].text-input:focus,
+textarea.text-input:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+textarea.text-input {
+    resize: vertical;
+    min-height: 68px;
+}
+
+/* ===== Embedded Input Wrapper (Style A — uniform fixed-size pill) ===== */
+.localized-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    transition: border-color 0.15s;
+}
+
+.localized-input-wrap:focus-within {
+    border-color: var(--accent);
+}
+
+.localized-input-wrap input[type="text"] {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    padding: 0 8px 0 11px;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+}
+
+.localized-input-wrap input[type="text"]:focus {
+    outline: none;
+}
+
+.localized-input-wrap input[type="text"]::placeholder {
+    color: var(--text-muted);
+    opacity: 0.76;
+}
+
+/* Uniform fixed-dimension Locale Switcher Trigger Pill (never changes height/min-width) */
+.loc-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 26px;
+    min-width: 54px;
+    padding: 0 8px;
+    border: 1px solid color-mix(in srgb, var(--border-color) 85%, transparent);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    border-radius: var(--radius-full);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+}
+
+.localized-input-wrap .loc-btn {
+    margin-right: 4px;
+}
+
+.loc-btn:hover {
+    border-color: var(--accent);
+    color: var(--text-primary);
+}
+
+.loc-btn.is-multi {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border-color));
+    background: var(--accent-subtle);
+    color: var(--accent);
+}
+
+.loc-btn .loc-count {
+    font-size: 10px;
+    font-weight: 600;
+    opacity: 0.88;
+}
+
+.loc-btn .loc-globe {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+}
+
+.loc-btn .loc-chev {
+    width: 10px;
+    height: 10px;
+    opacity: 0.72;
+    flex-shrink: 0;
+}
+
+/* ===== Popover Locale Picker (Modern Web Guidance: viewport-aware-dropdowns) ===== */
+.loc-popover[popover] {
+    padding: 6px;
+    min-width: 248px;
+    max-width: min(330px, calc(100vw - 24px));
+    max-height: 360px;
+    overflow-y: auto;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-lg);
+}
+
+.loc-popover.translations-mode[popover] {
+    min-width: 296px;
+    padding: 10px;
+}
+
+@supports (position-area: block-end) {
+    .loc-popover[popover] {
+        inset: auto;
+        margin: 4px 0 0 0;
+        position-area: block-end span-inline-start;
+        position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+}
+
+@supports not (position-area: block-end) {
+    @media (max-width: 600px) {
+        .loc-popover[popover] {
+            position: fixed;
+            inset: auto 0 0 0;
+            max-width: none;
+            width: auto;
+            margin: 0;
+            border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+        }
+    }
+}
+
+.loc-pop-head {
+    padding: 4px 8px 6px;
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.loc-opt {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 9px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.loc-opt:hover {
+    background: var(--surface-tint);
+}
+
+.loc-opt.active {
+    background: var(--accent-subtle);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.loc-opt-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex-shrink: 0;
+}
+
+.loc-opt-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    opacity: 0;
+    flex-shrink: 0;
+}
+
+.loc-opt.filled .loc-opt-dot {
+    opacity: 1;
+}
+
+.loc-opt-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.loc-primary-tag {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: var(--radius-full);
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+}
+
+.loc-opt-preview {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 105px;
+    font-weight: 400;
+}
+
+/* Mode 2: Translations Popover inline rows */
+.tr-pop-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-bottom: 10px;
+}
+
+.tr-pop-empty {
+    font-size: 12px;
+    color: var(--text-muted);
+    padding: 4px 2px 6px;
+}
+
+.tr-pop-row {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 24px;
+    align-items: center;
+    gap: 6px;
+}
+
+.tr-pop-code {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: var(--bg-tertiary);
+    border-radius: var(--radius-sm);
+    padding: 4px 0;
+    text-align: center;
+}
+
+.tr-pop-input {
+    width: 100%;
+    height: 30px;
+    padding: 0 9px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: 12.5px;
+}
+
+.tr-pop-input:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+.tr-pop-del {
+    width: 24px;
+    height: 24px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.tr-pop-del:hover {
+    background: var(--surface-tint);
+    color: var(--error);
+}
+
+.tr-add-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding-top: 8px;
+    border-top: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
+}
+
+.tr-add-chip {
+    border: 1px dashed var(--border-color);
+    background: transparent;
+    color: var(--text-secondary);
+    border-radius: var(--radius-full);
+    padding: 2px 8px;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.tr-add-chip:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* ===== WYSIWYG Editable Persona Card (Stage & Modal) ===== */
+.persona-live-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 12px 14px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-xs);
+}
+
+.persona-live-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+}
+
+.persona-live-card-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.card-icon-btn {
+    width: 24px;
+    height: 24px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1;
+}
+
+.card-icon-btn:hover {
+    border-color: var(--border-color);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.persona-tile-portrait {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 12px;
+    background: linear-gradient(145deg, var(--bg-tertiary) 0%, var(--accent-subtle) 100%);
+    border: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    font-size: 48px;
+}
+
+.persona-tile-active {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    color: var(--accent);
+}
+
+.persona-tile-caption {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.persona-tile-name {
+    font-size: 15.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.25;
+    padding: 0 2px;
+}
+
+/* Inline WYSIWYG Role Chip Input & Tagline Textarea right on the Card */
+.card-wysiwyg-field {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.card-role-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+input.card-role-input {
+    width: auto;
+    max-width: 165px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: var(--radius-full);
+    border: 1px dashed color-mix(in srgb, var(--border-color) 90%, transparent);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    font-weight: 500;
+    transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+
+input.card-role-input:not(:placeholder-shown) {
+    border-style: solid;
+    border-color: transparent;
+}
+
+input.card-role-input:hover {
+    border-color: var(--border-color);
+}
+
+input.card-role-input:focus {
+    outline: none;
+    border-style: solid;
+    border-color: var(--accent);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+textarea.card-tagline-input {
+    width: 100%;
+    padding: 5px 7px;
+    margin: 0 -5px;
+    width: calc(100% + 10px);
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    line-height: 1.42;
+    resize: none;
+    overflow: hidden;
+    transition: border-color 0.15s, background-color 0.15s;
+}
+
+textarea.card-tagline-input::placeholder {
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+textarea.card-tagline-input:hover {
+    border-color: color-mix(in srgb, var(--border-color) 80%, transparent);
+    background: var(--surface-tint);
+}
+
+textarea.card-tagline-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.card-wysiwyg-hint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: var(--text-muted);
+    padding: 2px 2px 0;
+    border-top: 1px dashed color-mix(in srgb, var(--border-color) 60%, transparent);
+}
+
+.card-inline-count {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    opacity: 0;
+    transition: opacity 0.12s;
+}
+
+.card-wysiwyg-field:focus-within .card-inline-count {
+    opacity: 1;
+}
+
+/* ===== Floating Light-Dismiss Modal Dialog (Modern Web Guidance: light-dismiss-a-dialog) ===== */
+dialog.card-modal {
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-lg);
+    background: transparent;
+    color: var(--text-primary);
+    max-width: min(300px, calc(100vw - 32px));
+    width: 280px;
+    overflow: visible;
+}
+
+dialog.card-modal::backdrop {
+    background-color: rgba(20, 16, 12, 0.46);
+    backdrop-filter: blur(2px);
+}
+
+dialog.card-modal .persona-live-card {
+    box-shadow: var(--shadow-lg);
+    padding: 14px 14px 16px;
+}
+
+/* ===== Tab 2 (Card & expressions exploration) ===== */
+.tab2-card-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 220px;
+    gap: 20px;
+    align-items: start;
+}
+
+@media (max-width: 640px) {
+    .tab2-card-grid { grid-template-columns: 1fr; }
+}
+
+.expr-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
+    gap: 10px;
+}
+
+.expr-tile {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 12px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.expr-emoji {
+    font-size: 26px;
+}
+
+/* ===== Unified Collapsible Basic Details (shared across Persona & Profile) ===== */
+.profile-details-disclosure {
+    border-top: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
+}
+
+.profile-details-summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 13px 18px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.profile-details-summary::-webkit-details-marker { display: none; }
+.profile-details-summary:hover { background: var(--surface-tint); }
+
+.setting-copy {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.setting-label {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.setting-desc {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    line-height: 1.45;
+}
+
+.profile-details-meta-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.profile-details-badge {
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    padding: 4px 8px;
+    border-radius: var(--radius-full);
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+}
+
+.profile-details-badge.has-values {
+    background: var(--accent-subtle);
+    color: var(--accent);
+}
+
+.profile-details-chev {
+    color: var(--text-muted);
+    transition: transform 0.16s ease;
+}
+
+.profile-details-disclosure[open] .profile-details-chev {
+    transform: rotate(180deg);
+}
+
+.profile-details-body {
+    padding: 14px 18px 16px;
+    border-top: 1px solid color-mix(in srgb, var(--border-color) 55%, transparent);
+    background: color-mix(in srgb, var(--surface-tint) 55%, transparent);
+}
+
+.profile-details-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.profile-detail-field { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.profile-detail-field.full { grid-column: 1 / -1; }
+
+@media (max-width: 600px) {
+    .profile-details-grid { grid-template-columns: 1fr; }
+}
+
+/* ===== Unified Prompt Section Cards ===== */
+.prompt-sections-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.prompt-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    box-shadow: var(--shadow-xs);
+    overflow: hidden;
+}
+
+.prompt-card-head {
+    padding: 12px 16px 10px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
+    background: color-mix(in srgb, var(--surface-tint) 55%, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.prompt-card-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.prompt-card-title {
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.prompt-card-tokens {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.prompt-card-body {
+    padding: 12px 16px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.trait-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.trait-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid var(--accent);
+    background: var(--accent-subtle);
+    border-radius: var(--radius-full);
+    padding: 2px 10px;
+    font-size: var(--text-xs);
+    color: var(--text-primary);
+}
+
+.trait-add {
+    border: 1px dashed var(--text-muted);
+    background: none;
+    color: var(--text-secondary);
+    border-radius: var(--radius-full);
+    padding: 2px 10px;
+    font-size: var(--text-xs);
+    cursor: pointer;
+}
+
+.trait-add:hover { border-color: var(--accent); color: var(--text-primary); }
+
+.trait-assembled {
+    background: color-mix(in srgb, var(--surface-tint) 70%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+    border-radius: var(--radius-md);
+    padding: 8px 11px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+}
+
+.trait-assembled-cap {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+}
+
+.trait-assembled ul {
+    margin: 0;
+    padding-left: 16px;
+}
+
+/* ===== Shared Rows (Portrait & Display/Preferred Name) ===== */
+.setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 14px 18px;
+}
+
+.setting-row + .setting-row {
+    border-top: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
+}
+
+@media (max-width: 640px) {
+    .setting-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+}
+
+.profile-avatar-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.profile-avatar-preview {
+    width: 56px;
+    height: 56px;
+    flex: 0 0 56px;
+    border-radius: 14px;
+    border: 1px solid var(--border-color);
+    background: linear-gradient(135deg, var(--bg-tertiary) 0%, var(--accent-subtle) 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-size: 28px;
+}
+
+.profile-name-control {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 280px;
+    flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+    .profile-name-control { width: 100%; }
+}
+
+.btn-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 13px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+
+.btn-pill:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.btn-pill.active {
+    background: var(--accent-subtle);
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border-color));
+    color: var(--accent);
+}
+
+/* Branded Time zone <select> */
+select.profile-detail-select {
+    width: 100%;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    cursor: pointer;
+}
+
+@supports (appearance: base-select) {
+    select.profile-detail-select,
+    select.profile-detail-select::picker(select) {
+        appearance: base-select;
+    }
+    select.profile-detail-select {
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+    select.profile-detail-select::picker(select) {
+        margin-top: 4px;
+        padding: 4px;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        background: var(--bg-secondary);
+        color: var(--text-primary);
+        box-shadow: var(--shadow-lg);
+    }
+    select.profile-detail-select option {
+        padding: 6px 10px;
+        border-radius: var(--radius-sm);
+    }
+    select.profile-detail-select option:hover {
+        background: var(--accent-subtle);
+        color: var(--accent);
+    }
+}
+
+.preview-box {
+    margin: 12px 0 0;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--code-bg);
+    border: 1px solid var(--border-color);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--text-secondary);
+}
+
+/* ===== Persona Sticky Bottom Bar (Composer-aligned to --section-max-width) ===== */
+.persona-bottom-dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    background: color-mix(in srgb, var(--bg-secondary) 94%, transparent);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid var(--border-color);
+}
+
+.persona-bottom-drawer-wrap {
+    max-width: var(--section-max-width);
+    margin: 0 auto;
+    padding: 12px 0 4px;
+}
+
+.persona-bottom-drawer {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    box-shadow: var(--shadow-sm);
+    max-height: 260px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 12px 14px;
+}
+
+.persona-bottom-drawer-head {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.persona-bottom-drawer-title {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+}
+
+.persona-bottom-drawer .preview-box {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    margin-top: 0;
+}
+
+.usage-breakdown-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-right: 2px;
+}
+
+.persona-bottom-bar-inner {
+    max-width: var(--section-max-width);
+    margin: 0 auto;
+    padding: 10px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.bottom-bar-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+@media (max-width: 768px) {
+    .persona-bottom-bar-inner,
+    .persona-bottom-drawer-wrap {
+        padding-inline: 16px;
+    }
+}
+
+.usage-row {
+    display: grid;
+    grid-template-columns: 140px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    font-size: 12.5px;
+}
+
+.usage-row-label {
+    color: var(--text-primary);
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.usage-bar-track {
+    height: 7px;
+    border-radius: var(--radius-full);
+    background: var(--bg-tertiary);
+    overflow: hidden;
+}
+
+.usage-bar-fill {
+    height: 100%;
+    border-radius: var(--radius-full);
+    background: var(--accent);
+    transition: width 0.18s ease;
+}
+
+.usage-row-num {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.usage-row.empty .usage-row-label,
+.usage-row.empty .usage-row-num {
+    color: var(--text-muted);
+}
+
+.profile-footer-row {
+    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+</style>
+</head>
+<body>
+
+<header class="proto-bar">
+    <div class="proto-bar-inner">
+        <div class="proto-bar-head">
+            <div class="proto-badge-row">
+                <span class="proto-tag">Slice 2 Prototype · v3</span>
+                <span class="proto-title">10-Language Switcher vs Translations Popover · WYSIWYG Card &amp; Modal</span>
+            </div>
+        </div>
+        <div class="proto-controls">
+            <div class="proto-group">
+                <span class="proto-group-label">View</span>
+                <div class="seg" id="viewSwitch">
+                    <button type="button" data-view="persona" class="active">Persona Editor</button>
+                    <button type="button" data-view="profile">User Profile</button>
+                </div>
+            </div>
+            <div class="proto-group">
+                <span class="proto-group-label">Localization UX</span>
+                <div class="seg" id="locModeSwitch">
+                    <button type="button" data-locmode="switcher" class="active">1: 10-Lang Switcher</button>
+                    <button type="button" data-locmode="translations">2: Translations Popover</button>
+                </div>
+            </div>
+            <div class="proto-group">
+                <span class="proto-group-label">UI Lang</span>
+                <div class="seg" id="uiLangSwitch">
+                    <button type="button" data-lang="en" class="active">English</button>
+                    <button type="button" data-lang="ja">日本語</button>
+                    <button type="button" data-lang="ko">한국어</button>
+                    <button type="button" data-lang="pt-BR">Português</button>
+                </div>
+            </div>
+            <div class="proto-group" id="scenarioGroup">
+                <span class="proto-group-label">Scenario</span>
+                <div class="seg" id="scenarioSwitch">
+                    <button type="button" data-scenario="satsuki" class="active">Satsuki (localized)</button>
+                    <button type="button" data-scenario="blank">New blank</button>
+                </div>
+            </div>
+            <div class="proto-group">
+                <span class="proto-group-label">Theme</span>
+                <div class="seg" id="themeSwitch">
+                    <button type="button" data-theme="parchment" class="active">Parchment</button>
+                    <button type="button" data-theme="alabaster">Alabaster</button>
+                    <button type="button" data-theme="espresso">Espresso</button>
+                    <button type="button" data-theme="nocturne">Nocturne</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</header>
+
+<main class="main-stage" id="mainStage" data-view="persona">
+    <div class="stage-layout">
+        <div class="editor-column">
+            <!-- ================= PERSONA EDITOR VIEW ================= -->
+            <section id="personaView">
+                <div class="crumb-row">
+                    <button type="button" class="cp-crumb">‹ Personas</button>
+                </div>
+                <div class="page-header">
+                    <div class="page-header-left">
+                        <h1 class="page-title" id="personaPageTitle">Satsuki</h1>
+                    </div>
+                </div>
+                <div class="settings-tabs" id="personaTabs" role="tablist">
+                    <button type="button" class="settings-tab active" role="tab" data-ptab="profile" aria-selected="true">Profile &amp; prompt</button>
+                    <button type="button" class="settings-tab" role="tab" data-ptab="card-expr" aria-selected="false">Card &amp; expressions</button>
+                    <button type="button" class="settings-tab" role="tab" data-ptab="defaults" aria-selected="false">Defaults &amp; capabilities</button>
+                </div>
+
+                <!-- TAB 1: PROFILE & PROMPT (1:1 twin of User Profile) -->
+                <div id="personaTabProfile">
+                    <div class="setting-card">
+                        <div class="setting-row profile-avatar-row">
+                            <div class="profile-avatar-preview" id="personaAvatarThumb">🌙</div>
+                            <div class="setting-copy">
+                                <span class="setting-label">Portrait image</span>
+                                <span class="setting-desc">PNG, JPG, GIF, or WebP up to 5 MB. Synced with this persona across your devices.</span>
+                            </div>
+                            <button type="button" class="btn-pill">Choose image</button>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-copy">
+                                <label class="setting-label" for="pDisplayName">Display name</label>
+                                <span class="setting-desc">Shown on the persona card, in the sidebar, and beside replies in chat.</span>
+                            </div>
+                            <div class="profile-name-control">
+                                <div id="pDisplayNameHost" style="flex:1;min-width:0;"></div>
+                                <span class="field-counter" id="pDisplayNameCount">0/60</span>
+                            </div>
+                        </div>
+
+                        <details class="profile-details-disclosure" open>
+                            <summary class="profile-details-summary">
+                                <div class="setting-copy">
+                                    <span class="setting-label">Basic details</span>
+                                    <span class="setting-desc">Optional character details sent at the top of the prompt — blank fields are omitted.</span>
+                                </div>
+                                <div class="profile-details-meta-wrap">
+                                    <span class="profile-details-badge has-values" id="pDetailsBadge">6 fields</span>
+                                    <svg class="profile-details-chev" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+                                </div>
+                            </summary>
+                            <div class="profile-details-body">
+                                <div class="profile-details-grid">
+                                    <div class="profile-detail-field">
+                                        <label class="field-label-sm" for="pFullName">Full name</label>
+                                        <div id="pFullNameHost"></div>
+                                    </div>
+                                    <div class="profile-detail-field">
+                                        <label class="field-label-sm" for="pGender">Gender / Sex</label>
+                                        <input type="text" class="text-input" id="pGender" placeholder="e.g., Woman (she/her), Male, Non-binary">
+                                    </div>
+                                    <div class="profile-detail-field">
+                                        <label class="field-label-sm" for="pAge">Age</label>
+                                        <input type="text" class="text-input" id="pAge" placeholder="e.g., 28, late 30s, ageless">
+                                    </div>
+                                    <div class="profile-detail-field">
+                                        <label class="field-label-sm" for="pRoleOccupation">Role / Occupation</label>
+                                        <input type="text" class="text-input" id="pRoleOccupation" placeholder="e.g., Senior archivist, detective, tutor">
+                                    </div>
+                                    <div class="profile-detail-field">
+                                        <label class="field-label-sm" for="pIdentity">Identity</label>
+                                        <input type="text" class="text-input" id="pIdentity" placeholder="e.g., Human, Android, Talking black cat">
+                                    </div>
+                                    <div class="profile-detail-field">
+                                        <label class="field-label-sm" for="pLanguage">Language &amp; culture</label>
+                                        <input type="text" class="text-input" id="pLanguage" placeholder="e.g., English &amp; Japanese; Kyoto sensibility">
+                                    </div>
+                                    <div class="profile-detail-field full">
+                                        <label class="field-label-sm" for="pAppearance">Appearance</label>
+                                        <textarea class="text-input" id="pAppearance" rows="2" placeholder="Visual details matching their avatar…"></textarea>
+                                    </div>
+                                </div>
+                            </div>
+                        </details>
+                    </div>
+
+                    <div class="section-group-head">
+                        <h2 class="section-eyebrow">Character &amp; prompt</h2>
+                    </div>
+                    <p class="section-intro">
+                        Shape the character section by section — pick traits, write in your own words, or mix both. Every section is optional, and empty ones are left out of the prompt.
+                    </p>
+
+                    <div class="prompt-sections-list" id="personaPromptCards"></div>
+                </div>
+
+                <!-- TAB 2: CARD & EXPRESSIONS EXPLORATION -->
+                <div id="personaTabCardExpr" hidden>
+                    <div class="section-group-head first">
+                        <h2 class="section-eyebrow">Persona card</h2>
+                    </div>
+                    <p class="section-intro">
+                        Exploration of placing card-specific visual presentation (Role badge &amp; Tagline) alongside Expressions in Tab 2 — compare this against editing directly on the Stage Card or floating Persona Card modal from Tab 1.
+                    </p>
+                    <div class="tab2-card-grid">
+                        <div class="setting-card" style="padding:16px 18px;display:flex;flex-direction:column;gap:14px;">
+                            <div class="profile-detail-field">
+                                <div style="display:flex;justify-content:space-between;align-items:center;">
+                                    <label class="field-label-sm" for="t2CardRole">Card role badge</label>
+                                    <span class="field-counter" id="t2CardRoleCount">0/24</span>
+                                </div>
+                                <div id="t2CardRoleHost"></div>
+                            </div>
+                            <div class="profile-detail-field">
+                                <div style="display:flex;justify-content:space-between;align-items:center;">
+                                    <label class="field-label-sm" for="t2CardTagline">Card tagline</label>
+                                    <span class="field-counter" id="t2CardTaglineCount">0/80</span>
+                                </div>
+                                <div id="t2CardTaglineHost"></div>
+                            </div>
+                        </div>
+                        <div id="tab2CardPreviewMount"></div>
+                    </div>
+
+                    <div class="section-group-head">
+                        <h2 class="section-eyebrow">Expressions</h2>
+                        <button type="button" class="btn-pill">+ Add expression</button>
+                    </div>
+                    <p class="section-intro">Each expression gives the persona a mood it can adopt at the start of a reply.</p>
+                    <div class="expr-grid">
+                        <div class="expr-tile"><span class="expr-emoji">🙂</span><span>neutral</span></div>
+                        <div class="expr-tile"><span class="expr-emoji">😊</span><span>warm</span></div>
+                        <div class="expr-tile"><span class="expr-emoji">🤔</span><span>thinking</span></div>
+                        <div class="expr-tile"><span class="expr-emoji">😌</span><span>amused</span></div>
+                    </div>
+                </div>
+
+                <!-- TAB 3 PLACEHOLDER -->
+                <div id="personaTabDefaults" hidden>
+                    <div class="setting-card" style="padding:18px;">
+                        <span class="setting-desc">Model mode, Prompt preset, and Capabilities &amp; privacy live here (unchanged from current app).</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= USER PROFILE VIEW ================= -->
+            <section id="profileView" hidden>
+                <div class="page-header">
+                    <div class="page-header-left">
+                        <h1 class="page-title">Profile</h1>
+                        <span class="scope-pill">Synced</span>
+                    </div>
+                    <div class="status-pill" id="uStatusPill">0 chars (~0 tokens)</div>
+                </div>
+
+                <div class="setting-card">
+                    <div class="setting-row profile-avatar-row">
+                        <div class="profile-avatar-preview">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.8"></circle><path d="M5 20a7 7 0 0 1 14 0"></path></svg>
+                        </div>
+                        <div class="setting-copy">
+                            <span class="setting-label">Profile picture</span>
+                            <span class="setting-desc">PNG, JPG, GIF, or WebP up to 5 MB. Shown in the sidebar and beside your chat messages.</span>
+                        </div>
+                        <button type="button" class="btn-pill">Choose image</button>
+                    </div>
+
+                    <div class="setting-row">
+                        <div class="setting-copy">
+                            <label class="setting-label" for="uPreferredName">Preferred name</label>
+                            <span class="setting-desc">What personas call you in chats. Leave blank to use your account name.</span>
+                        </div>
+                        <div class="profile-name-control">
+                            <div id="uPreferredNameHost" style="flex:1;min-width:0;"></div>
+                            <span class="field-counter" id="uPreferredCount">0/60</span>
+                        </div>
+                    </div>
+
+                    <details class="profile-details-disclosure" open>
+                        <summary class="profile-details-summary">
+                            <div class="setting-copy">
+                                <span class="setting-label">Basic details</span>
+                                <span class="setting-desc">Share only what you want personas to know — blank fields are never sent.</span>
+                            </div>
+                            <div class="profile-details-meta-wrap">
+                                <span class="profile-details-badge has-values" id="uDetailsBadge">8 filled</span>
+                                <svg class="profile-details-chev" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+                            </div>
+                        </summary>
+                        <div class="profile-details-body">
+                            <div class="profile-details-grid">
+                                <div class="profile-detail-field">
+                                    <label class="field-label-sm" for="uFullName">Full name</label>
+                                    <div id="uFullNameHost"></div>
+                                </div>
+                                <div class="profile-detail-field">
+                                    <label class="field-label-sm" for="uGender">Gender / Sex</label>
+                                    <input type="text" class="text-input" id="uGender" placeholder="e.g., Woman (she/her), Male, Non-binary">
+                                </div>
+                                <div class="profile-detail-field">
+                                    <label class="field-label-sm" for="uAge">Age</label>
+                                    <input type="text" class="text-input" id="uAge" placeholder="e.g., 28, early 30s">
+                                </div>
+                                <div class="profile-detail-field">
+                                    <label class="field-label-sm" for="uRole">Role / Occupation</label>
+                                    <input type="text" class="text-input" id="uRole" placeholder="e.g., Product designer, grad student">
+                                </div>
+                                <div class="profile-detail-field">
+                                    <label class="field-label-sm" for="uLocation">Location</label>
+                                    <input type="text" class="text-input" id="uLocation" placeholder="e.g., Vancouver, BC or Tokyo">
+                                </div>
+                                <div class="profile-detail-field">
+                                    <label class="field-label-sm" for="uTimezone">Time zone</label>
+                                    <select id="uTimezone" name="timezone" class="profile-detail-select">
+                                        <option value="">Not set</option>
+                                        <option value="America/Vancouver">America/Vancouver (UTC-8)</option>
+                                        <option value="America/New_York">America/New York (UTC-5)</option>
+                                        <option value="Asia/Tokyo" selected>Asia/Tokyo (UTC+9)</option>
+                                        <option value="Asia/Seoul">Asia/Seoul (UTC+9)</option>
+                                    </select>
+                                </div>
+                                <div class="profile-detail-field">
+                                    <label class="field-label-sm" for="uIdentity">Identity</label>
+                                    <input type="text" class="text-input" id="uIdentity" placeholder="e.g., Nationality, heritage, or how you describe yourself">
+                                </div>
+                                <div class="profile-detail-field">
+                                    <label class="field-label-sm" for="uLanguage">Language &amp; culture</label>
+                                    <input type="text" class="text-input" id="uLanguage" placeholder="e.g., English &amp; Korean; metric units">
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+
+                <div class="section-group-head">
+                    <h2 class="section-eyebrow">Context sections</h2>
+                    <button type="button" class="btn-pill">+ Add section</button>
+                </div>
+                <p class="section-intro">Shared with personas that have profile access enabled. Toggle a section off to keep it saved without sending it.</p>
+
+                <div class="prompt-card">
+                    <div class="prompt-card-head">
+                        <div class="prompt-card-title-row">
+                            <span class="prompt-card-title">About me</span>
+                            <span class="prompt-card-tokens">Included in chats</span>
+                        </div>
+                    </div>
+                    <div class="prompt-card-body">
+                        <textarea class="text-input" id="uAboutBody" rows="3" placeholder="Who you are, what you do, or how you like to work…"></textarea>
+                    </div>
+                </div>
+
+                <div class="profile-footer-row">
+                    <button type="button" class="btn-pill" id="uTogglePreviewBtn">Preview as sent</button>
+                    <span class="setting-desc">Limit: 16,000 chars · Up to 12 sections</span>
+                </div>
+                <pre class="preview-box" id="uPreviewBox" hidden></pre>
+            </section>
+        </div>
+
+        <!-- Sticky Flanking WYSIWYG Stage Card (Persona Editor Tab 1, >= 1260px) -->
+        <aside class="persona-stage-aside" id="personaStageAside">
+            <div class="persona-live-card" id="stageCardHost"></div>
+        </aside>
+    </div>
+</main>
+
+<!-- ===== Persona Sticky Centered Bottom Bar ===== -->
+<div class="persona-bottom-dock" id="personaBottomDock">
+    <div class="persona-bottom-drawer-wrap" id="personaDrawerWrap" hidden>
+        <div class="persona-bottom-drawer" id="personaPreviewDrawer" hidden>
+            <div class="persona-bottom-drawer-head">
+                <span class="persona-bottom-drawer-title">Prompt preview as sent</span>
+            </div>
+            <pre class="preview-box" id="personaPreviewCode"></pre>
+        </div>
+        <div class="persona-bottom-drawer" id="personaBreakdownDrawer" hidden>
+            <div class="persona-bottom-drawer-head">
+                <span class="persona-bottom-drawer-title">Prompt size breakdown by section</span>
+            </div>
+            <div class="usage-breakdown-list" id="personaBreakdownList"></div>
+        </div>
+    </div>
+    <div class="persona-bottom-bar-inner">
+        <div class="bottom-bar-left">
+            <button type="button" class="btn-pill" id="pPreviewBtn">Preview as sent</button>
+            <button type="button" class="btn-pill" id="pCardModalBtn">Persona card</button>
+        </div>
+        <button type="button" class="btn-pill" id="pUsageBtn">
+            <span id="pUsageText">0 chars · ~0 tokens</span>
+            <span aria-hidden="true">▾</span>
+        </button>
+    </div>
+</div>
+
+<!-- ===== Floating Light-Dismiss Persona Card Modal (Modern Web Guidance: light-dismiss-a-dialog) ===== -->
+<dialog id="cardPreviewDialog" class="card-modal" closedby="any" aria-labelledby="cardDialogTitle">
+    <div class="persona-live-card" id="modalCardHost"></div>
+    <div id="dialogLocalePopover" popover="auto" class="loc-popover"></div>
+</dialog>
+
+<!-- Shared page-level popover menu -->
+<div id="localePopover" popover="auto" class="loc-popover"></div>
+
+<script>
+(() => {
+    const LOCALES = [
+        { code: 'en', autonym: 'English', short: 'EN' },
+        { code: 'ko', autonym: '한국어', short: 'KO' },
+        { code: 'ja', autonym: '日本語', short: 'JA' },
+        { code: 'zh-Hans', autonym: '简体中文', short: 'ZH-S' },
+        { code: 'zh-Hant', autonym: '繁體中文', short: 'ZH-T' },
+        { code: 'es', autonym: 'Español', short: 'ES' },
+        { code: 'fr', autonym: 'Français', short: 'FR' },
+        { code: 'de', autonym: 'Deutsch', short: 'DE' },
+        { code: 'pt-BR', autonym: 'Português (Brasil)', short: 'PT' },
+        { code: 'it', autonym: 'Italiano', short: 'IT' },
+    ];
+
+    const SECTION_DEFS = [
+        {
+            id: 'personality',
+            title: 'Personality',
+            help: 'Temperament, disposition, and sense of humor — how they carry themselves beneath the task.',
+            traits: ['Calm — Unhurried, even-tempered', 'Curious — Asks the next real question'],
+            placeholder: 'Dry and unflappable. Notices small absurdities without over-explaining them.',
+        },
+        {
+            id: 'speech',
+            title: 'Voice',
+            help: 'Cadence, phrasing, and habits on the page. Concrete rules here hold up best.',
+            traits: ['Measured — Clean sentences, sparse adjectives'],
+            placeholder: 'Never opens with filler praise; keeps answers grounded and concrete.',
+        },
+        {
+            id: 'expertise',
+            title: 'Expertise',
+            help: 'What they know deeply and what you come to them for.',
+            traits: [],
+            placeholder: 'Archival research, typography, and editing dense drafts down to essentials.',
+        },
+        {
+            id: 'relationship',
+            title: 'Relationship',
+            help: 'Who they are to you and how they treat you — the counterpart to your Profile.',
+            traits: [],
+            placeholder: 'Treats the user as a sharp collaborator, not a client.',
+        },
+        {
+            id: 'backstory',
+            title: 'Background',
+            help: 'Where they come from — a profession, a setting, or the world they inhabit.',
+            traits: [],
+            placeholder: 'Cataloged rare periodicals in Kyoto before moving into digital restoration.',
+        },
+        {
+            id: 'general',
+            title: 'General guidance',
+            help: "Anything that doesn't fit the sections above — habits, boundaries, formatting rules.",
+            traits: [],
+            placeholder: 'Keep replies concise unless asked for depth.',
+        },
+    ];
+
+    const PRESETS = {
+        satsuki: () => ({
+            baseLang: 'en',
+            // All 10 languages live uniformly in localizedMeta (including 'en')
+            localizedMeta: {
+                en: {
+                    name: 'Satsuki',
+                    fullName: 'Miyagawa Satsuki',
+                    roleLabel: 'Archivist',
+                    tagline: 'Always keeps tea warm beside the ledger.',
+                },
+                ja: {
+                    name: '咲月',
+                    fullName: '宮川咲月',
+                    roleLabel: '記録係',
+                    tagline: '帳簿のそばに、いつも温かいお茶を。',
+                },
+                ko: {
+                    name: '사츠키',
+                    fullName: '미야가와 사츠키',
+                    roleLabel: '기록관',
+                    tagline: '장부 옆에 늘 따뜻한 차 한 잔.',
+                },
+                'pt-BR': {
+                    name: 'Satsuki',
+                    roleLabel: 'Arquivista',
+                    tagline: 'Sempre mantém chá quente ao lado do livro-razão.',
+                },
+            },
+            profile: {
+                age: 'Late 20s',
+                gender: 'Woman (she/her)',
+                role: 'Senior archivist at a private Kyoto rare-books collection',
+                identity: 'Japanese',
+                language: 'English & Japanese; calm formal-warm register',
+                appearance: 'Dark hair pinned with a brass clip, ink-smudged cuffs, round spectacles.',
+            },
+            sections: {
+                personality: 'Quietly observant, dry wit, never rushes a careful answer.',
+                speech: 'Measured sentences. Prefers concrete examples over abstractions.',
+                expertise: 'Editorial structure, historical indexing, cross-lingual nuance.',
+                relationship: 'Steady co-worker across the desk.',
+                backstory: 'Spent six years organizing a private Kyoto bookshop archive.',
+            },
+            general: 'Quote the exact line before suggesting a cut.',
+        }),
+        blank: (uiLang) => ({
+            baseLang: uiLang || 'en',
+            localizedMeta: {},
+            profile: { age: '', gender: '', role: '', identity: '', language: '', appearance: '' },
+            sections: { personality: '', speech: '', expertise: '', relationship: '', backstory: '' },
+            general: '',
+        }),
+    };
+
+    const state = {
+        view: 'persona',
+        personaTab: 'profile', // 'profile' | 'card-expr' | 'defaults'
+        locMode: 'switcher',   // 'switcher' (10-Lang Switcher) | 'translations' (Translations Popover)
+        uiLang: 'en',
+        scenario: 'satsuki',
+        drawer: null,          // null | 'preview' | 'breakdown'
+        showProfilePreview: false,
+        personaEditLang: 'en', // Synced active editing language across Persona name + card fields
+        userEditLang: 'en',    // Synced active editing language across User Profile name fields
+        // Extra visible empty rows added via "+ Add language" in Mode 2 (Translations Popover)
+        openTranslationRows: {
+            'p-name': [],
+            'p-fullName': [],
+            'p-role': [],
+            'p-tagline': [],
+            'u-preferredName': [],
+            'u-fullName': [],
+        },
+        persona: PRESETS.satsuki(),
+        user: {
+            baseLang: 'en',
+            names: { en: 'Alex', ja: 'アレックス', ko: '알렉스' },
+            fullNames: { en: 'Alex Kim', ko: '김알렉스' },
+            gender: 'Non-binary (they/them)',
+            age: '29',
+            role: 'Product designer',
+            location: 'Tokyo',
+            timezone: 'Asia/Tokyo',
+            identity: 'Korean-Canadian',
+            language: 'English, Japanese & Korean; metric units',
+            about: 'Working on a personal writing workspace; prefer direct trade-offs and concise diffs.',
+        },
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const globeSvg = '<svg class="loc-globe" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M2.3 8h11.4M8 2a9 9 0 0 1 0 12M8 2a9 9 0 0 0 0 12"/></svg>';
+    const chevronSvg = '<svg class="loc-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
+
+    function esc(s) {
+        return String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+    }
+
+    function locInfo(code) {
+        return LOCALES.find((l) => l.code === code) || LOCALES[0];
+    }
+
+    // ===== Unified Field Descriptor =====
+    function getField(fieldId) {
+        const p = state.persona;
+        const u = state.user;
+        const pGet = (key, loc) => p.localizedMeta?.[loc]?.[key] || '';
+        const pSet = (key, loc, val) => {
+            const hadAny = LOCALES.some((l) => (p.localizedMeta?.[l.code]?.[key] || '').trim());
+            if (!p.localizedMeta[loc]) p.localizedMeta[loc] = {};
+            if (val.trim()) {
+                if (!hadAny) p.baseLang = loc;
+                p.localizedMeta[loc][key] = val;
+            } else {
+                delete p.localizedMeta[loc][key];
+                if (Object.keys(p.localizedMeta[loc]).length === 0) delete p.localizedMeta[loc];
+            }
+        };
+        const uSet = (map, loc, val) => {
+            const hadAny = LOCALES.some((l) => (map[l.code] || '').trim());
+            if (val.trim()) {
+                if (!hadAny) u.baseLang = loc;
+                map[loc] = val;
+            } else {
+                delete map[loc];
+            }
+        };
+
+        switch (fieldId) {
+            case 'p-name':
+                return {
+                    scope: 'persona', inputId: 'pDisplayName', max: 60,
+                    defaultPlaceholder: 'e.g., Soli, Clara, The Editor',
+                    baseLang: () => p.baseLang,
+                    get: (loc) => pGet('name', loc),
+                    set: (loc, val) => pSet('name', loc, val),
+                };
+            case 'p-fullName':
+                return {
+                    scope: 'persona', inputId: 'pFullName', max: 80,
+                    defaultPlaceholder: 'e.g., Miyagawa Satsuki',
+                    baseLang: () => p.baseLang,
+                    get: (loc) => pGet('fullName', loc),
+                    set: (loc, val) => pSet('fullName', loc, val),
+                };
+            case 'p-role':
+                return {
+                    scope: 'persona', inputId: 't2CardRole', max: 24,
+                    defaultPlaceholder: '+ Add role badge',
+                    baseLang: () => p.baseLang,
+                    get: (loc) => pGet('roleLabel', loc),
+                    set: (loc, val) => pSet('roleLabel', loc, val),
+                };
+            case 'p-tagline':
+                return {
+                    scope: 'persona', inputId: 't2CardTagline', max: 80,
+                    defaultPlaceholder: 'Add a tagline…',
+                    baseLang: () => p.baseLang,
+                    get: (loc) => pGet('tagline', loc),
+                    set: (loc, val) => pSet('tagline', loc, val),
+                };
+            case 'u-preferredName':
+                return {
+                    scope: 'user', inputId: 'uPreferredName', max: 60,
+                    defaultPlaceholder: 'Your preferred name',
+                    baseLang: () => u.baseLang,
+                    get: (loc) => u.names?.[loc] || '',
+                    set: (loc, val) => uSet(u.names, loc, val),
+                };
+            case 'u-fullName':
+                return {
+                    scope: 'user', inputId: 'uFullName', max: 80,
+                    defaultPlaceholder: 'e.g., Jordan Taylor',
+                    baseLang: () => u.baseLang,
+                    get: (loc) => u.fullNames?.[loc] || '',
+                    set: (loc, val) => uSet(u.fullNames, loc, val),
+                };
+        }
+    }
+
+    /** Derive canonical fallback value from the 10-language map (`baseLang -> en -> firstFilled`). */
+    function resolveCanonical(fieldId) {
+        const f = getField(fieldId);
+        const base = f.baseLang();
+        if (f.get(base).trim()) return { lang: base, text: f.get(base).trim() };
+        if (f.get('en').trim()) return { lang: 'en', text: f.get('en').trim() };
+        for (const l of LOCALES) {
+            const v = f.get(l.code).trim();
+            if (v) return { lang: l.code, text: v };
+        }
+        return { lang: base, text: '' };
+    }
+
+    /** Resolve display value for a target locale (falling back to canonical). */
+    function resolveDisplay(fieldId, targetLoc) {
+        const f = getField(fieldId);
+        const direct = f.get(targetLoc).trim();
+        if (direct) return direct;
+        return resolveCanonical(fieldId).text;
+    }
+
+    /** Format `Canonical (Alias1, Alias2)` for prompts from the 10-language map. */
+    function formatFieldWithAliases(fieldId) {
+        const f = getField(fieldId);
+        const { text: canonical } = resolveCanonical(fieldId);
+        if (!canonical) return '';
+        const seen = new Set([canonical.toLowerCase()]);
+        const aliases = [];
+        for (const l of LOCALES) {
+            const v = f.get(l.code).trim();
+            if (!v) continue;
+            const k = v.toLowerCase();
+            if (seen.has(k)) continue;
+            seen.add(k);
+            aliases.push(v);
+        }
+        return aliases.length ? `${canonical} (${aliases.join(', ')})` : canonical;
+    }
+
+    function filledLocalesFor(fieldId) {
+        const f = getField(fieldId);
+        return LOCALES.filter((l) => f.get(l.code).trim().length > 0);
+    }
+
+    function activeLangFor(fieldId) {
+        const f = getField(fieldId);
+        if (state.locMode === 'translations') {
+            return resolveCanonical(fieldId).lang || f.baseLang();
+        }
+        return f.scope === 'persona' ? state.personaEditLang : state.userEditLang;
+    }
+
+    function syncEditLangToUi() {
+        state.personaEditLang = state.uiLang;
+        state.userEditLang = state.uiLang;
+    }
+
+    // ===== Trigger Pill Markup (Fixed min-width 54px × height 26px) =====
+    function pillHTML(fieldId, popoverTargetId = 'localePopover') {
+        const filled = filledLocalesFor(fieldId);
+        if (state.locMode === 'translations') {
+            const primaryLang = activeLangFor(fieldId);
+            const extraCount = filled.filter((l) => l.code !== primaryLang).length;
+            const badge = extraCount > 0 ? `<span class="loc-count">+${extraCount}</span>` : '';
+            const cls = `loc-btn${extraCount > 0 ? ' is-multi' : ''}`;
+            const title = extraCount > 0 ? `Translations (${extraCount}) — click to edit` : 'Add localized names';
+            return `<button type="button" class="${cls}" popovertarget="${popoverTargetId}" data-loc-trigger="${fieldId}" data-pop-id="${popoverTargetId}" title="${esc(title)}" aria-label="${esc(title)}">${globeSvg}${badge}${chevronSvg}</button>`;
+        }
+
+        const activeCode = activeLangFor(fieldId);
+        const info = locInfo(activeCode);
+        const otherCount = filled.filter((l) => l.code !== activeCode).length;
+        const badge = otherCount > 0 ? `<span class="loc-count">+${otherCount}</span>` : '';
+        const cls = `loc-btn${filled.length > 1 || (filled.length === 1 && filled[0].code === activeCode && activeCode !== 'en') ? ' is-multi' : ''}`;
+        const title = `${info.autonym} — click to switch language`;
+        return `<button type="button" class="${cls}" popovertarget="${popoverTargetId}" data-loc-trigger="${fieldId}" data-pop-id="${popoverTargetId}" title="${esc(title)}" aria-label="${esc(title)}"><span>${esc(info.short)}</span>${badge}${chevronSvg}</button>`;
+    }
+
+    // ===== Render Localized Input Host (without clobbering focused inputs) =====
+    function renderLocalizedInput(fieldId, hostId) {
+        const host = $(hostId);
+        if (!host) return;
+        const f = getField(fieldId);
+        const editLoc = activeLangFor(fieldId);
+        const currentVal = f.get(editLoc);
+        const fallback = resolveCanonical(fieldId).text;
+        // Clean ghost fallback placeholder WITHOUT "Default:" prefix
+        const placeholder = fallback || f.defaultPlaceholder;
+
+        let inp = $(f.inputId);
+        if (!inp) {
+            host.innerHTML = `
+                <div class="localized-input-wrap">
+                    <input type="text" id="${f.inputId}" maxlength="${f.max}"
+                           placeholder="${esc(placeholder)}" value="${esc(currentVal)}">
+                    <span class="inside-pill-slot">${pillHTML(fieldId)}</span>
+                </div>`;
+            inp = $(f.inputId);
+            inp.addEventListener('input', (e) => {
+                f.set(activeLangFor(fieldId), e.target.value);
+                refreshAll({ skipInput: inp });
+            });
+        } else {
+            if (document.activeElement !== inp) inp.value = currentVal;
+            inp.placeholder = placeholder;
+            const slot = host.querySelector('.inside-pill-slot');
+            if (slot) slot.innerHTML = pillHTML(fieldId);
+        }
+    }
+
+    // ===== Render WYSIWYG Editable Persona Card (mounted in Stage, Modal, and Tab 2) =====
+    function mountWysiwygCard(hostId, { isModal = false, allowExpandModal = false, popoverId = 'localePopover' } = {}) {
+        const host = $(hostId);
+        if (!host) return;
+        const roleId = `${hostId}_role`;
+        const tagId = `${hostId}_tag`;
+        const editLoc = activeLangFor('p-name');
+        const cardPreviewLoc = state.locMode === 'translations' ? state.uiLang : state.personaEditLang;
+
+        const displayName = resolveDisplay('p-name', cardPreviewLoc) || 'Untitled';
+        const emoji = resolveCanonical('p-name').text ? '🌙' : '🤖';
+        const roleField = getField('p-role');
+        const tagField = getField('p-tagline');
+        const roleLoc = state.locMode === 'translations' ? activeLangFor('p-role') : cardPreviewLoc;
+        const tagLoc = state.locMode === 'translations' ? activeLangFor('p-tagline') : cardPreviewLoc;
+
+        const roleVal = roleField.get(roleLoc);
+        const tagVal = tagField.get(tagLoc);
+        const roleFallback = resolveCanonical('p-role').text || roleField.defaultPlaceholder;
+        const tagFallback = resolveCanonical('p-tagline').text || tagField.defaultPlaceholder;
+
+        let roleInp = $(roleId);
+        let tagInp = $(tagId);
+
+        if (!roleInp || !tagInp) {
+            const titleAttr = isModal ? ' id="cardDialogTitle"' : '';
+            const actionBtn = isModal
+                ? `<button type="button" class="card-icon-btn" data-close-card-modal="1" title="Close" aria-label="Close card preview">×</button>`
+                : (allowExpandModal
+                    ? `<button type="button" class="card-icon-btn" data-open-card-modal="1" title="Open floating card preview" aria-label="Open floating card preview">⤢</button>`
+                    : '');
+            host.innerHTML = `
+                <div class="persona-live-card-head">
+                    <span${titleAttr}>Persona card</span>
+                    <div class="persona-live-card-actions">
+                        <span class="card-loc-slot">${pillHTML('p-name', popoverId)}</span>
+                        ${actionBtn}
+                    </div>
+                </div>
+                <div class="persona-tile-portrait">
+                    <span class="card-emoji-slot">${emoji}</span>
+                    <span class="persona-tile-active">Active</span>
+                </div>
+                <div class="persona-tile-caption">
+                    <span class="persona-tile-name">${esc(displayName)}</span>
+                    <div class="card-wysiwyg-field">
+                        <div class="card-role-row">
+                            <input type="text" class="card-role-input" id="${roleId}" maxlength="24"
+                                   placeholder="${esc(roleFallback)}" value="${esc(roleVal)}" aria-label="Card role badge">
+                            <span class="card-inline-count" data-count-for="${roleId}">${roleVal.length}/24</span>
+                        </div>
+                    </div>
+                    <div class="card-wysiwyg-field">
+                        <textarea class="card-tagline-input" id="${tagId}" rows="2" maxlength="80"
+                                  placeholder="${esc(tagFallback)}" aria-label="Card tagline">${esc(tagVal)}</textarea>
+                        <span class="card-inline-count" data-count-for="${tagId}" style="align-self:flex-end;">${tagVal.length}/80</span>
+                    </div>
+                </div>
+                <div class="card-wysiwyg-hint">
+                    <span>Click badge or tagline to edit</span>
+                </div>`;
+
+            roleInp = $(roleId);
+            tagInp = $(tagId);
+            roleInp.addEventListener('input', (e) => {
+                const loc = state.locMode === 'translations' ? activeLangFor('p-role') : state.personaEditLang;
+                roleField.set(loc, e.target.value);
+                refreshAll({ skipInput: roleInp });
+            });
+            tagInp.addEventListener('input', (e) => {
+                const loc = state.locMode === 'translations' ? activeLangFor('p-tagline') : state.personaEditLang;
+                tagField.set(loc, e.target.value);
+                refreshAll({ skipInput: tagInp });
+            });
+        } else {
+            host.querySelector('.persona-tile-name').textContent = displayName;
+            host.querySelector('.card-emoji-slot').textContent = emoji;
+            const locSlot = host.querySelector('.card-loc-slot');
+            if (locSlot) locSlot.innerHTML = pillHTML('p-name', popoverId);
+            if (document.activeElement !== roleInp) roleInp.value = roleVal;
+            if (document.activeElement !== tagInp) tagInp.value = tagVal;
+            roleInp.placeholder = roleFallback;
+            tagInp.placeholder = tagFallback;
+            const rc = host.querySelector(`[data-count-for="${roleId}"]`);
+            const tc = host.querySelector(`[data-count-for="${tagId}"]`);
+            if (rc) rc.textContent = `${roleInp.value.length}/24`;
+            if (tc) tc.textContent = `${tagInp.value.length}/80`;
+        }
+    }
+
+    // ===== Popover Content (Mode 1: 10-Lang Switcher vs Mode 2: Translations Popover) =====
+    let activePopoverFieldId = null;
+    let activePopoverEl = null;
+
+    function populatePopover(fieldId, popEl) {
+        activePopoverFieldId = fieldId;
+        activePopoverEl = popEl;
+        const f = getField(fieldId);
+
+        if (state.locMode === 'switcher') {
+            popEl.classList.remove('translations-mode');
+            const currentLoc = activeLangFor(fieldId);
+            const filled = filledLocalesFor(fieldId);
+            const canonicalLang = resolveCanonical(fieldId).lang;
+
+            popEl.innerHTML = `
+                <div class="loc-pop-head"><span>Language</span></div>
+                ${LOCALES.map((l) => {
+                    const val = f.get(l.code).trim();
+                    const isActive = l.code === currentLoc;
+                    const showPrimary = filled.length > 1 && l.code === canonicalLang;
+                    return `
+                        <button type="button" class="loc-opt${isActive ? ' active' : ''}${val ? ' filled' : ''}" data-pick-loc="${l.code}">
+                            <span class="loc-opt-left">
+                                <span class="loc-opt-dot" aria-hidden="true"></span>
+                                <span>${esc(l.autonym)}</span>
+                            </span>
+                            <span class="loc-opt-right">
+                                ${showPrimary ? '<span class="loc-primary-tag">Primary</span>' : ''}
+                                ${val ? `<span class="loc-opt-preview">${esc(val)}</span>` : ''}
+                            </span>
+                        </button>`;
+                }).join('')}`;
+            return;
+        }
+
+        // Mode 2: Translations Popover (inline translation inputs + add-language chips)
+        popEl.classList.add('translations-mode');
+        const primaryLang = activeLangFor(fieldId);
+        const primaryVal = f.get(primaryLang).trim();
+        const openCodes = state.openTranslationRows[fieldId] || [];
+        const activeCodes = LOCALES
+            .map((l) => l.code)
+            .filter((code) => code !== primaryLang && (f.get(code).trim().length > 0 || openCodes.includes(code)));
+        const remaining = LOCALES.filter((l) => l.code !== primaryLang && !activeCodes.includes(l.code));
+
+        popEl.innerHTML = `
+            <div class="loc-pop-head">
+                <span>Language</span>
+                <span style="text-transform:none;letter-spacing:0;font-weight:500;">Base: ${esc(locInfo(primaryLang).autonym)}</span>
+            </div>
+            <div class="tr-pop-list">
+                ${activeCodes.length === 0
+                    ? `<div class="tr-pop-empty">No translations yet — pick a language below to add one.</div>`
+                    : activeCodes.map((code) => {
+                        const info = locInfo(code);
+                        return `
+                            <div class="tr-pop-row">
+                                <span class="tr-pop-code" title="${esc(info.autonym)}">${esc(info.short)}</span>
+                                <input type="text" class="tr-pop-input" data-tr-input="${code}" maxlength="${f.max}"
+                                       placeholder="${esc(primaryVal || info.autonym)}" value="${esc(f.get(code))}">
+                                <button type="button" class="tr-pop-del" data-tr-del="${code}" title="Remove ${esc(info.autonym)}" aria-label="Remove ${esc(info.autonym)}">×</button>
+                            </div>`;
+                    }).join('')}
+            </div>
+            ${remaining.length ? `
+                <div class="tr-add-chips">
+                    ${remaining.map((l) => `<button type="button" class="tr-add-chip" data-tr-add="${l.code}">+ ${esc(l.autonym)}</button>`).join('')}
+                </div>` : ''}`;
+    }
+
+    function wirePopoverElement(popEl) {
+        popEl.addEventListener('click', (e) => {
+            if (!activePopoverFieldId) return;
+            const pickBtn = e.target.closest('[data-pick-loc]');
+            if (pickBtn) {
+                const nextLoc = pickBtn.dataset.pickLoc;
+                const f = getField(activePopoverFieldId);
+                if (f.scope === 'persona') state.personaEditLang = nextLoc;
+                else state.userEditLang = nextLoc;
+                popEl.hidePopover?.();
+                refreshAll();
+                return;
+            }
+            const addBtn = e.target.closest('[data-tr-add]');
+            if (addBtn) {
+                const code = addBtn.dataset.trAdd;
+                const list = state.openTranslationRows[activePopoverFieldId];
+                if (!list.includes(code)) list.push(code);
+                populatePopover(activePopoverFieldId, popEl);
+                popEl.querySelector(`[data-tr-input="${code}"]`)?.focus();
+                return;
+            }
+            const delBtn = e.target.closest('[data-tr-del]');
+            if (delBtn) {
+                const code = delBtn.dataset.trDel;
+                getField(activePopoverFieldId).set(code, '');
+                state.openTranslationRows[activePopoverFieldId] =
+                    (state.openTranslationRows[activePopoverFieldId] || []).filter((c) => c !== code);
+                populatePopover(activePopoverFieldId, popEl);
+                refreshAll();
+            }
+        });
+
+        popEl.addEventListener('input', (e) => {
+            const code = e.target.dataset.trInput;
+            if (!code || !activePopoverFieldId) return;
+            getField(activePopoverFieldId).set(code, e.target.value);
+            refreshAll({ skipPopover: true });
+        });
+    }
+
+    wirePopoverElement($('localePopover'));
+    wirePopoverElement($('dialogLocalePopover'));
+
+    document.addEventListener('click', (e) => {
+        const trigger = e.target.closest('[data-loc-trigger]');
+        if (trigger) {
+            const popEl = $(trigger.dataset.popId || 'localePopover');
+            populatePopover(trigger.dataset.locTrigger, popEl);
+            return;
+        }
+        if (e.target.closest('[data-open-card-modal]')) {
+            openCardModal();
+            return;
+        }
+        if (e.target.closest('[data-close-card-modal]')) {
+            $('cardPreviewDialog').close();
+        }
+    });
+
+    // ===== Prompt Assembly & Section Breakdown =====
+    function buildPersonaPromptParts() {
+        const p = state.persona;
+        const headingName = formatFieldWithAliases('p-name') || 'Untitled';
+        const headerBlock = `<main_persona>\n# Persona: ${headingName}\nThis is who you are.`;
+
+        const fullNameOut = formatFieldWithAliases('p-fullName');
+        const profileRows = [
+            ['Full name', fullNameOut],
+            ['Gender / Sex', p.profile.gender.trim()],
+            ['Age', p.profile.age.trim()],
+            ['Role / Occupation', p.profile.role.trim()],
+            ['Identity', p.profile.identity.trim()],
+            ['Language & culture', p.profile.language.trim()],
+            ['Appearance', p.profile.appearance.trim()],
+        ].filter(([, v]) => Boolean(v));
+        const profileText = profileRows.length
+            ? `## Profile\n${profileRows.map(([k, v]) => `- ${k}: ${v}`).join('\n')}`
+            : '';
+
+        const sections = [
+            { id: 'header', label: 'Header & name', text: headerBlock },
+            { id: 'profile', label: 'Basic details', text: profileText },
+        ];
+
+        for (const def of SECTION_DEFS) {
+            const own = def.id === 'general' ? p.general.trim() : (p.sections[def.id] || '').trim();
+            const traitLines = def.traits.map((tr) => `- ${tr}`).join('\n');
+            const body = [traitLines, own].filter(Boolean).join('\n\n');
+            sections.push({
+                id: def.id,
+                label: def.title,
+                text: body ? `## ${def.title}\n${body}` : '',
+            });
+        }
+
+        const innerParts = sections.slice(1).map((s) => s.text).filter(Boolean);
+        const fullPrompt = [headerBlock, ...innerParts].join('\n\n') + '\n</main_persona>';
+        return { sections, fullPrompt };
+    }
+
+    function buildUserProfilePrompt() {
+        const u = state.user;
+        const nameOut = formatFieldWithAliases('u-preferredName') || 'Account Name';
+        const fullOut = formatFieldWithAliases('u-fullName');
+        const rows = [
+            ['Full name', fullOut],
+            ['Gender / Sex', u.gender.trim()],
+            ['Age', u.age.trim()],
+            ['Role / Occupation', u.role.trim()],
+            ['Location', u.location.trim()],
+            ['Time zone', u.timezone.trim()],
+            ['Identity', u.identity.trim()],
+            ['Language & culture', u.language.trim()],
+        ].filter(([, v]) => Boolean(v));
+
+        const parts = [];
+        if (rows.length) parts.push(rows.map(([k, v]) => `- ${k}: ${v}`).join('\n'));
+        if (u.about.trim()) parts.push(`### About me\n${u.about.trim()}`);
+        return ['<user_profile>', `# User: ${nameOut}`, ...(parts.length ? ['', parts.join('\n\n')] : []), '</user_profile>'].join('\n');
+    }
+
+    function renderPersonaPromptCards() {
+        const host = $('personaPromptCards');
+        host.innerHTML = SECTION_DEFS.map((def) => {
+            const val = def.id === 'general' ? state.persona.general : (state.persona.sections[def.id] || '');
+            const traitBlock = def.id === 'general' ? '' : `
+                <div class="trait-tags">
+                    ${def.traits.map((tr) => `<span class="trait-tag">${esc(tr.split(' — ')[0])}</span>`).join('')}
+                    <button type="button" class="trait-add">+ Add trait</button>
+                </div>
+                ${def.traits.length ? `
+                    <div class="trait-assembled">
+                        <div class="trait-assembled-cap">Prompt text</div>
+                        <ul>${def.traits.map((tr) => `<li>${esc(tr)}</li>`).join('')}</ul>
+                    </div>` : ''}`;
+            return `
+                <div class="prompt-card" data-sec-card="${def.id}">
+                    <div class="prompt-card-head">
+                        <div class="prompt-card-title-row">
+                            <span class="prompt-card-title">${esc(def.title)}</span>
+                            <span class="prompt-card-tokens" data-sec-tokens="${def.id}">0 tokens</span>
+                        </div>
+                        <p class="help-text">${esc(def.help)}</p>
+                    </div>
+                    <div class="prompt-card-body">
+                        ${traitBlock}
+                        <textarea class="text-input" data-sec-input="${def.id}" rows="${def.id === 'general' ? 4 : 2}"
+                                  placeholder="${esc(def.placeholder)}">${esc(val)}</textarea>
+                    </div>
+                </div>`;
+        }).join('');
+
+        host.addEventListener('input', (e) => {
+            const id = e.target.dataset.secInput;
+            if (!id) return;
+            if (id === 'general') state.persona.general = e.target.value;
+            else state.persona.sections[id] = e.target.value;
+            refreshAll();
+        });
+    }
+
+    function syncSimpleInputs() {
+        const p = state.persona.profile;
+        $('pGender').value = p.gender;
+        $('pAge').value = p.age;
+        $('pRoleOccupation').value = p.role;
+        $('pIdentity').value = p.identity;
+        $('pLanguage').value = p.language;
+        $('pAppearance').value = p.appearance;
+
+        const u = state.user;
+        $('uGender').value = u.gender;
+        $('uAge').value = u.age;
+        $('uRole').value = u.role;
+        $('uLocation').value = u.location;
+        $('uTimezone').value = u.timezone;
+        $('uIdentity').value = u.identity;
+        $('uLanguage').value = u.language;
+        $('uAboutBody').value = u.about;
+    }
+
+    function refreshAll({ skipInput = null } = {}) {
+        [
+            ['p-name', 'pDisplayNameHost'],
+            ['p-fullName', 'pFullNameHost'],
+            ['p-role', 't2CardRoleHost'],
+            ['p-tagline', 't2CardTaglineHost'],
+            ['u-preferredName', 'uPreferredNameHost'],
+            ['u-fullName', 'uFullNameHost'],
+        ].forEach(([fid, hid]) => renderLocalizedInput(fid, hid));
+
+        mountWysiwygCard('stageCardHost', { allowExpandModal: true, popoverId: 'localePopover' });
+        mountWysiwygCard('modalCardHost', { isModal: true, popoverId: 'dialogLocalePopover' });
+        mountWysiwygCard('tab2CardPreviewMount', { allowExpandModal: false, popoverId: 'localePopover' });
+
+        const previewLoc = state.locMode === 'translations' ? state.uiLang : state.personaEditLang;
+        const titleName = resolveDisplay('p-name', previewLoc) || 'Untitled';
+        $('personaPageTitle').textContent = titleName;
+        $('personaAvatarThumb').textContent = resolveCanonical('p-name').text ? '🌙' : '🤖';
+
+        $('pDisplayNameCount').textContent = `${getField('p-name').get(activeLangFor('p-name')).length}/60`;
+        $('t2CardRoleCount').textContent = `${getField('p-role').get(activeLangFor('p-role')).length}/24`;
+        $('t2CardTaglineCount').textContent = `${getField('p-tagline').get(activeLangFor('p-tagline')).length}/80`;
+
+        const p = state.persona.profile;
+        const pDetailsFilled = [
+            resolveCanonical('p-fullName').text,
+            p.gender, p.age, p.role, p.identity, p.language, p.appearance,
+        ].filter((v) => String(v || '').trim()).length;
+        $('pDetailsBadge').textContent = pDetailsFilled ? `${pDetailsFilled} ${pDetailsFilled === 1 ? 'field' : 'fields'}` : 'Optional';
+        $('pDetailsBadge').classList.toggle('has-values', pDetailsFilled > 0);
+
+        const { sections, fullPrompt } = buildPersonaPromptParts();
+        const totalChars = fullPrompt.length;
+        const totalTokens = Math.round(totalChars / 4);
+        $('pUsageText').textContent = `${totalChars.toLocaleString()} chars · ~${totalTokens.toLocaleString()} tokens`;
+        $('personaPreviewCode').textContent = fullPrompt;
+
+        for (const s of sections) {
+            const el = document.querySelector(`[data-sec-tokens="${s.id}"]`);
+            if (el) el.textContent = s.text ? `~${Math.round(s.text.length / 4)} tokens` : 'empty';
+        }
+
+        const maxLen = Math.max(1, ...sections.map((s) => s.text.length));
+        $('personaBreakdownList').innerHTML = sections.map((s) => {
+            const chars = s.text.length;
+            const tok = Math.round(chars / 4);
+            const pct = totalChars ? Math.round((chars / totalChars) * 100) : 0;
+            const barW = chars ? Math.max(3, Math.round((chars / maxLen) * 100)) : 0;
+            return `
+                <div class="usage-row${chars === 0 ? ' empty' : ''}">
+                    <span class="usage-row-label">${esc(s.label)}</span>
+                    <div class="usage-bar-track"><div class="usage-bar-fill" style="width:${barW}%"></div></div>
+                    <span class="usage-row-num">${chars ? `~${tok} tok (${pct}%)` : '—'}</span>
+                </div>`;
+        }).join('');
+
+        // User Profile summary & preview
+        $('uPreferredCount').textContent = `${getField('u-preferredName').get(activeLangFor('u-preferredName')).length}/60`;
+        const uDetailsFilled = [
+            resolveCanonical('u-fullName').text,
+            state.user.gender, state.user.age, state.user.role,
+            state.user.location, state.user.timezone, state.user.identity, state.user.language,
+        ].filter((v) => String(v || '').trim()).length;
+        $('uDetailsBadge').textContent = uDetailsFilled ? `${uDetailsFilled} filled` : 'Optional';
+        $('uDetailsBadge').classList.toggle('has-values', uDetailsFilled > 0);
+
+        const uPrompt = buildUserProfilePrompt();
+        const uTok = Math.round(uPrompt.length / 4);
+        $('uStatusPill').textContent = `${uPrompt.length.toLocaleString()} chars (~${uTok.toLocaleString()} tokens)`;
+        $('uPreviewBox').hidden = !state.showProfilePreview;
+        if (state.showProfilePreview) $('uPreviewBox').textContent = uPrompt;
+
+        // Stage aside visibility (only on Persona Editor Tab 1)
+        $('personaStageAside').hidden = !(state.view === 'persona' && state.personaTab === 'profile');
+
+        // Bottom bar drawers (strictly mutually exclusive)
+        $('personaDrawerWrap').hidden = !state.drawer;
+        $('personaPreviewDrawer').hidden = state.drawer !== 'preview';
+        $('personaBreakdownDrawer').hidden = state.drawer !== 'breakdown';
+        $('pPreviewBtn').classList.toggle('active', state.drawer === 'preview');
+        $('pUsageBtn').classList.toggle('active', state.drawer === 'breakdown');
+    }
+
+    // ===== Floating Light-Dismiss Modal Dialog (with Safari closedBy fallback) =====
+    const cardDialog = $('cardPreviewDialog');
+    function openCardModal() {
+        state.drawer = null;
+        refreshAll();
+        if (!cardDialog.open) cardDialog.showModal();
+    }
+
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+        cardDialog.addEventListener('click', (event) => {
+            if (event.target !== cardDialog) return;
+            const rect = cardDialog.getBoundingClientRect();
+            const isDialogContent = (
+                rect.top <= event.clientY &&
+                event.clientY <= rect.top + rect.height &&
+                rect.left <= event.clientX &&
+                event.clientX <= rect.left + rect.width
+            );
+            if (isDialogContent) return;
+            cardDialog.close();
+        });
+    }
+
+    // ===== Wire Controls =====
+    $('viewSwitch').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-view]');
+        if (!btn) return;
+        state.view = btn.dataset.view;
+        $('mainStage').dataset.view = state.view;
+        $('personaView').hidden = state.view !== 'persona';
+        $('profileView').hidden = state.view !== 'profile';
+        $('personaBottomDock').hidden = state.view !== 'persona';
+        $('scenarioGroup').hidden = state.view !== 'persona';
+        $('viewSwitch').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+        refreshAll();
+    });
+
+    $('personaTabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-ptab]');
+        if (!btn) return;
+        state.personaTab = btn.dataset.ptab;
+        $('personaTabs').querySelectorAll('.settings-tab').forEach((b) => {
+            const on = b === btn;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', String(on));
+        });
+        $('personaTabProfile').hidden = state.personaTab !== 'profile';
+        $('personaTabCardExpr').hidden = state.personaTab !== 'card-expr';
+        $('personaTabDefaults').hidden = state.personaTab !== 'defaults';
+        refreshAll();
+    });
+
+    $('locModeSwitch').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-locmode]');
+        if (!btn) return;
+        state.locMode = btn.dataset.locmode;
+        $('locModeSwitch').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+        // Force fresh input/pill mount when changing localization UX mode
+        ['pDisplayNameHost', 'pFullNameHost', 't2CardRoleHost', 't2CardTaglineHost', 'uPreferredNameHost', 'uFullNameHost', 'stageCardHost', 'modalCardHost', 'tab2CardPreviewMount']
+            .forEach((id) => { $(id).innerHTML = ''; });
+        refreshAll();
+    });
+
+    $('uiLangSwitch').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-lang]');
+        if (!btn) return;
+        state.uiLang = btn.dataset.lang;
+        $('uiLangSwitch').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+        syncEditLangToUi();
+        refreshAll();
+    });
+
+    $('scenarioSwitch').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-scenario]');
+        if (!btn) return;
+        state.scenario = btn.dataset.scenario;
+        state.persona = PRESETS[state.scenario](state.uiLang);
+        $('scenarioSwitch').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+        syncEditLangToUi();
+        syncSimpleInputs();
+        renderPersonaPromptCards();
+        ['pDisplayNameHost', 'pFullNameHost', 't2CardRoleHost', 't2CardTaglineHost', 'stageCardHost', 'modalCardHost', 'tab2CardPreviewMount']
+            .forEach((id) => { $(id).innerHTML = ''; });
+        refreshAll();
+    });
+
+    $('themeSwitch').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-theme]');
+        if (!btn) return;
+        const th = btn.dataset.theme;
+        if (th === 'parchment') delete document.documentElement.dataset.theme;
+        else document.documentElement.dataset.theme = th;
+        $('themeSwitch').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+    });
+
+    [
+        ['pGender', () => state.persona.profile, 'gender'],
+        ['pAge', () => state.persona.profile, 'age'],
+        ['pRoleOccupation', () => state.persona.profile, 'role'],
+        ['pIdentity', () => state.persona.profile, 'identity'],
+        ['pLanguage', () => state.persona.profile, 'language'],
+        ['pAppearance', () => state.persona.profile, 'appearance'],
+        ['uGender', () => state.user, 'gender'],
+        ['uAge', () => state.user, 'age'],
+        ['uRole', () => state.user, 'role'],
+        ['uLocation', () => state.user, 'location'],
+        ['uIdentity', () => state.user, 'identity'],
+        ['uLanguage', () => state.user, 'language'],
+        ['uAboutBody', () => state.user, 'about'],
+    ].forEach(([id, targetFn, key]) => {
+        $(id).addEventListener('input', (e) => {
+            targetFn()[key] = e.target.value;
+            refreshAll();
+        });
+    });
+
+    $('uTimezone').addEventListener('change', (e) => {
+        state.user.timezone = e.target.value;
+        refreshAll();
+    });
+
+    $('pPreviewBtn').addEventListener('click', () => {
+        state.drawer = state.drawer === 'preview' ? null : 'preview';
+        refreshAll();
+    });
+
+    $('pCardModalBtn').addEventListener('click', openCardModal);
+
+    $('pUsageBtn').addEventListener('click', () => {
+        state.drawer = state.drawer === 'breakdown' ? null : 'breakdown';
+        refreshAll();
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && state.drawer && !cardDialog.open) {
+            state.drawer = null;
+            refreshAll();
+        }
+    });
+
+    $('uTogglePreviewBtn').addEventListener('click', () => {
+        state.showProfilePreview = !state.showProfilePreview;
+        $('uTogglePreviewBtn').textContent = state.showProfilePreview ? 'Hide prompt preview' : 'Preview as sent';
+        $('uTogglePreviewBtn').classList.toggle('active', state.showProfilePreview);
+        refreshAll();
+    });
+
+    syncEditLangToUi();
+    syncSimpleInputs();
+    renderPersonaPromptCards();
+    refreshAll();
+})();
+</script>
+</body>
+</html>

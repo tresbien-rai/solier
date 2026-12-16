@@ -132,9 +132,8 @@ section:
 *Why:* the editor stays short, which was the worry about a wall of chips;
 search carries a library of 150-odd traits; and showing the real text makes
 the step from picks to prompt visible, so customising is just editing what
-you can already see. Reference prototype:
-`docs/design/prototypes/persona-trait-picker.html` (open the file in a
-browser; throwaway code, not for reuse).
+you can already see. (Throwaway prototype `persona-trait-picker.html` retired
+after `PT-05` shipped.)
 
 ## 3. Data
 

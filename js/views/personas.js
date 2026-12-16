@@ -29,6 +29,8 @@ import {
     AUTHORED_SECTION_IDS,
     PERSONA_PROFILE_FIELDS,
     sectionText,
+    sectionBody,
+    profileBody,
     profileFieldValue,
     profileFieldCount,
     getProfileFieldLabel,
@@ -38,7 +40,17 @@ import {
     getPersonaSectionHelp,
     getPersonaSectionPlaceholder,
 } from '../persona-sections.js';
-import { t, tp, formatLocaleNumber, getLocale } from '../i18n.js';
+import { t, tp, formatLocaleNumber, getLocale, SUPPORTED_LOCALE_CODES } from '../i18n.js';
+import {
+    formatClientAliases,
+    getPersonaBaseLocale,
+    getPersonaCanonicalField,
+    getPersonaLocalizedField,
+    getPersonaFilledLocales,
+    setPersonaLocalizedField,
+    localePillHTML,
+    localePopoverHTML,
+} from '../components/locale-switcher.js';
 import { wireTraitEditor, syncTraitEditors } from './persona-traits-editor.js';
 import { renderConversationList, renderConversation, startNewConversation } from './chats.js';
 import { setActiveConversation, forgetConversationDraft } from '../active-conversation.js';
@@ -588,10 +600,28 @@ function showPersonaCardMenu(anchorEl, personaId) {
 // existing DOM cache, listener and save path valid, and PS-01's whole point was
 // that nothing about the legacy field had to move.
 
+const CHEV_SVG = '<svg class="profile-details-chev" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
+
 /** True once the fields exist, so a repaint sets values instead of rebuilding. */
 let sectionFieldsBuilt = false;
-/** Track which persona id last synced the Profile disclosure open state. */
+/** Track which persona id last synced the Basic details disclosure open state. */
 let lastProfilePersonaId = null;
+/** Active synced editing locale across Persona Display name, Full name, and Card fields. */
+let personaEditLocale = null;
+let lastLocalePersonaId = null;
+/** Active bottom-bar drawer: null | 'preview' | 'breakdown'. */
+let activePersonaDrawer = null;
+/** Active field key for whichever locale popover was most recently opened. */
+let activeLocaleTriggerField = 'name';
+
+function ensurePersonaEditLocale(persona) {
+    const pid = persona ? persona.id : null;
+    if (!personaEditLocale || !SUPPORTED_LOCALE_CODES.includes(personaEditLocale) || pid !== lastLocalePersonaId) {
+        lastLocalePersonaId = pid;
+        personaEditLocale = getLocale();
+    }
+    return personaEditLocale;
+}
 
 /** The textarea for one section id. */
 function sectionField(id) {
@@ -603,15 +633,15 @@ function profileFieldEl(id) {
     return document.getElementById(`personaProfile_${id}`);
 }
 
-/** Update the collapsible Profile header summary count from current DOM values. */
+/** Update the collapsible Basic details header badge count. */
 function updatePersonaProfileMeta(count) {
     const meta = document.getElementById('personaProfileMeta');
     if (!meta) return;
     if (count === 0) {
-        meta.textContent = t('persona.profile.metaEmpty', {}, 'Optional — full name, age, gender, identity, language, appearance');
+        meta.textContent = t('profile.optionalBadge', {}, 'Optional');
         meta.classList.remove('has-values');
     } else {
-        meta.textContent = tp('persona.profile.metaCount', count, {}, {
+        meta.textContent = tp('persona.profile.metaCount', count, { count: formatLocaleNumber(count) }, {
             one: '{count} field',
             other: '{count} fields',
         });
@@ -619,9 +649,15 @@ function updatePersonaProfileMeta(count) {
     }
 }
 
-function countDomProfileFields() {
+function countDomProfileFields(persona = getActivePersona()) {
     let n = 0;
     for (const f of PERSONA_PROFILE_FIELDS) {
+        if (f.id === 'fullName') {
+            const hasFull = persona && (getPersonaCanonicalField(persona, 'fullName').trim() || getPersonaFilledLocales(persona, 'fullName').length > 0);
+            const el = profileFieldEl('fullName');
+            if (hasFull || (el && el.value.trim())) n++;
+            continue;
+        }
         const el = profileFieldEl(f.id);
         if (el && el.value.trim()) n++;
     }
@@ -629,107 +665,126 @@ function countDomProfileFields() {
 }
 
 /**
- * Build the collapsible Profile disclosure and the five section textareas once.
- *
- * Rebuilding on every sync would destroy the caret mid-word, the same trap the
- * Profile view avoids — so this runs once and `syncPersonaSectionFields` only
- * ever writes values afterwards.
+ * Build the nested Basic details disclosure (mounted inside `#personaBasicDetailsMount`)
+ * and the five authored prompt section cards (mounted inside `#personaSectionFields`) once.
  */
 function buildPersonaSectionFields() {
     const host = elements.personaSectionFields;
+    const detailsMount = document.getElementById('personaBasicDetailsMount');
     if (!host) return;
 
     const dragTitle = escapeHtml(t('common.dragToResize', {}, 'Drag to resize'));
     const profileFieldsMarkup = PERSONA_PROFILE_FIELDS.map((field) => {
         const fid = escapeHtml(field.id);
-        const spanClass = field.width === 'full' ? ' persona-profile-field-full' : '';
+        const spanClass = field.width === 'full' ? ' full' : '';
         const hint = getProfileFieldHint(field);
         const titleAttr = hint ? ` title="${escapeHtml(hint)}"` : '';
         const placeholder = getProfileFieldPlaceholder(field);
         const label = getProfileFieldLabel(field);
-        const control = field.type === 'textarea'
-            ? `<div class="textarea-resizable">
+        let control;
+        if (field.type === 'textarea') {
+            control = `<div class="textarea-resizable">
                     <textarea id="personaProfile_${fid}" class="persona-profile-input"
                               data-profile-field="${fid}" rows="${field.rows || 2}"
                               placeholder="${escapeHtml(placeholder)}"></textarea>
                     <div class="textarea-resize-handle" aria-hidden="true" title="${dragTitle}"></div>
-               </div>`
-            : `<input type="text" id="personaProfile_${fid}" class="persona-profile-input"
+               </div>`;
+        } else if (field.localized) {
+            control = `<div class="localized-input-wrap">
+                    <input type="text" id="personaProfile_${fid}" class="persona-profile-input"
+                           data-profile-field="${fid}" maxlength="80"
+                           placeholder="${escapeHtml(placeholder)}"${titleAttr}>
+                    <span class="inside-pill-slot" id="personaFullNameLocSlot"></span>
+               </div>`;
+        } else {
+            control = `<input type="text" id="personaProfile_${fid}" class="persona-profile-input"
                       data-profile-field="${fid}" placeholder="${escapeHtml(placeholder)}"${titleAttr}>`;
+        }
         return `
-            <div class="persona-profile-field${spanClass}" data-profile-field-wrap="${fid}">
+            <div class="profile-detail-field${spanClass}" data-profile-field-wrap="${fid}">
                 <label for="personaProfile_${fid}"${titleAttr}>${escapeHtml(label)}</label>
                 ${control}
             </div>`;
     }).join('');
 
     const profileBlock = `
-        <details class="persona-profile-disclosure" id="personaProfileDisclosure">
-            <summary class="persona-profile-summary">
-                <span class="persona-profile-summary-main">
-                    <span class="persona-profile-chevron" aria-hidden="true">▸</span>
-                    <span class="persona-profile-title">${escapeHtml(t('persona.profile.title', {}, 'Profile'))}</span>
-                </span>
-                <span class="persona-profile-meta" id="personaProfileMeta">${escapeHtml(t('persona.profile.metaEmpty', {}, 'Optional — full name, age, gender, identity, language, appearance'))}</span>
+        <details class="profile-details-disclosure" id="personaProfileDisclosure">
+            <summary class="profile-details-summary">
+                <div class="setting-copy">
+                    <span class="setting-label persona-profile-title">${escapeHtml(t('persona.profile.title', {}, 'Basic details'))}</span>
+                    <span class="setting-desc persona-profile-help">${escapeHtml(t('persona.profile.help', {}, 'Optional character details sent at the top of the prompt — useful for tying the persona to its avatar and cultural lens. Empty fields are left out.'))}</span>
+                </div>
+                <div class="profile-details-meta-wrap">
+                    <span class="profile-details-badge" id="personaProfileMeta">${escapeHtml(t('profile.optionalBadge', {}, 'Optional'))}</span>
+                    ${CHEV_SVG}
+                </div>
             </summary>
-            <div class="persona-profile-body">
-                <p class="help-text">${escapeHtml(t('persona.profile.help', {}, 'Optional character details sent at the top of the prompt — useful for tying the persona to its avatar and cultural lens. Empty fields are left out.'))}</p>
-                <div class="persona-profile-grid">${profileFieldsMarkup}</div>
+            <div class="profile-details-body">
+                <div class="profile-details-grid">${profileFieldsMarkup}</div>
             </div>
         </details>`;
 
-    // Each section (PT-05): its picked traits as tags, then one panel holding
-    // the section's Prompt text — the trait lines as assembled — with the
-    // section's own textarea underneath as its next paragraph. The tags and
-    // lines are rendered by views/persona-traits-editor.js into the two
-    // `data-trait-*` containers; the textarea stays here, untouched by it.
+    if (detailsMount) {
+        detailsMount.innerHTML = profileBlock;
+        detailsMount.addEventListener('input', (e) => {
+            const fid = e.target.dataset.profileField;
+            if (!fid) return;
+            const persona = getActivePersona();
+            if (fid === 'fullName' && persona) {
+                setPersonaLocalizedField(persona, 'fullName', ensurePersonaEditLocale(persona), e.target.value);
+                syncPersonaLocalizedPills(persona);
+            }
+            updatePersonaProfileMeta(countDomProfileFields(persona));
+            syncPersonaBottomBar(persona, { fromDom: true });
+            autoSaveSettings();
+        });
+    }
+
     const promptTextLabel = escapeHtml(t('persona.section.promptText', {}, 'Prompt text'));
     const sectionsMarkup = AUTHORED_SECTION_IDS.map((id) => {
         const section = PERSONA_SECTIONS.find((s) => s.id === id);
         const sid = escapeHtml(id);
         return `
-            <div class="persona-section" data-persona-section-block="${sid}">
-                <label for="personaSection_${sid}">${escapeHtml(getPersonaSectionLabel(section))}</label>
-                <p class="help-text">${escapeHtml(getPersonaSectionHelp(section))}</p>
-                <div class="trait-tags" data-trait-tags="${sid}"></div>
-                <div class="trait-panel">
-                    <div class="trait-panel-cap">${promptTextLabel}</div>
-                    <div class="trait-text" data-trait-text="${sid}"></div>
-                    <div class="textarea-resizable">
-                        <textarea id="personaSection_${sid}" class="persona-section-field"
-                                  data-section-id="${sid}" rows="2"
-                                  placeholder="${escapeHtml(getPersonaSectionPlaceholder(section))}"></textarea>
-                        <div class="textarea-resize-handle" aria-hidden="true" title="${dragTitle}"></div>
+            <div class="prompt-card persona-section" data-persona-section-block="${sid}">
+                <div class="prompt-card-head">
+                    <div class="prompt-card-title-row">
+                        <label class="prompt-card-title" for="personaSection_${sid}">${escapeHtml(getPersonaSectionLabel(section))}</label>
+                        <span class="prompt-card-tokens" data-sec-tokens="${sid}"></span>
+                    </div>
+                    <p class="help-text">${escapeHtml(getPersonaSectionHelp(section))}</p>
+                </div>
+                <div class="prompt-card-body">
+                    <div class="trait-tags" data-trait-tags="${sid}"></div>
+                    <div class="trait-panel">
+                        <div class="trait-panel-cap">${promptTextLabel}</div>
+                        <div class="trait-text" data-trait-text="${sid}"></div>
+                        <div class="textarea-resizable">
+                            <textarea id="personaSection_${sid}" class="persona-section-field"
+                                      data-section-id="${sid}" rows="2"
+                                      placeholder="${escapeHtml(getPersonaSectionPlaceholder(section))}"></textarea>
+                            <div class="textarea-resize-handle" aria-hidden="true" title="${dragTitle}"></div>
+                        </div>
                     </div>
                 </div>
             </div>`;
     }).join('');
 
-    host.innerHTML = profileBlock + sectionsMarkup;
+    host.innerHTML = sectionsMarkup;
 
-    // One delegated listener for both profile fields and section textareas.
     host.addEventListener('input', (e) => {
-        if (e.target.dataset.profileField) {
-            updatePersonaProfileMeta(countDomProfileFields());
-            autoSaveSettings();
-        } else if (e.target.dataset.sectionId) {
+        if (e.target.dataset.sectionId) {
+            syncPersonaBottomBar(getActivePersona(), { fromDom: true });
             autoSaveSettings();
         }
     });
-    wireTraitEditor(host);
-    // The handles this just rendered are inert until wired. Built once, so
-    // wired once; the call is idempotent regardless.
+    wireTraitEditor(host, () => syncPersonaBottomBar(getActivePersona(), { fromDom: true }));
     setupTextareaResizers();
     sectionFieldsBuilt = true;
 }
 
 /**
- * Reflect a persona's profile and sections into the editor fields.
- *
- * Skips whichever field currently has focus. Every other field in this editor
- * is written unconditionally on repaint, which is fine because a repaint does
- * not happen while typing — but this one is cheap insurance against that
- * assumption changing, and a persona prompt is a bad place to lose a sentence.
+ * Reflect a persona's profile, localized fields, and sections into the editor fields.
+ * Skips whichever field currently has focus.
  *
  * @param {Object|null} persona
  */
@@ -737,10 +792,22 @@ export function syncPersonaSectionFields(persona) {
     if (!elements.personaSectionFields) return;
     if (!sectionFieldsBuilt) buildPersonaSectionFields();
 
+    const loc = ensurePersonaEditLocale(persona);
+
     for (const f of PERSONA_PROFILE_FIELDS) {
         const el = profileFieldEl(f.id);
-        if (!el || el === document.activeElement) continue;
-        el.value = persona ? profileFieldValue(persona, f.id) : '';
+        if (!el) continue;
+        if (f.id === 'fullName') {
+            const fallback = persona ? getPersonaCanonicalField(persona, 'fullName').trim() : '';
+            el.placeholder = fallback || getProfileFieldPlaceholder(f);
+            if (el !== document.activeElement) {
+                el.value = persona ? getPersonaLocalizedField(persona, 'fullName', loc) : '';
+            }
+            continue;
+        }
+        if (el !== document.activeElement) {
+            el.value = persona ? profileFieldValue(persona, f.id) : '';
+        }
     }
     const filledCount = persona ? profileFieldCount(persona) : 0;
     updatePersonaProfileMeta(filledCount);
@@ -757,13 +824,14 @@ export function syncPersonaSectionFields(persona) {
         field.value = persona ? sectionText(persona, id) : '';
     }
     syncTraitEditors(persona);
+    syncPersonaEditorPreview();
 }
 
-// ===== Persona editor layout: 3-tab strip, live WYSIWYG card & fixed-model picker (UIP-05) =====
+// ===== Persona editor layout: 3-tab strip, WYSIWYG Stage/Modal Card & centered bottom bar =====
 
 const PERSONA_TABS = [
-    { id: 'identity', label: 'Identity & prompt', labelKey: 'persona.editor.tabIdentity' },
-    { id: 'avatar', label: 'Avatar & expressions', labelKey: 'persona.editor.tabAvatar' },
+    { id: 'identity', label: 'Profile & prompt', labelKey: 'persona.editor.tabIdentity' },
+    { id: 'avatar', label: 'Expressions', labelKey: 'persona.editor.tabAvatar' },
     { id: 'defaults', label: 'Defaults & capabilities', labelKey: 'persona.editor.tabDefaults' },
 ];
 
@@ -778,28 +846,298 @@ function resolveModelDisplayName(provider, modelId) {
     return entry ? entry.name : modelId;
 }
 
-function liveCardMarkup({ withAvatarAction = false } = {}) {
-    return `
-        <div class="persona-live-card">
+function syncPersonaLocalizedPills(persona) {
+    const loc = ensurePersonaEditLocale(persona);
+    const nameSlot = document.getElementById('personaDisplayNameLocSlot');
+    if (nameSlot) {
+        nameSlot.innerHTML = localePillHTML({
+            activeLocale: loc,
+            filledLocales: persona ? getPersonaFilledLocales(persona, 'name') : [],
+            popoverId: 'personaLocalePopover',
+            triggerKey: 'name',
+        });
+    }
+    const fullSlot = document.getElementById('personaFullNameLocSlot');
+    if (fullSlot) {
+        fullSlot.innerHTML = localePillHTML({
+            activeLocale: loc,
+            filledLocales: persona ? getPersonaFilledLocales(persona, 'fullName') : [],
+            popoverId: 'personaLocalePopover',
+            triggerKey: 'fullName',
+        });
+    }
+}
+
+function mountWysiwygPersonaCard(hostId, persona, { isModal = false, allowExpandModal = false, popoverId = 'personaLocalePopover' } = {}) {
+    const host = document.getElementById(hostId);
+    if (!host) return;
+    const loc = ensurePersonaEditLocale(persona);
+    const roleId = `${hostId}_role`;
+    const tagId = `${hostId}_tag`;
+
+    const displayName = (persona && (getPersonaLocalizedField(persona, 'name', loc).trim() || getPersonaCanonicalField(persona, 'name').trim()))
+        || CONFIG.defaults.assistantName;
+    const roleVal = persona ? getPersonaLocalizedField(persona, 'roleLabel', loc) : '';
+    const tagVal = persona ? getPersonaLocalizedField(persona, 'tagline', loc) : '';
+    const roleFallback = (persona && getPersonaCanonicalField(persona, 'roleLabel').trim())
+        || t('persona.card.addRolePlaceholder', {}, '+ Add role badge');
+    const tagFallback = (persona && getPersonaCanonicalField(persona, 'tagline').trim())
+        || t('persona.list.addTagline', {}, 'Add a tagline');
+
+    const isActive = !!(persona && persona.id === state.activePersonaId);
+    const firstEmoji = Object.values(persona?.expressions || {})[0]?.emoji || '';
+    const avatarKey = persona
+        ? `${persona.id}|${persona.avatarFilename || ''}|${persona.avatarVersion || ''}|${firstEmoji}|${isActive ? 1 : 0}|${loc}`
+        : `none|${loc}`;
+    const portraitInner = `${personaAvatarHTML(persona)}${isActive ? `<span class="persona-tile-active">${escapeHtml(t('common.active', {}, 'Active'))}</span>` : ''}`;
+
+    const cardHeading = escapeHtml(t('persona.card.heading', {}, 'Persona card'));
+    const cardHint = escapeHtml(t('persona.card.editHint', {}, 'Click badge or tagline to edit'));
+    const roleAria = escapeHtml(t('persona.identity.roleLabel', {}, 'Role'));
+    const tagAria = escapeHtml(t('persona.identity.taglineLabel', {}, 'Tagline'));
+    const cardFilled = persona ? getPersonaFilledLocales(persona, 'name') : [];
+    const pillHtml = localePillHTML({
+        activeLocale: loc,
+        filledLocales: cardFilled,
+        popoverId,
+        triggerKey: 'name',
+    });
+
+    let roleInp = document.getElementById(roleId);
+    let tagInp = document.getElementById(tagId);
+
+    if (!roleInp || !tagInp) {
+        const titleAttr = isModal ? ' id="personaCardDialogTitle"' : '';
+        const expandTitle = escapeHtml(t('persona.card.expandModalTitle', {}, 'Open floating card preview'));
+        const closeTitle = escapeHtml(t('common.close', {}, 'Close'));
+        const actionBtn = isModal
+            ? `<button type="button" class="card-icon-btn" data-close-persona-card-modal="1" title="${closeTitle}" aria-label="${closeTitle}">×</button>`
+            : (allowExpandModal
+                ? `<button type="button" class="card-icon-btn" data-open-persona-card-modal="1" title="${expandTitle}" aria-label="${expandTitle}">⤢</button>`
+                : '');
+
+        host.innerHTML = `
             <div class="persona-live-card-head">
-                <span>${escapeHtml(t('persona.editor.liveCardHeading', {}, 'Live card preview'))}</span>
-                <span class="persona-live-art-type">${escapeHtml(t('persona.editor.artTypeEmoji', {}, 'Emoji'))}</span>
+                <span class="persona-card-head-title"${titleAttr}>${cardHeading}</span>
+                <div class="persona-live-card-actions">
+                    <span class="card-loc-slot">${pillHtml}</span>
+                    ${actionBtn}
+                </div>
             </div>
-            <div class="persona-tile-portrait"></div>
+            <div class="persona-tile-portrait" data-avatar-key="${escapeHtml(avatarKey)}">${portraitInner}</div>
             <div class="persona-tile-caption">
-                <span class="persona-tile-name"></span>
-                <span class="persona-tile-role" hidden></span>
-                <span class="persona-tile-tagline"></span>
+                <span class="persona-tile-name">${escapeHtml(displayName)}</span>
+                <div class="card-wysiwyg-field">
+                    <div class="card-role-row">
+                        <input type="text" class="card-role-input" id="${roleId}" maxlength="24"
+                               placeholder="${escapeHtml(roleFallback)}" value="${escapeHtml(roleVal)}" aria-label="${roleAria}">
+                        <span class="card-inline-count" data-count-for="${roleId}">${roleVal.length}/24</span>
+                    </div>
+                </div>
+                <div class="card-wysiwyg-field">
+                    <textarea class="card-tagline-input" id="${tagId}" rows="2" maxlength="80"
+                              placeholder="${escapeHtml(tagFallback)}" aria-label="${tagAria}">${escapeHtml(tagVal)}</textarea>
+                    <span class="card-inline-count card-tagline-count" data-count-for="${tagId}">${tagVal.length}/80</span>
+                </div>
             </div>
-            ${withAvatarAction ? `<button type="button" class="persona-live-card-btn" data-jump-avatar="1">${escapeHtml(t('persona.editor.changePortraitBtn', {}, 'Change portrait →'))}</button>` : ''}
-        </div>`;
+            <div class="card-wysiwyg-hint"><span>${cardHint}</span></div>`;
+
+        roleInp = document.getElementById(roleId);
+        tagInp = document.getElementById(tagId);
+
+        roleInp.addEventListener('input', (e) => {
+            const p = getActivePersona();
+            if (!p) return;
+            setPersonaLocalizedField(p, 'roleLabel', ensurePersonaEditLocale(p), e.target.value);
+            syncPersonaEditorPreview();
+            autoSaveSettings();
+        });
+        tagInp.addEventListener('input', (e) => {
+            const p = getActivePersona();
+            if (!p) return;
+            setPersonaLocalizedField(p, 'tagline', ensurePersonaEditLocale(p), e.target.value);
+            syncPersonaEditorPreview();
+            autoSaveSettings();
+        });
+    } else {
+        const headTitle = host.querySelector('.persona-card-head-title');
+        if (headTitle) headTitle.textContent = t('persona.card.heading', {}, 'Persona card');
+        const hintEl = host.querySelector('.card-wysiwyg-hint > span');
+        if (hintEl) hintEl.textContent = t('persona.card.editHint', {}, 'Click badge or tagline to edit');
+        const portraitEl = host.querySelector('.persona-tile-portrait');
+        if (portraitEl && portraitEl.dataset.avatarKey !== avatarKey) {
+            portraitEl.dataset.avatarKey = avatarKey;
+            portraitEl.innerHTML = portraitInner;
+        }
+        const nameEl = host.querySelector('.persona-tile-name');
+        if (nameEl) nameEl.textContent = displayName;
+        const locSlot = host.querySelector('.card-loc-slot');
+        if (locSlot) locSlot.innerHTML = pillHtml;
+
+        roleInp.placeholder = roleFallback;
+        tagInp.placeholder = tagFallback;
+        roleInp.setAttribute('aria-label', t('persona.identity.roleLabel', {}, 'Role'));
+        tagInp.setAttribute('aria-label', t('persona.identity.taglineLabel', {}, 'Tagline'));
+        if (document.activeElement !== roleInp) roleInp.value = roleVal;
+        if (document.activeElement !== tagInp) tagInp.value = tagVal;
+        const rc = host.querySelector(`[data-count-for="${roleId}"]`);
+        const tc = host.querySelector(`[data-count-for="${tagId}"]`);
+        if (rc) rc.textContent = `${roleInp.value.length}/24`;
+        if (tc) tc.textContent = `${tagInp.value.length}/80`;
+    }
+}
+
+function buildPersonaEffectiveSnapshot(persona, { fromDom = false } = {}) {
+    if (!persona) return null;
+    if (!fromDom) return persona;
+    const sections = { ...(persona.sections || {}) };
+    for (const id of AUTHORED_SECTION_IDS) {
+        const el = sectionField(id);
+        if (el) sections[id] = el.value;
+    }
+    const profile = { ...(persona.profile || {}) };
+    for (const f of PERSONA_PROFILE_FIELDS) {
+        if (f.id === 'fullName') continue;
+        const el = profileFieldEl(f.id);
+        if (el) profile[f.id] = el.value.trim();
+    }
+    const systemPrompt = elements.systemPrompt ? elements.systemPrompt.value : (persona.systemPrompt || '');
+    return { ...persona, sections, profile, systemPrompt };
+}
+
+function syncPersonaBottomBar(persona = getActivePersona(), { fromDom = false } = {}) {
+    if (!personaEditorBuilt) return;
+    const snap = buildPersonaEffectiveSnapshot(persona, { fromDom });
+    const headingName = snap
+        ? (formatClientAliases(snap.name || '', snap.localizedMeta, 'name') || CONFIG.defaults.assistantName)
+        : CONFIG.defaults.assistantName;
+    const headerBlock = `<main_persona>\n# Persona: ${headingName}\nThis is who you are.`;
+
+    const basicBody = snap ? profileBody(snap) : '';
+    const basicText = basicBody ? `## Profile\n${basicBody}` : '';
+
+    const breakdown = [
+        { id: 'header', label: t('persona.breakdown.headerName', {}, 'Header & name'), text: '' },
+        { id: 'profile', label: t('persona.profile.title', {}, 'Basic details'), text: basicText },
+    ];
+
+    for (const sec of PERSONA_SECTIONS) {
+        const body = snap ? sectionBody(snap, sec.id) : '';
+        const text = body ? `## ${sec.heading}\n${body}` : '';
+        breakdown.push({
+            id: sec.id,
+            label: getPersonaSectionLabel(sec),
+            text,
+        });
+        const tokBadge = document.querySelector(`[data-sec-tokens="${sec.id}"]`);
+        if (tokBadge) {
+            const tok = Math.round(text.length / 4);
+            tokBadge.textContent = text
+                ? t('persona.breakdown.approxTokens', { tokens: formatLocaleNumber(tok) }, `~${tok.toLocaleString()} tokens`)
+                : '';
+        }
+    }
+
+    const innerParts = breakdown.slice(1).map((b) => b.text).filter(Boolean);
+    const hasPromptContent = innerParts.length > 0;
+    if (hasPromptContent) {
+        breakdown[0].text = headerBlock;
+    }
+
+    const fullPrompt = hasPromptContent
+        ? `${[headerBlock, ...innerParts].join('\n\n')}\n</main_persona>`
+        : '';
+    const totalChars = fullPrompt.length;
+    const totalTokens = Math.round(totalChars / 4);
+
+    const summaryEl = document.getElementById('personaUsageSummaryText');
+    if (summaryEl) {
+        summaryEl.textContent = t(
+            'profile.charTokensSummary',
+            { chars: formatLocaleNumber(totalChars), tokens: formatLocaleNumber(totalTokens) },
+            `${totalChars.toLocaleString()} chars (~${totalTokens.toLocaleString()} tokens)`,
+        );
+    }
+
+    const previewCode = document.getElementById('personaPreviewCode');
+    if (previewCode) {
+        previewCode.textContent = hasPromptContent
+            ? fullPrompt
+            : t(
+                'persona.emptyPreview',
+                {},
+                '(Empty — nothing is sent until you add basic details, traits, or prompt text.)',
+            );
+    }
+
+    const listEl = document.getElementById('personaBreakdownList');
+    if (listEl) {
+        const maxLen = Math.max(1, ...breakdown.map((b) => b.text.length));
+        listEl.innerHTML = breakdown.map((b) => {
+            const chars = b.text.length;
+            const tok = Math.round(chars / 4);
+            const pct = totalChars ? Math.round((chars / totalChars) * 100) : 0;
+            const barW = chars ? Math.max(3, Math.round((chars / maxLen) * 100)) : 0;
+            const numLabel = chars
+                ? t('persona.breakdown.rowFigures', { tokens: formatLocaleNumber(tok), pct: formatLocaleNumber(pct) }, `~${tok.toLocaleString()} tok (${pct}%)`)
+                : '—';
+            return `
+                <div class="usage-row${chars === 0 ? ' empty' : ''}">
+                    <span class="usage-row-label">${escapeHtml(b.label)}</span>
+                    <div class="usage-bar-track"><div class="usage-bar-fill" style="width:${barW}%"></div></div>
+                    <span class="usage-row-num">${escapeHtml(numLabel)}</span>
+                </div>`;
+        }).join('');
+    }
+
+    const wrap = document.getElementById('personaDrawerWrap');
+    const prevDrawer = document.getElementById('personaPreviewDrawer');
+    const brkDrawer = document.getElementById('personaBreakdownDrawer');
+    const prevBtn = document.getElementById('personaPreviewToggleBtn');
+    const usgBtn = document.getElementById('personaUsageToggleBtn');
+    if (wrap) wrap.hidden = !activePersonaDrawer;
+    if (prevDrawer) prevDrawer.hidden = activePersonaDrawer !== 'preview';
+    if (brkDrawer) brkDrawer.hidden = activePersonaDrawer !== 'breakdown';
+    if (prevBtn) {
+        prevBtn.classList.toggle('active', activePersonaDrawer === 'preview');
+        const lbl = prevBtn.querySelector('.ui-btn-label');
+        if (lbl) {
+            lbl.textContent = activePersonaDrawer === 'preview'
+                ? t('profile.hidePreviewBtn', {}, 'Hide prompt preview')
+                : t('profile.previewAsSentBtn', {}, 'Preview as sent');
+        }
+    }
+    if (usgBtn) usgBtn.classList.toggle('active', activePersonaDrawer === 'breakdown');
+}
+
+function populatePersonaLocalePopover(popEl, fieldKey) {
+    if (!popEl) return;
+    activeLocaleTriggerField = fieldKey || 'name';
+    const persona = getActivePersona();
+    const loc = ensurePersonaEditLocale(persona);
+    const filled = persona ? getPersonaFilledLocales(persona, activeLocaleTriggerField) : [];
+    const base = persona ? getPersonaBaseLocale(persona) : 'en';
+    popEl.innerHTML = localePopoverHTML({
+        activeLocale: loc,
+        filledLocales: filled,
+        baseLocale: base,
+        getPreview: (code) => (persona ? getPersonaLocalizedField(persona, activeLocaleTriggerField, code) : ''),
+    });
+}
+
+function openPersonaCardModal() {
+    const dialog = document.getElementById('personaCardDialog');
+    if (!dialog) return;
+    activePersonaDrawer = null;
+    syncPersonaEditorPreview();
+    if (!dialog.open) dialog.showModal();
 }
 
 /**
- * Re-parent the persona sections into `#personaEditView` under the UIP-05
- * 3-tab layout (`Identity & Prompt` | `Avatar & Expressions` | `Defaults & Capabilities`),
- * with a separate sibling WYSIWYG card beside Identity & Avatar on desktop and
- * Strip A above the tabs on phone.
+ * Re-parent the persona sections into `#personaEditView` under the unified
+ * 3-tab layout (`Profile & prompt` | `Expressions` | `Defaults & capabilities`),
+ * with a sticky flanking WYSIWYG Stage Card on wide screens, a light-dismiss
+ * Persona Card modal, and a centered sticky bottom bar.
  */
 export function setupPersonaEditor() {
     const view = elements.personaEditView;
@@ -807,77 +1145,75 @@ export function setupPersonaEditor() {
 
     const identitySection = document.getElementById('personaIdentitySection');
     const promptSection = document.getElementById('personaPromptSection');
-    const avatarSection = document.getElementById('personaAvatarSection');
     const expressionsSection = document.getElementById('personaExpressionsSection');
     const modelSection = document.getElementById('personaModelSection');
     const presetSection = document.getElementById('personaPresetSection');
     const capabilitiesSection = document.getElementById('personaCapabilitiesSection');
 
+    view.classList.add('editor-docked-panel');
     view.innerHTML = `
-        <div class="settings-view-crumb">${mobileMenuButtonHTML()}<button type="button" class="cp-crumb" id="personaEditBack">${escapeHtml(t('persona.editor.backToPersonas', {}, '‹ Personas'))}</button></div>
-        <h1 class="settings-view-title" id="personaEditTitle">${escapeHtml(t('persona.defaultLabel', {}, 'Persona'))}</h1>
-        <div class="persona-strip" id="personaPhoneStrip">
-            <div class="persona-strip-port-col">
-                <div class="persona-strip-port" id="personaStripPortrait"></div>
-                <button type="button" class="persona-strip-edit-btn" id="personaStripActionBtn">${escapeHtml(t('persona.editor.stripEditArtBtn', {}, 'Edit art →'))}</button>
-            </div>
-            <div class="persona-strip-info-col">
-                <div class="persona-strip-eyebrow">
-                    <span>${escapeHtml(t('persona.editor.livePreviewHeading', {}, 'Live preview'))}</span>
-                    <span id="personaStripArtType">${escapeHtml(t('persona.editor.artTypeEmoji', {}, 'Emoji'))}</span>
+        <div class="editor-panel-scroll">
+            <div class="persona-stage-grid">
+                <div class="editor-column">
+                    <div class="settings-view-crumb">${mobileMenuButtonHTML()}<button type="button" class="cp-crumb" id="personaEditBack">${escapeHtml(t('persona.editor.backToPersonas', {}, '‹ Personas'))}</button></div>
+                    <h1 class="settings-view-title" id="personaEditTitle">${escapeHtml(t('persona.defaultLabel', {}, 'Persona'))}</h1>
+                    <div class="settings-tabs" id="personaEditTabs" role="tablist">
+                        ${PERSONA_TABS.map((tab) => `
+                            <button type="button" class="settings-tab" role="tab" data-tab="${tab.id}"
+                                    aria-selected="false">${escapeHtml(t(tab.labelKey, {}, tab.label))}</button>`).join('')}
+                    </div>
+                    <div class="settings-modal-body" id="personaEditorBody"></div>
                 </div>
-                <div class="persona-strip-title-row">
-                    <span class="persona-strip-name" id="personaStripName"></span>
-                    <span class="persona-tile-role" id="personaStripRole" hidden></span>
-                </div>
-                <span class="persona-tile-tagline" id="personaStripTagline"></span>
-                <div class="persona-strip-model-foot" id="personaStripModelFoot">
-                    <span class="persona-strip-model-dot"></span>
-                    <span id="personaStripModelLabel">${escapeHtml(t('persona.model.sharedModel', {}, 'Shared model'))}</span>
-                </div>
+                <aside class="persona-stage-aside" id="personaStageAside">
+                    <div class="persona-live-card" id="personaStageCardHost"></div>
+                </aside>
             </div>
         </div>
-        <div class="settings-tabs" id="personaEditTabs" role="tablist">
-            ${PERSONA_TABS.map((tab) => `
-                <button type="button" class="settings-tab" role="tab" data-tab="${tab.id}"
-                        aria-selected="false">${escapeHtml(t(tab.labelKey, {}, tab.label))}</button>`).join('')}
-        </div>`;
 
-    const editorBody = document.createElement('div');
-    editorBody.className = 'settings-modal-body';
+        <div class="editor-bottom-dock" id="personaBottomDock">
+            <div class="editor-bottom-drawer-wrap" id="personaDrawerWrap" hidden>
+                <div class="editor-bottom-drawer" id="personaPreviewDrawer" hidden>
+                    <div class="editor-bottom-drawer-head">
+                        <span class="editor-bottom-drawer-title" id="personaPreviewDrawerTitle">${escapeHtml(t('persona.drawer.previewTitle', {}, 'Prompt preview as sent'))}</span>
+                    </div>
+                    <pre class="profile-preview-box" id="personaPreviewCode"></pre>
+                </div>
+                <div class="editor-bottom-drawer" id="personaBreakdownDrawer" hidden>
+                    <div class="editor-bottom-drawer-head">
+                        <span class="editor-bottom-drawer-title" id="personaBreakdownDrawerTitle">${escapeHtml(t('persona.drawer.breakdownTitle', {}, 'Prompt size breakdown'))}</span>
+                    </div>
+                    <div class="usage-breakdown-list" id="personaBreakdownList"></div>
+                </div>
+            </div>
+            <div class="editor-bottom-bar-inner">
+                <div class="bottom-bar-left">
+                    <button type="button" class="btn btn-secondary btn-pill btn-sm" id="personaPreviewToggleBtn">
+                        <span class="ui-btn-label">${escapeHtml(t('profile.previewAsSentBtn', {}, 'Preview as sent'))}</span>
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-pill btn-sm" id="personaCardModalBtn">
+                        <span class="ui-btn-label" id="personaCardModalBtnLabel">${escapeHtml(t('persona.card.heading', {}, 'Persona card'))}</span>
+                    </button>
+                </div>
+                <button type="button" class="btn btn-secondary btn-pill btn-sm editor-usage-pill" id="personaUsageToggleBtn">
+                    <span id="personaUsageSummaryText"></span>
+                    <span aria-hidden="true">▾</span>
+                </button>
+            </div>
+        </div>
 
-    // Tab 1 hero: Identity section on left, standalone WYSIWYG Persona Card on right.
-    const identityHero = document.createElement('div');
-    identityHero.className = 'persona-hero-row';
-    identityHero.dataset.personaTab = 'identity';
-    if (identitySection) identityHero.appendChild(identitySection);
-    const identityAside = document.createElement('aside');
-    identityAside.className = 'persona-live-aside';
-    identityAside.id = 'personaIdentityAside';
-    identityAside.innerHTML = liveCardMarkup({ withAvatarAction: true });
-    identityHero.appendChild(identityAside);
-    editorBody.appendChild(identityHero);
+        <dialog id="personaCardDialog" class="card-modal" closedby="any" aria-labelledby="personaCardDialogTitle">
+            <div class="persona-live-card" id="personaModalCardHost"></div>
+            <div id="personaDialogLocalePopover" popover="auto" class="loc-popover"></div>
+        </dialog>
+        <div id="personaLocalePopover" popover="auto" class="loc-popover"></div>`;
 
+    const editorBody = document.getElementById('personaEditorBody');
+    if (identitySection) editorBody.appendChild(identitySection);
     if (promptSection) editorBody.appendChild(promptSection);
-
-    // Tab 2 hero: Avatar upload on left, standalone WYSIWYG Persona Card on right.
-    const avatarHero = document.createElement('div');
-    avatarHero.className = 'persona-hero-row';
-    avatarHero.dataset.personaTab = 'avatar';
-    if (avatarSection) avatarHero.appendChild(avatarSection);
-    const avatarAside = document.createElement('aside');
-    avatarAside.className = 'persona-live-aside';
-    avatarAside.id = 'personaAvatarAside';
-    avatarAside.innerHTML = liveCardMarkup({ withAvatarAction: false });
-    avatarHero.appendChild(avatarAside);
-    editorBody.appendChild(avatarHero);
-
     if (expressionsSection) editorBody.appendChild(expressionsSection);
     if (modelSection) editorBody.appendChild(modelSection);
     if (presetSection) editorBody.appendChild(presetSection);
     if (capabilitiesSection) editorBody.appendChild(capabilitiesSection);
-
-    view.appendChild(editorBody);
 
     document.getElementById('personaEditBack')
         ?.addEventListener('click', () => navigate({ type: 'personas' }));
@@ -900,12 +1236,87 @@ export function setupPersonaEditor() {
         tabs[next].focus();
         showPersonaEditorTab(tabs[next].dataset.tab);
     });
-    document.getElementById('personaStripActionBtn')
-        ?.addEventListener('click', () => {
-            showPersonaEditorTab(activePersonaTab === 'avatar' ? 'identity' : 'avatar');
+
+    if (elements.assistantName) {
+        elements.assistantName.addEventListener('input', (e) => {
+            const persona = getActivePersona();
+            if (!persona) return;
+            setPersonaLocalizedField(persona, 'name', ensurePersonaEditLocale(persona), e.target.value, {
+                fallbackName: CONFIG.defaults.assistantName,
+            });
+            syncPersonaEditorPreview();
+            autoSaveSettings();
         });
-    identityAside.querySelector('[data-jump-avatar]')
-        ?.addEventListener('click', () => showPersonaEditorTab('avatar'));
+    }
+    if (elements.systemPrompt) {
+        elements.systemPrompt.addEventListener('input', () => {
+            syncPersonaBottomBar(getActivePersona(), { fromDom: true });
+        });
+    }
+
+    const wireLocalePop = (popEl) => {
+        if (!popEl) return;
+        popEl.addEventListener('click', (e) => {
+            const pick = e.target.closest('[data-pick-loc]');
+            if (!pick) return;
+            const nextLoc = pick.dataset.pickLoc;
+            if (!SUPPORTED_LOCALE_CODES.includes(nextLoc)) return;
+            personaEditLocale = nextLoc;
+            popEl.hidePopover?.();
+            syncPersonaSectionFields(getActivePersona());
+        });
+    };
+    wireLocalePop(document.getElementById('personaLocalePopover'));
+    wireLocalePop(document.getElementById('personaDialogLocalePopover'));
+
+    view.addEventListener('click', (e) => {
+        const trigger = e.target.closest('[data-loc-trigger]');
+        if (trigger) {
+            const popEl = document.getElementById(trigger.dataset.popId || 'personaLocalePopover');
+            populatePersonaLocalePopover(popEl, trigger.dataset.locTrigger);
+            return;
+        }
+        if (e.target.closest('[data-open-persona-card-modal]')) {
+            openPersonaCardModal();
+            return;
+        }
+        if (e.target.closest('[data-close-persona-card-modal]')) {
+            document.getElementById('personaCardDialog')?.close();
+        }
+    });
+
+    document.getElementById('personaPreviewToggleBtn')?.addEventListener('click', () => {
+        activePersonaDrawer = activePersonaDrawer === 'preview' ? null : 'preview';
+        syncPersonaBottomBar();
+    });
+    document.getElementById('personaUsageToggleBtn')?.addEventListener('click', () => {
+        activePersonaDrawer = activePersonaDrawer === 'breakdown' ? null : 'breakdown';
+        syncPersonaBottomBar();
+    });
+    document.getElementById('personaCardModalBtn')?.addEventListener('click', openPersonaCardModal);
+
+    const cardDialog = document.getElementById('personaCardDialog');
+    // Fallback for browsers without declarative <dialog closedby="any"> support (e.g. Safari).
+    if (cardDialog && !('closedBy' in HTMLDialogElement.prototype)) {
+        cardDialog.addEventListener('click', (event) => {
+            if (event.target !== cardDialog) return;
+            const rect = cardDialog.getBoundingClientRect();
+            const isDialogContent = (
+                rect.top <= event.clientY &&
+                event.clientY <= rect.top + rect.height &&
+                rect.left <= event.clientX &&
+                event.clientX <= rect.left + rect.width
+            );
+            if (!isDialogContent) cardDialog.close();
+        });
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && activePersonaDrawer && !(cardDialog && cardDialog.open) && !view.hidden) {
+            activePersonaDrawer = null;
+            syncPersonaBottomBar();
+        }
+    });
 
     if (elements.personaFixedModelBtn) {
         elements.personaFixedModelBtn.addEventListener('click', (e) => {
@@ -941,7 +1352,7 @@ export function showPersonaEditorTab(tabId) {
         btn.tabIndex = on ? 0 : -1;
     });
 
-    const body = elements.personaEditView?.querySelector('.settings-modal-body');
+    const body = document.getElementById('personaEditorBody');
     if (body) {
         for (const child of body.children) {
             const tab = child.dataset.personaTab;
@@ -949,113 +1360,91 @@ export function showPersonaEditorTab(tabId) {
         }
     }
 
-    const actionBtn = document.getElementById('personaStripActionBtn');
-    if (actionBtn) {
-        actionBtn.textContent = activePersonaTab === 'avatar'
-            ? t('persona.editor.stripIdentityBtn', {}, 'Identity →')
-            : t('persona.editor.stripEditArtBtn', {}, 'Edit art →');
+    const stageAside = document.getElementById('personaStageAside');
+    if (stageAside) {
+        stageAside.hidden = activePersonaTab !== 'identity';
+    }
+    if (elements.personaEditView) {
+        elements.personaEditView.dataset.activePersonaTab = activePersonaTab;
     }
 
     closePersonaFixedModelMenu();
 }
 
 /**
- * Sync both desktop sibling WYSIWYG cards and the Phone Strip A banner
- * with the active persona's live identity, portrait, and model-mode state.
- * @param {Object} [opts]
- * @param {boolean} [opts.fromInputs=false] - read live form inputs while typing
+ * Sync the Persona Editor's Profile portrait row, Display name input + language pill,
+ * page title, WYSIWYG Stage & Modal cards, and sticky bottom bar.
  */
-export function syncPersonaEditorPreview({ fromInputs = false } = {}) {
+export function syncPersonaEditorPreview() {
     if (!personaEditorBuilt) return;
     const persona = getActivePersona();
-    const locale = getLocale();
-    const locEntry = persona?.localizedMeta?.[locale];
-    const baseName = fromInputs && elements.assistantName
-        ? elements.assistantName.value
-        : (persona ? persona.name : CONFIG.defaults.assistantName);
-    const name = (locEntry?.name || '').trim() || baseName || CONFIG.defaults.assistantName;
-    const baseTagline = fromInputs && elements.personaTagline
-        ? elements.personaTagline.value
-        : (persona?.tagline || '');
-    const tagline = ((locEntry?.tagline || '').trim() || baseTagline || '').trim();
-    const baseRole = fromInputs && elements.personaRoleLabel
-        ? elements.personaRoleLabel.value
-        : (persona?.roleLabel || '');
-    const role = ((locEntry?.roleLabel || '').trim() || baseRole || '').trim();
+    const loc = ensurePersonaEditLocale(persona);
 
-    const isActive = !!(persona && persona.id === state.activePersonaId);
-    const hasCustom = !!(persona && persona.avatarFilename);
-    const artTypeLabel = hasCustom
-        ? t('persona.editor.artTypeCustom', {}, 'Custom')
-        : t('persona.editor.artTypeEmoji', {}, 'Emoji');
-    const firstEmoji = Object.values(persona?.expressions || {})[0]?.emoji || '';
-    const avatarKey = persona
-        ? `${persona.id}|${persona.avatarFilename || ''}|${persona.updatedAt || 0}|${firstEmoji}|${isActive ? 1 : 0}|${locale}`
-        : `none|${locale}`;
-    const portraitInner = `${personaAvatarHTML(persona)}${isActive ? `<span class="persona-tile-active">${escapeHtml(t('common.active', {}, 'Active'))}</span>` : ''}`;
-    const addTaglineText = t('persona.list.addTagline', {}, 'Add a tagline');
-
-    document.querySelectorAll('#personaEditView .persona-live-card').forEach((card) => {
-        const typeEl = card.querySelector('.persona-live-art-type');
-        if (typeEl) typeEl.textContent = artTypeLabel;
-
-        const portraitEl = card.querySelector('.persona-tile-portrait');
-        if (portraitEl && portraitEl.dataset.avatarKey !== avatarKey) {
-            portraitEl.dataset.avatarKey = avatarKey;
-            portraitEl.innerHTML = portraitInner;
+    // 1. Portrait thumbnail + Remove button inside Profile card
+    const thumb = document.getElementById('personaAvatarPreview');
+    if (thumb) {
+        const firstEmoji = Object.values(persona?.expressions || {})[0]?.emoji || '';
+        const thumbKey = persona
+            ? `${persona.id}|${persona.avatarFilename || ''}|${persona.avatarVersion || ''}|${firstEmoji}`
+            : 'none';
+        if (thumb.dataset.avatarKey !== thumbKey) {
+            thumb.dataset.avatarKey = thumbKey;
+            thumb.innerHTML = personaAvatarHTML(persona);
         }
+    }
+    if (elements.avatarClearBtn) {
+        elements.avatarClearBtn.hidden = !(persona && persona.avatarFilename);
+    }
 
-        const nameEl = card.querySelector('.persona-tile-name');
-        if (nameEl) nameEl.textContent = name;
-
-        const roleEl = card.querySelector('.persona-tile-role');
-        if (roleEl) {
-            roleEl.textContent = role;
-            roleEl.hidden = !role;
+    // 2. Display name input + counter + fallback placeholder
+    if (elements.assistantName) {
+        const canonicalName = persona ? getPersonaCanonicalField(persona, 'name').trim() : '';
+        elements.assistantName.placeholder = canonicalName || t('persona.identity.namePlaceholder', {}, 'e.g., Soli, Clara, The Editor');
+        if (document.activeElement !== elements.assistantName) {
+            elements.assistantName.value = persona ? getPersonaLocalizedField(persona, 'name', loc) : '';
         }
-
-        const tagEl = card.querySelector('.persona-tile-tagline');
-        if (tagEl) {
-            tagEl.textContent = tagline || addTaglineText;
-            tagEl.classList.toggle('empty', !tagline);
+        if (elements.assistantNameCount) {
+            elements.assistantNameCount.textContent = `${elements.assistantName.value.length}/60`;
         }
+    }
+
+    // 3. Full name input inside Basic details
+    const fullEl = profileFieldEl('fullName');
+    if (fullEl) {
+        const fullField = PERSONA_PROFILE_FIELDS.find((f) => f.id === 'fullName');
+        const canonicalFull = persona ? getPersonaCanonicalField(persona, 'fullName').trim() : '';
+        fullEl.placeholder = canonicalFull || getProfileFieldPlaceholder(fullField);
+        if (document.activeElement !== fullEl) {
+            fullEl.value = persona ? getPersonaLocalizedField(persona, 'fullName', loc) : '';
+        }
+    }
+
+    // 4. Language switcher pills
+    syncPersonaLocalizedPills(persona);
+
+    // 5. Page title (shows active editing language's display name, falling back to canonical)
+    const editTitle = document.getElementById('personaEditTitle');
+    if (editTitle) {
+        const titleName = persona
+            ? (getPersonaLocalizedField(persona, 'name', loc).trim() || getPersonaCanonicalField(persona, 'name').trim() || t('common.untitled', {}, 'Untitled'))
+            : t('persona.defaultLabel', {}, 'Persona');
+        editTitle.textContent = titleName;
+    }
+
+    // 6. WYSIWYG Stage Card & Floating Modal Card
+    mountWysiwygPersonaCard('personaStageCardHost', persona, {
+        isModal: false,
+        allowExpandModal: true,
+        popoverId: 'personaLocalePopover',
+    });
+    mountWysiwygPersonaCard('personaModalCardHost', persona, {
+        isModal: true,
+        allowExpandModal: false,
+        popoverId: 'personaDialogLocalePopover',
     });
 
-    const stripPort = document.getElementById('personaStripPortrait');
-    if (stripPort && stripPort.dataset.avatarKey !== avatarKey) {
-        stripPort.dataset.avatarKey = avatarKey;
-        stripPort.innerHTML = portraitInner;
-    }
-    const stripType = document.getElementById('personaStripArtType');
-    if (stripType) stripType.textContent = artTypeLabel;
-    const stripName = document.getElementById('personaStripName');
-    if (stripName) stripName.textContent = name;
-    const stripRole = document.getElementById('personaStripRole');
-    if (stripRole) {
-        stripRole.textContent = role;
-        stripRole.hidden = !role;
-    }
-    const stripTag = document.getElementById('personaStripTagline');
-    if (stripTag) {
-        stripTag.textContent = tagline || addTaglineText;
-        stripTag.classList.toggle('empty', !tagline);
-    }
-
-    const mode = personaModelMode(persona);
-    const stripModelFoot = document.getElementById('personaStripModelFoot');
-    const stripModelLabel = document.getElementById('personaStripModelLabel');
-    if (stripModelFoot) stripModelFoot.classList.toggle('is-fixed', mode === 'fixed');
-    if (stripModelLabel) {
-        if (mode === 'fixed') {
-            const pin = persona?.modelConfig || {};
-            const label = resolveModelDisplayName(pin.provider || getActiveModelConfig().provider, pin.model);
-            stripModelLabel.textContent = label
-                ? t('persona.model.fixedWithName', { name: label }, `Fixed · ${label}`)
-                : t('persona.model.fixedModel', {}, 'Fixed model');
-        } else {
-            stripModelLabel.textContent = t('persona.model.sharedModel', {}, 'Shared model');
-        }
-    }
+    // 7. Bottom bar totals, prompt preview, and section breakdown
+    syncPersonaBottomBar(persona, { fromDom: true });
 }
 
 let fixedMenuCleanup = null;
@@ -1249,12 +1638,14 @@ export function showPersonaFixedModelMenu(anchorEl, { showAll = false, toggle = 
 
 /** Refresh dynamic Persona Editor chrome and field labels after a live locale switch. */
 export function refreshPersonaEditorLocale() {
+    personaEditLocale = getLocale();
+
     if (sectionFieldsBuilt) {
         const dragTitle = t('common.dragToResize', {}, 'Drag to resize');
         const profileTitle = document.querySelector('#personaProfileDisclosure .persona-profile-title');
-        if (profileTitle) profileTitle.textContent = t('persona.profile.title', {}, 'Profile');
+        if (profileTitle) profileTitle.textContent = t('persona.profile.title', {}, 'Basic details');
         updatePersonaProfileMeta(countDomProfileFields());
-        const profileHelp = document.querySelector('#personaProfileDisclosure .persona-profile-body > p.help-text');
+        const profileHelp = document.querySelector('#personaProfileDisclosure .persona-profile-help');
         if (profileHelp) {
             profileHelp.textContent = t('persona.profile.help', {}, 'Optional character details sent at the top of the prompt — useful for tying the persona to its avatar and cultural lens. Empty fields are left out.');
         }
@@ -1269,7 +1660,7 @@ export function refreshPersonaEditorLocale() {
                 else labelEl.removeAttribute('title');
             }
             if (input) {
-                input.placeholder = getProfileFieldPlaceholder(field);
+                if (!field.localized) input.placeholder = getProfileFieldPlaceholder(field);
                 if (field.type !== 'textarea') {
                     if (hint) input.setAttribute('title', hint);
                     else input.removeAttribute('title');
@@ -1300,24 +1691,17 @@ export function refreshPersonaEditorLocale() {
     if (!personaEditorBuilt) return;
     const backBtn = document.getElementById('personaEditBack');
     if (backBtn) backBtn.textContent = t('persona.editor.backToPersonas', {}, '‹ Personas');
-    const stripHeading = document.querySelector('#personaPhoneStrip .persona-strip-eyebrow > span:first-child');
-    if (stripHeading) stripHeading.textContent = t('persona.editor.livePreviewHeading', {}, 'Live preview');
-    const actionBtn = document.getElementById('personaStripActionBtn');
-    if (actionBtn) {
-        actionBtn.textContent = activePersonaTab === 'avatar'
-            ? t('persona.editor.stripIdentityBtn', {}, 'Identity →')
-            : t('persona.editor.stripEditArtBtn', {}, 'Edit art →');
-    }
-    document.querySelectorAll('#personaEditView .persona-live-card-head > span:first-child').forEach((el) => {
-        el.textContent = t('persona.editor.liveCardHeading', {}, 'Live card preview');
-    });
-    const jumpBtn = document.querySelector('#personaEditView [data-jump-avatar]');
-    if (jumpBtn) jumpBtn.textContent = t('persona.editor.changePortraitBtn', {}, 'Change portrait →');
+    const prevDrawerTitle = document.getElementById('personaPreviewDrawerTitle');
+    if (prevDrawerTitle) prevDrawerTitle.textContent = t('persona.drawer.previewTitle', {}, 'Prompt preview as sent');
+    const brkDrawerTitle = document.getElementById('personaBreakdownDrawerTitle');
+    if (brkDrawerTitle) brkDrawerTitle.textContent = t('persona.drawer.breakdownTitle', {}, 'Prompt size breakdown');
+    const cardModalLbl = document.getElementById('personaCardModalBtnLabel');
+    if (cardModalLbl) cardModalLbl.textContent = t('persona.card.heading', {}, 'Persona card');
     for (const tab of PERSONA_TABS) {
         const btn = document.querySelector(`#personaEditTabs .settings-tab[data-tab="${tab.id}"]`);
         if (btn) btn.textContent = t(tab.labelKey, {}, tab.label);
     }
-    syncPersonaEditorPreview();
+    syncPersonaSectionFields(getActivePersona());
     syncPersonaFixedModelPicker();
 }
 

@@ -38,6 +38,13 @@ export const AVATAR_FONT_RATIO = 0.025; // px → rem for floating emoji (120px 
 let lastStageExpr = null;
 let stageFadeTimer = null;
 let scrollSyncRaf = 0;
+let cachedUserAvatarFilename = '';
+let cachedUserAvatarVersion = '';
+
+export function bumpUserAvatarVersion(version = Date.now()) {
+    cachedUserAvatarFilename = (state.profile?.avatarFilename || '').trim();
+    cachedUserAvatarVersion = cachedUserAvatarFilename ? String(version || cachedUserAvatarFilename) : '';
+}
 
 export function getAvatarMode() {
     const mode = state.settings.avatarMode;
@@ -72,9 +79,16 @@ export function parseAvatarFreePos(pos) {
 
 export function getUserAvatarUrl() {
     const filename = (state.profile?.avatarFilename || '').trim();
-    if (!filename) return null;
-    const v = state.profile?.updatedAt ? `?v=${state.profile.updatedAt}` : '';
-    return `${API.avatars.getUserAvatarUrl()}${v}`;
+    if (!filename) {
+        cachedUserAvatarFilename = '';
+        cachedUserAvatarVersion = '';
+        return null;
+    }
+    if (filename !== cachedUserAvatarFilename || !cachedUserAvatarVersion) {
+        cachedUserAvatarFilename = filename;
+        cachedUserAvatarVersion = String(state.profile?.updatedAt || filename);
+    }
+    return `${API.avatars.getUserAvatarUrl()}?v=${encodeURIComponent(cachedUserAvatarVersion)}`;
 }
 
 export function resolveUserDisplayName() {
@@ -95,7 +109,9 @@ export function resolvePersonaPortrait(persona, expressionName = state.currentEx
     const expressions = persona ? (persona.expressions || {}) : CONFIG.defaultExpressions;
     const exprKey = expressionName || 'neutral';
     const currentExpr = expressions[exprKey] || expressions.neutral || CONFIG.defaultExpressions.neutral;
-    const cacheBust = persona && persona.updatedAt ? `?v=${persona.updatedAt}` : '';
+    const cacheBust = persona && (persona.avatarVersion || persona.avatarFilename)
+        ? `?v=${encodeURIComponent(persona.avatarVersion || persona.avatarFilename)}`
+        : '';
 
     if (persona && currentExpr && currentExpr.imageKey) {
         return {

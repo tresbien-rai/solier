@@ -99,8 +99,9 @@ import {
 } from './views/workspaces.js';
 import { setupTextareaResizers } from './components/textarea-resize.js';
 import {
-    autoSaveSettings, savePersonas, hydrateApiKeyStatus,
+    autoSaveSettings, flushSettingsSave, savePersonas, hydrateApiKeyStatus,
 } from './settings-store.js';
+import { flushProfileSave } from './views/profile.js';
 import { openModelModal, setupModelsEvents } from './views/models.js';
 import { navigate, registerShell, renderShell, renderRail, renderMainView, renderModelsCatalog, mobileMenuButtonHTML } from './shell.js';
 import {
@@ -954,13 +955,8 @@ async function updateUI() {
     syncComposerCapabilities();
     syncYouTubeDetectBar();
     if (state.pendingAttachments.length > 0) renderAttachmentPreviews();
-    elements.assistantName.value = persona ? persona.name : CONFIG.defaults.assistantName;
-    elements.personaTagline.value = persona ? (persona.tagline || '') : '';
-    elements.personaRoleLabel.value = persona ? (persona.roleLabel || '') : '';
-    syncPersonaFieldCounters();
-    syncPersonaLocalizedFields(persona);
     elements.systemPrompt.value = persona ? persona.systemPrompt : CONFIG.defaults.systemPrompt;
-    // The five named sections (PS-02). `systemPrompt` above is the sixth.
+    // The five named sections (PS-02), basic details, and localized display/card fields.
     syncPersonaSectionFields(persona);
     syncAvatarModeControls();
     if (elements.activeFileTurns) syncActiveFileTurnsStepper(state.settings.activeFileTurns);
@@ -1036,122 +1032,6 @@ async function updateUI() {
 
 function updateAvatarPreview() {
     syncPersonaEditorPreview();
-}
-
-/**
- * Refresh the "n/max" counters next to the tagline and role inputs. Both are
- * capped by `maxlength` on the input, so this only reports — it never trims.
- */
-function syncPersonaFieldCounters() {
-    const pairs = [
-        [elements.personaTagline, elements.personaTaglineCount],
-        [elements.personaRoleLabel, elements.personaRoleLabelCount],
-    ];
-    for (const [input, counter] of pairs) {
-        if (!input || !counter) continue;
-        counter.textContent = `${input.value.length}/${input.maxLength}`;
-    }
-}
-
-/**
- * Sync the Persona Editor's collapsible "Localized labels" section with the
- * active persona's `localizedMeta` map.
- * @param {Object|null} [persona]
- */
-function syncPersonaLocalizedFields(persona = getActivePersona()) {
-    const select = document.getElementById('personaLocalizedLocale');
-    const nameEl = document.getElementById('personaLocalizedName');
-    const roleEl = document.getElementById('personaLocalizedRole');
-    const taglineEl = document.getElementById('personaLocalizedTagline');
-    const badge = document.getElementById('personaLocalizedBadge');
-    const chips = document.getElementById('personaLocalizedChips');
-    if (!select || !nameEl || !roleEl || !taglineEl) return;
-
-    const meta = (persona && persona.localizedMeta && typeof persona.localizedMeta === 'object')
-        ? persona.localizedMeta
-        : {};
-    const uiLoc = getLocale();
-    const prev = select.value;
-    const targetLoc = SUPPORTED_LOCALES.some((l) => l.code === prev)
-        ? prev
-        : (uiLoc !== 'en' ? uiLoc : 'ko');
-
-    select.innerHTML = '';
-    for (const loc of SUPPORTED_LOCALES) {
-        const opt = document.createElement('option');
-        opt.value = loc.code;
-        const has = meta[loc.code] && (meta[loc.code].name || meta[loc.code].roleLabel || meta[loc.code].tagline);
-        opt.textContent = has ? `${loc.autonym} •` : loc.autonym;
-        select.appendChild(opt);
-    }
-    select.value = targetLoc;
-
-    const entry = meta[targetLoc] || {};
-    nameEl.value = entry.name || '';
-    roleEl.value = entry.roleLabel || '';
-    taglineEl.value = entry.tagline || '';
-
-    const filledLocales = SUPPORTED_LOCALES.filter((l) => {
-        const e = meta[l.code];
-        return e && (e.name || e.roleLabel || e.tagline);
-    });
-
-    if (badge) {
-        const count = filledLocales.length;
-        badge.textContent = count > 0
-            ? tp('persona.identity.localizedCount', count, { count: formatLocaleNumber(count) }, {
-                one: '{count} language',
-                other: '{count} languages',
-            })
-            : t('profile.optionalBadge', {}, 'Optional');
-        badge.classList.toggle('has-values', count > 0);
-    }
-
-    if (chips) {
-        chips.innerHTML = '';
-        for (const loc of filledLocales) {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = `localized-chip${loc.code === targetLoc ? ' active' : ''}`;
-            btn.dataset.loc = loc.code;
-            const preview = meta[loc.code].name || meta[loc.code].roleLabel || meta[loc.code].tagline;
-            btn.textContent = preview ? `${loc.autonym}: ${preview}` : loc.autonym;
-            chips.appendChild(btn);
-        }
-    }
-}
-
-function updatePersonaLocalizedFromInputs() {
-    const persona = getActivePersona();
-    const select = document.getElementById('personaLocalizedLocale');
-    const nameEl = document.getElementById('personaLocalizedName');
-    const roleEl = document.getElementById('personaLocalizedRole');
-    const taglineEl = document.getElementById('personaLocalizedTagline');
-    if (!persona || !select || !nameEl || !roleEl || !taglineEl) return;
-
-    const loc = select.value;
-    if (!loc) return;
-    if (!persona.localizedMeta || typeof persona.localizedMeta !== 'object') {
-        persona.localizedMeta = {};
-    }
-    const clean = {};
-    const n = nameEl.value.trim();
-    const r = roleEl.value.trim();
-    const tg = taglineEl.value.trim();
-    if (n) clean.name = n;
-    if (r) clean.roleLabel = r;
-    if (tg) clean.tagline = tg;
-
-    if (Object.keys(clean).length > 0) {
-        persona.localizedMeta[loc] = clean;
-    } else {
-        delete persona.localizedMeta[loc];
-    }
-    persona.updatedAt = Date.now();
-    syncPersonaLocalizedFields(persona);
-    syncPersonaEditTitle();
-    syncPersonaEditorPreview({ fromInputs: true });
-    autoSaveSettings();
 }
 
 
@@ -1345,6 +1225,7 @@ async function saveExpression() {
         state.personas[fresh.id] = {
             ...state.personas[fresh.id],
             ...fresh,
+            avatarVersion: String(Date.now()),
             expressions: (fresh.expressions && typeof fresh.expressions === 'object')
                 ? fresh.expressions
                 : newExpressions,
@@ -1405,6 +1286,7 @@ async function deleteExpression() {
         // 3. Sync local state with the result.
         persona.expressions = newExpressions;
         persona.updatedAt = Date.now();
+        persona.avatarVersion = String(Date.now());
     } catch (err) {
         console.error('Failed to delete expression:', err);
         displayError(err, { action: t('errors.actions.deleteExpression', {}, 'delete expression') });
@@ -1927,7 +1809,6 @@ function setupEventListeners() {
         syncAuxExpressionsSource();
         refreshSettingsLocale();
         refreshPersonaEditorLocale();
-        syncPersonaLocalizedFields();
         renderExpressionList();
         syncPersonaModelModeControls();
         syncPersonaEditTitle();
@@ -2214,10 +2095,8 @@ function setupEventListeners() {
     // (wireParamControls in renderModelDetail), not here — the static Advanced
     // Settings section was retired in Slice 5.
 
-    // Persona settings - auto-save
-    elements.assistantName.addEventListener('input', autoSaveSettings);
-    elements.personaTagline.addEventListener('input', autoSaveSettings);
-    elements.personaRoleLabel.addEventListener('input', autoSaveSettings);
+    // Persona settings - auto-save (assistantName, card fields, and basic details
+    // wire their own localized input handlers in setupPersonaEditor).
     elements.systemPrompt.addEventListener('input', autoSaveSettings);
     // (prefill is a model param now — edited in the per-model detail view.)
 
@@ -2428,46 +2307,6 @@ function setupEventListeners() {
             handleFileAttachment(e.dataTransfer.files);
         }
     });
-    
-    // Assistant name, tagline, and role live-update the WYSIWYG card preview,
-    // phone strip, page title, and character counters while typing. The values
-    // themselves are persisted by autoSaveSettings (wired above).
-    elements.assistantName.addEventListener('input', () => {
-        const name = elements.assistantName.value || CONFIG.defaults.assistantName;
-        const editTitle = document.getElementById('personaEditTitle');
-        if (editTitle) editTitle.textContent = name;
-        syncPersonaEditorPreview({ fromInputs: true });
-    });
-
-    elements.personaTagline.addEventListener('input', () => {
-        syncPersonaFieldCounters();
-        syncPersonaEditorPreview({ fromInputs: true });
-    });
-    elements.personaRoleLabel.addEventListener('input', () => {
-        syncPersonaFieldCounters();
-        syncPersonaEditorPreview({ fromInputs: true });
-    });
-
-    const locSelect = document.getElementById('personaLocalizedLocale');
-    const locName = document.getElementById('personaLocalizedName');
-    const locRole = document.getElementById('personaLocalizedRole');
-    const locTagline = document.getElementById('personaLocalizedTagline');
-    const locChips = document.getElementById('personaLocalizedChips');
-    if (locSelect) {
-        locSelect.addEventListener('change', () => syncPersonaLocalizedFields());
-    }
-    [locName, locRole, locTagline].forEach((el) => {
-        if (el) el.addEventListener('input', updatePersonaLocalizedFromInputs);
-    });
-    if (locChips) {
-        locChips.addEventListener('click', (e) => {
-            const chip = e.target.closest('[data-loc]');
-            if (!chip || !locSelect) return;
-            locSelect.value = chip.dataset.loc;
-            syncPersonaLocalizedFields();
-            if (locName) locName.focus();
-        });
-    }
 }
 
 // ===== File Upload Handlers =====
@@ -2497,9 +2336,10 @@ async function handleAvatarUpload(file) {
     try {
         await API.avatars.upload(persona.id, file);
         // Server returns { avatarUrl } but not the filename — use a truthy
-        // sentinel and bump updatedAt so the cache-busted <img src> reloads.
+        // sentinel and bump avatarVersion so the cache-busted <img src> reloads.
         persona.avatarFilename = '1';
         persona.updatedAt = Date.now();
+        persona.avatarVersion = String(persona.updatedAt);
 
         updateAvatarPreview();
         await updateFloatingAvatar();
@@ -2527,6 +2367,7 @@ async function clearAvatarImage() {
         }
         persona.avatarFilename = '';
         persona.updatedAt = Date.now();
+        persona.avatarVersion = '';
     } catch (err) {
         console.error('Failed to delete avatar:', err);
         displayError(err, { action: t('errors.actions.removeAvatar', {}, 'remove avatar') });
@@ -2982,3 +2823,7 @@ window.__tessera = {
 
 // ===== Start the App =====
 document.addEventListener('DOMContentLoaded', bootstrap);
+window.addEventListener('pagehide', () => {
+    flushProfileSave();
+    flushSettingsSave();
+});

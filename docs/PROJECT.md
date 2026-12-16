@@ -134,6 +134,7 @@ How we work (branches, verification, merging, wrap-up) lives in
 > 2026-12-13: shipped **`WS-06a`** / **`WS-06b`** (`#304`–`#306`: `fetch_url` companion tool + SSRF guards + auto-attached editable web link chips).
 > 2026-12-14: shipped **`I18N-03c`**, **`I18N-04`**, **`I18N-05`**, and multilingual polish (`#317`–`#321`: remaining dynamic UI string sweeps, Wave 1 `ko`/`ja` + Wave 2 `zh-Hans`/`zh-Hant`/`es`/`fr`/`de`/`pt-BR`/`it` locale catalogs, localized speaker labels/titles/aux params, and user-localized Soli names).
 > 2026-12-14: shipped **`UIP-14`** (migration `030_avatar_modes_and_user_avatar`: four mutually exclusive avatar modes `Stage` [default `M`/`128px` clean name-only + scroll-sync expression + `@container` fallback] / `Inline` [non-sticky Option A default `L`/`64px` + phone tuck] / `Floating` [desktop right-edge bounds fix] / `Off`, custom User Profile Picture upload/removal replacing the rail `Profile` icon [`UIP-03` D11], and `messages.meta.expression` persistence + conversation-reopen expression restore).
+> 2026-12-15: built **`UIP-15`** (Persona & User Profile editor unification: 1000ms autosave debounce + flicker-free avatar caching, 10-language inside-input switcher [`js/components/locale-switcher.js`] with automatic `_base -> en -> firstFilled` canonical derivation + localized `Full name` aliases [migration `031_localized_full_names`], 1:1 Persona `Profile` card & aligned `Basic details` [adding Persona `Role / Occupation`, pairing User `Gender / Sex` + `Identity` + `Language & culture`, and dropping unused `Custom notes`/`Quick notes`], elevated `--bg-secondary` Persona `.prompt-card` sections, Tab 2 renamed `Expressions`, WYSIWYG Stage & light-dismiss `<dialog>` Persona Card, and shared centered sticky bottom dock with `Preview as sent` + `Prompt size breakdown`).
 
 ---
 
@@ -320,13 +321,13 @@ the persona prompt instead of complementing it. Don't rebuild it.
 **System layer** (server-side, `prompts/presets.js` + `prompts/tessera.js`, cached prefix), default order (DF-02 / DF-04):
 
 1. `orientation` — `<operating_environment>`: what Solier is and `<tool_trail>` mechanics, without imposing generic-assistant rules onto quirky/RP personas.
-2. `persona` — `<main_persona>` auto-wrapping `# Persona: {{char}}` + optional `## Profile` character-sheet fields (`Full name`, `Age`, `Gender / Sex`, `Identity`, `Language & culture`, `Appearance`, `Custom notes`) + the persona's assembled prompt from six sections (`js/persona-sections.js`: Personality, Voice, Expertise, Relationship, Background, General guidance; picked traits from `js/persona-traits.js` as `- Label: Text` bullets ahead of free-text). Switchable to the Message Layer via presets.
+2. `persona` — `<main_persona>` auto-wrapping `# Persona: {{char}}` (formatted as `Name (Alias1, Alias2)` when localized display names exist) + optional `## Profile` character-sheet fields (`Full name` [with localized aliases], `Gender / Sex`, `Age`, `Role / Occupation`, `Identity`, `Language & culture`, `Appearance`) + the persona's assembled prompt from six sections (`js/persona-sections.js`: Personality, Voice, Expertise, Relationship, Background, General guidance; picked traits from `js/persona-traits.js` as `- Label: Text` bullets ahead of free-text). Switchable to the Message Layer via presets.
 3. `capabilities` — protected `<capabilities>` sub-layer wrapping whichever capabilities are active for this request (`## Workspace & Project`, `## File Tools` only when `toolsEnabled === true`, `## Scratchpad` when active, `## Avatar Expressions` when persona has expressions and aux expressions is off). Omitted completely when none are active; movable in order, server-managed wording.
 
 **Message layer** (assembled per request, never persisted):
 
 - **Cached prefix** (ahead of Conversation history, paired with Workspace/Project KB behind voice-neutral `context_ack` = `"Reference context noted."`):
-  - `profile` (`<user_profile>` with `# User: {{user}}` and enabled profile sections; movable to System Layer via presets).
+  - `profile` (`<user_profile>` with `# User: {{user}}` [and localized aliases], optional `Basic details` [including localized `Full name` aliases], and enabled profile sections; movable to System Layer via presets).
   - `persona` (if moved to Message Layer by a preset) and any user-added custom blocks with `placement: 'cached'`.
   - Workspace & Project instructions and knowledge files (respecting per-file toggles and `<available_files>` provenance).
 - **Conversation history** — native `user` / `assistant` API turns (earlier replies carry a one-line `<tool_trail>` when tools ran).
@@ -376,16 +377,16 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Aux model + auto chat titles | ✅ | AX-01, AX-02, #185, #186, #190 | — |
 | Prompt skeleton & expression delivery (Option A + opt-in aux Option B) | 🟡 | #243 | — |
 | Brand constant + rename to Solier | ✅ | BR-01, BR-02, #194, #228 | `PROFILE_DESIGN.md` §8 |
-| User profile (tier 1) | ✅ live-confirmed | UP-01…03, UIP-13, #195–#198 (migration 020 `Basic details`) | `PROFILE_DESIGN.md` |
+| User profile (tier 1) | ✅ live-confirmed | UP-01…03, UIP-13, UIP-15, #195–#198 (migrations 020 `Basic details`, 029 `localizedNames`, 030 avatar, 031 `localizedFullNames`) | `PROFILE_DESIGN.md` |
 | Answer preferences | ❌ reverted on purpose | UP-04, #199 → #200 | `PROFILE_DESIGN.md` (D3 withdrawn) |
-| Persona sections + six-field editor | ✅ | PS-01, PS-02, #201–#203 | `PROFILE_DESIGN.md` §9 |
+| Persona sections + six-field editor | ✅ | PS-01, PS-02, UIP-15, #201–#203 | `PROFILE_DESIGN.md` §9 |
 | Persona notes (tier 2, aux-written) | 📐 | UP-05, UP-06 | `PROFILE_DESIGN.md` |
 | File digests | 📐 | — | `SESSION_STATE_DESIGN.md` §7 |
 | Tool trail in history | ✅ live-verified | TT-01…03, #214–#216, #218 | `TOOL_TRAIL_DESIGN.md` |
-| UI polish backlog | ✅ (UIP-01…14) | UIP-01…13 (#230–#245, #268–#275); UIP-14 | `../UI_POLISH.md` |
+| UI polish backlog | ✅ (UIP-01…15) | UIP-01…13 (#230–#245, #268–#275); UIP-14 (#322–#323); UIP-15 | `../UI_POLISH.md` |
 | Defaults v2 (Soli starter, unset model, v2 prompt & Workbench editor) | 🟡 (live send check owed) | DF-01…04, #246–#249 | `DEFAULTS_V2_DESIGN.md` |
 | Persona traits (ready-made, combinable, customisable) | ✅ (PT-06/07 later) | PT-01…05, #222–#226, #251 | `PERSONA_TRAITS_DESIGN.md`, `PERSONA_TRAITS_LIBRARY.md` |
-| Persona Profile section (optional appearance/age/gender/language) | ✅ | migration 018, #252 | — |
+| Persona Profile section (optional appearance/age/gender/role/language + localized full name) | ✅ | migration 018, #252, UIP-15 | `../UI_POLISH.md` (UIP-15) |
 | Web search (Stage 1 native + WS-06 `fetch_url`/link chips shipped; WS-05 external key planned) | 🟡 (Stage 1 + WS-06 shipped, live checks owed; WS-05 📐) | WS-01…04 (#276–#280), WS-06 (#304–#306); WS-05 later | `WEB_SEARCH_DESIGN.md` |
 | Multimodal capabilities (capabilities + Drive chat media, native PDFs, video/YT, image gen + vision QC, Pass 1 UX & `activeMediaTurns`; Audio/TTS later) | 🟡 (MM-01…05 + Pass 1 shipped, live checks owed; MM-06 Audio/TTS 📐) | MM-01…05 (#286–#295) + Pass 1; MM-06 Audio/TTS later | `MULTIMODAL_DESIGN.md` |
 | Post-Multimodal QoL (chat pinning & Recent menu, quiet save/sync pill, Soli Option 2 starter protection, Drive `Tessera` → `Solier` rename, Account Danger Zone) | 🟡 (Pass 2–3 shipped, live checks owed) | QoL-Pass2/Pass3 (#296–#297) | — |
@@ -514,6 +515,8 @@ server log and against Drive, not just from the model's reply:
 - [ ] **User-created chat text files & Save scratchpad as file (`CF-03`) live Drive check:** With Google Drive connected, create a new `.txt` (bare name) and `.md` file from `+ New file`, confirm Save writes to `Solier/Chats/<id>/` and injects into `<active_files>` on the next turn; test `Save scratchpad as file` and confirm duplicate-name rejection (`overwrite: false`).
 
 ### Deferred on purpose
+- **Persona Editor `Expressions` tab UI pass** (noted during `UIP-15`, 2026-12-15): moving `Portrait image` into Tab 1's `Profile` card left Tab 2 (`Expressions`) dedicated purely to expression slots; a dedicated UX/UI pass over expression management is deferred to a future session.
+- **App-wide ghost helper / placeholder copy pass** (noted during `UIP-15`, 2026-12-15): revisit placeholder examples across form editors in a dedicated copy pass now that field structures have settled.
 - **Create text file directly in a Workspace / Project** (pinned from `CF-03`): quick modal editor to author a text-based reference file directly on a Workspace or Project page without uploading a local file.
 - ~~**CF-02b** — PDFs as working files~~ *(subsumed & shipped in `MM-03`, #289)*.
 - **Depth-positioned injections** (Author's Note / post-history) and **output
@@ -534,6 +537,7 @@ server log and against Drive, not just from the model's reply:
 ### Dropped
 - **FC-06c** two-version compare — the user's call.
 - **UP-04** answer preferences — built and reverted; see §4.
+- **Persona `Custom notes` & User Profile `Quick notes` (`notes`)** — dropped in `UIP-15` (2026-12-15, the user's call: redundant alongside `General guidance` / `Context sections` and unused).
 
 ### Found in the 2026-10-15 live run — needs a decision
 - **Current models think they made up their own tool results.** History stores
@@ -672,6 +676,14 @@ Things that cost real time. Most were silent — nothing errored.
   (`.model-menu-row`, `.context-menu-check-item`) must reset
   `.context-menu-item.active::after { content: none; }` or they get duplicate
   checkmarks or layout gaps.
+- **Author `display: flex` overrides the HTML `hidden` attribute.** Any flex
+  container toggled with `.hidden = true` (such as `.editor-docked-panel`,
+  `.editor-bottom-drawer`, or `.editor-bottom-drawer-wrap`) must pair with an
+  explicit `[hidden] { display: none; }` rule so collapsed drawers/views actually hide.
+- **Top-layer modal `<dialog>` (`showModal()`) makes outside DOM `inert`.** Any
+  `popover="auto"` menu opened by a trigger inside a modal `<dialog>` (e.g.
+  `#personaDialogLocalePopover` inside `#personaCardDialog`) must be mounted
+  *inside* that `<dialog>` element so clicks reach its options.
 
 ### New machine
 Setting up another computer (e.g. the laptop) to work exactly like the PC:

@@ -109,22 +109,23 @@ check('a name-only profile hasProfileData=true and renders cleanly in <user_prof
 check('filled details render as bullets ahead of sections, omitting empty fields', () => {
   const p = normalizeProfile({
     preferredName: 'Jack',
+    localizedFullNames: { ko: '조나단 스미스' },
     details: {
       fullName: 'Jonathan Smith',
-      pronouns: 'he/him',
+      gender: 'Male (he/him)',
       role: 'Software engineer',
       timezone: 'America/Vancouver',
-      notes: 'Direct answers preferred.',
+      identity: 'Canadian',
     },
     sections: [{ id: 'a', title: 'Work', body: 'Solier.', enabled: true }],
   });
-  assert.strictEqual(hasProfileData(normalizeProfile({ details: { pronouns: 'they/them' } })), true);
+  assert.strictEqual(hasProfileData(normalizeProfile({ details: { gender: 'Non-binary (they/them)' } })), true);
   const out = renderProfile(p);
-  assert.ok(out.includes('- Full name: Jonathan Smith'), 'fullName bullet');
-  assert.ok(out.includes('- Pronouns: he/him'), 'pronouns bullet');
+  assert.ok(out.includes('- Full name: Jonathan Smith (조나단 스미스)'), 'fullName bullet with localized alias');
+  assert.ok(out.includes('- Gender / Sex: Male (he/him)'), 'gender bullet');
   assert.ok(out.includes('- Role / Occupation: Software engineer'), 'role bullet');
   assert.ok(out.includes('- Time zone: America/Vancouver'), 'timezone bullet');
-  assert.ok(out.includes('Direct answers preferred.'), 'notes included');
+  assert.ok(out.includes('- Identity: Canadian'), 'identity bullet');
   assert.ok(!out.includes('- Location:'), 'empty location omitted');
   assert.ok(!out.includes('- Language & culture:'), 'empty language omitted');
   assert.ok(out.indexOf('- Full name:') < out.indexOf('### Work'), 'details precede sections');
