@@ -376,8 +376,9 @@ CREATE TABLE IF NOT EXISTS user_profile (
     id              TEXT PRIMARY KEY,
     user_id         TEXT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     preferred_name  TEXT DEFAULT '',
-    localized_names TEXT DEFAULT '{}',  -- sparse per-locale name overrides: { [locale]: string } (migration 029)
-    details         TEXT DEFAULT '{}',  -- JSON object: { fullName, pronouns, age, role, location, timezone, language, notes }
+    localized_names TEXT DEFAULT '{}',  -- sparse per-locale name overrides: { [locale]: string, _base?: string } (migration 029)
+    localized_full_names TEXT DEFAULT '{}', -- sparse per-locale full-name overrides: { [locale]: string, _base?: string } (migration 031)
+    details         TEXT DEFAULT '{}',  -- JSON object: { fullName, gender, age, role, location, timezone, identity, language }
     sections        TEXT DEFAULT '[]',  -- JSON array: [{ id, title, body, enabled }]
     avatar_filename TEXT DEFAULT '',    -- uploaded user profile picture in AVATARS_DIR (UIP-14, migration 030)
     source          TEXT DEFAULT 'user',

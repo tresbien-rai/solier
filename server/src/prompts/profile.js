@@ -40,17 +40,15 @@ function renderProfile(profile) {
   // omitting any blank fields completely (mirrors Persona Profile assembly).
   const d = profile.details || {};
   const detailBullets = [];
-  let notesText = '';
   for (const field of DETAIL_FIELDS) {
-    const val = typeof d[field.id] === 'string' ? d[field.id].trim() : '';
+    const rawVal = typeof d[field.id] === 'string' ? d[field.id].trim() : '';
+    const val = field.id === 'fullName'
+      ? formatNameWithAliases(rawVal, profile.localizedFullNames)
+      : rawVal;
     if (!val) continue;
-    if (field.isNotes) notesText = val;
-    else detailBullets.push(`- ${field.label}: ${val}`);
+    detailBullets.push(`- ${field.label}: ${val}`);
   }
-  const detailParts = [];
-  if (detailBullets.length > 0) detailParts.push(detailBullets.join('\n'));
-  if (notesText) detailParts.push(notesText);
-  if (detailParts.length > 0) parts.push(detailParts.join('\n\n'));
+  if (detailBullets.length > 0) parts.push(detailBullets.join('\n'));
 
   for (const section of profile.sections || []) {
     if (!section || section.enabled === false) continue;
@@ -73,7 +71,7 @@ function renderProfile(profile) {
 function hasProfileData(profile) {
   if (!profile) return false;
   if ((profile.preferredName || '').trim()) return true;
-  if (Object.values(profile.localizedNames || {}).some((v) => typeof v === 'string' && v.trim())) {
+  if (Object.entries(profile.localizedNames || {}).some(([k, v]) => k !== '_base' && typeof v === 'string' && v.trim())) {
     return true;
   }
   return renderProfile(profile) !== '';

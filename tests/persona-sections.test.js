@@ -311,12 +311,17 @@ check('labels and unquoted trait text use neutral third-person (no first-person 
 
 console.log('\n5. persona profile...');
 
-check('profile fields assemble as a bullet list ahead of Personality, omitting blank fields', () => {
+check('profile fields assemble as a bullet list ahead of Personality, omitting blank fields and formatting localized fullName aliases', () => {
     const persona = {
+        localizedMeta: {
+            ja: { fullName: '宮川咲月' },
+            ko: { fullName: '미야가와 사츠키' },
+        },
         profile: {
-            fullName: 'Dr. Clara Vance',
-            age: 'Late 30s',
+            fullName: 'Miyagawa Satsuki',
+            age: 'Late 20s',
             gender: '   ',
+            role: 'Senior archivist',
             appearance: 'Wire-rim glasses, wool coat.',
         },
         sections: { personality: 'Dry and unflappable.' },
@@ -324,20 +329,21 @@ check('profile fields assemble as a bullet list ahead of Personality, omitting b
     const out = assemblePersonaPrompt(persona);
     assert.strictEqual(
         out,
-        '## Profile\n- Full name: Dr. Clara Vance\n- Age: Late 30s\n- Appearance: Wire-rim glasses, wool coat.\n\n## Personality\nDry and unflappable.',
+        '## Profile\n- Full name: Miyagawa Satsuki (미야가와 사츠키, 宮川咲月)\n- Age: Late 20s\n- Role / Occupation: Senior archivist\n- Appearance: Wire-rim glasses, wool coat.\n\n## Personality\nDry and unflappable.',
     );
-    assert.strictEqual(profileFieldCount(persona), 3);
+    assert.strictEqual(profileFieldCount(persona), 4);
     assert.strictEqual(filledSectionCount(persona), 2);
 });
 
-check('profile custom notes assemble as a paragraph underneath the bullets', () => {
+check('notes field was removed from persona profile fields and omitted by profileBody', () => {
+    assert.ok(!PERSONA_PROFILE_FIELD_IDS.includes('notes'));
     const out = profileBody({
         profile: {
             age: '28',
             notes: 'Always carries a brass fountain pen.',
         },
     });
-    assert.strictEqual(out, '- Age: 28\n\nAlways carries a brass fountain pen.');
+    assert.strictEqual(out, '- Age: 28');
 });
 
 check('empty or whitespace-only profile emits nothing and ignores unknown keys', () => {

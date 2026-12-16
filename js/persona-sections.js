@@ -32,7 +32,7 @@
  * which is the opposite of what a block about embodiment wants.
  */
 
-import { t } from './i18n.js';
+import { t, SUPPORTED_LOCALE_CODES } from './i18n.js';
 import { traitLines, findTrait } from './persona-traits.js';
 
 /**
@@ -47,8 +47,18 @@ export const PERSONA_PROFILE_FIELDS = [
         labelKey: 'persona.profileField.fullNameLabel',
         width: 'half',
         type: 'text',
+        localized: true,
         placeholder: 'e.g., Solier, Dr. Clara Vance',
         placeholderKey: 'persona.profileField.fullNamePlaceholder',
+    },
+    {
+        id: 'gender',
+        label: 'Gender / Sex',
+        labelKey: 'persona.profileField.genderLabel',
+        width: 'half',
+        type: 'text',
+        placeholder: 'e.g., Woman (she/her), Male, Non-binary',
+        placeholderKey: 'persona.profileField.genderPlaceholder',
     },
     {
         id: 'age',
@@ -60,13 +70,13 @@ export const PERSONA_PROFILE_FIELDS = [
         placeholderKey: 'persona.profileField.agePlaceholder',
     },
     {
-        id: 'gender',
-        label: 'Gender / Sex',
-        labelKey: 'persona.profileField.genderLabel',
+        id: 'role',
+        label: 'Role / Occupation',
+        labelKey: 'persona.profileField.roleLabel',
         width: 'half',
         type: 'text',
-        placeholder: 'e.g., Woman (she/her), Male, Non-binary',
-        placeholderKey: 'persona.profileField.genderPlaceholder',
+        placeholder: 'e.g., Senior archivist, detective, tutor',
+        placeholderKey: 'persona.profileField.rolePlaceholder',
     },
     {
         id: 'identity',
@@ -83,7 +93,7 @@ export const PERSONA_PROFILE_FIELDS = [
         id: 'language',
         label: 'Language & culture',
         labelKey: 'persona.profileField.languageLabel',
-        width: 'full',
+        width: 'half',
         type: 'text',
         placeholder: 'e.g., Speaks English with occasional Korean idioms; Seoul café sensibility',
         placeholderKey: 'persona.profileField.languagePlaceholder',
@@ -97,17 +107,6 @@ export const PERSONA_PROFILE_FIELDS = [
         rows: 2,
         placeholder: 'Visual details matching their avatar — e.g., Warm amber eyes, ink-stained fingers, oversized cream cardigan',
         placeholderKey: 'persona.profileField.appearancePlaceholder',
-    },
-    {
-        id: 'notes',
-        label: 'Custom notes',
-        labelKey: 'persona.profileField.notesLabel',
-        width: 'full',
-        type: 'textarea',
-        rows: 2,
-        isNotes: true,
-        placeholder: 'Anything else about who they are — height, voice pitch, custom key-value lines…',
-        placeholderKey: 'persona.profileField.notesPlaceholder',
     },
 ];
 
@@ -125,32 +124,56 @@ export function profileFieldValue(persona, id) {
     return typeof profile[id] === 'string' ? profile[id].trim() : '';
 }
 
+function formatPersonaFullName(persona) {
+    const canonical = profileFieldValue(persona, 'fullName');
+    const meta = persona && persona.localizedMeta;
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return canonical;
+    const seen = new Set();
+    if (canonical) seen.add(canonical.toLowerCase());
+    const aliases = [];
+    for (const code of SUPPORTED_LOCALE_CODES) {
+        const raw = meta[code]?.fullName;
+        if (typeof raw !== 'string') continue;
+        const trimmed = raw.trim();
+        if (!trimmed) continue;
+        const key = trimmed.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        aliases.push(trimmed);
+    }
+    if (aliases.length === 0) return canonical;
+    if (!canonical) return aliases.join(', ');
+    return `${canonical} (${aliases.join(', ')})`;
+}
+
 /**
  * How many profile fields have non-empty values.
  * @param {Object} persona
  * @returns {number}
  */
 export function profileFieldCount(persona) {
-    return PERSONA_PROFILE_FIELDS.filter((f) => profileFieldValue(persona, f.id)).length;
+    return PERSONA_PROFILE_FIELDS.filter((f) => {
+        if (f.id === 'fullName') return Boolean(formatPersonaFullName(persona));
+        return Boolean(profileFieldValue(persona, f.id));
+    }).length;
 }
 
 /**
  * The body of `## Profile` as it goes into the prompt: `- Label: Value` bullets
- * for filled fields in vocabulary order, followed by `notes` as its own
- * paragraph if present. Returns '' when nothing is filled.
+ * for filled fields in vocabulary order. Returns '' when nothing is filled.
  * @param {Object} persona
  * @returns {string}
  */
 export function profileBody(persona) {
     const lines = [];
-    let notes = '';
     for (const field of PERSONA_PROFILE_FIELDS) {
-        const value = profileFieldValue(persona, field.id);
+        const value = field.id === 'fullName'
+            ? formatPersonaFullName(persona)
+            : profileFieldValue(persona, field.id);
         if (!value) continue;
-        if (field.isNotes) notes = value;
-        else lines.push(`- ${field.label}: ${value}`);
+        lines.push(`- ${field.label}: ${value}`);
     }
-    return [lines.join('\n'), notes].filter(Boolean).join('\n\n');
+    return lines.join('\n');
 }
 
 /**

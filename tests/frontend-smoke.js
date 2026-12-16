@@ -473,7 +473,7 @@ const CHECKS = [
                 state.personas[scratch.id] = { ...scratch, traits: probe };
                 state.activePersonaId = scratch.id;
                 autoSaveSettings();
-                await sleep(800);                   // past the 300 ms debounce
+                await sleep(1400);                  // past the 1000 ms debounce
                 const stored = await API.personas.get(scratch.id);
                 assertEqual(JSON.stringify(stored.traits), JSON.stringify(probe), 'stored traits after auto-save');
             } finally {

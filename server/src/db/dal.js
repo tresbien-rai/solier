@@ -8,7 +8,11 @@
 const { getDb, generateId, now } = require('./connection');
 const { DEFAULT_STARTER_PERSONA, seedNewUserDefaults } = require('./starterDefaults');
 const { normalizeProfile } = require('../utils/userProfile');
-const { normalizeLocalizedMeta, normalizeLocalizedNames } = require('../utils/localizedNames');
+const {
+  normalizeLocalizedMeta,
+  normalizeLocalizedNames,
+  MAX_LOCALIZED_FULL_NAME_CHARS,
+} = require('../utils/localizedNames');
 const { sanitizeWebSources } = require('../utils/webSources');
 const { normalizeTimeZone } = require('../utils/timeAwareness');
 
@@ -1109,9 +1113,16 @@ function getUserProfile(userId) {
   } catch {
     parsedLocalizedNames = null;
   }
+  let parsedLocalizedFullNames = null;
+  try {
+    parsedLocalizedFullNames = row.localized_full_names ? JSON.parse(row.localized_full_names) : null;
+  } catch {
+    parsedLocalizedFullNames = null;
+  }
   const profile = normalizeProfile({
     preferredName: row.preferred_name,
     localizedNames: parsedLocalizedNames,
+    localizedFullNames: parsedLocalizedFullNames,
     details: parsedDetails,
     sections: parsedSections,
   });
@@ -1145,18 +1156,21 @@ function upsertUserProfile(userId, profile) {
   const sections = JSON.stringify(profile.sections || []);
   const details = JSON.stringify(profile.details || {});
   const localizedNames = JSON.stringify(normalizeLocalizedNames(profile.localizedNames));
+  const localizedFullNames = JSON.stringify(
+    normalizeLocalizedNames(profile.localizedFullNames, MAX_LOCALIZED_FULL_NAME_CHARS)
+  );
   const preferredName = profile.preferredName || '';
 
   const existing = db.prepare('SELECT id FROM user_profile WHERE user_id = ?').get(userId);
   if (existing) {
     db.prepare(
-      'UPDATE user_profile SET preferred_name = ?, localized_names = ?, details = ?, sections = ?, updated_at = ? WHERE user_id = ?'
-    ).run(preferredName, localizedNames, details, sections, timestamp, userId);
+      'UPDATE user_profile SET preferred_name = ?, localized_names = ?, localized_full_names = ?, details = ?, sections = ?, updated_at = ? WHERE user_id = ?'
+    ).run(preferredName, localizedNames, localizedFullNames, details, sections, timestamp, userId);
   } else {
     db.prepare(
-      `INSERT INTO user_profile (id, user_id, preferred_name, localized_names, details, sections, source, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'user', ?, ?)`
-    ).run(generateId(), userId, preferredName, localizedNames, details, sections, timestamp, timestamp);
+      `INSERT INTO user_profile (id, user_id, preferred_name, localized_names, localized_full_names, details, sections, source, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'user', ?, ?)`
+    ).run(generateId(), userId, preferredName, localizedNames, localizedFullNames, details, sections, timestamp, timestamp);
   }
 
   return getUserProfile(userId);
@@ -1179,8 +1193,8 @@ function setUserProfileAvatar(userId, filename) {
       .run(cleanName, timestamp, userId);
   } else {
     db.prepare(
-      `INSERT INTO user_profile (id, user_id, preferred_name, localized_names, details, sections, avatar_filename, source, created_at, updated_at)
-       VALUES (?, ?, '', '{}', '{}', '[]', ?, 'user', ?, ?)`
+      `INSERT INTO user_profile (id, user_id, preferred_name, localized_names, localized_full_names, details, sections, avatar_filename, source, created_at, updated_at)
+       VALUES (?, ?, '', '{}', '{}', '{}', '[]', ?, 'user', ?, ?)`
     ).run(generateId(), userId, cleanName, timestamp, timestamp);
   }
   return getUserProfile(userId);

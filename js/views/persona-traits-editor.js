@@ -44,6 +44,8 @@ let editing = null;
 let sheet = null;
 /** The editor's host element, once wired. */
 let host = null;
+/** Optional callback fired whenever trait picks or customized sentences change. */
+let onChangeCallback = null;
 /** True between a pointer press and its release, anywhere on the page. */
 let pointerDown = false;
 
@@ -87,6 +89,7 @@ function setPicks(sec, picks) {
     autoSaveSettings();
     renderSection(sec);
     if (sheet && sheet.sec === sec) renderSheetList();
+    if (onChangeCallback) onChangeCallback();
 }
 
 /** Pick or unpick a trait. Picking a scale option replaces the scale's other option. */
@@ -132,6 +135,7 @@ function finishEdit({ render = true } = {}) {
         if (!text || (found && text === found.trait.text)) delete pick.text;
         else pick.text = text;
         autoSaveSettings();
+        if (onChangeCallback) onChangeCallback();
     }
     if (render) renderSection(sec);
 }
@@ -391,7 +395,8 @@ function closeSheet({ restoreFocus = true } = {}) {
  * @param {HTMLElement} el - the element holding every section's
  *   `[data-trait-tags]` and `[data-trait-text]` containers
  */
-export function wireTraitEditor(el) {
+export function wireTraitEditor(el, onChange = null) {
+    if (onChange) onChangeCallback = onChange;
     if (host) return;
     host = el;
 
@@ -435,6 +440,7 @@ export function wireTraitEditor(el) {
         pick.text = e.target.value;
         e.target.closest('.trait-edit').querySelector('.trait-edit-bar').innerHTML = editBarHTML(sec, id, e.target.value);
         autoSaveSettings();
+        if (onChangeCallback) onChangeCallback();
     });
 
     host.addEventListener('keydown', (e) => {

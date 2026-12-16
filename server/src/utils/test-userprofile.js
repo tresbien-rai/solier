@@ -116,14 +116,14 @@ check('section order is preserved', () => {
 check('details normalizes known keys, trims, truncates, and drops unknown/blank keys', () => {
   const out = normalizeProfile({
     details: {
-      pronouns: '  they/them  ',
+      gender: '  Non-binary (they/them)  ',
       role: 'r'.repeat(MAX_DETAIL_VALUE_CHARS + 50),
       location: '   ',
       unknownKey: 'should drop',
       languages: 123,
     },
   });
-  assert.strictEqual(out.details.pronouns, 'they/them');
+  assert.strictEqual(out.details.gender, 'Non-binary (they/them)');
   assert.strictEqual(out.details.role.length, MAX_DETAIL_VALUE_CHARS);
   assert.strictEqual(out.details.location, undefined);
   assert.strictEqual(out.details.unknownKey, undefined);
@@ -139,24 +139,30 @@ check('a well-formed profile passes through', () => {
 });
 
 check('an empty profile is valid', () => {
-  assert.deepStrictEqual(validateProfile({}), { preferredName: '', details: {}, sections: [] });
+  assert.deepStrictEqual(validateProfile({}), {
+    preferredName: '',
+    localizedNames: {},
+    localizedFullNames: {},
+    details: {},
+    sections: [],
+  });
 });
 
 check('valid details are trimmed and blank entries omitted', () => {
   const out = validateProfile({
-    details: { pronouns: ' she/her ', location: '   ', role: 'Designer' },
+    details: { gender: ' Woman (she/her) ', location: '   ', role: 'Designer' },
   });
-  assert.deepStrictEqual(out.details, { pronouns: 'she/her', role: 'Designer' });
+  assert.deepStrictEqual(out.details, { gender: 'Woman (she/her)', role: 'Designer' });
 });
 
 rejects('non-object details is rejected', () => validateProfile({ details: ['she/her'] }));
 check('unknown detail keys are stripped rather than persisted', () => {
-  const out = validateProfile({ details: { pronouns: 'they/them', astroSign: 'Aries' } });
-  assert.deepStrictEqual(out.details, { pronouns: 'they/them' });
+  const out = validateProfile({ details: { gender: 'Non-binary', astroSign: 'Aries' } });
+  assert.deepStrictEqual(out.details, { gender: 'Non-binary' });
 });
-rejects('non-string detail value is rejected', () => validateProfile({ details: { pronouns: 42 } }));
+rejects('non-string detail value is rejected', () => validateProfile({ details: { gender: 42 } }));
 rejects('over-long detail value is rejected', () =>
-  validateProfile({ details: { notes: 'x'.repeat(MAX_DETAIL_VALUE_CHARS + 1) } }));
+  validateProfile({ details: { identity: 'x'.repeat(MAX_DETAIL_VALUE_CHARS + 1) } }));
 
 rejects('a non-object is rejected', () => validateProfile('nope'));
 rejects('an array is rejected', () => validateProfile([]));
@@ -189,7 +195,7 @@ console.log('\n3. textLength (what actually reaches the model)...');
 check('counts enabled titles + bodies + details + the preferred name', () => {
   const profile = normalizeProfile({
     preferredName: 'Jack',                                    // 4
-    details: { pronouns: 'he/him' },                          // 6
+    details: { gender: 'he/him' },                            // 6
     sections: [section({ title: 'AB', body: 'CDE' })],        // 2 + 3
   });
   assert.strictEqual(profileTextLength(profile), 15);
@@ -255,11 +261,11 @@ try {
   check('upsert persists and reads back', () => {
     const written = dal.upsertUserProfile(userId, {
       preferredName: 'Jack',
-      details: { pronouns: 'he/him', location: 'Pacific (UTC-8)' },
+      details: { gender: 'Male (he/him)', location: 'Pacific (UTC-8)' },
       sections: [section({ id: 's1', title: 'About me', body: 'I write things.' })],
     });
     assert.strictEqual(written.preferredName, 'Jack');
-    assert.deepStrictEqual(written.details, { pronouns: 'he/him', location: 'Pacific (UTC-8)' });
+    assert.deepStrictEqual(written.details, { gender: 'Male (he/him)', location: 'Pacific (UTC-8)' });
     assert.strictEqual(written.sections[0].body, 'I write things.');
     assert.ok(written.updatedAt, 'stamped');
 

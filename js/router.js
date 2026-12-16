@@ -35,6 +35,7 @@ import { renderWorkspacesListMain, renderBreadcrumb, renderContainerPage, flushC
 import { renderPersonasListMain, syncPersonaEditorPreview, closePersonaFixedModelMenu } from './views/personas.js';
 import { renderModelsView } from './views/models.js';
 import { renderProfileView, flushProfileSave } from './views/profile.js';
+import { flushSettingsSave } from './settings-store.js';
 import { FilePanel } from './file-panel/index.js';
 // The composer is chrome this module shows and hides, so it also owns the
 // resize that only becomes measurable at the moment it is shown.
@@ -358,9 +359,10 @@ export function renderMainView() {
     if (elements.chatStageShell) {
         elements.chatStageShell.hidden = isSettings || isPersonaEdit || isModels || isProfile;
     }
-    // Leaving the Profile or Workspace/Project view commits whatever is still
-    // sitting in its save debounce so a quick navigation never loses edits.
+    // Leaving the Profile, Persona/Settings, or Workspace/Project view commits
+    // whatever is still sitting in its save debounce so a quick navigation never loses edits.
     if (!isProfile) flushProfileSave();
+    if (!isPersonaEdit && !isSettings) flushSettingsSave();
     flushContainerSave();
     if (!isPersonaEdit) closePersonaFixedModelMenu();
     if (isProfile) {

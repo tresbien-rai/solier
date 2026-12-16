@@ -222,6 +222,8 @@ try {
   check('settings.stage_avatar_size column added', settingsColsAfter.includes('stage_avatar_size'));
   check('settings.avatar_scroll_sync column added', settingsColsAfter.includes('avatar_scroll_sync'));
   check('user_profile.avatar_filename column added', upColsAfter.includes('avatar_filename'));
+  check('031_localized_full_names applied', applied.includes('031_localized_full_names'));
+  check('user_profile.localized_full_names column added', upColsAfter.includes('localized_full_names'));
   const settingsRowA = db.prepare('SELECT avatar_mode, inline_avatar_size, stage_avatar_size, avatar_scroll_sync FROM settings WHERE user_id = ?').get(userA);
   const settingsRowB = db.prepare('SELECT avatar_mode FROM settings WHERE user_id = ?').get(userB);
   check('030 backfilled show_avatar=1 to avatar_mode=stage with defaults',

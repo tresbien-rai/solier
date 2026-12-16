@@ -1,6 +1,6 @@
 # User Profile & Persona Notes — Design
 
-> **Status (2026-11-10):** In progress — BR-01/02, UP-01…03, PS-01/02 shipped (#194–#203, #228); UP-04 reverted on purpose (#200); UP-05/06 (persona notes) designed, not built. Current status of everything: `docs/PROJECT.md`.
+> **Status (2026-12-15):** In progress — Tier 1 Profile (`UP-01…03`, `UIP-13`, `UIP-14` profile avatar, `UIP-15` 10-language inline switcher, localized `Full name`, aligned `Basic details`, sticky bottom bar, and retired `Quick notes`) and Persona Sections (`PS-01/02`, `UIP-15`) shipped; `UP-04` reverted on purpose (#200); Tier 2 `UP-05/06` (persona notes) designed, not built. Current status of everything: `docs/PROJECT.md`.
 
 Designed 2026-09-08.
 Arising from: `project_next_targets` item 3 — "a user profile the user can customise"

@@ -106,16 +106,27 @@ let autoSaveTimeout = null;
 
 /**
  * Debounced auto-save function
- * Saves settings after 300ms of no changes to avoid excessive writes
+ * Saves settings after 1000ms of no changes to avoid excessive writes
  */
-export function autoSaveSettings() {
+export function autoSaveSettings(delayMs = 1000) {
+    const ms = typeof delayMs === 'number' && Number.isFinite(delayMs) ? delayMs : 1000;
     if (autoSaveTimeout) {
         clearTimeout(autoSaveTimeout);
     }
     autoSaveTimeout = setTimeout(() => {
+        autoSaveTimeout = null;
         saveAllSettingsFromUI();
         persistSettings();
-    }, 300);
+    }, ms);
+}
+
+/** Flush any pending debounced settings/persona save immediately. */
+export function flushSettingsSave() {
+    if (!autoSaveTimeout) return;
+    clearTimeout(autoSaveTimeout);
+    autoSaveTimeout = null;
+    saveAllSettingsFromUI();
+    persistSettings();
 }
 
 /**
@@ -158,12 +169,12 @@ export function saveAllSettingsFromUI() {
     mirrorLayerToModelProfile();
     updateFixedPersonaPin();
 
-    // Persona settings (name, system prompt — prefill lives in model params now)
+    // Persona settings (canonical name, tagline, roleLabel, and profile.fullName
+    // are maintained directly in state by the 10-language switcher handlers so
+    // viewing an empty locale never clobbers the derived canonical fallback).
     if (persona) {
-        persona.name = elements.assistantName.value || CONFIG.defaults.assistantName;
-        persona.tagline = elements.personaTagline.value.trim();
-        persona.roleLabel = elements.personaRoleLabel.value.trim();
-        persona.systemPrompt = elements.systemPrompt.value;
+        if (!persona.name) persona.name = CONFIG.defaults.assistantName;
+        if (elements.systemPrompt) persona.systemPrompt = elements.systemPrompt.value;
         persona.sections = readPersonaSectionFields();
         persona.profile = readPersonaProfileFields(persona.profile);
         persona.updatedAt = Date.now();
@@ -173,6 +184,8 @@ export function saveAllSettingsFromUI() {
 /**
  * Read the persona editor's Profile fields into a profile object.
  * Empty fields are omitted so untouched personas stay `{}`.
+ * `fullName` is localized and derived in state via `setPersonaLocalizedField`,
+ * so `existing.fullName` is preserved rather than overwritten by a single-locale input.
  * If the editor fields haven't been built yet, returns `existing` untouched.
  * @param {Object} [existing]
  * @returns {Object} field id -> text
@@ -182,7 +195,11 @@ function readPersonaProfileFields(existing) {
         return existing || {};
     }
     const out = {};
+    if (existing && typeof existing.fullName === 'string' && existing.fullName.trim()) {
+        out.fullName = existing.fullName.trim();
+    }
     for (const id of PERSONA_PROFILE_FIELD_IDS) {
+        if (id === 'fullName') continue;
         const field = document.getElementById(`personaProfile_${id}`);
         if (!field) continue;
         const value = field.value.trim();
