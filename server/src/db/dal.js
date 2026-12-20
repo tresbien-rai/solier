@@ -333,12 +333,12 @@ function resetStarterPersona(personaId, userId) {
     roleLabel: DEFAULT_STARTER_PERSONA.roleLabel,
     localizedMeta: DEFAULT_STARTER_PERSONA.localizedMeta,
     systemPrompt: DEFAULT_STARTER_PERSONA.systemPrompt,
-    sections: {},
+    sections: DEFAULT_STARTER_PERSONA.sections,
     traits: DEFAULT_STARTER_PERSONA.traits,
-    profile: {},
+    profile: DEFAULT_STARTER_PERSONA.profile,
     prefill: '',
-    avatarFilename: '',
-    expressions: {},
+    avatarFilename: DEFAULT_STARTER_PERSONA.avatarFilename,
+    expressions: DEFAULT_STARTER_PERSONA.expressions,
     modelConfig: DEFAULT_STARTER_PERSONA.modelConfig,
   });
 }

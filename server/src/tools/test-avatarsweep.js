@@ -16,7 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const { getDb, closeDb } = require('../db/connection');
 const dal = require('../db/dal');
-const { AVATARS_DIR, deletePersonaImages } = require('../routes/avatars');
+const { AVATARS_DIR, deletePersonaImages, personaImageRefs } = require('../routes/avatars');
 const { sweepOrphanedAvatars } = require('./avatarSweep');
 
 let failures = 0;
@@ -122,6 +122,18 @@ const exists = (name) => fs.existsSync(path.join(AVATARS_DIR, name));
       assert.ok(exists(dotfile), 'dotfile (e.g. .gitkeep) is kept');
       assert.ok(exists(freshOrphan), 'too-fresh orphan is kept (age guard)');
       assert.ok(result.deleted >= 1, 'summary counts at least the one deletion');
+    });
+
+    check('personaImageRefs excludes builtin:soli/* repo assets while keeping user-uploaded overrides', () => {
+      const refs = personaImageRefs({
+        avatar_filename: 'builtin:soli/neutral.webp',
+        expressions: {
+          neutral: { emoji: '😊', imageKey: 'builtin:soli/neutral.webp' },
+          happy: { emoji: '😄', imageKey: 'custom_id_expr_happy.webp' },
+          working: { emoji: '💭', imageKey: 'builtin:soli/working.webp' },
+        },
+      });
+      assert.deepStrictEqual([...refs], ['custom_id_expr_happy.webp']);
     });
   } catch (err) {
     console.error('\n✗ Test crashed:', err);

@@ -40,6 +40,7 @@ const { generateToken } = require('../middleware/authenticate');
 const { errorHandler } = require('../middleware/errorHandler');
 const personaRoutes = require('./personas');
 const accountRoutes = require('./account');
+const { avatarServingRouter } = require('./avatars');
 
 let failures = 0;
 async function check(name, fn) {
@@ -92,6 +93,7 @@ function httpJson(port, method, reqPath, { token, body } = {}) {
   app.use(express.json());
   app.use('/api/personas', personaRoutes);
   app.use('/api/account', accountRoutes);
+  app.use('/api/avatars', avatarServingRouter);
   app.use(errorHandler);
 
   const server = await new Promise((resolve) => {
@@ -202,10 +204,34 @@ function httpJson(port, method, reqPath, { token, body } = {}) {
       assert.equal(resetRes.body.tagline, DEFAULT_STARTER_PERSONA.tagline);
       assert.equal(resetRes.body.systemPrompt, DEFAULT_STARTER_PERSONA.systemPrompt);
       assert.equal(resetRes.body.isStarter, true);
-      assert.equal(resetRes.body.avatarFilename, '');
-      assert.deepEqual(resetRes.body.sections, {});
-      assert.deepEqual(resetRes.body.profile, {});
+      assert.equal(resetRes.body.avatarFilename, DEFAULT_STARTER_PERSONA.avatarFilename);
+      assert.deepEqual(resetRes.body.sections, DEFAULT_STARTER_PERSONA.sections);
+      assert.deepEqual(resetRes.body.profile, DEFAULT_STARTER_PERSONA.profile);
       assert.deepEqual(resetRes.body.traits, DEFAULT_STARTER_PERSONA.traits);
+      assert.deepEqual(resetRes.body.expressions, DEFAULT_STARTER_PERSONA.expressions);
+      assert.deepEqual(resetRes.body.modelConfig, DEFAULT_STARTER_PERSONA.modelConfig);
+
+      // Verify builtin:soli/* serving endpoints deliver real WebP bytes and block traversal
+      const avRes = await httpJson(port, 'GET', `/api/avatars/${soliPersona.id}/avatar`, {
+        token: legacyToken,
+      });
+      assert.equal(avRes.status, 200);
+      assert.match(String(avRes.headers['content-type'] || ''), /image\/webp/);
+
+      const workRes = await httpJson(port, 'GET', `/api/avatars/${soliPersona.id}/expressions/working`, {
+        token: legacyToken,
+      });
+      assert.equal(workRes.status, 200);
+      assert.match(String(workRes.headers['content-type'] || ''), /image\/webp/);
+
+      dal.updatePersona(soliPersona.id, legacyUser.id, {
+        avatarFilename: 'builtin:../../server/.env',
+      });
+      const badBuiltinRes = await httpJson(port, 'GET', `/api/avatars/${soliPersona.id}/avatar`, {
+        token: legacyToken,
+      });
+      assert.equal(badBuiltinRes.status, 404);
+      dal.resetStarterPersona(soliPersona.id, legacyUser.id);
 
       const keptConvo = dal.getConversationById(convo.id, legacyUser.id);
       assert.ok(keptConvo);

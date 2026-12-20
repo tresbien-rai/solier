@@ -31,6 +31,9 @@ const { logger } = require('../utils/logger');
 // =============================================================================
 
 const AVATARS_DIR = path.resolve(__dirname, '../../data/avatars');
+const BUILTIN_AVATARS_DIR = path.resolve(__dirname, '../../../assets/personas');
+const BUILTIN_PREFIX = 'builtin:';
+const BUILTIN_REF_RE = /^builtin:([a-z0-9_-]+\/[a-z0-9_-]+\.(?:webp|png|jpg|jpeg|gif))$/i;
 
 // Ensure the avatars directory exists. multer's diskStorage does NOT create
 // its destination, so an upload would fail with ENOENT (500) if it's missing.
@@ -174,20 +177,55 @@ function safeDelete(filePath) {
 }
 
 /**
- * Collect the set of image filenames a persona currently references —
- * its avatar plus every expression's imageKey. Operates on a DAL-shaped
- * persona (snake_case `avatar_filename`, parsed `expressions` object), so it
- * works for records from getPersonaById / updatePersona and for the projection
- * used by the sweep. Pure; no filesystem access.
+ * True when an avatarFilename or expression imageKey points at a committed
+ * repo asset under `assets/personas/` (e.g. `builtin:soli/neutral.webp`) rather
+ * than a user-uploaded file in `server/data/avatars/`.
+ * @param {unknown} ref
+ * @returns {boolean}
+ */
+function isBuiltinImageRef(ref) {
+  return typeof ref === 'string' && ref.startsWith(BUILTIN_PREFIX);
+}
+
+/**
+ * Resolve and validate a `builtin:<pack>/<file>` reference inside
+ * `assets/personas/`. Rejects traversal or non-image suffixes with 404.
+ * @param {string} ref
+ * @returns {string}
+ */
+function resolveBuiltinImagePath(ref) {
+  const m = typeof ref === 'string' ? ref.match(BUILTIN_REF_RE) : null;
+  if (!m) {
+    throw AppError.notFound('Avatar');
+  }
+  const resolved = path.resolve(BUILTIN_AVATARS_DIR, m[1]);
+  if (!resolved.startsWith(BUILTIN_AVATARS_DIR + path.sep)) {
+    logger.warn({ ref, resolved }, 'Builtin avatar path traversal attempt blocked');
+    throw AppError.notFound('Avatar');
+  }
+  return resolved;
+}
+
+/**
+ * Collect the set of user-uploaded image filenames (in `AVATARS_DIR`) a persona
+ * currently references — its avatar plus every expression's imageKey, excluding
+ * `builtin:*` repo assets. Operates on a DAL-shaped persona (snake_case
+ * `avatar_filename`, parsed `expressions` object), so it works for records from
+ * getPersonaById / updatePersona and for the projection used by the sweep.
+ * Pure; no filesystem access.
  * @param {{avatar_filename?: string, expressions?: Object}} persona
- * @returns {Set<string>} referenced filenames
+ * @returns {Set<string>} referenced filenames in AVATARS_DIR
  */
 function personaImageRefs(persona) {
   const set = new Set();
-  if (persona && persona.avatar_filename) set.add(persona.avatar_filename);
+  if (persona && persona.avatar_filename && !isBuiltinImageRef(persona.avatar_filename)) {
+    set.add(persona.avatar_filename);
+  }
   const expressions = (persona && persona.expressions) || {};
   for (const expr of Object.values(expressions)) {
-    if (expr && expr.imageKey) set.add(expr.imageKey);
+    if (expr && expr.imageKey && !isBuiltinImageRef(expr.imageKey)) {
+      set.add(expr.imageKey);
+    }
   }
   return set;
 }
@@ -539,6 +577,15 @@ servingRouter.get('/:personaId/avatar', asyncHandler(async (req, res) => {
     throw AppError.notFound('Avatar');
   }
 
+  if (isBuiltinImageRef(persona.avatar_filename)) {
+    const builtinPath = resolveBuiltinImagePath(persona.avatar_filename);
+    if (!fs.existsSync(builtinPath)) {
+      throw AppError.notFound('Avatar');
+    }
+    res.set('Cache-Control', 'private, max-age=86400, must-revalidate');
+    return res.sendFile(builtinPath);
+  }
+
   const filePath = path.join(AVATARS_DIR, persona.avatar_filename);
   assertInsideAvatarsDir(filePath);
 
@@ -575,6 +622,15 @@ servingRouter.get('/:personaId/expressions/:name', asyncHandler(async (req, res)
     throw AppError.notFound('Expression image');
   }
 
+  if (isBuiltinImageRef(expr.imageKey)) {
+    const builtinPath = resolveBuiltinImagePath(expr.imageKey);
+    if (!fs.existsSync(builtinPath)) {
+      throw AppError.notFound('Expression image');
+    }
+    res.set('Cache-Control', 'private, max-age=86400, must-revalidate');
+    return res.sendFile(builtinPath);
+  }
+
   const filePath = path.join(AVATARS_DIR, expr.imageKey);
   assertInsideAvatarsDir(filePath);
 
@@ -600,6 +656,10 @@ module.exports = {
   // Shared with the persona import route so bundles land in exactly the same
   // place, under the same naming convention, as a normal upload.
   AVATARS_DIR,
+  BUILTIN_AVATARS_DIR,
+  BUILTIN_PREFIX,
+  isBuiltinImageRef,
+  resolveBuiltinImagePath,
   avatarFilename,
   userAvatarFilename,
   expressionFilename,
