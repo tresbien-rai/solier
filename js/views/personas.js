@@ -479,7 +479,6 @@ async function exportPersona(personaId, opts = {}) {
 
         const expressions = {};
         for (const [name, expr] of Object.entries(persona.expressions || {})) {
-            if (name === CONFIG.generatingExpression) continue; // UI state, not character
             expressions[name] = {
                 emoji: expr.emoji || '🙂',
                 image: expr.imageKey

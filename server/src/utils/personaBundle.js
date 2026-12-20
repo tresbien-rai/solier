@@ -296,8 +296,11 @@ function validateBundle(bundle) {
   const name = str(src.name, MAX_NAME) || 'Imported Persona';
   const avatar = decodeImage(src.avatar, 'avatar');
 
-  // Expression names are interpolated into the system prompt, so they go
-  // through the same sanitizer the live chat path uses.
+  // Expression names are interpolated into the system prompt, so character
+  // moods go through the same sanitizer the live chat path uses. The UI's
+  // reserved `working` slot (and legacy `generating` slot, upgraded to
+  // `working`) is also accepted here so exported custom "working" art
+  // round-trips cleanly while remaining excluded from LLM prompt lists.
   const rawExpressions = (src.expressions && typeof src.expressions === 'object' && !Array.isArray(src.expressions))
     ? src.expressions
     : {};
@@ -316,6 +319,22 @@ function validateBundle(bundle) {
       imageKey: '',
     };
     if (image) expressionImages.push({ name: key, ...image });
+  }
+
+  // Preserve custom `working` slot (or upgrade legacy `generating` -> `working`).
+  const rawKeys = Object.keys(rawExpressions);
+  const workingRawKey = rawKeys.find((k) => k.trim().toLowerCase() === 'working')
+    || rawKeys.find((k) => k.trim().toLowerCase() === 'generating');
+  if (workingRawKey) {
+    const entry = rawExpressions[workingRawKey];
+    if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+      const image = decodeImage(entry.image, 'expression "working"');
+      expressions.working = {
+        emoji: str(entry.emoji, MAX_EMOJI) || '💭',
+        imageKey: '',
+      };
+      if (image) expressionImages.push({ name: 'working', ...image });
+    }
   }
 
   return {

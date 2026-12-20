@@ -30,6 +30,7 @@ const EXPRESSIONS = {
     thinking: { emoji: '🤔' },
     excited: { emoji: '🎉' },
     'side-eye': { emoji: '😒' },
+    working: { emoji: '💭' },
     generating: { emoji: '💭' },
 };
 
@@ -103,10 +104,11 @@ check('6. non-expression brackets flush immediately once they diverge', () => {
     assert.strictEqual(closed.pending, false);
 });
 
-check('7. ignores reserved generating expression and falls back to earlier valid tag or null', () => {
+check('7. ignores reserved working (and legacy generating) expression and falls back to earlier valid tag or null', () => {
+    assert.strictEqual(findDeclaredExpression('[expression: working]\nWait', EXPRESSIONS), null);
     assert.strictEqual(findDeclaredExpression('[expression: generating]\nWait', EXPRESSIONS), null);
     assert.strictEqual(
-        findDeclaredExpression('[expression: happy]\nFirst\n\n[expression: generating]\nSecond', EXPRESSIONS),
+        findDeclaredExpression('[expression: happy]\nFirst\n\n[expression: working]\nSecond', EXPRESSIONS),
         'happy'
     );
     assert.strictEqual(findDeclaredExpression('[expression: unknown]\nHello', EXPRESSIONS), null);

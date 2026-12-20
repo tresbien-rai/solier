@@ -224,6 +224,35 @@ try {
   check('user_profile.avatar_filename column added', upColsAfter.includes('avatar_filename'));
   check('031_localized_full_names applied', applied.includes('031_localized_full_names'));
   check('user_profile.localized_full_names column added', upColsAfter.includes('localized_full_names'));
+  check('032_working_expression applied', applied.includes('032_working_expression'));
+
+  // Verify 032 data transformation directly on a personas table that has `expressions`
+  {
+    const exprDb = new Database(':memory:');
+    exprDb.exec(`
+      CREATE TABLE personas (
+        id TEXT PRIMARY KEY,
+        expressions TEXT DEFAULT '{}'
+      );
+    `);
+    const pid = 'persona-032-check';
+    exprDb.prepare('INSERT INTO personas (id, expressions) VALUES (?, ?)').run(
+      pid,
+      JSON.stringify({
+        neutral: { emoji: '😊', imageKey: '' },
+        generating: { emoji: '💭', imageKey: `${pid}_expr_generating.webp` },
+      })
+    );
+    require('./migrations/032_working_expression').up(exprDb);
+    const migrated = JSON.parse(exprDb.prepare('SELECT expressions FROM personas WHERE id = ?').get(pid).expressions);
+    check(
+      '032 renames expressions.generating -> working and rewrites imageKey',
+      !Object.prototype.hasOwnProperty.call(migrated, 'generating')
+        && migrated.working?.emoji === '💭'
+        && migrated.working?.imageKey === `${pid}_expr_working.webp`
+    );
+    exprDb.close();
+  }
   const settingsRowA = db.prepare('SELECT avatar_mode, inline_avatar_size, stage_avatar_size, avatar_scroll_sync FROM settings WHERE user_id = ?').get(userA);
   const settingsRowB = db.prepare('SELECT avatar_mode FROM settings WHERE user_id = ?').get(userB);
   check('030 backfilled show_avatar=1 to avatar_mode=stage with defaults',

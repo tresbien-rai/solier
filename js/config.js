@@ -37,22 +37,23 @@ export const CONFIG = {
         activeMediaTurns: 2
     },
     // `keywords` is gone — expressions are declared by the model, never inferred
-    // from the text. `generating` is the one reserved slot: it's the UI's own
+    // from the text. `working` is the one reserved slot: it's the UI's own
     // "working on it" state, held for the whole response, and the model may
     // never declare it. Everything else here is an ordinary expression —
-    // including `thinking`, which used to be reserved and is now free to be a
-    // real character pose (hand on chin).
+    // newly created custom personas start with 8 core emotions plus `working`.
     defaultExpressions: {
         neutral: { emoji: '😊', imageKey: '' },
         happy: { emoji: '😄', imageKey: '' },
-        sad: { emoji: '😢', imageKey: '' },
-        thinking: { emoji: '🤔', imageKey: '' },
+        amused: { emoji: '😆', imageKey: '' },
         excited: { emoji: '🎉', imageKey: '' },
+        surprised: { emoji: '😮', imageKey: '' },
         confused: { emoji: '😕', imageKey: '' },
-        generating: { emoji: '💭', imageKey: '' }
+        sad: { emoji: '😢', imageKey: '' },
+        angry: { emoji: '😠', imageKey: '' },
+        working: { emoji: '💭', imageKey: '' }
     },
-    /** The expression slot driven by the UI, never by the model. */
-    generatingExpression: 'generating',
+    /** The expression slot driven by the UI while a reply is working, never by the model. */
+    generatingExpression: 'working',
     attachments: {
         maxImageSize: 20 * 1024 * 1024,  // 20MB for images
         maxFileSize: 10 * 1024 * 1024,   // 10MB for other files

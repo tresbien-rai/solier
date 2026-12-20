@@ -126,7 +126,7 @@ export function restoreConversationExpression(conversation) {
             const m = conversation.messages[i];
             if (m && m.role === 'assistant') {
                 const expr = m.meta && typeof m.meta.expression === 'string' ? m.meta.expression : null;
-                if (expr && expr !== CONFIG.generatingExpression && expressions[expr]) {
+                if (expr && expr !== CONFIG.generatingExpression && expr !== 'generating' && expressions[expr]) {
                     restored = expr;
                 }
                 break;
