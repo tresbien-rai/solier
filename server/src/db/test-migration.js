@@ -253,6 +253,85 @@ try {
     );
     exprDb.close();
   }
+  check('033_soli_avatar_and_defaults applied', applied.includes('033_soli_avatar_and_defaults'));
+
+  // Verify 033 non-destructively upgrades untouched DF-01 Soli rows while preserving custom edits
+  {
+    const soliDb = new Database(':memory:');
+    soliDb.exec(`
+      CREATE TABLE personas (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        localized_meta TEXT DEFAULT '{}',
+        system_prompt TEXT DEFAULT '',
+        sections TEXT DEFAULT '{}',
+        traits TEXT DEFAULT '{}',
+        profile TEXT DEFAULT '{}',
+        avatar_filename TEXT DEFAULT '',
+        expressions TEXT DEFAULT '{}',
+        model_config TEXT DEFAULT '{}',
+        is_starter INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL DEFAULT 0
+      );
+    `);
+    const untouchedId = 'soli-untouched';
+    const customId = 'soli-customized';
+    soliDb.prepare(`
+      INSERT INTO personas (id, name, localized_meta, system_prompt, sections, traits, profile, avatar_filename, expressions, model_config, is_starter, updated_at)
+      VALUES (?, 'Soli', ?, ?, '{}', ?, '{}', '', '{}', '{"mode":"shared"}', 1, 1000)
+    `).run(
+      untouchedId,
+      JSON.stringify({ ko: { name: '솔리', roleLabel: '동반자', tagline: '창가에 늘 빈 의자 하나.' } }),
+      "Keep answers clear and grounded, say when you're unsure, and match the pace of the conversation.",
+      JSON.stringify({
+        personality: [{ id: 'calm' }, { id: 'warm' }, { id: 'curious' }],
+        speech: [{ id: 'conversational' }],
+        expertise: [{ id: 'general_helper' }],
+        relationship: [{ id: 'peer' }],
+      })
+    );
+    soliDb.prepare(`
+      INSERT INTO personas (id, name, localized_meta, system_prompt, sections, traits, profile, avatar_filename, expressions, model_config, is_starter, updated_at)
+      VALUES (?, 'My Soli', '{}', 'My custom Soli prompt', '{"personality":"Custom"}', '{}', '{"fullName":"Custom Name"}', 'custom_soli_avatar.png', ?, '{"mode":"shared","timeAwarenessEnabled":false}', 1, 1000)
+    `).run(
+      customId,
+      JSON.stringify({ happy: { emoji: '😄', imageKey: 'custom_soli_expr_happy.png' } })
+    );
+
+    require('./migrations/033_soli_avatar_and_defaults').up(soliDb);
+
+    const upUntouched = soliDb.prepare('SELECT * FROM personas WHERE id = ?').get(untouchedId);
+    const upExprs = JSON.parse(upUntouched.expressions);
+    const upProfile = JSON.parse(upUntouched.profile);
+    const upMeta = JSON.parse(upUntouched.localized_meta);
+    const upSections = JSON.parse(upUntouched.sections);
+    const upModelCfg = JSON.parse(upUntouched.model_config);
+    check(
+      '033 upgrades untouched DF-01 Soli with builtin avatar, 16 expressions, Soline Lumière profile, sections, and timeAwarenessEnabled',
+      upUntouched.avatar_filename === 'builtin:soli/neutral.webp'
+        && Object.keys(upExprs).length === 16
+        && upExprs.working?.imageKey === 'builtin:soli/working.webp'
+        && upProfile.fullName === 'Soline Lumière'
+        && upMeta.ko?.fullName === '솔린 뤼미에르'
+        && Boolean(upSections.backstory)
+        && upModelCfg.timeAwarenessEnabled === true
+    );
+
+    const upCustom = soliDb.prepare('SELECT * FROM personas WHERE id = ?').get(customId);
+    const customExprs = JSON.parse(upCustom.expressions);
+    const customProfile = JSON.parse(upCustom.profile);
+    const customModelCfg = JSON.parse(upCustom.model_config);
+    check(
+      '033 preserves custom Soli avatar, uploaded expression art, custom prompt/profile, and explicit timeAwarenessEnabled:false',
+      upCustom.avatar_filename === 'custom_soli_avatar.png'
+        && customExprs.happy?.imageKey === 'custom_soli_expr_happy.png'
+        && customExprs.working?.imageKey === 'builtin:soli/working.webp'
+        && upCustom.system_prompt === 'My custom Soli prompt'
+        && customProfile.fullName === 'Custom Name'
+        && customModelCfg.timeAwarenessEnabled === false
+    );
+    soliDb.close();
+  }
   const settingsRowA = db.prepare('SELECT avatar_mode, inline_avatar_size, stage_avatar_size, avatar_scroll_sync FROM settings WHERE user_id = ?').get(userA);
   const settingsRowB = db.prepare('SELECT avatar_mode FROM settings WHERE user_id = ?').get(userB);
   check('030 backfilled show_avatar=1 to avatar_mode=stage with defaults',

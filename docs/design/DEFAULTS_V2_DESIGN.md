@@ -1,6 +1,6 @@
 # Solier Defaults v2 — Starter Experience, Prompt Architecture & Workbench Editor
 
-> **Status (2026-11-26):** Complete — DF-01, DF-02, DF-03, and DF-04 shipped.
+> **Status (2026-12-20):** Complete — DF-01…DF-04 shipped (2026-11-26); DF-05 (`working` expression rename, 8-emotion starter palette & bundle round-trip) and DF-06 (Soli `builtin:soli/*.webp` portrait set, `Soline Lumière` character sheet & `timeAwarenessEnabled: true`) shipped (2026-12-20).
 
 ---
 
@@ -76,3 +76,17 @@ What ships out of the box for a brand-new Solier user has fallen behind the rest
 | **DF-02** | New v2 prompt & context architecture (`tessera.js`, `presets.js`, `profile.js`, `activeFiles.js`, `chat.js`, prompt & cache tests) | Complete |
 | **DF-03** | Expanded Workbench-style Prompt Preset Editor UI in Settings → Advanced | Complete |
 | **DF-04** | Add/remove custom blocks in both layers, cross-layer `Persona prompt`, file-drop drag fix & simplified Automation copy | Complete |
+| **DF-05** | Rename UI-driven reserved `generating` expression to `working`, refresh custom-persona starter emotions to 8 core moods (`neutral`, `happy`, `amused`, `excited`, `surprised`, `confused`, `sad`, `angry`) + `working`, and include `working` art in `.tessera` bundle export/import (`032_working_expression`) | Complete |
+| **DF-06** | Bundle Soli's 16 `.webp` portraits under `assets/personas/soli/` (`builtin:soli/*` zero-copy serving with per-slot user overrides & reset), complete Soli's `Soline Lumière` character-sheet defaults (`Profile`, localized full names, 15 traits + free-text `Personality`/`Background`/`General guidance`, `timeAwarenessEnabled: true`), and backfill untouched starter Soli rows (`033_soli_avatar_and_defaults`) | Complete |
+
+---
+
+## 4. Follow-Up & Horizon Notes (2026-12-20)
+
+Discussed during `DF-05` / `DF-06` and parked for dedicated slices:
+
+1. **Hybrid Google Drive + local-cache storage for custom avatars:** Store user-uploaded persona/profile portraits in `Solier/avatars/` on their own Google Drive (eliminating Railway persistent-volume growth and surviving host migrations), paired with an ephemeral local disk cache on the server so multi-portrait UI grids (`Expressions`, `Stage`, `Inline`) stay `< 2 ms` warm after the first fetch, falling back to local disk under `ALLOW_DEV_LOGIN`.
+2. **Expression vocabulary picker (`Expressions` tab):** Curated browsable emotion & pose library (similar to the Trait Picker, with ready-made names and fallback emojis) when adding new expression slots to a persona, so users don't have to invent expression names from a blank input.
+3. **Solier bundle extension & format harmonisation (`.carte` / `.folio` / `.solier`):** Harmonise legacy `.tessera` / `.tesserapreset` (`"format": "tessera.bundle"`) to Solier's bookish study vocabulary (e.g., character `.carte` & prompt `.folio`, or unified `.folio` / `.solier`) while keeping a two-line backward-compatible reader for existing `.tessera` files.
+4. **Inactive-capability disclosure & Persona Scratchpad toggle:** Advertise capabilities that exist in Solier but are currently disabled in the session via a compact footer line inside `<capabilities>` (preventing models from falsely claiming Solier lacks Web Search, Image Generation, or File Tools when toggled off), and expose the existing backend `persona.modelConfig.scratchpadEnabled` (`chat.js` `resolveScratchpadEnabled`) as an **"Enable scratchpad by default"** switch in the Persona Editor's **Capabilities & privacy** card.
+5. **Agentic Skill System & built-in `how-to-solier` skill for Soli:** On-demand skill architecture so Soli can carry a default `how-to-solier` guide (answering questions about how Workspaces, Presets, Expressions, and Tools work inside Solier, and powering future tutorials) without bloating her everyday system prompt.
