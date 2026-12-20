@@ -163,6 +163,38 @@ check('bundle import sanitizes profile fields tolerantly and ignores __proto__',
   assert.strictEqual(Object.getPrototypeOf(out), Object.prototype);
 });
 
+check('bundle import preserves reserved working expression (and upgrades legacy generating) with image data', () => {
+  // Minimal valid 1x1 RIFF/WEBP header stub (RIFF....WEBP + payload > 12 bytes)
+  const webpBuf = Buffer.concat([
+    Buffer.from('RIFF', 'latin1'),
+    Buffer.from([0x10, 0x00, 0x00, 0x00]),
+    Buffer.from('WEBP', 'latin1'),
+    Buffer.from('VP8 ', 'latin1'),
+  ]);
+  const b64 = webpBuf.toString('base64');
+
+  const withWorking = validateBundle(bundle({
+    expressions: {
+      neutral: { emoji: '😊', image: null },
+      working: { emoji: '🤔', image: { mimeType: 'image/webp', data: b64 } },
+    },
+  }));
+  assert.deepStrictEqual(Object.keys(withWorking.persona.expressions), ['neutral', 'working']);
+  assert.strictEqual(withWorking.persona.expressions.working.emoji, '🤔');
+  assert.strictEqual(withWorking.expressionImages.length, 1);
+  assert.strictEqual(withWorking.expressionImages[0].name, 'working');
+
+  const withLegacyGenerating = validateBundle(bundle({
+    expressions: {
+      happy: { emoji: '😄', image: null },
+      generating: { emoji: '💭', image: { mimeType: 'image/webp', data: b64 } },
+    },
+  }));
+  assert.deepStrictEqual(Object.keys(withLegacyGenerating.persona.expressions), ['happy', 'working']);
+  assert.strictEqual(withLegacyGenerating.expressionImages.length, 1);
+  assert.strictEqual(withLegacyGenerating.expressionImages[0].name, 'working');
+});
+
 console.log('\n' + '='.repeat(60));
 console.log(failures === 0 ? 'All persona traits validation tests passed!' : `${failures} assertion(s) FAILED`);
 console.log('='.repeat(60) + '\n');

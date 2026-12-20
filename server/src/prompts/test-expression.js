@@ -28,7 +28,7 @@ function check(label, fn) {
   }
 }
 
-const VALID = ['neutral', 'happy', 'sad', 'excited', 'side-eye', 'generating'];
+const VALID = ['neutral', 'happy', 'sad', 'excited', 'side-eye', 'working', 'generating'];
 
 console.log('='.repeat(60));
 console.log('Aux-model expression picking (Option B)');
@@ -66,8 +66,8 @@ check('rejects ambiguous multi-expression sentences and substring traps', () => 
   assert.strictEqual(parseExpressionReply('Not sadly, just thoughtful.', VALID), null);
 });
 
-check('rejects unknown, empty, or reserved (generating) expressions', () => {
-  for (const bad of ['', '   ', null, undefined, 'furious', 'generating', '[expression: generating]']) {
+check('rejects unknown, empty, or reserved (working / generating) expressions', () => {
+  for (const bad of ['', '   ', null, undefined, 'furious', 'working', '[expression: working]', 'generating', '[expression: generating]']) {
     assert.strictEqual(parseExpressionReply(bad, VALID), null, `expected null for ${JSON.stringify(bad)}`);
   }
 });
@@ -102,7 +102,7 @@ check('sends a single user turn with persona, clipped conversation, and sanitize
   assert.ok(!body.includes('Turn 1 user'), `only last ${MAX_CONTEXT_MESSAGES} messages kept`);
   assert.ok(body.includes('Turn 2 user') && body.includes('Vela: Turn 3 reply'));
   assert.ok(body.includes('Available expressions: neutral, happy, sad, excited, side-eye'));
-  assert.ok(!body.includes('generating'), 'reserved expression excluded from list');
+  assert.ok(!body.includes('working') && !body.includes('generating'), 'reserved expressions excluded from list');
 });
 
 check('omits <persona> block when persona prompt is empty', () => {

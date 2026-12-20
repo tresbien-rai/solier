@@ -92,7 +92,7 @@ export async function createPersona(name = CONFIG.defaults.assistantName) {
 
 /**
  * Normalize a server-returned persona record into client state shape,
- * ensuring default expressions + `generating` slot exist cleanly.
+ * ensuring default expressions + `working` slot exist cleanly.
  * @param {Object} p
  * @param {Object} [fallbackExpressions]
  * @param {Object} [fallbackModelConfig]
@@ -103,16 +103,22 @@ export function normalizePersonaRecord(p, fallbackExpressions = null, fallbackMo
         && typeof p.expressions === 'object'
         && Object.keys(p.expressions).length > 0;
     const expressions = hasExpressions
-        ? p.expressions
+        ? { ...p.expressions }
         : { ...(fallbackExpressions || CONFIG.defaultExpressions) };
-    // The generating slot must always exist — otherwise setExpression()
+    // Migrate legacy `generating` slot to `working` if encountered before a reload.
+    if (Object.prototype.hasOwnProperty.call(expressions, 'generating')) {
+        if (!expressions[CONFIG.generatingExpression]) {
+            expressions[CONFIG.generatingExpression] = expressions.generating;
+        }
+        delete expressions.generating;
+    }
+    // The working slot must always exist — otherwise setExpression()
     // silently no-ops while the model works and the slot never appears in
     // the expression editor. Personas predating it get it backfilled.
-    // Note this deliberately leaves any existing `thinking` entry alone:
-    // it used to be this reserved slot, and now demotes to an ordinary
-    // expression, art and all.
     if (!expressions[CONFIG.generatingExpression]) {
-        expressions[CONFIG.generatingExpression] = { ...CONFIG.defaultExpressions.generating };
+        expressions[CONFIG.generatingExpression] = {
+            ...(CONFIG.defaultExpressions[CONFIG.generatingExpression] || { emoji: '💭', imageKey: '' }),
+        };
     }
     return {
         id: p.id,

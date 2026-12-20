@@ -1112,13 +1112,14 @@ async function openExpressionModal(name = null) {
 
     if (name && expressions[name]) {
         const expr = expressions[name];
+        const isReserved = name === CONFIG.generatingExpression;
         elements.expressionModalTitle.textContent = t('expression.editTitle', {}, 'Edit expression');
         elements.expressionName.value = name;
+        elements.expressionName.disabled = isReserved;
         elements.expressionEmoji.value = expr.emoji;
-        // The generating slot is the UI's own state, not a declarable mood —
-        // its art is editable but the slot itself can't be removed.
-        elements.deleteExpressionBtn.style.display =
-            name === CONFIG.generatingExpression ? 'none' : 'block';
+        // The working slot is the UI's own state, not a declarable mood —
+        // its art and fallback emoji are editable, but the slot itself can't be renamed or removed.
+        elements.deleteExpressionBtn.style.display = isReserved ? 'none' : 'block';
 
         // Server URL for the expression image (cache-busted).
         if (persona && expr.imageKey) {
@@ -1131,6 +1132,7 @@ async function openExpressionModal(name = null) {
     } else {
         elements.expressionModalTitle.textContent = t('expression.addTitle', {}, 'Add expression');
         elements.expressionName.value = '';
+        elements.expressionName.disabled = false;
         elements.expressionEmoji.value = '';
         elements.deleteExpressionBtn.style.display = 'none';
         elements.expressionImagePreview.innerHTML = `<span class="preview-placeholder">${escapeHtml(t('common.noImage', {}, 'No image'))}</span>`;
@@ -1139,13 +1141,14 @@ async function openExpressionModal(name = null) {
     elements.expressionModal.classList.add('visible');
     activateModalFocus(elements.expressionModal, {
         onClose: closeExpressionModal,
-        initialFocus: elements.expressionName,
+        initialFocus: elements.expressionName.disabled ? elements.expressionEmoji : elements.expressionName,
     });
 }
 
 function closeExpressionModal() {
     elements.expressionModal.classList.remove('visible');
     deactivateModalFocus(elements.expressionModal);
+    elements.expressionName.disabled = false;
     editingExpression = null;
 
     // Clean up temp resources
@@ -1158,7 +1161,9 @@ function closeExpressionModal() {
 }
 
 async function saveExpression() {
-    const name = elements.expressionName.value.trim().toLowerCase();
+    const name = editingExpression === CONFIG.generatingExpression
+        ? CONFIG.generatingExpression
+        : elements.expressionName.value.trim().toLowerCase();
     const emoji = elements.expressionEmoji.value.trim() || '😊';
 
     if (!name) {

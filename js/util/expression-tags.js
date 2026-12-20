@@ -38,17 +38,17 @@ export function isPartialExpressionTag(text) {
  * non-reserved expression tag is found.
  * @param {string} text
  * @param {Object} expressionsMap
- * @param {string} [reservedName='generating']
+ * @param {string} [reservedName='working']
  * @returns {string|null}
  */
-export function findDeclaredExpression(text, expressionsMap, reservedName = 'generating') {
+export function findDeclaredExpression(text, expressionsMap, reservedName = 'working') {
     if (typeof text !== 'string' || !text || !expressionsMap || typeof expressionsMap !== 'object') {
         return null;
     }
     const matches = [...text.matchAll(EXPRESSION_TAG_RE)];
     for (let i = matches.length - 1; i >= 0; i--) {
         const exprName = matches[i][1].trim().toLowerCase();
-        if (!exprName || exprName === reservedName) continue;
+        if (!exprName || exprName === reservedName || exprName === 'generating') continue;
         if (Object.prototype.hasOwnProperty.call(expressionsMap, exprName) && expressionsMap[exprName]) {
             return exprName;
         }

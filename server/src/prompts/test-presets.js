@@ -217,11 +217,11 @@ check('the expression list comes from the persona, not the caller', () => {
 });
 
 check('reserved + malformed expression names never reach the prompt (including direct buildCapabilitiesBlock calls)', () => {
-  const out = buildSystemPrompt(PERSONA, ['generating', 'bad name', 'ok'], {});
+  const out = buildSystemPrompt(PERSONA, ['working', 'generating', 'bad name', 'ok'], {});
   assert.ok(out.includes('List of available avatar expressions: ok'), 'only the valid name survives');
-  const direct = buildCapabilitiesBlock(['generating', 'bad name', 'ok'], {});
+  const direct = buildCapabilitiesBlock(['working', 'generating', 'bad name', 'ok'], {});
   assert.ok(direct.includes('List of available avatar expressions: ok'));
-  assert.ok(!direct.includes('generating') && !direct.includes('bad name'));
+  assert.ok(!direct.includes('working') && !direct.includes('generating') && !direct.includes('bad name'));
 });
 
 check('capabilities cannot be disabled or text-overridden on write or read', () => {
@@ -730,7 +730,7 @@ check('custom blocks validate, expand macros (including {{expressions}}), and pr
 
   const leading = composeMessageLeadingBlocks(PERSONA, {
     preset,
-    expressionNames: ['generating', ...EXPRESSIONS],
+    expressionNames: ['working', ...EXPRESSIONS],
     macros: { personaName: 'Vela' },
   });
   assert.deepStrictEqual(leading.texts, ['World: Solis. Moods: neutral, happy, wry.', 'Era: 3rd Age.'], 'cached custom blocks preserve order and expand sanitized {{expressions}}');
@@ -738,7 +738,7 @@ check('custom blocks validate, expand macros (including {{expressions}}), and pr
 
   const tail = composeMessageTailBlocks({
     preset,
-    expressionNames: ['generating', ...EXPRESSIONS],
+    expressionNames: ['working', ...EXPRESSIONS],
     macros: { personaName: 'Vela' },
   });
   assert.deepStrictEqual(tail.texts, ['Stay terse, Vela.', 'Moods: neutral, happy, wry.'], 'tail custom blocks preserve order and expand {{expressions}}');

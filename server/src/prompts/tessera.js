@@ -22,11 +22,10 @@
 
 /**
  * Reserved: the "working on it" state the UI drives while a response streams.
- * Never offered to the model. Note `thinking` is NOT reserved — it used to be
- * this slot, and is now an ordinary character expression (a hand-on-chin pose
- * is a perfectly good thing to declare).
+ * Never offered to the model. Legacy `generating` stays reserved too so older
+ * clients or bundles can never leak it into the declarable mood list.
  */
-const RESERVED_EXPRESSIONS = new Set(['generating']);
+const RESERVED_EXPRESSIONS = new Set(['working', 'generating']);
 
 // The preset layer (AP-01) supplies the override/normalisation rules and the
 // macro expander. This module owns the TEXT; presets.js owns the SHAPE.
