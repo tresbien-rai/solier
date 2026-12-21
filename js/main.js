@@ -53,6 +53,11 @@ import { trackSave } from './components/save-indicator.js';
 import {
     escapeHtml, getFileCategory, getAttachmentMediaKind, } from './util/format.js';
 import { checkAttachmentSupport } from './util/model-rules.js';
+import {
+    EXPRESSION_LIBRARY_COUNT,
+    findLibraryExpression,
+    filterExpressionLibrary,
+} from './expression-library.js';
 import { FilePanel } from './file-panel/index.js';
 import {
     updateFloatingAvatar, setAvatarSize, setAvatarPosition,
@@ -1114,6 +1119,162 @@ async function renderExpressionList() {
 }
 
 let editingExpression = null;
+let activeExpressionModalTab = 'browse';
+const MAX_CHARACTER_EXPRESSIONS = 48;
+
+function setExpressionModalTab(tab, { focusTab = false } = {}) {
+    activeExpressionModalTab = tab === 'custom' ? 'custom' : 'browse';
+    const isBrowse = activeExpressionModalTab === 'browse';
+
+    if (elements.expressionTabBrowse) {
+        elements.expressionTabBrowse.setAttribute('aria-selected', String(isBrowse));
+        elements.expressionTabBrowse.tabIndex = isBrowse ? 0 : -1;
+        elements.expressionTabBrowse.classList.toggle('active', isBrowse);
+    }
+    if (elements.expressionTabCustom) {
+        elements.expressionTabCustom.setAttribute('aria-selected', String(!isBrowse));
+        elements.expressionTabCustom.tabIndex = !isBrowse ? 0 : -1;
+        elements.expressionTabCustom.classList.toggle('active', !isBrowse);
+    }
+    if (elements.expressionBrowsePane) elements.expressionBrowsePane.hidden = !isBrowse;
+    if (elements.expressionCustomPane) elements.expressionCustomPane.hidden = isBrowse;
+
+    if (elements.expressionLibraryCount) elements.expressionLibraryCount.hidden = !isBrowse;
+    if (elements.doneExpressionLibraryBtn) elements.doneExpressionLibraryBtn.hidden = !isBrowse;
+    if (elements.saveExpressionBtn) elements.saveExpressionBtn.hidden = isBrowse;
+    if (elements.deleteExpressionBtn) {
+        const showDelete = !isBrowse && Boolean(editingExpression) && editingExpression !== CONFIG.generatingExpression;
+        elements.deleteExpressionBtn.style.display = showDelete ? 'block' : 'none';
+    }
+
+    if (isBrowse) {
+        renderExpressionLibraryGrid();
+    }
+    if (focusTab) {
+        (isBrowse ? elements.expressionTabBrowse : elements.expressionTabCustom)?.focus();
+    }
+}
+
+function renderExpressionLibraryGrid() {
+    const grid = elements.expressionLibraryGrid;
+    if (!grid) return;
+
+    const persona = getActivePersona();
+    const expressions = persona ? (persona.expressions || {}) : {};
+    const activeCharCount = Object.keys(expressions).filter((k) => k !== CONFIG.generatingExpression).length;
+
+    if (elements.expressionLibraryCount) {
+        elements.expressionLibraryCount.textContent = t(
+            'expression.activeCount',
+            { count: formatLocaleNumber(activeCharCount) },
+            `${formatLocaleNumber(activeCharCount)} active`,
+        );
+    }
+
+    const query = elements.expressionLibrarySearch ? elements.expressionLibrarySearch.value : '';
+    const groups = filterExpressionLibrary(query, (g) => t(g.nameKey, {}, g.name));
+    if (groups.length === 0) {
+        grid.innerHTML = `<p class="expr-library-empty">${escapeHtml(t('expression.emptySearch', {}, 'No matching expressions — switch to Custom to add your own.'))}</p>`;
+        return;
+    }
+
+    const hasArtTitle = t('expression.hasArtBadgeTitle', {}, 'Has custom portrait art');
+    let html = '';
+    for (const group of groups) {
+        const chips = group.items.map((item) => {
+            const isOn = Object.prototype.hasOwnProperty.call(expressions, item.id);
+            const hasArt = Boolean(isOn && expressions[item.id]?.imageKey);
+            return `<button type="button" class="expr-vocab-chip${isOn ? ' is-on' : ''}${hasArt ? ' has-art' : ''}" aria-pressed="${isOn}" data-expr-vocab-id="${escapeHtml(item.id)}">`
+                + `<span class="expr-vocab-emoji" aria-hidden="true">${escapeHtml(item.emoji)}</span>`
+                + `<span class="expr-vocab-name">${escapeHtml(item.id)}</span>`
+                + (hasArt ? `<span class="expr-vocab-art-dot" title="${escapeHtml(hasArtTitle)}" aria-hidden="true"></span>` : '')
+                + `<span class="expr-vocab-check" aria-hidden="true">${isOn ? '✓' : '+'}</span>`
+                + `</button>`;
+        }).join('');
+        html += `<div class="expr-library-group" role="group" aria-label="${escapeHtml(group.label)}">`
+            + `<div class="expr-library-group-title">${escapeHtml(group.label)}</div>`
+            + `<div class="expr-library-chips">${chips}</div>`
+            + `</div>`;
+    }
+    const prevScroll = grid.scrollTop;
+    grid.innerHTML = html;
+    grid.scrollTop = prevScroll;
+}
+
+async function toggleLibraryExpression(id) {
+    const found = findLibraryExpression(id);
+    const persona = getActivePersona();
+    if (!found || !persona) return;
+
+    const current = persona.expressions || {};
+    const isOn = Object.prototype.hasOwnProperty.call(current, id);
+
+    if (!isOn) {
+        const charCount = Object.keys(current).filter((k) => k !== CONFIG.generatingExpression).length;
+        if (charCount >= MAX_CHARACTER_EXPRESSIONS) {
+            showToast(
+                t('expression.maxLimitToast', { max: MAX_CHARACTER_EXPRESSIONS }, `A persona can have up to ${MAX_CHARACTER_EXPRESSIONS} expressions.`),
+                { type: 'warning' },
+            );
+            return;
+        }
+        const newExpressions = {
+            ...current,
+            [id]: { emoji: found.item.emoji, imageKey: '' },
+        };
+        persona.expressions = newExpressions;
+        persona.updatedAt = Date.now();
+        renderExpressionLibraryGrid();
+        await renderExpressionList();
+        updateSystemPromptExpressions();
+        try {
+            await trackSave(API.personas.update(persona.id, { expressions: newExpressions }));
+        } catch (err) {
+            console.error('Failed to add library expression:', err);
+            displayError(err, { action: t('errors.actions.saveExpression', {}, 'save expression') });
+        }
+        return;
+    }
+
+    const charCount = Object.keys(current).filter((k) => k !== CONFIG.generatingExpression).length;
+    if (charCount <= 1) {
+        showToast(t('expression.minOneToast', {}, 'A persona needs at least one expression.'), { type: 'warning' });
+        return;
+    }
+
+    const existing = current[id];
+    const hadImageKey = existing?.imageKey || '';
+    if (hadImageKey) {
+        const ok = await confirmDialog({
+            title: t('expression.deleteTitle', {}, 'Delete expression?'),
+            body: t('expression.deleteBodyWithImage', { name: id }, `"${id}" and its uploaded image will be removed from this persona. This can't be undone.`),
+            confirmLabel: t('common.delete', {}, 'Delete'),
+            danger: true,
+        });
+        if (!ok) return;
+    }
+
+    const newExpressions = { ...persona.expressions };
+    delete newExpressions[id];
+    persona.expressions = newExpressions;
+    persona.updatedAt = Date.now();
+    renderExpressionLibraryGrid();
+    await renderExpressionList();
+    await updateFloatingAvatar();
+    updateSystemPromptExpressions();
+
+    try {
+        await trackSave(API.personas.update(persona.id, { expressions: newExpressions }));
+        if (hadImageKey && !String(hadImageKey).startsWith('builtin:')) {
+            try {
+                await API.avatars.deleteExpression(persona.id, id);
+            } catch { /* already pruned by update — non-fatal */ }
+        }
+    } catch (err) {
+        console.error('Failed to remove library expression:', err);
+        displayError(err, { action: t('errors.actions.deleteExpression', {}, 'delete expression') });
+    }
+}
 
 async function openExpressionModal(name = null) {
     editingExpression = name;
@@ -1132,13 +1293,12 @@ async function openExpressionModal(name = null) {
     if (name && expressions[name]) {
         const expr = expressions[name];
         const isReserved = name === CONFIG.generatingExpression;
+        elements.expressionModalDialog?.classList.add('is-editing-slot');
+        if (elements.expressionModalTabs) elements.expressionModalTabs.hidden = true;
         elements.expressionModalTitle.textContent = t('expression.editTitle', {}, 'Edit expression');
         elements.expressionName.value = name;
         elements.expressionName.disabled = isReserved;
         elements.expressionEmoji.value = expr.emoji;
-        // The working slot is the UI's own state, not a declarable mood —
-        // its art and fallback emoji are editable, but the slot itself can't be renamed or removed.
-        elements.deleteExpressionBtn.style.display = isReserved ? 'none' : 'block';
 
         // Server URL for the expression image (cache-busted).
         if (persona && expr.imageKey) {
@@ -1148,19 +1308,33 @@ async function openExpressionModal(name = null) {
         } else {
             elements.expressionImagePreview.innerHTML = `<span class="preview-placeholder">${escapeHtml(t('common.noImage', {}, 'No image'))}</span>`;
         }
+        setExpressionModalTab('custom');
     } else {
-        elements.expressionModalTitle.textContent = t('expression.addTitle', {}, 'Add expression');
+        elements.expressionModalDialog?.classList.remove('is-editing-slot');
+        if (elements.expressionModalTabs) elements.expressionModalTabs.hidden = false;
+        elements.expressionModalTitle.textContent = t('expression.addTitlePlural', {}, 'Add expressions');
         elements.expressionName.value = '';
         elements.expressionName.disabled = false;
         elements.expressionEmoji.value = '';
-        elements.deleteExpressionBtn.style.display = 'none';
         elements.expressionImagePreview.innerHTML = `<span class="preview-placeholder">${escapeHtml(t('common.noImage', {}, 'No image'))}</span>`;
+        if (elements.expressionLibrarySearch) {
+            elements.expressionLibrarySearch.value = '';
+            elements.expressionLibrarySearch.placeholder = t(
+                'expression.searchCountPlaceholder',
+                { count: formatLocaleNumber(EXPRESSION_LIBRARY_COUNT) },
+                `Search ${formatLocaleNumber(EXPRESSION_LIBRARY_COUNT)} expressions & poses…`,
+            );
+        }
+        setExpressionModalTab('browse');
     }
 
     elements.expressionModal.classList.add('visible');
+    const initialFocus = (name && expressions[name])
+        ? (elements.expressionName.disabled ? elements.expressionEmoji : elements.expressionName)
+        : (elements.expressionLibrarySearch || elements.expressionTabBrowse);
     activateModalFocus(elements.expressionModal, {
         onClose: closeExpressionModal,
-        initialFocus: elements.expressionName.disabled ? elements.expressionEmoji : elements.expressionName,
+        initialFocus,
     });
 }
 
@@ -2196,11 +2370,26 @@ function setupEventListeners() {
         clearAvatarImage();
     });
     
-    // Expression modal
+    // Expression modal (2-tab Browse library + Custom)
     elements.addExpressionBtn.addEventListener('click', () => openExpressionModal());
     elements.closeExpressionModal.addEventListener('click', closeExpressionModal);
+    elements.doneExpressionLibraryBtn?.addEventListener('click', closeExpressionModal);
     elements.saveExpressionBtn.addEventListener('click', saveExpression);
     elements.deleteExpressionBtn.addEventListener('click', deleteExpression);
+    elements.expressionTabBrowse?.addEventListener('click', () => setExpressionModalTab('browse'));
+    elements.expressionTabCustom?.addEventListener('click', () => setExpressionModalTab('custom'));
+    elements.expressionModalTabs?.addEventListener('keydown', (e) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+        e.preventDefault();
+        if (e.key === 'Home') setExpressionModalTab('browse', { focusTab: true });
+        else if (e.key === 'End') setExpressionModalTab('custom', { focusTab: true });
+        else setExpressionModalTab(activeExpressionModalTab === 'browse' ? 'custom' : 'browse', { focusTab: true });
+    });
+    elements.expressionLibrarySearch?.addEventListener('input', () => renderExpressionLibraryGrid());
+    elements.expressionLibraryGrid?.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-expr-vocab-id]');
+        if (chip) toggleLibraryExpression(chip.dataset.exprVocabId);
+    });
     
     // Expression file upload
     elements.expressionUploadBtn.addEventListener('click', () => {

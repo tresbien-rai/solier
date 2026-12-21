@@ -3545,3 +3545,166 @@ dialog.card-modal .persona-live-card {
     .trait-sheet-backdrop { align-items: flex-end; padding: 0; }
     .trait-sheet { max-width: none; max-height: 85vh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
 }
+
+/* ===== Expression Vocabulary Picker Modal (UIP-16) ===== */
+
+.modal-content.expression-modal {
+    max-width: 560px;
+}
+
+.modal-content.expression-modal.is-editing-slot {
+    max-width: 420px;
+}
+
+.expression-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding-top: 12px;
+}
+
+.expr-modal-tabs[hidden],
+#expressionBrowsePane[hidden],
+#expressionCustomPane[hidden],
+.expr-library-active-count[hidden],
+#doneExpressionLibraryBtn[hidden],
+#saveExpressionBtn[hidden] {
+    display: none;
+}
+
+/* Style selected tab from aria-selected without altering dimensions/font-weight,
+   and draw indicator via border-block-end so Forced Colors preserves it. */
+.expr-modal-tab {
+    font-weight: 500;
+}
+
+.expr-modal-tab[aria-selected="true"] {
+    color: var(--accent);
+    font-weight: 500;
+}
+
+.expr-modal-tab[aria-selected="true"]::after {
+    content: '';
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: -1px;
+    height: 0;
+    background: none;
+    border-block-end: 2px solid var(--accent);
+}
+
+.expr-browse-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.expr-browse-help {
+    margin: 0;
+}
+
+.expr-field-hint {
+    margin: 0 0 8px;
+}
+
+.expr-search-wrap {
+    min-width: 0;
+}
+
+.expr-library-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-height: min(48vh, 420px);
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.expr-library-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.expr-library-group-title {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--text-secondary);
+    letter-spacing: 0.01em;
+}
+
+.expr-library-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.expr-vocab-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-block-size: 32px;
+    padding: 4px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-full);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--text-xs);
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.expr-vocab-chip:hover {
+    background: var(--bg-tertiary);
+    border-color: var(--text-muted);
+}
+
+.expr-vocab-chip.is-on {
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg-primary));
+    border-color: var(--accent);
+    color: var(--text-primary);
+}
+
+.expr-vocab-emoji {
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.expr-vocab-name {
+    line-height: 1.2;
+}
+
+.expr-vocab-art-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex: none;
+}
+
+.expr-vocab-check {
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    min-inline-size: 10px;
+    text-align: center;
+}
+
+.expr-vocab-chip.is-on .expr-vocab-check {
+    color: var(--accent);
+}
+
+.expr-library-empty {
+    margin: 12px 0;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    text-align: center;
+}
+
+.expr-library-active-count {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    align-self: center;
+}

@@ -130,8 +130,18 @@ export const elements = {
     
     // Expression modal
     expressionModal: document.getElementById('expressionModal'),
+    expressionModalDialog: document.getElementById('expressionModalDialog'),
     closeExpressionModal: document.getElementById('closeExpressionModal'),
     expressionModalTitle: document.getElementById('expressionModalTitle'),
+    expressionModalTabs: document.getElementById('expressionModalTabs'),
+    expressionTabBrowse: document.getElementById('expressionTabBrowse'),
+    expressionTabCustom: document.getElementById('expressionTabCustom'),
+    expressionBrowsePane: document.getElementById('expressionBrowsePane'),
+    expressionCustomPane: document.getElementById('expressionCustomPane'),
+    expressionLibrarySearch: document.getElementById('expressionLibrarySearch'),
+    expressionLibraryGrid: document.getElementById('expressionLibraryGrid'),
+    expressionLibraryCount: document.getElementById('expressionLibraryCount'),
+    doneExpressionLibraryBtn: document.getElementById('doneExpressionLibraryBtn'),
     expressionName: document.getElementById('expressionName'),
     expressionEmoji: document.getElementById('expressionEmoji'),
     expressionFileInput: document.getElementById('expressionFileInput'),

@@ -135,7 +135,7 @@ How we work (branches, verification, merging, wrap-up) lives in
 > 2026-12-14: shipped **`I18N-03c`**, **`I18N-04`**, **`I18N-05`**, and multilingual polish (`#317`–`#321`: remaining dynamic UI string sweeps, Wave 1 `ko`/`ja` + Wave 2 `zh-Hans`/`zh-Hant`/`es`/`fr`/`de`/`pt-BR`/`it` locale catalogs, localized speaker labels/titles/aux params, and user-localized Soli names).
 > 2026-12-14: shipped **`UIP-14`** (migration `030_avatar_modes_and_user_avatar`: four mutually exclusive avatar modes `Stage` [default `M`/`128px` clean name-only + scroll-sync expression + `@container` fallback] / `Inline` [non-sticky Option A default `L`/`64px` + phone tuck] / `Floating` [desktop right-edge bounds fix] / `Off`, custom User Profile Picture upload/removal replacing the rail `Profile` icon [`UIP-03` D11], and `messages.meta.expression` persistence + conversation-reopen expression restore).
 > 2026-12-15: built **`UIP-15`** (Persona & User Profile editor unification: 1000ms autosave debounce + flicker-free avatar caching, 10-language inside-input switcher [`js/components/locale-switcher.js`] with automatic `_base -> en -> firstFilled` canonical derivation + localized `Full name` aliases [migration `031_localized_full_names`], 1:1 Persona `Profile` card & aligned `Basic details` [adding Persona `Role / Occupation`, pairing User `Gender / Sex` + `Identity` + `Language & culture`, and dropping unused `Custom notes`/`Quick notes`], elevated `--bg-secondary` Persona `.prompt-card` sections, Tab 2 renamed `Expressions`, WYSIWYG Stage & light-dismiss `<dialog>` Persona Card, and shared centered sticky bottom dock with `Preview as sent` + `Prompt size breakdown`).
-> 2026-12-20: shipped **`DF-05`** (`#325`: renamed UI-driven reserved `generating` expression slot to `working` via migration `032_working_expression`, refreshed new-persona `CONFIG.defaultExpressions` to an 8-emotion starter palette + `working`, and included `working` art in `.tessera` bundle export/import) and **`DF-06`** (bundled Soli's 16 `.webp` portraits under `assets/personas/soli/` with zero-copy `builtin:soli/*` serving, per-slot user overrides & reset, completed Soli's `Soline Lumière` character-sheet defaults + `timeAwarenessEnabled: true`, backfilled existing starter Soli rows via migration `033_soli_avatar_and_defaults`, and logged follow-up horizon items in §8 & `DEFAULTS_V2_DESIGN.md`).
+> 2026-12-20: shipped **`DF-05`** (`#325`: renamed UI-driven reserved `generating` expression slot to `working` via migration `032_working_expression`, refreshed new-persona `CONFIG.defaultExpressions` to an 8-emotion starter palette + `working`, and included `working` art in persona bundle export/import), **`DF-06`** (`#326`: bundled Soli's 16 `.webp` portraits under `assets/personas/soli/` with zero-copy `builtin:soli/*` serving, per-slot user overrides & reset, completed Soli's `Soline Lumière` character-sheet defaults + `timeAwarenessEnabled: true`, and backfilled existing starter Soli rows via migration `033_soli_avatar_and_defaults`), **`DF-07`** (`#327`: `<operating_environment>` capability-harness preamble, `## Inactive in This Session` disclosure inside `<capabilities>`, and Persona Editor **Enable scratchpad by default** switch across 10 locales), **`BR-03`** (`#328`: harmonised persona & preset exports/imports to `carte.<Name>.solier` and `folio.<Name>.solier` on `"format": "solier.bundle"`), and **`UIP-16`** (2-tab **Add expressions** modal with a 65-item searchable emotion & pose vocabulary library in `js/expression-library.js` + `Custom` tab across 10 locales, raising `MAX_EXPRESSIONS` to 48).
 
 ---
 
@@ -180,10 +180,9 @@ sides edit; every file keeps a revision history.
   a *solar*, the private sunlit upper room of a medieval house used for quiet
   reading, writing, and conversation (also echoing *atelier* and *sommelier*).
   The display name lives behind the `BRAND` constant in `server/src/config.js`
-  (BR-01, BR-02). `docs/design/PROFILE_DESIGN.md` §8 lists the places where
-  `"tessera"` remains stored data or a test seam rather than branding
-  (`.tessera` / `.tesserapreset` bundle format `'tessera.bundle'`, and
-  `window.__tessera`).
+  (BR-01, BR-02). Persona cartes and prompt preset folios export as
+  `carte.<Name>.solier` and `folio.<Name>.solier` (`"format": "solier.bundle"`,
+  BR-03); `window.__tessera` remains the internal browser smoke-test seam.
 - **Collaboration model:** the user is a novice developer who sets vision and
   direction; Claude is the architect and implementer. Explain trade-offs in
   plain language. Working rules: `CLAUDE.md`, *Working with the user*.
@@ -360,7 +359,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | File panel + `edit_file` + user editing | 🟡 | #76–#78 | (in `FILE_COLLAB_DESIGN.md`) |
 | Colour themes (4/4 Light & Dark; custom OKLCH shelved) | ✅ | #80, #81, UIP-07 (#238) | `../UI_POLISH.md` |
 | File collaboration (chat files, revisions, live injection, move, re-roll, version viewer) | 🟡 | FC-01…06b, #82–#92 | `FILE_COLLAB_DESIGN.md` |
-| Personas UI, expressions, `.tessera` bundles | ✅ | #94 | — |
+| Personas UI, expressions, `.solier` (`carte.*` / `folio.*`) bundles | ✅ | #94, BR-03 (#328), UIP-16 | — |
 | Orphaned avatar images cleanup | ✅ | OI-01…03, #95 | `ORPHANED_IMAGES_DESIGN.md` |
 | In-app dialogs (no native dialogs) | ✅ | CD-01…04, #96–#98 | `CONFIRM_DIALOG_PLAN.md` |
 | Models tab redesign | ✅ | slices 1–8, #99–#108 | `MODELS_TAB_REDESIGN.md` |
@@ -377,15 +376,15 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Prompt caching | ✅ live-verified (92% hit) | PC-01, PC-02, #180–#182 | `PROMPT_CACHING_DESIGN.md` |
 | Aux model + auto chat titles | ✅ | AX-01, AX-02, #185, #186, #190 | — |
 | Prompt skeleton & expression delivery (Option A + opt-in aux Option B) | 🟡 | #243 | — |
-| Brand constant + rename to Solier | ✅ | BR-01, BR-02, #194, #228 | `PROFILE_DESIGN.md` §8 |
+| Brand constant + rename to Solier + `.solier` bundles | ✅ | BR-01, BR-02, BR-03 (#194, #228, #328) | `PROFILE_DESIGN.md` §8 |
 | User profile (tier 1) | ✅ live-confirmed | UP-01…03, UIP-13, UIP-15, #195–#198 (migrations 020 `Basic details`, 029 `localizedNames`, 030 avatar, 031 `localizedFullNames`) | `PROFILE_DESIGN.md` |
 | Answer preferences | ❌ reverted on purpose | UP-04, #199 → #200 | `PROFILE_DESIGN.md` (D3 withdrawn) |
 | Persona sections + six-field editor | ✅ | PS-01, PS-02, UIP-15, #201–#203 | `PROFILE_DESIGN.md` §9 |
 | Persona notes (tier 2, aux-written) | 📐 | UP-05, UP-06 | `PROFILE_DESIGN.md` |
 | File digests | 📐 | — | `SESSION_STATE_DESIGN.md` §7 |
 | Tool trail in history | ✅ live-verified | TT-01…03, #214–#216, #218 | `TOOL_TRAIL_DESIGN.md` |
-| UI polish backlog | ✅ (UIP-01…15) | UIP-01…13 (#230–#245, #268–#275); UIP-14 (#322–#323); UIP-15 | `../UI_POLISH.md` |
-| Defaults v2 (Soli starter + built-in `.webp` avatar set & `Soline Lumière` sheet, `working` expression, unset model, v2 prompt & Workbench editor) | 🟡 (live send check owed) | DF-01…06, #246–#249, #325 | `DEFAULTS_V2_DESIGN.md` |
+| UI polish backlog | ✅ (UIP-01…16) | UIP-01…13 (#230–#245, #268–#275); UIP-14 (#322–#323); UIP-15 (#324); UIP-16 | `../UI_POLISH.md` |
+| Defaults v2 (Soli starter + built-in `.webp` avatar set & `Soline Lumière` sheet, `working` expression, inactive capability disclosure & scratchpad toggle, unset model, v2 prompt & Workbench editor) | 🟡 (live send check owed) | DF-01…07, #246–#249, #325–#327 | `DEFAULTS_V2_DESIGN.md` |
 | Persona traits (ready-made, combinable, customisable) | ✅ (PT-06/07 later) | PT-01…05, #222–#226, #251 | `PERSONA_TRAITS_DESIGN.md`, `PERSONA_TRAITS_LIBRARY.md` |
 | Persona Profile section (optional appearance/age/gender/role/language + localized full name) | ✅ | migration 018, #252, UIP-15 | `../UI_POLISH.md` (UIP-15) |
 | Web search (Stage 1 native + WS-06 `fetch_url`/link chips shipped; WS-05 external key planned) | 🟡 (Stage 1 + WS-06 shipped, live checks owed; WS-05 📐) | WS-01…04 (#276–#280), WS-06 (#304–#306); WS-05 later | `WEB_SEARCH_DESIGN.md` |
@@ -516,10 +515,10 @@ server log and against Drive, not just from the model's reply:
 - [ ] **User-created chat text files & Save scratchpad as file (`CF-03`) live Drive check:** With Google Drive connected, create a new `.txt` (bare name) and `.md` file from `+ New file`, confirm Save writes to `Solier/Chats/<id>/` and injects into `<active_files>` on the next turn; test `Save scratchpad as file` and confirm duplicate-name rejection (`overwrite: false`).
 
 ### Deferred on purpose
-- **Persona Editor `Expressions` tab UI pass & Expression vocabulary picker** (noted during `UIP-15` & `DF-06`, 2026-12-20): moving `Portrait image` into Tab 1's `Profile` card left Tab 2 (`Expressions`) dedicated purely to expression slots; pair its UX pass with a browsable emotion/pose vocabulary picker (like the Trait Picker, with ready-made names and fallback emojis) when adding expression slots.
-- **Hybrid Google Drive + local-cache storage for custom avatars** (noted during `DF-06`, 2026-12-20): store user-uploaded persona & profile portraits in `Solier/avatars/` on their Google Drive (avoiding Railway volume growth and surviving host migrations) with an ephemeral local server disk cache for `< 2 ms` warm loads and local fallback under `ALLOW_DEV_LOGIN`.
-- **Bundle extension & format harmonisation (`.carte` / `.folio` / `.solier`)** (noted during `DF-06`, 2026-12-20): harmonise `.tessera` / `.tesserapreset` (`tessera.bundle`) to Solier's bookish study naming while retaining a backward-compatible `.tessera` importer.
-- **Inactive-capability disclosure in `<capabilities>` & Persona Scratchpad toggle** (noted during `DF-06`, 2026-12-20): add a compact inactive-capabilities summary line so models don't falsely claim Solier lacks toggled-off features (Web Search, Image Gen, File Tools), and surface `persona.modelConfig.scratchpadEnabled` as a switch in the Persona Editor's **Capabilities & privacy** card.
+- **Persona Editor `Expressions` tab layout pass** (noted during `UIP-15` & `UIP-16`, 2026-12-20): the 2-tab Expression Vocabulary Picker (`Browse library` + `Custom`) shipped in `UIP-16`; a broader visual layout pass over Tab 2 (`Expressions`) remains optional for later.
+- **Client WebP auto-optimisation & Hybrid Google Drive + local-cache storage for custom avatars** (noted during `DF-06`, 2026-12-20): normalize uploaded portraits to crisp WebP client-side and store user-uploaded persona & profile portraits in `Solier/Avatars/` on their Google Drive (avoiding Railway volume growth and surviving host migrations) behind an `avatarStore` abstraction with a ~250 MB LRU local disk cache and pure-local fallback for dev-login / future desktop PC mode.
+- ~~**Bundle extension & format harmonisation (`.carte` / `.folio` / `.solier`)**~~ *(shipped 2026-12-20 in `BR-03`, `#328`: `carte.<Name>.solier` & `folio.<Name>.solier` on `"format": "solier.bundle"`)*.
+- ~~**Inactive-capability disclosure in `<capabilities>` & Persona Scratchpad toggle**~~ *(shipped 2026-12-20 in `DF-07`, `#327`)*.
 - **Agentic Skill System & built-in `how-to-solier` skill on Soli** (noted during `DF-06`, 2026-12-20): on-demand skill system so Soli can ship with an official `how-to-solier` guide for in-app help and future interactive tutorials without bloating her base prompt.
 - **App-wide ghost helper / placeholder copy pass** (noted during `UIP-15`, 2026-12-15): revisit placeholder examples across form editors in a dedicated copy pass now that field structures have settled.
 - **Create text file directly in a Workspace / Project** (pinned from `CF-03`): quick modal editor to author a text-based reference file directly on a Workspace or Project page without uploading a local file.
