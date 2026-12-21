@@ -78,7 +78,7 @@ const MAX_PROFILE_KEYS = 16;
 const MAX_PROFILE_KEY = 40;
 const MAX_PROFILE_VALUE = 4000;
 const MAX_PROFILE_TOTAL = 16_000;
-const MAX_EXPRESSIONS = 24;
+const MAX_EXPRESSIONS = 48;
 const MAX_EMOJI = 8;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // matches the avatar upload limit
 

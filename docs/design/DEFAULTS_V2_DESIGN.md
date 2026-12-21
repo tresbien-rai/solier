@@ -1,6 +1,6 @@
 # Solier Defaults v2 — Starter Experience, Prompt Architecture & Workbench Editor
 
-> **Status (2026-12-20):** Complete — DF-01…DF-04 shipped (2026-11-26); DF-05 (`working` expression rename, 8-emotion starter palette & bundle round-trip) and DF-06 (Soli `builtin:soli/*.webp` portrait set, `Soline Lumière` character sheet & `timeAwarenessEnabled: true`) shipped (2026-12-20).
+> **Status (2026-12-20):** Complete — DF-01…DF-04 shipped (2026-11-26); DF-05 (`working` expression rename & 8-emotion starter palette), DF-06 (Soli `builtin:soli/*.webp` portrait set & `Soline Lumière` character sheet), DF-07 (preamble capability harness, `## Inactive in This Session` disclosure & Persona Scratchpad toggle), BR-03 (`carte.*.solier` / `folio.*.solier` bundles), and UIP-16 (Expression Vocabulary Picker) shipped (2026-12-20).
 
 ---
 
@@ -78,6 +78,7 @@ What ships out of the box for a brand-new Solier user has fallen behind the rest
 | **DF-04** | Add/remove custom blocks in both layers, cross-layer `Persona prompt`, file-drop drag fix & simplified Automation copy | Complete |
 | **DF-05** | Rename UI-driven reserved `generating` expression to `working`, refresh custom-persona starter emotions to 8 core moods (`neutral`, `happy`, `amused`, `excited`, `surprised`, `confused`, `sad`, `angry`) + `working`, and include `working` art in `.tessera` bundle export/import (`032_working_expression`) | Complete |
 | **DF-06** | Bundle Soli's 16 `.webp` portraits under `assets/personas/soli/` (`builtin:soli/*` zero-copy serving with per-slot user overrides & reset), complete Soli's `Soline Lumière` character-sheet defaults (`Profile`, localized full names, 15 traits + free-text `Personality`/`Background`/`General guidance`, `timeAwarenessEnabled: true`), and backfill untouched starter Soli rows (`033_soli_avatar_and_defaults`) | Complete |
+| **DF-07** | Explain Solier's toggleable capability harness in `<operating_environment>`, emit compact `## Inactive in This Session` disclosure inside `<capabilities>`, and add **Enable scratchpad by default** (`#personaScratchpadBase`) to Persona Editor across 10 locales | Complete |
 
 ---
 

@@ -1187,43 +1187,71 @@
         </aside>
     </div>
 
-    <!-- Expression Edit Modal -->
+    <!-- Expression Add / Edit Modal (UIP-16: 2-tab Browse library + Custom when adding) -->
     <div class="modal-overlay" id="expressionModal">
-        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="expressionModalTitle">
+        <div class="modal-content expression-modal" id="expressionModalDialog" role="dialog" aria-modal="true" aria-labelledby="expressionModalTitle">
             <div class="modal-header">
                 <h3 id="expressionModalTitle" data-i18n="expression.editTitle">Edit expression</h3>
                 <button type="button" class="modal-close" id="closeExpressionModal" aria-label="Close" data-i18n-aria-label="common.close">×</button>
             </div>
-            <div class="modal-body">
-                <label for="expressionName" data-i18n="expression.nameLabel">Expression name</label>
-                <input type="text" id="expressionName" placeholder="e.g., happy" data-i18n-placeholder="expression.namePlaceholder">
-                <p class="help-text" data-i18n="expression.nameHelp" data-i18n-em="a:smug,b:delighted,c:wary">This is the name the model declares, so make it a word it would reach for — <em>smug</em>, <em>delighted</em>, <em>wary</em>.</p>
-
-                <label for="expressionEmoji" data-i18n="expression.emojiLabel">Emoji (fallback)</label>
-                <input type="text" id="expressionEmoji" placeholder="e.g., 😊" data-i18n-placeholder="expression.emojiPlaceholder" maxlength="4">
-
-                <label data-i18n="expression.imageLabel">Expression image (optional)</label>
-                <div class="expression-image-preview" id="expressionImagePreview">
-                    <span class="preview-placeholder" data-i18n="common.noImage">No image</span>
-                </div>
-                <div class="file-upload-wrapper">
-                    <input type="file" id="expressionFileInput" accept="image/*" class="file-input-hidden">
-                    <button type="button" class="file-upload-btn" id="expressionUploadBtn">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                        </svg>
-                        <span data-i18n="common.chooseImage">Choose image</span>
+            <div class="modal-body expression-modal-body">
+                <!-- Two-tab strip shown when adding expressions; hidden when editing a single slot -->
+                <div class="add-model-tabs expr-modal-tabs" id="expressionModalTabs" role="tablist" aria-labelledby="expressionModalTitle">
+                    <button type="button" class="add-model-tab expr-modal-tab" id="expressionTabBrowse" role="tab" aria-selected="true">
+                        <span class="ui-btn-label" data-i18n="expression.tabBrowse">Browse library</span>
                     </button>
-                    <button type="button" class="file-clear-btn" id="expressionClearBtn" title="Remove image" data-i18n-title="common.removeImage">
-                        ✕
+                    <button type="button" class="add-model-tab expr-modal-tab" id="expressionTabCustom" role="tab" aria-selected="false">
+                        <span class="ui-btn-label" data-i18n="expression.tabCustom">Custom</span>
                     </button>
                 </div>
-                <p class="help-text" data-i18n="expression.help">Optional portrait for this mood (up to 2 MB). Without one, the persona's default avatar is shown with the emoji as a badge.</p>
+
+                <!-- Tab 1: Curated expression & pose vocabulary -->
+                <div id="expressionBrowsePane" role="tabpanel" aria-labelledby="expressionTabBrowse">
+                    <div class="expr-browse-inner">
+                        <p class="help-text expr-browse-help" data-i18n="expression.browseHelp">Toggle emotions, expressions, and poses for this persona. Click any slot later to upload its portrait art.</p>
+                        <div class="add-model-search-wrap expr-search-wrap">
+                            <svg class="add-model-search-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.8"/><path d="M11 11l3 3"/></svg>
+                            <input type="search" class="add-model-search" id="expressionLibrarySearch" placeholder="Search expressions &amp; poses…" aria-label="Search expressions and poses" data-i18n-placeholder="expression.searchPlaceholder" data-i18n-aria-label="expression.searchAria">
+                        </div>
+                        <div class="expr-library-grid" id="expressionLibraryGrid"></div>
+                    </div>
+                </div>
+
+                <!-- Tab 2 / Single-slot Edit: Custom expression name, emoji & optional image -->
+                <div id="expressionCustomPane" role="tabpanel" aria-labelledby="expressionTabCustom" hidden>
+                    <div class="expr-custom-inner">
+                        <label for="expressionName" data-i18n="expression.nameLabel">Expression name</label>
+                        <p class="help-text expr-field-hint" id="expressionNameHelp" data-i18n="expression.nameHelp" data-i18n-em="a:smug,b:delighted,c:wary">This is the name the model declares, so make it a word it would reach for — <em>smug</em>, <em>delighted</em>, <em>wary</em>.</p>
+                        <input type="text" id="expressionName" aria-describedby="expressionNameHelp" placeholder="e.g., happy" data-i18n-placeholder="expression.namePlaceholder">
+
+                        <label for="expressionEmoji" data-i18n="expression.emojiLabel">Emoji (fallback)</label>
+                        <input type="text" id="expressionEmoji" placeholder="e.g., 😊" data-i18n-placeholder="expression.emojiPlaceholder" maxlength="4">
+
+                        <label data-i18n="expression.imageLabel">Expression image (optional)</label>
+                        <div class="expression-image-preview" id="expressionImagePreview">
+                            <span class="preview-placeholder" data-i18n="common.noImage">No image</span>
+                        </div>
+                        <div class="file-upload-wrapper">
+                            <input type="file" id="expressionFileInput" accept="image/*" class="file-input-hidden">
+                            <button type="button" class="file-upload-btn" id="expressionUploadBtn">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                                </svg>
+                                <span data-i18n="common.chooseImage">Choose image</span>
+                            </button>
+                            <button type="button" class="file-clear-btn" id="expressionClearBtn" title="Remove image" aria-label="Remove image" data-i18n-title="common.removeImage" data-i18n-aria-label="common.removeImage">
+                                ✕
+                            </button>
+                        </div>
+                        <p class="help-text" data-i18n="expression.help">Optional portrait for this mood (up to 2 MB). Without one, the persona's default avatar is shown with the emoji as a badge.</p>
+                    </div>
+                </div>
             </div>
-            <!-- .split: Delete is destructive, so it's held away from Save
-                 rather than sitting next to it. -->
-            <div class="modal-footer split">
+            <!-- .split: holds count or destructive Delete on the left, primary action on the right -->
+            <div class="modal-footer split" id="expressionModalFooter">
+                <span class="expr-library-active-count" id="expressionLibraryCount"></span>
                 <button type="button" class="modal-btn secondary danger-quiet" id="deleteExpressionBtn" data-i18n="common.delete">Delete</button>
+                <button type="button" class="modal-btn primary" id="doneExpressionLibraryBtn" data-i18n="traits.ui.doneBtn">Done</button>
                 <button type="button" class="modal-btn primary" id="saveExpressionBtn" data-i18n="common.save">Save</button>
             </div>
         </div>

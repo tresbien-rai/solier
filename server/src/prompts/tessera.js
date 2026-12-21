@@ -44,7 +44,7 @@ const config = require('../config');
  * have art (spaces were exactly that bug).
  */
 const VALID_EXPRESSION_NAME = /^[a-z0-9][a-z0-9_-]{0,30}$/i;
-const MAX_EXPRESSIONS = 24;
+const MAX_EXPRESSIONS = 48;
 
 /**
  * The constant platform environment preamble (DF-02).
