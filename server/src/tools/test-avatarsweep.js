@@ -124,16 +124,66 @@ const exists = (name) => fs.existsSync(path.join(AVATARS_DIR, name));
       assert.ok(result.deleted >= 1, 'summary counts at least the one deletion');
     });
 
-    check('personaImageRefs excludes builtin:soli/* repo assets while keeping user-uploaded overrides', () => {
+    check('personaImageRefs excludes builtin:soli/* repo assets while keeping local and drive:* cache filenames', () => {
       const refs = personaImageRefs({
         avatar_filename: 'builtin:soli/neutral.webp',
         expressions: {
           neutral: { emoji: '😊', imageKey: 'builtin:soli/neutral.webp' },
           happy: { emoji: '😄', imageKey: 'custom_id_expr_happy.webp' },
+          excited: { emoji: '🤩', imageKey: 'drive:1AbCdEfGh:custom_id_expr_excited.webp' },
           working: { emoji: '💭', imageKey: 'builtin:soli/working.webp' },
         },
       });
-      assert.deepStrictEqual([...refs], ['custom_id_expr_happy.webp']);
+      assert.deepStrictEqual([...refs], ['custom_id_expr_happy.webp', 'custom_id_expr_excited.webp']);
+    });
+
+    console.log('\n3. Drive-cache LRU eviction (OI-04)...');
+
+    check('evicts oldest drive:* cache files over budget while NEVER evicting pure local-only portraits', () => {
+      const lruDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'solier-lru-'));
+      try {
+        const pLocal = dal.createPersona(userId, { name: 'LocalOnly' });
+        const pDrive = dal.createPersona(userId, { name: 'DriveBacked' });
+
+        const localFile = `${pLocal.id}_avatar.webp`;
+        const driveOldFile = `${pDrive.id}_expr_happy.webp`;
+        const driveRecentFile = `${pDrive.id}_expr_sad.webp`;
+
+        dal.updatePersona(pLocal.id, userId, { avatarFilename: localFile });
+        dal.updatePersona(pDrive.id, userId, {
+          expressions: {
+            happy: { emoji: '😄', imageKey: `drive:drv_old:${driveOldFile}` },
+            sad: { emoji: '😢', imageKey: `drive:drv_new:${driveRecentFile}` },
+          },
+        });
+
+        const writeSized = (fname, bytes, ageMs) => {
+          const full = path.join(lruDir, fname);
+          fs.writeFileSync(full, Buffer.alloc(bytes, 1));
+          const tSec = (Date.now() - ageMs) / 1000;
+          fs.utimesSync(full, tSec, tSec);
+        };
+
+        // Make localFile the OLDEST of all three (30 min old) to prove it is exempt from eviction!
+        writeSized(localFile, 1000, 30 * 60 * 1000);
+        writeSized(driveOldFile, 1000, 20 * 60 * 1000);
+        writeSized(driveRecentFile, 1000, 10 * 60 * 1000);
+
+        // Total = 3000 bytes; budget = 2200 bytes -> must evict driveOldFile (1000B) -> 2000B <= 2200B
+        const res = sweepOrphanedAvatars({
+          avatarsDir: lruDir,
+          graceMs: 5 * 60 * 1000,
+          maxCacheBytes: 2200,
+        });
+
+        assert.strictEqual(res.deleted, 0, 'no orphans');
+        assert.strictEqual(res.evicted, 1, 'evicted one drive-cached file');
+        assert.ok(fs.existsSync(path.join(lruDir, localFile)), 'oldest pure-local portrait NEVER evicted');
+        assert.ok(!fs.existsSync(path.join(lruDir, driveOldFile)), 'oldest drive:* cache portrait evicted');
+        assert.ok(fs.existsSync(path.join(lruDir, driveRecentFile)), 'newer drive:* cache portrait kept');
+      } finally {
+        fs.rmSync(lruDir, { recursive: true, force: true });
+      }
     });
   } catch (err) {
     console.error('\n✗ Test crashed:', err);

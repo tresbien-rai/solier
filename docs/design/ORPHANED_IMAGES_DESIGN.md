@@ -1,6 +1,6 @@
 # Orphaned Avatar/Expression Images — Design Note
 
-> **Status (2026-09-25):** Complete — OI-01…03 shipped (#95). Current status of everything: `docs/PROJECT.md`.
+> **Status (2026-12-20):** Complete — OI-01…03 shipped (#95); OI-04 (server-side `sharp` `libwebp` 2048px WebP optimization, Hybrid Google Drive `Solier/Avatars/` + 250 MB LRU local cache, and offline/PC local storage abstraction) shipped (2026-12-20). Current status of everything: `docs/PROJECT.md`.
 
 *Decided with the human 2026-07-22. Follow-up to the recent persona work
 (persona cards #94, export/import `.tessera` bundles). Tasks numbered
@@ -127,3 +127,26 @@ stops the bleeding, OI-02 clears the backlog). OI-03 follows whichever ships.
   Reconsidered but dropped in favor of the timer; easy to add later if useful.
 - Reclaiming orphaned Google Drive project files — a separate concern tracked
   under the file-collab design, not this note.
+
+---
+
+## OI-04 — Server `sharp` WebP Optimization & Hybrid Google Drive + Local LRU Cache (2026-12-20)
+
+### Problem
+1. User-uploaded PNG portraits from image generators are commonly `6–9 MB` each, blowing past the old `2 MB` / `5 MB` upload caps and filling Railway's capped persistent volume quickly.
+2. Storing user portraits *only* on the server volume risks permanent art loss on host migration and ties server disk growth to user uploads, whereas fetching every portrait cold from Google Drive (`~250–600 ms` per image) would make multi-portrait UI grids (`Expressions`, `Stage`, `Inline`) sluggish.
+3. A future local desktop PC run of Solier should work offline without requiring Google OAuth / Drive.
+
+### Decisions (`server/src/utils/avatarStore.js`)
+- **D1 — Server-side `sharp` (`libwebp` / `cwebp` engine) optimization (`20 MB` upload ceiling):**
+  - Raise upload and bundle-image pre-optimization cap to **`20 MB`**.
+  - Convert static uploads (`PNG`, `JPEG`, static `GIF`, oversized `WebP`) to WebP capped at **`2048 × 2048`** (`withoutEnlargement: true`, `quality: 90`, `alphaQuality: 95`, `smartSubsample: true`, `effort: 6`).
+  - **Zero double-compression:** static WebPs already within `2048 × 2048` and `<= 1.5 MB` pass through byte-for-byte untouched.
+  - **Animation preserved:** multi-frame animated GIFs and animated WebPs keep all frames.
+- **D2 — Three-mode reference format behind `avatarStore.js` (no DB migration required):**
+  - `builtin:<pack>/<file>` — committed repo assets (`assets/personas/soli/*.webp`), read-only and zero volume/Drive footprint.
+  - `drive:<driveFileId>:<cacheFilename>` — when the user has Google Drive configured (`userHasDriveConfigured(userId)`), portraits upload into **`Solier/Avatars/<PersonaName> (<shortId>)/`** (or `Solier/Avatars/profile.webp` for user profile photos) and cache locally in `server/data/avatars/`. Drive upload failures on Drive-backed accounts fail cleanly (`DRIVE_ERROR`) rather than silently falling back to ephemeral disk. Cache misses re-hydrate from Drive with concurrent-download deduplication.
+  - `<localFilename>` — when Google Drive is not configured (`ALLOW_DEV_LOGIN` or future local PC mode), portraits save directly to `server/data/avatars/`.
+- **D3 — Soft `250 MB` LRU cache eviction (`avatarSweep.js`):**
+  - After sweeping unreferenced orphans, `sweepOrphanedAvatars` checks total bytes in `server/data/avatars/` against `DEFAULT_MAX_CACHE_BYTES` (`250 MB`, overridable via `AVATAR_CACHE_MAX_BYTES`).
+  - Only `drive:*` cache copies are eligible for LRU eviction (oldest `mtimeMs` first; cache hits touch `mtime` throttled to once per minute); pure local-only portraits are **never** evicted.

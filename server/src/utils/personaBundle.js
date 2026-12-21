@@ -80,7 +80,7 @@ const MAX_PROFILE_VALUE = 4000;
 const MAX_PROFILE_TOTAL = 16_000;
 const MAX_EXPRESSIONS = 48;
 const MAX_EMOJI = 8;
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // matches the avatar upload limit
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024; // matches the 20 MB pre-optimization avatar upload limit
 
 /**
  * Image types we accept, keyed by MIME, with the magic bytes that actually

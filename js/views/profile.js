@@ -529,7 +529,7 @@ function build() {
                         <div class="profile-avatar-preview" id="profileAvatarPreview"></div>
                         <div class="setting-copy">
                             <span class="setting-label">${escapeHtml(t('profile.avatar.heading', {}, 'Profile picture'))}</span>
-                            <span class="setting-desc">${escapeHtml(t('profile.avatar.help', {}, 'PNG, JPG, GIF, or WebP up to 5 MB. Shown in the sidebar and beside your chat messages.'))}</span>
+                            <span class="setting-desc">${escapeHtml(t('profile.avatar.help', {}, 'PNG, JPG, GIF, or WebP up to 20 MB. Shown in the sidebar and beside your chat messages.'))}</span>
                         </div>
                         <div class="setting-control profile-avatar-actions">
                             <input type="file" id="profileAvatarInput" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
@@ -810,7 +810,7 @@ function syncProfileAvatarPreview() {
 }
 
 const PROFILE_AVATAR_ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
-const PROFILE_AVATAR_MAX_BYTES = 5 * 1024 * 1024;
+const PROFILE_AVATAR_MAX_BYTES = 20 * 1024 * 1024;
 
 async function handleProfileAvatarSelect(file) {
     if (!file) return;
@@ -823,7 +823,7 @@ async function handleProfileAvatarSelect(file) {
     }
     if (file.size > PROFILE_AVATAR_MAX_BYTES) {
         showToast(
-            t('profile.avatar.tooLargeToast', {}, 'Image is too large. Choose an image under 5 MB.'),
+            t('profile.avatar.tooLargeToast', {}, 'Image is too large. Choose an image under 20 MB.'),
             { type: 'warning' }
         );
         return;
