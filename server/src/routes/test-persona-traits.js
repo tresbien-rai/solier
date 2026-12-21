@@ -195,6 +195,19 @@ check('bundle import preserves reserved working expression (and upgrades legacy 
   assert.strictEqual(withLegacyGenerating.expressionImages[0].name, 'working');
 });
 
+check('bundle format uses solier.bundle and rejects legacy tessera.bundle format (BR-03)', () => {
+  assert.strictEqual(BUNDLE_FORMAT, 'solier.bundle');
+  assert.throws(
+    () => validateBundle({
+      format: 'tessera.bundle',
+      version: BUNDLE_VERSION,
+      kind: BUNDLE_KIND_PERSONA,
+      persona: { name: 'Old' },
+    }),
+    /Not a .* bundle file/
+  );
+});
+
 console.log('\n' + '='.repeat(60));
 console.log(failures === 0 ? 'All persona traits validation tests passed!' : `${failures} assertion(s) FAILED`);
 console.log('='.repeat(60) + '\n');

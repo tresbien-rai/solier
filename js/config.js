@@ -16,8 +16,8 @@ export const CONFIG = {
     // this at boot. The literal here is only the pre-fetch fallback, so it must
     // match the server's default or the login screen flashes the wrong name.
     //
-    // Use it for anything the USER reads. Do NOT use it for the `.tessera`
-    // bundle extension or its format string — those are data, not branding.
+    // Use it for anything the USER reads. Do NOT use it for the `.solier`
+    // bundle extension or its `'solier.bundle'` format string — those are data, not branding.
     brand: 'Solier',
     defaults: {
         provider: null,

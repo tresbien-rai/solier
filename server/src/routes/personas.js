@@ -351,7 +351,7 @@ router.post('/', asyncHandler(async (req, res) => {
 
 /**
  * POST /api/personas/import
- * Body: a parsed `.tessera` persona bundle.
+ * Body: a parsed `.solier` persona carte bundle (`solier.bundle`).
  *
  * Creates a new persona from an untrusted bundle. Everything is validated by
  * validateBundle first; images are written only after the persona row exists

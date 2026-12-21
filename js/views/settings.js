@@ -2020,14 +2020,14 @@ function describeInspectorContext(presetId) {
 // Export / import (AP-06)
 // =============================================================================
 
-// Mirrors the persona bundle's envelope (js/views/personas.js) so the two files
-// are recognisably the same family. `kind` is what tells them apart — importing
-// a persona bundle here should fail with a sentence, not a stack trace.
-const PRESET_FORMAT = 'tessera.bundle';
+// Mirrors the persona bundle's envelope (js/views/personas.js) so `carte.<Name>.solier`
+// and `folio.<Name>.solier` share one `.solier` family. `kind` tells them apart —
+// importing a persona carte here fails with a clear sentence, not a stack trace.
+const PRESET_FORMAT = 'solier.bundle';
 const PRESET_VERSION = 1;
 
 /**
- * Download a preset as a `.tesserapreset` file.
+ * Download a preset as a `folio.<Name>.solier` file.
  *
  * Only the name and blocks travel. Not the id (the importer mints its own), not
  * whether it was your default (that is the importer's choice, not the
@@ -2050,16 +2050,17 @@ export function exportPreset(presetId) {
     };
 
     const json = JSON.stringify(bundle, null, 2);
-    const filename = `${(preset.name || 'preset').replace(/[^\w-]+/g, '_')}.tesserapreset`;
+    const slug = (preset.name || 'preset').trim().replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '') || 'preset';
+    const filename = `folio.${slug}.solier`;
     downloadBlob(new Blob([json], { type: 'application/json' }), filename);
     showToast(t('settings.presets.exportedToast', { filename }, `Exported ${filename}`), { type: 'success' });
 }
 
-/** Open a file picker and import the chosen `.tesserapreset`. */
+/** Open a file picker and import the chosen `.solier` preset folio. */
 export function promptPresetImport() {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.tesserapreset,.json,application/json';
+    input.accept = '.solier,.json,application/json';
     input.addEventListener('change', () => {
         const file = input.files && input.files[0];
         if (file) importPresetFromFile(file);
@@ -2068,7 +2069,7 @@ export function promptPresetImport() {
 }
 
 /**
- * Read a `.tesserapreset` and create a preset from it.
+ * Read a `folio.<Name>.solier` file and create a preset from it.
  *
  * Parsed here only to fail fast with a readable message — the file is untrusted,
  * so the SERVER does the real validation (same validateBlocks the editor writes
@@ -2088,9 +2089,9 @@ export async function importPresetFromFile(file) {
         );
         return;
     }
-    if (!bundle || bundle.kind !== 'preset' || !bundle.preset) {
+    if (!bundle || bundle.format !== PRESET_FORMAT || bundle.kind !== 'preset' || !bundle.preset) {
         showToast(
-            bundle && bundle.kind === 'persona'
+            bundle && bundle.format === PRESET_FORMAT && bundle.kind === 'persona'
                 ? t('settings.presets.importWrongKindPersona', {}, "That's a persona bundle — import it from the Personas section.")
                 : t('settings.presets.importNotPreset', { brand: CONFIG.brand }, `That file isn't a ${CONFIG.brand} preset.`),
             { type: 'warning' },
