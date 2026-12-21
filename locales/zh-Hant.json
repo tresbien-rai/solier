@@ -883,6 +883,8 @@
   "persona.capabilities.heading": "功能與隱私",
   "persona.capabilities.fileToolsLabel": "預設啟用檔案工具",
   "persona.capabilities.fileToolsDesc": "允許此角色在對話期間於您的 Google Drive 建立、讀取及列出檔案。您可在輸入區針對單一對話覆寫此設定。",
+  "persona.capabilities.scratchpadLabel": "預設啟用草稿板",
+  "persona.capabilities.scratchpadDesc": "在聊天旁為此角色提供共用草稿板，用於撰寫持續調整的草稿、計畫與筆記。預設開啟；可在「檔案」面板中依聊天個別覆寫。",
   "persona.capabilities.webSearchLabel": "預設啟用網路搜尋",
   "persona.capabilities.webSearchDesc": "允許此角色進行網路搜尋以取得最新資訊並引用來源。您可在輸入區針對單一對話覆寫此設定。",
   "persona.capabilities.imageGenLabel": "預設啟用圖像生成",

@@ -305,24 +305,20 @@ export const FilePanel = {
 
     /**
      * Effective scratchpad-enabled state, mirroring the server's
-     * resolveScratchpadEnabled: override ?? persona base ?? auto-arm on a
-     * non-empty pad. The auto-arm leg uses the loaded content (available
-     * whenever the toggle is shown, i.e. the pad is open), so a pad the model
-     * filled reads as active even before the user touches the toggle.
+     * resolveScratchpadEnabled (SS-03 / DF-07):
+     *   per-conversation override (true/false)
+     *   → persona base (`modelConfig.scratchpadEnabled !== false`)
+     *   → ON by default for any saved conversation.
      */
     scratchpadEffectiveEnabled() {
         const convo = state.conversations[state.activeConversationId];
         if (!convo) return false;
         if (convo.scratchpadEnabled === true) return true;
         if (convo.scratchpadEnabled === false) return false;
-        const persona = getActivePersona();
+        const persona = (convo.personaId && state.personas[convo.personaId]) || getActivePersona();
+        if (persona?.modelConfig?.scratchpadEnabled === false) return false;
         if (persona?.modelConfig?.scratchpadEnabled === true) return true;
-        const cache = this._cache;
-        if (cache && this.file && cache.url === this.file.url) return cache.text.trim() !== '';
-        // Auto-arm without the pad's content in hand (the files view, where the
-        // pad isn't open): fall back to the server's own resolution from the
-        // last context fetch, which reads the pad directly.
-        return this._scratchpadResolved === true;
+        return true;
     },
 
     /** Reflect the effective enabled state on the header toggle. */

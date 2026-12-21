@@ -883,6 +883,8 @@
   "persona.capabilities.heading": "Fähigkeiten & Datenschutz",
   "persona.capabilities.fileToolsLabel": "Datei-Tools standardmäßig aktivieren",
   "persona.capabilities.fileToolsDesc": "Erlaubt dieser Persona, während eines Chats Dateien auf deinem Google Drive zu erstellen, zu lesen und aufzulisten. Du kannst dies pro Chat im Eingabefeld überschreiben.",
+  "persona.capabilities.scratchpadLabel": "Notizblock standardmäßig aktivieren",
+  "persona.capabilities.scratchpadDesc": "Stellt diesem Charakter neben dem Chat einen gemeinsamen Notizblock für Entwürfe, Pläne und Notizen bereit. Standardmäßig aktiviert; pro Chat im Bereich Dateien anpassbar.",
   "persona.capabilities.webSearchLabel": "Websuche standardmäßig aktivieren",
   "persona.capabilities.webSearchDesc": "Erlaubt dieser Persona, im Web nach aktuellen Informationen zu suchen und Quellen anzugeben. Du kannst dies pro Chat im Eingabefeld überschreiben.",
   "persona.capabilities.imageGenLabel": "Bildgenerierung standardmäßig aktivieren",

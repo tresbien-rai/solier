@@ -883,6 +883,8 @@
   "persona.capabilities.heading": "기능 및 개인정보",
   "persona.capabilities.fileToolsLabel": "기본으로 파일 도구 사용",
   "persona.capabilities.fileToolsDesc": "채팅 중에 이 페르소나가 Google Drive의 파일을 만들고 읽고 목록을 볼 수 있도록 해요. 채팅 입력창에서 채팅별로 변경할 수 있어요.",
+  "persona.capabilities.scratchpadLabel": "기본으로 스크래치패드 사용",
+  "persona.capabilities.scratchpadDesc": "채팅 옆에 초안, 계획, 메모를 함께 다듬을 수 있는 공유 스크래치패드를 제공합니다. 기본값은 켜짐이며, 파일 패널에서 채팅별로 재정의할 수 있습니다.",
   "persona.capabilities.webSearchLabel": "기본으로 웹 검색 사용",
   "persona.capabilities.webSearchDesc": "이 페르소나가 웹에서 최신 정보를 검색하고 출처를 인용할 수 있도록 해요. 채팅 입력창에서 채팅별로 변경할 수 있어요.",
   "persona.capabilities.imageGenLabel": "기본으로 이미지 생성 사용",

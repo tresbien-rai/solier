@@ -883,6 +883,8 @@
   "persona.capabilities.heading": "Capacités et confidentialité",
   "persona.capabilities.fileToolsLabel": "Activer les outils de fichiers par défaut",
   "persona.capabilities.fileToolsDesc": "Permet à ce persona de créer, lire et lister des fichiers sur votre Google Drive au cours d'une discussion. Vous pouvez modifier ce réglage par discussion depuis la zone de saisie.",
+  "persona.capabilities.scratchpadLabel": "Activer le bloc-notes par défaut",
+  "persona.capabilities.scratchpadDesc": "Donne à ce personnage un bloc-notes partagé à côté du chat pour les brouillons, plans et notes évolutifs. Activé par défaut ; modifiable par chat depuis le panneau Fichiers.",
   "persona.capabilities.webSearchLabel": "Activer la recherche web par défaut",
   "persona.capabilities.webSearchDesc": "Permet à ce persona d'effectuer des recherches sur le web pour obtenir des informations récentes et citer ses sources. Vous pouvez modifier ce réglage par discussion depuis la zone de saisie.",
   "persona.capabilities.imageGenLabel": "Activer la génération d'images par défaut",

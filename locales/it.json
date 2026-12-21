@@ -883,6 +883,8 @@
   "persona.capabilities.heading": "Capacità e privacy",
   "persona.capabilities.fileToolsLabel": "Attiva gli strumenti file in modo predefinito",
   "persona.capabilities.fileToolsDesc": "Consente a questa persona di creare, leggere ed elencare file su Google Drive durante una chat. Puoi modificare l'impostazione per singola chat dalla barra di composizione.",
+  "persona.capabilities.scratchpadLabel": "Attiva il blocco note per impostazione predefinita",
+  "persona.capabilities.scratchpadDesc": "Fornisce a questo personaggio un blocco note condiviso accanto alla chat per bozze, piani e appunti in evoluzione. Attivo per impostazione predefinita; puoi modificarlo per singola chat dal pannello File.",
   "persona.capabilities.webSearchLabel": "Attiva la ricerca web in modo predefinito",
   "persona.capabilities.webSearchDesc": "Consente a questa persona di cercare informazioni aggiornate sul web e citare le fonti. Puoi modificare l'impostazione per singola chat dalla barra di composizione.",
   "persona.capabilities.imageGenLabel": "Attiva la generazione immagini in modo predefinito",

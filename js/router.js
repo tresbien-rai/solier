@@ -59,6 +59,14 @@ export function personaToolsBase(persona) {
 }
 
 /**
+ * Whether this persona enables the shared Scratchpad by default (DF-07 / SS-03).
+ * On unless explicitly set to `false`, mirroring server `resolveScratchpadEnabled`.
+ */
+export function personaScratchpadBase(persona) {
+    return persona?.modelConfig?.scratchpadEnabled !== false;
+}
+
+/**
  * The active chat's per-conversation file-tools override: the saved
  * conversation value, or the pending choice for a fresh unsaved chat.
  * true/false = forced, null/undefined = inherit the persona base.

@@ -883,6 +883,8 @@
   "persona.capabilities.heading": "機能とプライバシー",
   "persona.capabilities.fileToolsLabel": "デフォルトでファイルツールを有効にする",
   "persona.capabilities.fileToolsDesc": "チャット中にこのペルソナがGoogle Drive上のファイルを作成、読み取り、一覧表示できるようにします。入力欄からチャットごとに上書きできます。",
+  "persona.capabilities.scratchpadLabel": "デフォルトでスクラッチパッドを有効にする",
+  "persona.capabilities.scratchpadDesc": "下書きや計画、メモを共同編集できる共有スクラッチパッドをチャットの横に用意します。デフォルトはオンで、ファイルパネルからチャットごとに切り替えられます。",
   "persona.capabilities.webSearchLabel": "デフォルトでWeb検索を有効にする",
   "persona.capabilities.webSearchDesc": "このペルソナが最新情報をWebで検索し、出典を引用できるようにします。入力欄からチャットごとに上書きできます。",
   "persona.capabilities.imageGenLabel": "デフォルトで画像生成を有効にする",
