@@ -883,6 +883,8 @@
   "persona.capabilities.heading": "Recursos e privacidade",
   "persona.capabilities.fileToolsLabel": "Ativar ferramentas de arquivo por padrão",
   "persona.capabilities.fileToolsDesc": "Permite que esta persona crie, leia e liste arquivos no seu Google Drive durante um chat. Você pode alterar isso por chat no campo de mensagem.",
+  "persona.capabilities.scratchpadLabel": "Ativar rascunho por padrão",
+  "persona.capabilities.scratchpadDesc": "Oferece a esta persona um rascunho compartilhado ao lado do chat para textos, planos e notas em evolução. Ativado por padrão; você pode substituir por chat no painel Arquivos.",
   "persona.capabilities.webSearchLabel": "Ativar pesquisa na web por padrão",
   "persona.capabilities.webSearchDesc": "Permite que esta persona pesquise na web informações atualizadas e cite fontes. Você pode alterar isso por chat no campo de mensagem.",
   "persona.capabilities.imageGenLabel": "Ativar geração de imagens por padrão",

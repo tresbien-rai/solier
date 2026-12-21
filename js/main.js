@@ -77,7 +77,7 @@ import {
     effectiveWebSearchEnabled, syncWebSearchToggle,
     effectiveImageGenEnabled, syncImageGenToggle,
     personaLocationAwarenessEnabled, syncLocationIndicator,
-    syncPersonaEditTitle, personaToolsBase, personaWebSearchBase, personaImageGenBase,
+    syncPersonaEditTitle, personaToolsBase, personaScratchpadBase, personaWebSearchBase, personaImageGenBase,
 } from './router.js';
 import {
     requestDeviceLocation, setManualLocation, pauseLocation,
@@ -162,10 +162,29 @@ function setPersonaToolsBase(on) {
     syncToolsToggle();
 }
 
+/**
+ * Persona editor checkbox: enable/disable the shared Scratchpad by default (DF-07).
+ * Scratchpad defaults ON when unset, so only `false` is stored.
+ */
+function setPersonaScratchpadBase(on) {
+    const persona = getActivePersona();
+    if (!persona) return;
+    persona.modelConfig = { ...persona.modelConfig };
+    if (on) delete persona.modelConfig.scratchpadEnabled;
+    else persona.modelConfig.scratchpadEnabled = false;
+    persona.updatedAt = Date.now();
+    savePersonas();
+    filePanel.syncScratchpadToggle();
+    filePanel.syncScratchpadRowToggle();
+}
+
 /** Reflect the active persona's base setting into the editor checkbox. */
 function syncPersonaToolsBaseControl() {
     if (elements.personaToolsBase) {
         elements.personaToolsBase.checked = personaToolsBase(getActivePersona());
+    }
+    if (elements.personaScratchpadBase) {
+        elements.personaScratchpadBase.checked = personaScratchpadBase(getActivePersona());
     }
     if (elements.personaWebSearchBase) {
         elements.personaWebSearchBase.checked = personaWebSearchBase(getActivePersona());
@@ -2027,6 +2046,9 @@ function setupEventListeners() {
     }
     if (elements.personaToolsBase) {
         elements.personaToolsBase.addEventListener('change', () => setPersonaToolsBase(elements.personaToolsBase.checked));
+    }
+    if (elements.personaScratchpadBase) {
+        elements.personaScratchpadBase.addEventListener('change', () => setPersonaScratchpadBase(elements.personaScratchpadBase.checked));
     }
     if (elements.personaWebSearchBase) {
         elements.personaWebSearchBase.addEventListener('change', () => setPersonaWebSearchBase(elements.personaWebSearchBase.checked));

@@ -883,6 +883,8 @@
   "persona.capabilities.heading": "Capabilities & privacy",
   "persona.capabilities.fileToolsLabel": "Enable file tools by default",
   "persona.capabilities.fileToolsDesc": "Lets this persona create, read, and list files on your Google Drive during a chat. You can override this per chat from the composer.",
+  "persona.capabilities.scratchpadLabel": "Enable scratchpad by default",
+  "persona.capabilities.scratchpadDesc": "Gives this persona a shared scratchpad beside the chat for evolving drafts, plans, and notes. On by default; you can override this per chat from the Files panel.",
   "persona.capabilities.webSearchLabel": "Enable web search by default",
   "persona.capabilities.webSearchDesc": "Lets this persona search the web for current information and cite sources. You can override this per chat from the composer.",
   "persona.capabilities.imageGenLabel": "Enable image generation by default",

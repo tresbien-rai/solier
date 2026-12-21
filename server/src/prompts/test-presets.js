@@ -24,7 +24,7 @@ const config = require('../config');
 const {
   buildSystemPrompt, buildContextAck, composeSystemPrompt, describeContextAck,
   sessionStateBlock, resolveStatePosition, describeSessionState,
-  buildCapabilitiesBlock, buildProfileMessageBlock, describeProfileMessageBlock,
+  buildCapabilitiesBlock, buildInactiveCapabilitiesSection, buildProfileMessageBlock, describeProfileMessageBlock,
   composeMessageLeadingBlocks, composeMessageTailBlocks,
   ORIENTATION, CONTEXT_ACK,
   CAPABILITY_WORKSPACE, CAPABILITY_FILE_TOOLS, CAPABILITY_SECTIONS, SCRATCHPAD_SECTION, EXPRESSION_SECTION,
@@ -76,11 +76,14 @@ function golden({
   if (toolsEnabled) caps.push(CAPABILITY_FILE_TOOLS);
   if (scratchpad) caps.push(SCRATCHPAD_SECTION);
   if (expressions) caps.push(EXPRESSION_SECTION.replace('{{expressions}}', EXPRESSIONS.join(', ')));
-  if (caps.length > 0) {
-    parts.push(
-      `<capabilities>\n# Capabilities\nThis section lists what context, tools, and abilities you have access to in this session.\n\n${caps.join('\n\n')}\n</capabilities>`
-    );
-  }
+  const inactive = [];
+  if (!toolsEnabled) inactive.push('File Tools');
+  if (!scratchpad) inactive.push('Scratchpad');
+  inactive.push('Web Search', 'Image Generation');
+  caps.push(`## Inactive in This Session\nCurrently turned off: ${inactive.join(', ')}.`);
+  parts.push(
+    `<capabilities>\n# Capabilities\nThis section lists what context, tools, and abilities are active or inactive in this session.\n\n${caps.join('\n\n')}\n</capabilities>`
+  );
   return parts.join('\n\n');
 }
 
@@ -166,20 +169,32 @@ check('a disabled context_ack renders as empty', () => {
   assert.strictEqual(buildContextAck({ preset }), '');
 });
 
-check('disabling all mutable system blocks with no active capabilities yields empty prompt', () => {
+check('disabling all mutable system blocks still keeps protected capabilities disclosure', () => {
   const preset = defaultBlocks();
   preset.blocks.orientation.enabled = false;
   preset.blocks.persona.enabled = false;
-  assert.strictEqual(buildSystemPrompt('', [], { preset }), '');
+  const out = buildSystemPrompt('', [], { preset });
+  assert.ok(out.startsWith('<capabilities>') && out.endsWith('</capabilities>'));
+  assert.ok(out.includes('Currently turned off: File Tools, Scratchpad, Web Search, Image Generation.'));
 });
 
-console.log('\n3. Protected <capabilities> sub-layer & gating (D3 / DF-02)...');
+console.log('\n3. Protected <capabilities> sub-layer & gating (D3 / DF-02 / DF-07)...');
 
-check('capabilities omits completely when nothing is active', () => {
-  const out = buildSystemPrompt(PERSONA, [], {
-    hasContainer: false, toolsEnabled: false, scratchpad: false,
+check('capabilities reports inactive tools when nothing is active and omits inactive block when all four session tools are active', () => {
+  const allOff = buildSystemPrompt(PERSONA, [], {
+    hasContainer: false, toolsEnabled: false, scratchpad: false, webSearchEnabled: false, imageGenEnabled: false,
   });
-  assert.ok(!out.includes('<capabilities>'), 'no empty wrapper');
+  assert.ok(allOff.includes('<capabilities>'));
+  assert.ok(allOff.includes('## Inactive in This Session\nCurrently turned off: File Tools, Scratchpad, Web Search, Image Generation.'));
+
+  const allOn = buildSystemPrompt(PERSONA, [], {
+    toolsEnabled: true, scratchpad: true, webSearchEnabled: true, imageGenEnabled: true,
+  });
+  assert.ok(!allOn.includes('## Inactive in This Session'), 'omitted when all four tools are active');
+  assert.strictEqual(
+    buildInactiveCapabilitiesSection({ toolsEnabled: true, scratchpad: true, webSearchEnabled: true, imageGenEnabled: true }),
+    ''
+  );
 });
 
 check('file tool names NEVER appear when toolsEnabled is false, even inside a workspace', () => {
@@ -392,16 +407,16 @@ check('sources name where each block\'s text came from', () => {
 check('every exclusion carries a reason', () => {
   const preset = defaultBlocks();
   preset.blocks.orientation.enabled = false;
-  // No capabilities, no persona prompt → distinct reasons.
+  // Mutable blocks disabled/empty carry reasons; capabilities remains included for inactive disclosure.
   const { blocks } = composeSystemPrompt('', [], { preset, scratchpad: false });
   const by = Object.fromEntries(blocks.map(b => [b.id, b]));
   assert.strictEqual(by.orientation.reason, 'disabled');
   assert.strictEqual(by.persona.reason, 'no-persona-prompt');
-  assert.strictEqual(by.capabilities.reason, 'no-capabilities');
+  assert.strictEqual(by.capabilities.included, true);
   assert.ok(blocks.every(b => b.included || b.reason), 'no unexplained exclusion');
 });
 
-check('auxExpressions omits Avatar Expressions from capabilities', () => {
+check('auxExpressions omits Avatar Expressions from capabilities while keeping inactive tool disclosure', () => {
   const off = composeSystemPrompt(PERSONA, EXPRESSIONS, { auxExpressions: false });
   const offCap = off.blocks.find(b => b.id === 'capabilities');
   assert.strictEqual(offCap.included, true, 'included when auxExpressions is false');
@@ -409,8 +424,8 @@ check('auxExpressions omits Avatar Expressions from capabilities', () => {
 
   const on = composeSystemPrompt(PERSONA, EXPRESSIONS, { auxExpressions: true });
   const onCap = on.blocks.find(b => b.id === 'capabilities');
-  assert.strictEqual(onCap.included, false, 'capabilities omitted when only expressions were active');
-  assert.strictEqual(onCap.reason, 'no-capabilities');
+  assert.strictEqual(onCap.included, true, 'capabilities still included for inactive tool disclosure');
+  assert.ok(on.text.includes('## Inactive in This Session'));
   assert.ok(!on.text.includes('## Avatar Expressions'), 'expression instructions absent from prompt');
 
   const withPad = composeSystemPrompt(PERSONA, EXPRESSIONS, { auxExpressions: true, scratchpad: true });
@@ -672,10 +687,10 @@ check('state.position defaults to before, accepts after, and rejects invalid val
   assert.strictEqual(includedAfter.position, 'after');
 });
 
-check('CAPABILITY_SECTIONS exposes all 7 server-managed sub-sections for the workbench UI', () => {
+check('CAPABILITY_SECTIONS exposes all 9 server-managed sub-sections for the workbench UI', () => {
   assert.deepStrictEqual(
     CAPABILITY_SECTIONS.map(s => s.id),
-    ['workspace', 'file_tools', 'scratchpad', 'web_search', 'time_awareness', 'location_awareness', 'expressions']
+    ['workspace', 'file_tools', 'scratchpad', 'web_search', 'image_generation', 'time_awareness', 'location_awareness', 'expressions', 'inactive']
   );
   assert.ok(CAPABILITY_SECTIONS.every(s => s.title && s.condition && s.text));
 });

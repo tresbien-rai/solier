@@ -44,9 +44,11 @@ export function updateFixedPersonaPin() {
     const layer = getActiveModelConfig();
     if (!layer.provider || !layer.model) return;
     const cfg = persona.modelConfig || {};
-    // `modelParams` present = legacy full snapshot → rewrite to a slim pin.
+    // `modelParams` present = legacy full snapshot → rewrite to a slim pin while
+    // preserving sibling capability/preset keys on `modelConfig`.
     if (cfg.provider === layer.provider && cfg.model === layer.model && !cfg.modelParams) return;
-    persona.modelConfig = { mode: 'fixed', provider: layer.provider, model: layer.model };
+    const { modelParams: _legacy, ...rest } = cfg;
+    persona.modelConfig = { ...rest, mode: 'fixed', provider: layer.provider, model: layer.model };
     persona.updatedAt = Date.now();
 }
 

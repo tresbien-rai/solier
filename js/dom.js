@@ -197,6 +197,7 @@ export const elements = {
     webSearchToggleBtn: document.getElementById('webSearchToggleBtn'),
     imageGenToggleBtn: document.getElementById('imageGenToggleBtn'),
     personaToolsBase: document.getElementById('personaToolsBase'),
+    personaScratchpadBase: document.getElementById('personaScratchpadBase'),
     personaWebSearchBase: document.getElementById('personaWebSearchBase'),
     personaImageGenBase: document.getElementById('personaImageGenBase'),
     personaTimeAwarenessBase: document.getElementById('personaTimeAwarenessBase'),
