@@ -1,5 +1,5 @@
 /**
- * Persona bundle (`.tessera`) — format definition + import validation
+ * Persona bundle (`carte.<Name>.solier`) — format definition + import validation
  *
  * A bundle is a single self-contained JSON document describing one persona,
  * with its avatar and expression art inlined as base64 data. Plain JSON rather
@@ -8,11 +8,12 @@
  * if size ever becomes a problem, which is a non-breaking change since the
  * schema stays identical.
  *
- * The envelope carries `kind` so workspaces/projects can reuse the same
- * extension and importer later instead of growing bespoke formats.
+ * The envelope carries `kind` (`"persona"` for `carte.<Name>.solier`, `"preset"`
+ * for `folio.<Name>.solier`) so workspaces/projects can reuse the same `.solier`
+ * extension and envelope later instead of growing bespoke formats.
  *
  *   {
- *     "format": "tessera.bundle",
+ *     "format": "solier.bundle",
  *     "version": 1,
  *     "kind": "persona",
  *     "exportedAt": 1753142400000,
@@ -45,12 +46,10 @@ const { sanitizeExpressionNames } = require('../prompts/tessera');
 const AppError = require('./AppError');
 const { normalizeLocalizedMeta } = require('./localizedNames');
 
-// DATA, not branding — deliberately NOT `config.brand` (BR-01). This string is
-// written into every `.tessera` file a user has already exported, and imports
-// are rejected unless it matches. Renaming it with the product would silently
-// make every existing bundle unreadable, so it stays literal; a future rename
-// that wants to change it owes a compat reader that accepts both.
-const BUNDLE_FORMAT = 'tessera.bundle';
+// DATA, not branding — deliberately NOT `config.brand` (BR-01 / BR-03). This
+// string is written into every `.solier` file (`carte.<Name>.solier` and
+// `folio.<Name>.solier`), and imports are rejected unless it matches.
+const BUNDLE_FORMAT = 'solier.bundle';
 const BUNDLE_VERSION = 1;
 const BUNDLE_KIND_PERSONA = 'persona';
 

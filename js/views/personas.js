@@ -399,7 +399,7 @@ export async function chatWithPersona(personaId) {
     await startNewConversation();
 }
 
-const BUNDLE_FORMAT = 'tessera.bundle';
+const BUNDLE_FORMAT = 'solier.bundle';
 
 const BUNDLE_VERSION = 1;
 
@@ -458,7 +458,7 @@ async function normalizeImageBlob(blob) {
 }
 
 /**
- * Build and download a `.tessera` bundle for a persona.
+ * Build and download a `carte.<Name>.solier` bundle for a persona.
  *
  * The model pin and file-tools flag are deliberately left out: neither is the
  * exporter's decision to make about whoever imports this.
@@ -507,7 +507,8 @@ async function exportPersona(personaId, opts = {}) {
         };
 
         const json = JSON.stringify(bundle, null, 2);
-        const filename = `${(persona.name || 'persona').replace(/[^\w-]+/g, '_')}.tessera`;
+        const slug = (persona.name || 'persona').trim().replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '') || 'persona';
+        const filename = `carte.${slug}.solier`;
         downloadBlob(new Blob([json], { type: 'application/json' }), filename);
         showToast(t('persona.export.exportedToast', { filename, size: formatFileSize(json.length) }, `Exported ${filename} (${formatFileSize(json.length)})`), { type: 'success' });
     } catch (err) {
@@ -517,8 +518,8 @@ async function exportPersona(personaId, opts = {}) {
 }
 
 /**
- * Read a `.tessera` file and import it as a new persona. The file is parsed
- * here only to fail fast on malformed JSON — the server does the real
+ * Read a `.solier` persona carte file and import it as a new persona. The file
+ * is parsed here only to fail fast on malformed JSON — the server does the real
  * validation, since the file is untrusted.
  * @param {File} file
  */
@@ -543,11 +544,11 @@ async function importPersonaFromFile(file) {
     }
 }
 
-/** Open a file picker and import the chosen `.tessera` bundle. */
+/** Open a file picker and import the chosen `.solier` persona carte. */
 function promptPersonaImport() {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.tessera,application/json';
+    input.accept = '.solier,.json,application/json';
     input.addEventListener('change', () => {
         const file = input.files && input.files[0];
         if (file) importPersonaFromFile(file);

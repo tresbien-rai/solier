@@ -15,10 +15,10 @@ const { parseAllowedEmails } = require('./utils/signInAllowlist');
  * gets it from `GET /api/auth/config`, so there is no second copy to keep in
  * sync.
  *
- * What this is NOT for: identifiers that are *data*. `BUNDLE_FORMAT` in
- * utils/personaBundle.js and the `.tessera` file extension are magic strings
- * written into files users have already exported — renaming those silently
- * rejects every existing bundle, so they stay literal. The Drive root folder
+ * What this is NOT for: identifiers that are *data*. `BUNDLE_FORMAT`
+ * (`'solier.bundle'`) in utils/personaBundle.js and the `.solier` file
+ * extension (`carte.<Name>.solier` / `folio.<Name>.solier`) are literal format
+ * identifiers, independent of runtime `BRAND_NAME` overrides. The Drive root folder
  * follows the brand (below) because Drive folders are addressed by id, not by
  * name, so renaming the display folder orphans nothing.
  */
