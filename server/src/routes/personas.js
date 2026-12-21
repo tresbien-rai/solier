@@ -14,9 +14,9 @@
  */
 
 const express = require('express');
-const fs = require('fs');
 const path = require('path');
 const dal = require('../db/dal');
+const drive = require('../utils/drive');
 const { authenticate } = require('../middleware/authenticate');
 const { asyncHandler } = require('../middleware/errorHandler');
 const AppError = require('../utils/AppError');
@@ -35,12 +35,11 @@ const {
 } = require('../utils/personaBundle');
 const {
   AVATARS_DIR,
-  avatarFilename,
-  expressionFilename,
   safeDelete,
-  personaImageRefs,
-  deletePersonaImages,
-} = require('./avatars');
+  saveStoredAvatar,
+  removePersonaAvatarAssets,
+  collectPersonaStorageRefs,
+} = require('../utils/avatarStore');
 
 const router = express.Router();
 
@@ -262,19 +261,31 @@ function formatPersona(persona) {
 }
 
 /**
- * After an edit, delete image files the update orphaned — an expression that
- * was removed or had its image cleared/replaced, or an avatar that was cleared
- * or replaced. Compares the pre-update persona against the post-update one:
- * any file referenced by `before` but not by `after` is no longer reachable
- * and is safe to remove. Best-effort; never throws.
+ * After an edit, delete image files (both local disk cache and Google Drive
+ * files) that the update orphaned — an expression that was removed or had its
+ * image cleared/replaced, or an avatar that was cleared or replaced.
+ * Best-effort; never throws.
+ * @param {string} userId
  * @param {Object} before - DAL-shaped persona before the update
  * @param {Object} after - DAL-shaped persona after the update
  */
-function pruneOrphanedByEdit(before, after) {
-  const stillReferenced = personaImageRefs(after);
-  for (const filename of personaImageRefs(before)) {
-    if (!stillReferenced.has(filename)) {
+async function pruneOrphanedByEdit(userId, before, after) {
+  const prevRefs = collectPersonaStorageRefs(before);
+  const nextRefs = collectPersonaStorageRefs(after);
+
+  for (const filename of prevRefs.cacheFiles) {
+    if (!nextRefs.cacheFiles.has(filename)) {
       safeDelete(path.join(AVATARS_DIR, filename));
+    }
+  }
+
+  const droppedDriveIds = [...prevRefs.driveFileIds].filter((id) => !nextRefs.driveFileIds.has(id));
+  if (droppedDriveIds.length > 0 && userId && drive.userHasDriveConfigured(userId)) {
+    try {
+      const auth = drive.getAuthForUser(userId);
+      await Promise.all(droppedDriveIds.map((id) => drive.deleteFile(auth, id).catch(() => false)));
+    } catch (err) {
+      logger.warn({ userId, msg: err.message }, 'Best-effort Drive orphan prune failed after persona edit');
     }
   }
 }
@@ -363,7 +374,7 @@ router.post('/', asyncHandler(async (req, res) => {
  * Declared before `/:id` routes would matter for GET, but this is the only
  * POST subpath so there's no shadowing to worry about.
  */
-router.post('/import', express.json({ limit: '32mb' }), asyncHandler(async (req, res) => {
+router.post('/import', express.json({ limit: '64mb' }), asyncHandler(async (req, res) => {
   const userId = req.user.userId;
   const { persona: incoming, avatar, expressionImages } = validateBundle(req.body);
 
@@ -381,43 +392,60 @@ router.post('/import', express.json({ limit: '32mb' }), asyncHandler(async (req,
     modelConfig: {}, // shared mode; never inherit a pin or toolsEnabled
   });
 
-  const written = [];
+  let savedCount = 0;
   try {
     const expressions = { ...incoming.expressions };
 
     if (avatar) {
-      const name = avatarFilename(created.id, avatar.ext);
-      const dest = path.join(AVATARS_DIR, name);
-      fs.writeFileSync(dest, avatar.buffer);
-      written.push(dest);
-      dal.updatePersona(created.id, userId, { avatarFilename: name });
+      const savedAvatar = await saveStoredAvatar({
+        userId,
+        buffer: avatar.buffer,
+        cacheBaseName: `${created.id}_avatar`,
+        driveTarget: {
+          scope: 'persona',
+          personaId: created.id,
+          personaName: incoming.name,
+          filenameBase: 'avatar',
+        },
+      });
+      savedCount += 1;
+      dal.updatePersona(created.id, userId, { avatarFilename: savedAvatar.ref });
     }
 
     for (const image of expressionImages) {
-      const name = expressionFilename(created.id, image.name, image.ext);
-      const dest = path.join(AVATARS_DIR, name);
-      fs.writeFileSync(dest, image.buffer);
-      written.push(dest);
-      if (expressions[image.name]) expressions[image.name].imageKey = name;
+      const savedExpr = await saveStoredAvatar({
+        userId,
+        buffer: image.buffer,
+        cacheBaseName: `${created.id}_expr_${image.name}`,
+        driveTarget: {
+          scope: 'persona',
+          personaId: created.id,
+          personaName: incoming.name,
+          filenameBase: image.name,
+        },
+      });
+      savedCount += 1;
+      if (expressions[image.name]) expressions[image.name].imageKey = savedExpr.ref;
     }
     if (expressionImages.length > 0) {
       dal.updatePersona(created.id, userId, { expressions });
     }
   } catch (err) {
     // Don't leave a half-built persona behind: roll back the row and any
-    // files already on disk, then surface the failure.
-    written.forEach(safeDelete);
+    // local/Drive files already stored, then surface the failure cleanly.
+    await removePersonaAvatarAssets({ userId, personaId: created.id });
     try {
       dal.deletePersona(created.id, userId);
     } catch (cleanupErr) {
       logger.error({ err: cleanupErr, personaId: created.id }, 'Failed to roll back imported persona');
     }
     logger.error({ err, personaId: created.id }, 'Persona import failed writing images');
+    if (err instanceof AppError) throw err;
     throw AppError.server('Could not save the imported persona images');
   }
 
   logger.info(
-    { personaId: created.id, expressions: Object.keys(incoming.expressions).length, images: written.length },
+    { personaId: created.id, expressions: Object.keys(incoming.expressions).length, images: savedCount },
     'Persona imported'
   );
 
@@ -502,7 +530,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
   }
 
   if (before) {
-    pruneOrphanedByEdit(before, persona);
+    await pruneOrphanedByEdit(req.user.userId, before, persona);
   }
 
   res.json(formatPersona(persona));
@@ -538,10 +566,9 @@ router.delete('/:id', asyncHandler(async (req, res) => {
     throw AppError.notFound('Persona');
   }
 
-  // DB rows cascade away, but the avatar/expression files on disk do not —
-  // remove them now. Best-effort; a stray file left by a crash here is what the
-  // periodic sweep reclaims.
-  deletePersonaImages(req.params.id);
+  // DB rows cascade away, so remove local cached/uploaded files and best-effort
+  // trash the persona's subfolder under `Solier/Avatars/` on Google Drive.
+  await removePersonaAvatarAssets({ userId: req.user.userId, personaId: req.params.id });
 
   res.json({ deleted: true });
 }));
@@ -562,7 +589,7 @@ router.post('/:id/reset', asyncHandler(async (req, res) => {
   }
 
   const updated = dal.resetStarterPersona(req.params.id, req.user.userId);
-  deletePersonaImages(req.params.id);
+  await removePersonaAvatarAssets({ userId: req.user.userId, personaId: req.params.id });
   res.json(formatPersona(updated));
 }));
 

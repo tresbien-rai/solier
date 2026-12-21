@@ -151,7 +151,7 @@ Every design doc opens with one status line in this form, kept current:
 - **Auth**: Google OAuth 2.0 (provides login + Google Drive access)
 - **Storage**:
   - SQLite for structured data — schema in `server/src/db/schema.sql` + `server/src/db/migrations/`
-  - Server filesystem for avatar/expression images
+  - Hybrid Google Drive (`Solier/Avatars/`) + local server disk cache (`server/data/avatars/`, 250 MB LRU, `sharp` 2048px WebP optimization, pure-local fallback offline) for user-uploaded avatar/expression images, plus `assets/personas/` for built-in mascot portraits
   - Google Drive (per user) for workspace, project and chat files
 - **APIs**: Server-side proxy to AI providers (Anthropic, Gemini built; keys stored encrypted)
 - **Hosting**: Railway (Hobby tier)
@@ -197,7 +197,7 @@ The data model, server layout and prompt assembly are described in
 | `server/src/prompts/` | Prompt layer | `tessera.js` (base), `presets.js` (block composition), `profile.js`, `sessionState.js`, `title.js` |
 | `server/src/tools/` | Model tools | file + scratchpad tools; `storeWriter.js` is the one write path |
 | `server/src/middleware/` | Express middleware | authenticate, errorHandler, rateLimiter |
-| `server/src/utils/` | Utilities | context gathering, provenance, Drive, logger, encryption, AppError |
+| `server/src/utils/` | Utilities | context gathering, provenance, `avatarStore` (`sharp` WebP + Hybrid Drive/LRU cache), Drive, logger, encryption, AppError |
 | `tests/` | Frontend tests | `frontend-smoke.js` (run in the browser), `i18n.test.js`, `locale-switcher.test.js`, `persona-sections.test.js`, `tool-trail.test.js` (node) |
 | `docs/` | Documentation | `PROJECT.md` (master), `design/` (one decision record per feature), `UI_POLISH.md`, `DEPLOY_RAILWAY.md`, `archive/` |
 

@@ -27,6 +27,7 @@ const { logger } = require('./logger');
 const APP_ROOT_FOLDER = config.driveRootFolder;
 const LEGACY_ROOT_FOLDER = 'Tessera';
 const PROJECTS_FOLDER = 'projects';
+const AVATARS_FOLDER = 'Avatars';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 
 /**
@@ -450,6 +451,110 @@ async function trashChatsFolder(auth) {
 }
 
 /**
+ * Check synchronously whether a user account has stored Google Drive OAuth
+ * credentials (distinguishing real Google-authenticated accounts from local
+ * `ALLOW_DEV_LOGIN` or future offline desktop accounts).
+ * @param {string} userId
+ * @returns {boolean}
+ */
+function userHasDriveConfigured(userId) {
+  if (!userId) return false;
+  const user = dal.findUserById(userId);
+  return Boolean(user && (user.drive_token || user.drive_refresh));
+}
+
+/**
+ * Format a clean, human-readable Drive subfolder name for a persona inside
+ * `Solier/Avatars/`, tagged with an 8-char ID suffix so renames never orphan it.
+ * @param {string} personaId
+ * @param {string} [personaName]
+ * @returns {string}
+ */
+function formatPersonaAvatarFolderName(personaId, personaName = '') {
+  const shortId = String(personaId || '').slice(0, 8);
+  const clean = String(personaName || 'Persona')
+    .replace(/[\r\n/\\]+/g, ' ')
+    .trim()
+    .slice(0, 48) || 'Persona';
+  return `${clean} (${shortId})`;
+}
+
+/**
+ * Ensure `{driveRootFolder}/Avatars/` exists and return its folder id.
+ * @param {import('google-auth-library').OAuth2Client} auth
+ * @returns {Promise<string>}
+ */
+async function ensureAvatarsRootFolder(auth) {
+  const rootId = await ensureAppRootFolder(auth);
+  return ensureFolder(auth, AVATARS_FOLDER, rootId);
+}
+
+/**
+ * Find `{driveRootFolder}/Avatars/` without creating folders.
+ * @param {import('google-auth-library').OAuth2Client} auth
+ * @returns {Promise<string|null>}
+ */
+async function findAvatarsRootFolder(auth) {
+  const root = await findAppRootFolder(auth, { migrate: false });
+  if (!root) return null;
+  const avatars = await findFolder(auth, AVATARS_FOLDER, root.id);
+  return avatars ? avatars.id : null;
+}
+
+/**
+ * Find a persona's subfolder inside `Solier/Avatars/` by its `(<shortId>)`
+ * suffix (tolerant of persona display-name changes), without creating anything.
+ * @param {import('google-auth-library').OAuth2Client} auth
+ * @param {string} avatarsRootId
+ * @param {string} personaId
+ * @returns {Promise<{id: string, name: string}|null>}
+ */
+async function findPersonaAvatarSubfolder(auth, avatarsRootId, personaId) {
+  const shortId = String(personaId || '').slice(0, 8);
+  if (!shortId) return null;
+  const suffix = `(${shortId})`;
+  const entries = await listFiles(auth, avatarsRootId);
+  const match = entries.find((f) => f.mimeType === FOLDER_MIME && typeof f.name === 'string' && f.name.endsWith(suffix));
+  return match ? { id: match.id, name: match.name } : null;
+}
+
+/**
+ * Ensure `Solier/Avatars/<PersonaName> (<shortId>)/` exists, renaming an
+ * existing subfolder in place if the persona's display name changed.
+ * @param {import('google-auth-library').OAuth2Client} auth
+ * @param {string} personaId
+ * @param {string} [personaName]
+ * @returns {Promise<string>}
+ */
+async function ensurePersonaAvatarsFolder(auth, personaId, personaName = '') {
+  const avatarsRootId = await ensureAvatarsRootFolder(auth);
+  const desiredName = formatPersonaAvatarFolderName(personaId, personaName);
+  const existing = await findPersonaAvatarSubfolder(auth, avatarsRootId, personaId);
+  if (existing) {
+    if (existing.name !== desiredName) {
+      await renameFile(auth, existing.id, desiredName);
+    }
+    return existing.id;
+  }
+  return createFolder(auth, desiredName, avatarsRootId);
+}
+
+/**
+ * Find and move a persona's `Solier/Avatars/<PersonaName> (<shortId>)/` folder
+ * to Drive Trash without creating any folders.
+ * @param {import('google-auth-library').OAuth2Client} auth
+ * @param {string} personaId
+ * @returns {Promise<boolean>}
+ */
+async function trashPersonaAvatarsFolder(auth, personaId) {
+  const avatarsRootId = await findAvatarsRootFolder(auth);
+  if (!avatarsRootId) return false;
+  const existing = await findPersonaAvatarSubfolder(auth, avatarsRootId, personaId);
+  if (!existing) return false;
+  return trashFile(auth, existing.id);
+}
+
+/**
  * Find and move the app's root Drive folder(s) (`Solier` and/or legacy `Tessera`)
  * to Trash without creating anything. Used by Factory Reset and Delete Account.
  * @param {import('google-auth-library').OAuth2Client} auth
@@ -704,9 +809,15 @@ function listFiles(auth, parentId) {
 
 module.exports = {
   getAuthForUser,
+  userHasDriveConfigured,
+  formatPersonaAvatarFolderName,
   findAppRootFolder,
   ensureAppRootFolder,
   ensureAppFolders,
+  ensureAvatarsRootFolder,
+  findAvatarsRootFolder,
+  ensurePersonaAvatarsFolder,
+  trashPersonaAvatarsFolder,
   ensureWorkspaceFolder,
   ensureWorkspaceFolderId,
   ensureProjectFolderId,

@@ -1,52 +1,58 @@
 /**
- * Avatar Routes
+ * Avatar Routes (OI-04 Hybrid Google Drive + Local Disk Cache & sharp WebP)
  *
- * Handles avatar and expression image upload, serving, and deletion.
- * Images are stored on the server filesystem at server/data/avatars/.
+ * Handles avatar, expression, and user profile portrait upload, serving, and deletion.
+ * Uploads are optimized server-side via `sharp` (`libwebp` / `cwebp` engine, up to
+ * 2048px, quality 90, smartSubsample, zero lossy double-encode, animated GIF/WebP
+ * preserved) and stored via `utils/avatarStore`:
+ *   - Google-Drive-connected users: authoritative copy in `Solier/Avatars/...` on
+ *     Google Drive + fast local disk cache in `server/data/avatars/`
+ *   - Local / non-Drive users (`ALLOW_DEV_LOGIN` or future PC mode): local disk
+ *   - Built-in repo assets (`builtin:soli/*`): served from `assets/personas/`
  *
  * Upload/delete endpoints (require auth):
  * - POST   /api/personas/:id/avatar                    - Upload main avatar
  * - DELETE /api/personas/:id/avatar                    - Remove main avatar
  * - POST   /api/personas/:id/expressions/:name/image   - Upload expression image
  * - DELETE /api/personas/:id/expressions/:name/image   - Remove expression image
+ * - POST   /api/profile/avatar                         - Upload user profile picture
+ * - DELETE /api/profile/avatar                         - Remove user profile picture
  *
  * Serving endpoints (require auth):
+ * - GET /api/avatars/user/avatar                       - Serve user profile picture
  * - GET /api/avatars/:personaId/avatar                 - Serve avatar image
  * - GET /api/avatars/:personaId/expressions/:name      - Serve expression image
  */
 
 const express = require('express');
 const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
 
 const dal = require('../db/dal');
 const { authenticate } = require('../middleware/authenticate');
 const { asyncHandler } = require('../middleware/errorHandler');
 const AppError = require('../utils/AppError');
 const { logger } = require('../utils/logger');
+const {
+  AVATARS_DIR,
+  BUILTIN_AVATARS_DIR,
+  BUILTIN_PREFIX,
+  DRIVE_PREFIX,
+  MAX_AVATAR_UPLOAD_BYTES,
+  isBuiltinImageRef,
+  isDriveImageRef,
+  parseAvatarRef,
+  assertInsideAvatarsDir,
+  resolveBuiltinImagePath,
+  findFileByPattern,
+  safeDelete,
+  saveStoredAvatar,
+  resolveStoredAvatarFile,
+  removeStoredAvatarRef,
+  deleteLocalPersonaFiles,
+  collectPersonaStorageRefs,
+} = require('../utils/avatarStore');
 
-// =============================================================================
-// CONFIGURATION
-// =============================================================================
-
-const AVATARS_DIR = path.resolve(__dirname, '../../data/avatars');
-const BUILTIN_AVATARS_DIR = path.resolve(__dirname, '../../../assets/personas');
-const BUILTIN_PREFIX = 'builtin:';
-const BUILTIN_REF_RE = /^builtin:([a-z0-9_-]+\/[a-z0-9_-]+\.(?:webp|png|jpg|jpeg|gif))$/i;
-
-// Ensure the avatars directory exists. multer's diskStorage does NOT create
-// its destination, so an upload would fail with ENOENT (500) if it's missing.
-// This matters in production: Railway mounts the persistent Volume at
-// server/data, which shadows the repo's committed data/avatars/.gitkeep, so the
-// subdirectory does not exist at boot until we create it here.
-try {
-  fs.mkdirSync(AVATARS_DIR, { recursive: true });
-} catch (err) {
-  logger.error({ err, dir: AVATARS_DIR }, 'Failed to ensure avatars directory exists');
-}
-
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+const MAX_FILE_SIZE = MAX_AVATAR_UPLOAD_BYTES; // 20 MB pre-optimization ceiling
 const ALLOWED_MIME_TYPES = [
   'image/jpeg',
   'image/png',
@@ -54,28 +60,9 @@ const ALLOWED_MIME_TYPES = [
   'image/webp',
 ];
 
-// Map MIME types to file extensions
-const MIME_TO_EXT = {
-  'image/jpeg': '.jpg',
-  'image/png': '.png',
-  'image/gif': '.gif',
-  'image/webp': '.webp',
-};
-
 // =============================================================================
-// MULTER SETUP
+// MULTER SETUP (memoryStorage so raw 20 MB PNGs never write unoptimized to disk)
 // =============================================================================
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, AVATARS_DIR);
-  },
-  filename: (req, file, cb) => {
-    // Temporary filename — will be renamed after validation
-    const ext = MIME_TO_EXT[file.mimetype] || path.extname(file.originalname);
-    cb(null, `tmp_${Date.now()}${ext}`);
-  },
-});
 
 function fileFilter(req, file, cb) {
   if (ALLOWED_MIME_TYPES.includes(file.mimetype)) {
@@ -89,7 +76,7 @@ function fileFilter(req, file, cb) {
 }
 
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   fileFilter,
   limits: { fileSize: MAX_FILE_SIZE },
 });
@@ -98,182 +85,50 @@ const upload = multer({
 // HELPER FUNCTIONS
 // =============================================================================
 
-/**
- * Get the avatar filename for a persona
- * @param {string} personaId
- * @param {string} ext - File extension including dot
- * @returns {string} Filename like "{personaId}_avatar.jpg"
- */
 function avatarFilename(personaId, ext) {
   return `${personaId}_avatar${ext}`;
 }
 
-/**
- * Get the profile avatar filename for a user
- * @param {string} userId
- * @param {string} ext - File extension including dot
- * @returns {string} Filename like "user_{userId}_avatar.jpg"
- */
 function userAvatarFilename(userId, ext) {
   return `user_${userId}_avatar${ext}`;
 }
 
-/**
- * Delete any uploaded profile avatar file belonging to a user. Best-effort.
- * @param {string} userId
- * @returns {number} count of deleted files
- */
-function deleteUserAvatarImage(userId) {
-  const base = `user_${userId}_avatar`;
-  const existingPath = findFileByPattern(base);
-  if (!existingPath) return 0;
-  assertInsideAvatarsDir(existingPath);
-  safeDelete(existingPath);
-  return 1;
-}
-
-/**
- * Get the expression image filename
- * @param {string} personaId
- * @param {string} expressionName
- * @param {string} ext - File extension including dot
- * @returns {string} Filename like "{personaId}_expr_{name}.jpg"
- */
 function expressionFilename(personaId, expressionName, ext) {
   return `${personaId}_expr_${expressionName}${ext}`;
 }
 
 /**
- * Find an existing file by its base name pattern (ignoring extension).
- * Used when we need to find/delete a file but don't know the extension.
- * @param {string} basePattern - Pattern like "{personaId}_avatar" or "{personaId}_expr_{name}"
- * @returns {string|null} Full path to the file, or null
+ * Delete any local cached/uploaded profile avatar file belonging to a user. Best-effort.
+ * @param {string} userId
+ * @returns {number} count of deleted files
  */
-function findFileByPattern(basePattern) {
-  try {
-    const files = fs.readdirSync(AVATARS_DIR);
-    const match = files.find(f => {
-      const nameWithoutExt = f.substring(0, f.lastIndexOf('.'));
-      return nameWithoutExt === basePattern;
-    });
-    return match ? path.join(AVATARS_DIR, match) : null;
-  } catch {
-    return null;
-  }
+function deleteUserAvatarImage(userId) {
+  const base = `user_${userId}_avatar`;
+  const existingPath = findFileByPattern(base, AVATARS_DIR);
+  if (!existingPath) return 0;
+  assertInsideAvatarsDir(existingPath, AVATARS_DIR);
+  safeDelete(existingPath);
+  return 1;
 }
 
 /**
- * Delete a file if it exists (no error if missing)
- * @param {string} filePath
- */
-function safeDelete(filePath) {
-  try {
-    fs.unlinkSync(filePath);
-  } catch (err) {
-    if (err.code !== 'ENOENT') {
-      logger.warn({ err, filePath }, 'Failed to delete avatar file');
-    }
-  }
-}
-
-/**
- * True when an avatarFilename or expression imageKey points at a committed
- * repo asset under `assets/personas/` (e.g. `builtin:soli/neutral.webp`) rather
- * than a user-uploaded file in `server/data/avatars/`.
- * @param {unknown} ref
- * @returns {boolean}
- */
-function isBuiltinImageRef(ref) {
-  return typeof ref === 'string' && ref.startsWith(BUILTIN_PREFIX);
-}
-
-/**
- * Resolve and validate a `builtin:<pack>/<file>` reference inside
- * `assets/personas/`. Rejects traversal or non-image suffixes with 404.
- * @param {string} ref
- * @returns {string}
- */
-function resolveBuiltinImagePath(ref) {
-  const m = typeof ref === 'string' ? ref.match(BUILTIN_REF_RE) : null;
-  if (!m) {
-    throw AppError.notFound('Avatar');
-  }
-  const resolved = path.resolve(BUILTIN_AVATARS_DIR, m[1]);
-  if (!resolved.startsWith(BUILTIN_AVATARS_DIR + path.sep)) {
-    logger.warn({ ref, resolved }, 'Builtin avatar path traversal attempt blocked');
-    throw AppError.notFound('Avatar');
-  }
-  return resolved;
-}
-
-/**
- * Collect the set of user-uploaded image filenames (in `AVATARS_DIR`) a persona
- * currently references — its avatar plus every expression's imageKey, excluding
- * `builtin:*` repo assets. Operates on a DAL-shaped persona (snake_case
- * `avatar_filename`, parsed `expressions` object), so it works for records from
- * getPersonaById / updatePersona and for the projection used by the sweep.
- * Pure; no filesystem access.
+ * Collect the set of local cache/upload filenames in `AVATARS_DIR` a persona
+ * currently references — whether stored locally or as `drive:<id>:<cacheFile>`,
+ * excluding `builtin:*` repo assets.
  * @param {{avatar_filename?: string, expressions?: Object}} persona
- * @returns {Set<string>} referenced filenames in AVATARS_DIR
+ * @returns {Set<string>}
  */
 function personaImageRefs(persona) {
-  const set = new Set();
-  if (persona && persona.avatar_filename && !isBuiltinImageRef(persona.avatar_filename)) {
-    set.add(persona.avatar_filename);
-  }
-  const expressions = (persona && persona.expressions) || {};
-  for (const expr of Object.values(expressions)) {
-    if (expr && expr.imageKey && !isBuiltinImageRef(expr.imageKey)) {
-      set.add(expr.imageKey);
-    }
-  }
-  return set;
+  return collectPersonaStorageRefs(persona).cacheFiles;
 }
 
 /**
- * Delete every image file belonging to a persona — its avatar and all
- * expression images, regardless of extension. Used when a persona is deleted:
- * its DB rows cascade away, but the files on disk do not. Best-effort; never
- * throws.
+ * Delete every local image file in `AVATARS_DIR` belonging to a persona.
  * @param {string} personaId
- * @returns {number} count of files deleted
+ * @returns {number}
  */
 function deletePersonaImages(personaId) {
-  const avatarBase = `${personaId}_avatar`;
-  const exprPrefix = `${personaId}_expr_`;
-  let files;
-  try {
-    files = fs.readdirSync(AVATARS_DIR);
-  } catch (err) {
-    if (err.code !== 'ENOENT') {
-      logger.warn({ err, personaId }, 'Failed to list avatars dir for persona cleanup');
-    }
-    return 0;
-  }
-  let deleted = 0;
-  for (const f of files) {
-    const nameWithoutExt = f.substring(0, f.lastIndexOf('.'));
-    // Persona IDs are fixed-length UUIDs, so an exact avatar-base match and an
-    // `{id}_expr_` prefix match cannot collide with another persona's files.
-    if (nameWithoutExt === avatarBase || f.startsWith(exprPrefix)) {
-      safeDelete(path.join(AVATARS_DIR, f));
-      deleted += 1;
-    }
-  }
-  return deleted;
-}
-
-/**
- * Verify a resolved file path is inside AVATARS_DIR (path traversal guard)
- * @param {string} filePath - Resolved file path to check
- * @throws {AppError} If path escapes the avatars directory
- */
-function assertInsideAvatarsDir(filePath) {
-  const resolved = path.resolve(filePath);
-  if (!resolved.startsWith(AVATARS_DIR + path.sep) && resolved !== AVATARS_DIR) {
-    logger.warn({ filePath, resolved, AVATARS_DIR }, 'Path traversal attempt blocked');
-    throw AppError.notFound('Avatar');
-  }
+  return deleteLocalPersonaFiles(personaId, AVATARS_DIR);
 }
 
 /**
@@ -292,15 +147,12 @@ function validateExpressionName(name) {
   }
 }
 
-/**
- * Handle multer errors with AppError
- */
 function handleMulterError(err, req, res, next) {
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
       const maxMb = MAX_FILE_SIZE / (1024 * 1024);
       return next(
-        AppError.validation(`File too large. Maximum size is ${maxMb}MB.`)
+        AppError.validation(`File too large. Maximum size is ${maxMb} MB.`)
           .withI18n('errors.server.fileTooLarge', { maxMb })
       );
     }
@@ -327,36 +179,33 @@ personaRouter.post('/:id/avatar', upload.single('avatar'), handleMulterError, as
   const { id: personaId } = req.params;
   const userId = req.user.userId;
 
-  // Verify persona ownership
   const persona = dal.getPersonaById(personaId, userId);
   if (!persona) {
-    // Clean up uploaded temp file
-    if (req.file) safeDelete(req.file.path);
     throw AppError.notFound('Persona');
   }
-
-  if (!req.file) {
+  if (!req.file || !req.file.buffer) {
     throw AppError.validation('No image file provided. Send a file in the "avatar" field.');
   }
 
-  const ext = MIME_TO_EXT[req.file.mimetype] || path.extname(req.file.originalname);
-  const finalName = avatarFilename(personaId, ext);
-  const finalPath = path.join(AVATARS_DIR, finalName);
+  const saved = await saveStoredAvatar({
+    userId,
+    buffer: req.file.buffer,
+    cacheBaseName: `${personaId}_avatar`,
+    driveTarget: {
+      scope: 'persona',
+      personaId,
+      personaName: persona.name,
+      filenameBase: 'avatar',
+    },
+    previousRef: persona.avatar_filename || '',
+  });
 
-  // Delete any existing avatar (might have different extension)
-  const existingBase = `${personaId}_avatar`;
-  const existingPath = findFileByPattern(existingBase);
-  if (existingPath && existingPath !== finalPath) {
-    safeDelete(existingPath);
-  }
+  dal.updatePersona(personaId, userId, { avatarFilename: saved.ref });
 
-  // Rename temp file to final name
-  fs.renameSync(req.file.path, finalPath);
-
-  // Update database
-  dal.updatePersona(personaId, userId, { avatarFilename: finalName });
-
-  logger.info({ personaId, filename: finalName }, 'Avatar uploaded');
+  logger.info(
+    { personaId, ref: saved.ref, sizeBytes: saved.sizeBytes, driveBacked: Boolean(saved.driveFileId) },
+    'Avatar uploaded'
+  );
 
   res.json({
     avatarUrl: `/api/avatars/${personaId}/avatar`,
@@ -376,13 +225,12 @@ personaRouter.delete('/:id/avatar', asyncHandler(async (req, res) => {
     throw AppError.notFound('Persona');
   }
 
-  // Find and delete the avatar file
-  const existingPath = findFileByPattern(`${personaId}_avatar`);
-  if (existingPath) {
-    safeDelete(existingPath);
-  }
+  await removeStoredAvatarRef({
+    userId,
+    ref: persona.avatar_filename || '',
+    cacheBasePattern: `${personaId}_avatar`,
+  });
 
-  // Clear filename in database
   dal.updatePersona(personaId, userId, { avatarFilename: '' });
 
   logger.info({ personaId }, 'Avatar deleted');
@@ -402,37 +250,38 @@ personaRouter.post('/:id/expressions/:name/image', upload.single('image'), handl
 
   const persona = dal.getPersonaById(personaId, userId);
   if (!persona) {
-    if (req.file) safeDelete(req.file.path);
     throw AppError.notFound('Persona');
   }
-
-  if (!req.file) {
+  if (!req.file || !req.file.buffer) {
     throw AppError.validation('No image file provided. Send a file in the "image" field.');
   }
 
-  const ext = MIME_TO_EXT[req.file.mimetype] || path.extname(req.file.originalname);
-  const finalName = expressionFilename(personaId, exprName, ext);
-  const finalPath = path.join(AVATARS_DIR, finalName);
-
-  // Delete any existing expression image (might have different extension)
-  const existingBase = `${personaId}_expr_${exprName}`;
-  const existingPath = findFileByPattern(existingBase);
-  if (existingPath && existingPath !== finalPath) {
-    safeDelete(existingPath);
-  }
-
-  // Rename temp file to final name
-  fs.renameSync(req.file.path, finalPath);
-
-  // Update expression's imageKey in persona's expressions JSON
   const expressions = persona.expressions || {};
+  const previousRef = (expressions[exprName] && expressions[exprName].imageKey) || '';
+
+  const saved = await saveStoredAvatar({
+    userId,
+    buffer: req.file.buffer,
+    cacheBaseName: `${personaId}_expr_${exprName}`,
+    driveTarget: {
+      scope: 'persona',
+      personaId,
+      personaName: persona.name,
+      filenameBase: exprName,
+    },
+    previousRef,
+  });
+
   if (!expressions[exprName]) {
     expressions[exprName] = {};
   }
-  expressions[exprName].imageKey = finalName;
+  expressions[exprName].imageKey = saved.ref;
   dal.updatePersona(personaId, userId, { expressions });
 
-  logger.info({ personaId, expression: exprName, filename: finalName }, 'Expression image uploaded');
+  logger.info(
+    { personaId, expression: exprName, ref: saved.ref, sizeBytes: saved.sizeBytes, driveBacked: Boolean(saved.driveFileId) },
+    'Expression image uploaded'
+  );
 
   res.json({
     imageUrl: `/api/avatars/${personaId}/expressions/${exprName}`,
@@ -454,14 +303,15 @@ personaRouter.delete('/:id/expressions/:name/image', asyncHandler(async (req, re
     throw AppError.notFound('Persona');
   }
 
-  // Find and delete the expression image file
-  const existingPath = findFileByPattern(`${personaId}_expr_${exprName}`);
-  if (existingPath) {
-    safeDelete(existingPath);
-  }
-
-  // Clear imageKey in expression JSON
   const expressions = persona.expressions || {};
+  const previousRef = (expressions[exprName] && expressions[exprName].imageKey) || '';
+
+  await removeStoredAvatarRef({
+    userId,
+    ref: previousRef,
+    cacheBasePattern: `${personaId}_expr_${exprName}`,
+  });
+
   if (expressions[exprName]) {
     expressions[exprName].imageKey = '';
     dal.updatePersona(personaId, userId, { expressions });
@@ -486,28 +336,31 @@ profileAvatarRouter.use(authenticate);
 profileAvatarRouter.post('/avatar', upload.single('avatar'), handleMulterError, asyncHandler(async (req, res) => {
   const userId = req.user.userId;
 
-  if (!req.file) {
+  if (!req.file || !req.file.buffer) {
     throw AppError.validation('No image file provided. Send a file in the "avatar" field.');
   }
 
-  const ext = MIME_TO_EXT[req.file.mimetype] || path.extname(req.file.originalname);
-  const finalName = userAvatarFilename(userId, ext);
-  const finalPath = path.join(AVATARS_DIR, finalName);
-  assertInsideAvatarsDir(finalPath);
+  const existingProfile = dal.getUserProfile(userId);
+  const saved = await saveStoredAvatar({
+    userId,
+    buffer: req.file.buffer,
+    cacheBaseName: `user_${userId}_avatar`,
+    driveTarget: {
+      scope: 'profile',
+      filenameBase: 'profile',
+    },
+    previousRef: (existingProfile && existingProfile.avatarFilename) || '',
+  });
 
-  const existingPath = findFileByPattern(`user_${userId}_avatar`);
-  if (existingPath && existingPath !== finalPath) {
-    assertInsideAvatarsDir(existingPath);
-    safeDelete(existingPath);
-  }
+  const profile = dal.setUserProfileAvatar(userId, saved.ref);
 
-  fs.renameSync(req.file.path, finalPath);
-  const profile = dal.setUserProfileAvatar(userId, finalName);
-
-  logger.info({ userId, filename: finalName }, 'User profile avatar uploaded');
+  logger.info(
+    { userId, ref: saved.ref, sizeBytes: saved.sizeBytes, driveBacked: Boolean(saved.driveFileId) },
+    'User profile avatar uploaded'
+  );
 
   res.json({
-    avatarFilename: finalName,
+    avatarFilename: saved.ref,
     avatarUrl: '/api/avatars/user/avatar',
     updatedAt: profile.updatedAt,
   });
@@ -519,7 +372,14 @@ profileAvatarRouter.post('/avatar', upload.single('avatar'), handleMulterError, 
  */
 profileAvatarRouter.delete('/avatar', asyncHandler(async (req, res) => {
   const userId = req.user.userId;
-  deleteUserAvatarImage(userId);
+  const existingProfile = dal.getUserProfile(userId);
+
+  await removeStoredAvatarRef({
+    userId,
+    ref: (existingProfile && existingProfile.avatarFilename) || '',
+    cacheBasePattern: `user_${userId}_avatar`,
+  });
+
   const profile = dal.setUserProfileAvatar(userId, '');
 
   logger.info({ userId }, 'User profile avatar deleted');
@@ -547,16 +407,21 @@ servingRouter.get('/user/avatar', asyncHandler(async (req, res) => {
     throw AppError.notFound('Avatar');
   }
 
-  const filePath = path.join(AVATARS_DIR, profile.avatarFilename);
-  assertInsideAvatarsDir(filePath);
+  const resolved = await resolveStoredAvatarFile({
+    userId,
+    ref: profile.avatarFilename,
+  });
 
-  if (!fs.existsSync(filePath)) {
+  if (resolved.status === 'stale') {
     dal.setUserProfileAvatar(userId, '');
     throw AppError.notFound('Avatar');
   }
+  if (resolved.status !== 'ok' || !resolved.filePath) {
+    throw AppError.notFound('Avatar');
+  }
 
-  res.set('Cache-Control', 'private, max-age=86400, must-revalidate');
-  res.sendFile(filePath);
+  res.set('Cache-Control', `private, max-age=${resolved.cacheMaxAge || 86400}, must-revalidate`);
+  res.sendFile(resolved.filePath);
 }));
 
 /**
@@ -567,7 +432,6 @@ servingRouter.get('/:personaId/avatar', asyncHandler(async (req, res) => {
   const { personaId } = req.params;
   const userId = req.user.userId;
 
-  // Verify persona ownership
   const persona = dal.getPersonaById(personaId, userId);
   if (!persona) {
     throw AppError.notFound('Persona');
@@ -577,27 +441,21 @@ servingRouter.get('/:personaId/avatar', asyncHandler(async (req, res) => {
     throw AppError.notFound('Avatar');
   }
 
-  if (isBuiltinImageRef(persona.avatar_filename)) {
-    const builtinPath = resolveBuiltinImagePath(persona.avatar_filename);
-    if (!fs.existsSync(builtinPath)) {
-      throw AppError.notFound('Avatar');
-    }
-    res.set('Cache-Control', 'private, max-age=86400, must-revalidate');
-    return res.sendFile(builtinPath);
-  }
+  const resolved = await resolveStoredAvatarFile({
+    userId,
+    ref: persona.avatar_filename,
+  });
 
-  const filePath = path.join(AVATARS_DIR, persona.avatar_filename);
-  assertInsideAvatarsDir(filePath);
-
-  if (!fs.existsSync(filePath)) {
-    // Database says there's an avatar but file is missing — clear the stale reference
+  if (resolved.status === 'stale') {
     dal.updatePersona(personaId, userId, { avatarFilename: '' });
     throw AppError.notFound('Avatar');
   }
+  if (resolved.status !== 'ok' || !resolved.filePath) {
+    throw AppError.notFound('Avatar');
+  }
 
-  // Cache for 1 hour, revalidate after
-  res.set('Cache-Control', 'private, max-age=3600, must-revalidate');
-  res.sendFile(filePath);
+  res.set('Cache-Control', `private, max-age=${resolved.cacheMaxAge || 3600}, must-revalidate`);
+  res.sendFile(resolved.filePath);
 }));
 
 /**
@@ -622,27 +480,22 @@ servingRouter.get('/:personaId/expressions/:name', asyncHandler(async (req, res)
     throw AppError.notFound('Expression image');
   }
 
-  if (isBuiltinImageRef(expr.imageKey)) {
-    const builtinPath = resolveBuiltinImagePath(expr.imageKey);
-    if (!fs.existsSync(builtinPath)) {
-      throw AppError.notFound('Expression image');
-    }
-    res.set('Cache-Control', 'private, max-age=86400, must-revalidate');
-    return res.sendFile(builtinPath);
-  }
+  const resolved = await resolveStoredAvatarFile({
+    userId,
+    ref: expr.imageKey,
+  });
 
-  const filePath = path.join(AVATARS_DIR, expr.imageKey);
-  assertInsideAvatarsDir(filePath);
-
-  if (!fs.existsSync(filePath)) {
-    // Stale reference — clear it
+  if (resolved.status === 'stale') {
     expressions[exprName].imageKey = '';
     dal.updatePersona(personaId, userId, { expressions });
     throw AppError.notFound('Expression image');
   }
+  if (resolved.status !== 'ok' || !resolved.filePath) {
+    throw AppError.notFound('Expression image');
+  }
 
-  res.set('Cache-Control', 'private, max-age=3600, must-revalidate');
-  res.sendFile(filePath);
+  res.set('Cache-Control', `private, max-age=${resolved.cacheMaxAge || 3600}, must-revalidate`);
+  res.sendFile(resolved.filePath);
 }));
 
 // =============================================================================
@@ -653,12 +506,14 @@ module.exports = {
   personaAvatarRouter: personaRouter,
   profileAvatarRouter,
   avatarServingRouter: servingRouter,
-  // Shared with the persona import route so bundles land in exactly the same
-  // place, under the same naming convention, as a normal upload.
   AVATARS_DIR,
   BUILTIN_AVATARS_DIR,
   BUILTIN_PREFIX,
+  DRIVE_PREFIX,
+  MAX_FILE_SIZE,
   isBuiltinImageRef,
+  isDriveImageRef,
+  parseAvatarRef,
   resolveBuiltinImagePath,
   avatarFilename,
   userAvatarFilename,

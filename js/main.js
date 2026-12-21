@@ -2536,10 +2536,10 @@ async function handleAvatarUpload(file) {
         showToast(t('expression.selectImageToast', {}, 'Please select an image file.'), { type: 'warning' });
         return;
     }
-    // Backend enforces 5MB — match client-side for fast feedback.
-    const maxSize = 5 * 1024 * 1024;
+    // Backend enforces 20 MB pre-optimization (sharp WebP shrinks static art to ~200 KB).
+    const maxSize = 20 * 1024 * 1024;
     if (file.size > maxSize) {
-        showToast(t('expression.avatarTooLargeToast', {}, 'Image is too large. Choose an image under 5 MB.'), { type: 'warning' });
+        showToast(t('expression.avatarTooLargeToast', {}, 'Image is too large. Choose an image under 20 MB.'), { type: 'warning' });
         return;
     }
 
@@ -2607,10 +2607,10 @@ async function handleExpressionImageUpload(file) {
         return;
     }
 
-    // Validate file size (max 2MB for expressions with IndexedDB)
-    const maxSize = 2 * 1024 * 1024;
+    // Validate file size (20 MB pre-optimization ceiling; sharp WebP optimizes on upload)
+    const maxSize = 20 * 1024 * 1024;
     if (file.size > maxSize) {
-        showToast(t('expression.imageTooLargeToast', {}, 'Image is too large. Choose an image under 2 MB.'), { type: 'warning' });
+        showToast(t('expression.imageTooLargeToast', {}, 'Image is too large. Choose an image under 20 MB.'), { type: 'warning' });
         return;
     }
 
