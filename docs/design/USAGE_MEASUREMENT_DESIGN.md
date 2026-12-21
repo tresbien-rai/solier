@@ -1,6 +1,6 @@
 # Usage Measurement — design
 
-> **Status (2026-09-25):** Complete — U-01…05 shipped (#175–#179); U-05 needed no code. Current status of everything: `docs/PROJECT.md`.
+> **Status (2026-12-20):** Complete — U-01…05 shipped (#175–#179); U-05 needed no code. Extended for account-wide ledger, rail view, and pre-filled user-editable model rate cards in `docs/design/USAGE_DASHBOARD_DESIGN.md` (`U-06`…`U-09`, evolving §6 below). Current status of everything: `docs/PROJECT.md`.
 
 **Relates to:** prompt caching (this unblocks measuring it), `docs/design/SESSION_STATE_DESIGN.md`.
 
