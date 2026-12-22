@@ -34,6 +34,7 @@ import { renderChatsListMain } from './views/chats.js';
 import { renderWorkspacesListMain, renderBreadcrumb, renderContainerPage, flushContainerSave } from './views/workspaces.js';
 import { renderPersonasListMain, syncPersonaEditorPreview, closePersonaFixedModelMenu } from './views/personas.js';
 import { renderModelsView } from './views/models.js';
+import { renderUsageView, closeUsageDashboardOverlays } from './views/usage-dashboard.js';
 import { renderProfileView, flushProfileSave } from './views/profile.js';
 import { flushSettingsSave } from './settings-store.js';
 import { FilePanel } from './file-panel/index.js';
@@ -356,17 +357,21 @@ export function renderMainView() {
     const isSettings = v.type === 'settings';
     const isPersonaEdit = v.type === 'persona-edit';
     const isModels = v.type === 'models';
+    const isUsage = v.type === 'usage';
     const isProfile = v.type === 'profile';
     if (elements.settingsView) elements.settingsView.hidden = !isSettings;
     if (elements.personaEditView) elements.personaEditView.hidden = !isPersonaEdit;
     if (elements.modelsView) elements.modelsView.hidden = !isModels;
+    if (elements.usageView) elements.usageView.hidden = !isUsage;
     if (elements.profileView) elements.profileView.hidden = !isProfile;
+    const hideStage = isSettings || isPersonaEdit || isModels || isUsage || isProfile;
     if (elements.messagesContainer) {
-        elements.messagesContainer.hidden = isSettings || isPersonaEdit || isModels || isProfile;
+        elements.messagesContainer.hidden = hideStage;
     }
     if (elements.chatStageShell) {
-        elements.chatStageShell.hidden = isSettings || isPersonaEdit || isModels || isProfile;
+        elements.chatStageShell.hidden = hideStage;
     }
+    if (!isUsage) closeUsageDashboardOverlays();
     // Leaving the Profile, Persona/Settings, or Workspace/Project view commits
     // whatever is still sitting in its save debounce so a quick navigation never loses edits.
     if (!isProfile) flushProfileSave();
@@ -375,6 +380,10 @@ export function renderMainView() {
     if (!isPersonaEdit) closePersonaFixedModelMenu();
     if (isProfile) {
         renderProfileView();
+        return;
+    }
+    if (isUsage) {
+        renderUsageView();
         return;
     }
     if (isModels) {

@@ -1,0 +1,2174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solier — U-08 Usage Dashboard (v3 Harmonized Compact)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500..600&display=swap">
+<link rel="stylesheet" href="../../../styles/tokens.css">
+<style>
+/* Inline fallback tokens when opened directly via file:// */
+:root {
+    --bg-primary: #f4ede0;
+    --bg-secondary: #fbf7ee;
+    --bg-tertiary: #e8decb;
+    --text-primary: #33281b;
+    --text-secondary: #685843;
+    --text-muted: #7d6c55;
+    --accent: #9c4a2f;
+    --accent-hover: #863d25;
+    --accent-subtle: rgba(156, 74, 47, 0.13);
+    --accent-light: #863d25;
+    --on-accent: #ffffff;
+    --border-color: #d9ccb3;
+    --error: #c93b3b;
+    --success: #247a3f;
+    --warning: #9a5b00;
+    --info: #1d6fc2;
+    --surface-tint: rgba(45, 34, 20, 0.045);
+    --surface-tint-strong: rgba(45, 34, 20, 0.085);
+    --font-main: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', Consolas, monospace;
+    --font-brand: 'Newsreader', Georgia, serif;
+    --text-xs: 0.75rem;
+    --text-sm: 0.875rem;
+    --text-base: 1rem;
+    --text-lg: 1.125rem;
+    --text-xl: 1.375rem;
+    --sidebar-width: 220px;
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 18px;
+    --radius-full: 9999px;
+    --shadow-xs: 0 1px 2px rgba(45, 34, 20, 0.06);
+    --shadow-sm: 0 1px 3px rgba(45, 34, 20, 0.08);
+    --shadow: 0 4px 10px rgba(45, 34, 20, 0.12);
+    --shadow-lg: 0 8px 32px rgba(45, 34, 20, 0.18);
+    --shadow-btn: 0 1px 2px rgba(45, 34, 20, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    --shadow-btn-secondary: 0 1px 2px rgba(45, 34, 20, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+:root {
+    --act-chat: var(--accent);
+    --act-bg: #6f7d54;
+    --act-tools: #567696;
+    --prov-anthropic: #b85c38;
+    --prov-google: #4a7c9b;
+    --prov-openai: #5a7d65;
+}
+[data-theme="espresso"],
+[data-theme="nocturne"],
+[data-theme="verdant"],
+[data-theme="abyssal"] {
+    --act-bg: #97b56b;
+    --act-tools: #76a9db;
+    --prov-anthropic: #e08358;
+    --prov-google: #73acd1;
+    --prov-openai: #7eb38e;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: var(--font-main);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+}
+
+button, input, select {
+    font: inherit;
+    color: inherit;
+}
+
+/* ===== Prototype Top Strip ===== */
+.proto-bar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+    padding: 9px 16px;
+    box-shadow: var(--shadow-xs);
+}
+
+.proto-bar-inner {
+    max-width: 1120px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+}
+
+.proto-brand-group {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: wrap;
+}
+
+.proto-tag {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 2px 9px;
+    border-radius: var(--radius-full);
+    background: var(--accent-subtle);
+    color: var(--accent);
+}
+
+.proto-title {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+}
+
+.proto-select {
+    padding: 4px 10px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+    font-size: var(--text-xs);
+}
+
+/* ===== App Shell Frame ===== */
+.shell-frame {
+    display: flex;
+    min-height: calc(100vh - 48px);
+    width: 100%;
+}
+
+.rail {
+    width: var(--sidebar-width);
+    flex-shrink: 0;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    padding: 14px 10px;
+    gap: 14px;
+}
+
+.rail-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 8px;
+}
+
+.rail-brand {
+    font-family: var(--font-brand);
+    font-size: 1.45rem;
+    font-style: italic;
+    font-weight: 500;
+}
+
+.rail-quill {
+    width: 28px;
+    height: 28px;
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.rail-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.rail-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+}
+.rail-item:hover { background: var(--surface-tint); color: var(--text-primary); }
+.rail-item.active { background: var(--accent-subtle); color: var(--accent); font-weight: 600; }
+.rail-icon { width: 17px; height: 17px; flex-shrink: 0; }
+
+.rail-footer {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.main-canvas {
+    flex: 1;
+    min-width: 0;
+    padding: 22px 18px 56px;
+}
+
+@media (max-width: 860px) {
+    .rail { display: none; }
+    .main-canvas { padding: 16px 12px 48px; }
+}
+
+/* ===== Workbench Container (920px max, adapts down cleanly in split panes) ===== */
+.usage-wrap {
+    width: 100%;
+    max-width: 920px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+}
+
+.section-title {
+    font-size: var(--text-xl);
+    font-weight: 600;
+    margin: 0;
+    line-height: 1.25;
+}
+
+.section-sub {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    margin: 2px 0 0;
+}
+
+.provider-icon {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    display: inline-block;
+    vertical-align: middle;
+}
+
+.mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ===== Dual Time + Share Basis Bar ===== */
+.time-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    padding: 7px 10px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-xs);
+}
+
+.time-mode-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.pill-group {
+    display: inline-flex;
+    align-items: center;
+    background: var(--bg-tertiary);
+    padding: 2px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.pill-btn {
+    border: none;
+    background: transparent;
+    padding: 3.5px 9.5px;
+    border-radius: var(--radius-full);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-secondary);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.pill-btn:hover { color: var(--text-primary); }
+.pill-btn.active {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-weight: 600;
+    box-shadow: var(--shadow-xs);
+}
+
+.cal-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-full);
+    padding: 2px 4px;
+}
+.cal-step-btn {
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.cal-step-btn:hover:not(:disabled) { background: var(--surface-tint-strong); color: var(--text-primary); }
+.cal-step-btn:disabled { opacity: 0.35; cursor: default; }
+.cal-date-label { font-size: var(--text-xs); font-weight: 600; padding: 0 5px; white-space: nowrap; }
+.cal-native-input {
+    font-size: var(--text-xs);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-full);
+    background: var(--bg-primary);
+    padding: 2.5px 8px;
+}
+
+/* Compact Unpriced Notice */
+.unpriced-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 7px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background: var(--surface-tint);
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+}
+
+.btn-pill-sm {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3.5px 10px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    cursor: pointer;
+    box-shadow: var(--shadow-btn-secondary);
+    white-space: nowrap;
+}
+.btn-pill-sm:hover { border-color: var(--accent); color: var(--accent); }
+.btn-pill-accent {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+    box-shadow: var(--shadow-btn);
+}
+.btn-pill-accent:hover { background: var(--accent-hover); color: var(--on-accent); }
+
+/* ===== Top Row: Clean, Uncluttered Provider Filter Cards (Telemetry on Hover) ===== */
+.hero-cards-grid {
+    display: grid;
+    grid-template-columns: 1.2fr repeat(3, 1fr);
+    gap: 10px;
+}
+
+@media (max-width: 680px) {
+    .hero-cards-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+.hero-card {
+    text-align: left;
+    padding: 11px 13px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    box-shadow: var(--shadow-xs);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    transition: border-color 0.15s, background-color 0.15s;
+    min-width: 0;
+}
+
+.hero-card:hover { border-color: var(--accent); }
+.hero-card.active {
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+}
+
+.hero-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--text-secondary);
+    min-width: 0;
+}
+.hero-card.active .hero-card-top { color: var(--accent); }
+
+.hero-name-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.hero-right-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+
+.pct-pill {
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--font-mono);
+    color: var(--text-muted);
+    background: var(--surface-tint-strong);
+    padding: 1px 6px;
+    border-radius: var(--radius-full);
+}
+.hero-card.active .pct-pill {
+    color: var(--accent);
+    background: var(--bg-secondary);
+}
+
+.key-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--success);
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.hero-spend {
+    font-size: 1.32rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    line-height: 1.1;
+}
+.hero-card.is-total .hero-spend { font-size: 1.48rem; }
+
+.mini-prop-bar {
+    height: 4px;
+    border-radius: var(--radius-full);
+    background: var(--bg-tertiary);
+    overflow: hidden;
+    display: flex;
+    gap: 1.5px;
+}
+.mini-meter-fill { height: 100%; }
+
+/* ===== Surface Card ===== */
+.surface-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-xs);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.surface-card-head {
+    min-height: 38px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+}
+
+.surface-card-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary);
+}
+
+.legend-row {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.legend-swatch {
+    width: 7px;
+    height: 7px;
+    border-radius: 1px;
+    flex-shrink: 0;
+}
+
+/* ===== Harmonized Middle Grid: Daily Pulse | By Activity ===== */
+.workbench-mid-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 12px;
+    align-items: stretch;
+}
+
+@media (max-width: 720px) {
+    .workbench-mid-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Daily Pulse — Crisp 1px Bar Corners + Locked Single-Line Footer (Zero Height Jitter) */
+.daily-strip-body {
+    padding: 12px 14px 8px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+}
+
+.daily-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    height: 108px;
+    padding-bottom: 3px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.day-col {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    border: none;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    border-radius: 2px;
+}
+
+.day-col:hover,
+.day-col:focus-visible {
+    background: var(--surface-tint);
+    outline: none;
+}
+
+.day-col.selected {
+    background: var(--accent-subtle);
+}
+
+/* Architectural crisp bar corners (1px top radius, no bubbly rounding) */
+.day-stack {
+    width: 68%;
+    max-width: 22px;
+    min-height: 2px;
+    display: flex;
+    flex-direction: column-reverse;
+    border-radius: 1px 1px 0 0;
+    overflow: hidden;
+    background: var(--surface-tint);
+}
+
+.day-seg-chat { background: var(--act-chat); }
+.day-seg-bg { background: var(--act-bg); }
+.day-seg-tools { background: var(--act-tools); }
+
+.daily-axis {
+    display: flex;
+    justify-content: space-between;
+    padding-top: 5px;
+    font-size: 10.5px;
+    color: var(--text-muted);
+}
+
+/* Fixed 36px single-line status strip below graph — never wraps or shifts card height */
+.day-footer-bar {
+    height: 36px;
+    padding: 0 14px;
+    background: var(--surface-tint);
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: var(--text-xs);
+    min-width: 0;
+}
+
+.day-footer-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.day-footer-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* By Activity — Equal 3-Row Grid (`repeat(3, 1fr)`) so every row has identical height */
+.activity-equal-rows {
+    flex: 1;
+    display: grid;
+    grid-template-rows: repeat(3, 1fr);
+}
+
+.act-row {
+    width: 100%;
+    border: none;
+    border-bottom: 1px solid var(--border-color);
+    background: transparent;
+    padding: 9px 14px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 7px;
+    transition: background-color 0.12s;
+}
+.act-row:last-child { border-bottom: none; }
+.act-row:hover,
+.act-row:focus-visible {
+    background: var(--surface-tint);
+    outline: none;
+}
+
+.act-row-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.act-row-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.act-row-figures {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 7px;
+    white-space: nowrap;
+}
+
+.act-pct {
+    font-size: 11px;
+    color: var(--text-muted);
+    min-width: 32px;
+    text-align: right;
+}
+
+.share-bar-track {
+    height: 4px;
+    border-radius: var(--radius-full);
+    background: var(--bg-tertiary);
+    overflow: hidden;
+}
+
+.share-bar-fill {
+    height: 100%;
+    border-radius: var(--radius-full);
+}
+
+/* ===== Bottom Compact Single-Line Ledger (`Models` & `Daily log`) ===== */
+.dimension-tabs {
+    display: flex;
+    align-items: center;
+    overflow-x: auto;
+    gap: 2px;
+}
+
+.dim-tab {
+    flex: none;
+    position: relative;
+    border: none;
+    background: transparent;
+    padding: 9px 12px;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.dim-tab:hover { color: var(--text-primary); }
+.dim-tab[aria-selected="true"] { color: var(--accent); }
+.dim-tab[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    border-block-end: 2.5px solid var(--accent);
+}
+
+.ledger-hint {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.table-region {
+    container-type: inline-size;
+    max-inline-size: 100%;
+}
+
+/* `table-layout: fixed` guarantees single-line cells truncate gracefully without multi-row blowup */
+.compact-ledger {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: var(--text-xs);
+}
+
+.compact-ledger th,
+.compact-ledger td {
+    height: 42px;
+    padding: 0 14px;
+    text-align: left;
+    border-bottom: 1px solid var(--border-color);
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.compact-ledger thead th {
+    height: 32px;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    background: var(--surface-tint);
+    font-weight: 600;
+}
+
+.compact-ledger tbody tr {
+    cursor: pointer;
+    transition: background-color 0.1s;
+}
+.compact-ledger tbody tr:hover {
+    background: var(--surface-tint);
+}
+.compact-ledger tbody tr:last-child th,
+.compact-ledger tbody tr:last-child td {
+    border-bottom: none;
+}
+
+/* Column widths for 4-column single-line Models & Daily log */
+.col-primary { width: 38%; }
+.col-rates   { width: 25%; }
+.col-split   { width: 22%; }
+.col-spend   { width: 15%; text-align: right !important; }
+
+.primary-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.primary-name {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Up-front Rate Pill (shows actual $ in / $ out rates right on the row!) */
+.rate-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.rate-pill-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+.rate-pill-btn.is-custom {
+    background: var(--accent-subtle);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+.rate-pill-btn.is-unset {
+    border-style: dashed;
+    border-color: var(--warning);
+    color: var(--warning);
+    background: transparent;
+    font-family: var(--font-main);
+    font-weight: 500;
+}
+.rate-unit-muted {
+    color: var(--text-muted);
+    font-size: 10px;
+}
+
+/* Inline Split / Share Bar */
+.split-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.split-track {
+    flex: 1;
+    min-width: 36px;
+    max-width: 84px;
+    height: 5px;
+    border-radius: 2px;
+    background: var(--bg-tertiary);
+    overflow: hidden;
+    display: flex;
+    gap: 1px;
+}
+
+.split-pct {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    min-width: 32px;
+    text-align: right;
+}
+
+/* Compact model count badge inside Daily log */
+.day-models-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+}
+.day-prov-icons {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+}
+.day-top-model-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+}
+.more-count-pill {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 0.5px 6px;
+    border-radius: var(--radius-full);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+/* Phone (< 520px container): clean 2-line compact row (only ~56px tall, zero horizontal scroll) */
+@container (width < 520px) {
+    .compact-ledger,
+    .compact-ledger tbody,
+    .compact-ledger tr,
+    .compact-ledger th,
+    .compact-ledger td {
+        display: block;
+        width: 100% !important;
+        height: auto;
+    }
+    .compact-ledger thead { display: none; }
+    .compact-ledger tbody tr {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 5px 10px;
+        padding: 9px 13px;
+        border-bottom: 1px solid var(--border-color);
+    }
+    .compact-ledger tbody th,
+    .compact-ledger tbody td {
+        padding: 0;
+        border: none;
+    }
+    /* Row 1: Model/Date on left, Spend on right */
+    .compact-ledger tbody th { grid-column: 1; grid-row: 1; }
+    .compact-ledger tbody td.col-spend { grid-column: 2; grid-row: 1; }
+    /* Row 2: Rates/Models on left, Share/Split on right */
+    .compact-ledger tbody td.col-rates { grid-column: 1; grid-row: 2; }
+    .compact-ledger tbody td.col-split { grid-column: 2; grid-row: 2; justify-self: end; }
+}
+
+/* ===== Floating Hover Telemetry Card (Desktop quick-peek) ===== */
+.hover-card {
+    position: fixed;
+    z-index: 70;
+    pointer-events: none;
+    max-width: 290px;
+    padding: 8px 11px;
+    border-radius: var(--radius-md);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow);
+    font-size: 11.5px;
+    color: var(--text-primary);
+    line-height: 1.4;
+}
+.hover-card-title {
+    font-weight: 600;
+    margin-bottom: 3px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+}
+.hover-card-muted {
+    color: var(--text-secondary);
+    font-size: 11px;
+}
+
+/* ===== Unified Detail & Rate Inspector Modal (Click any Model, Activity, or Day) ===== */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(20, 16, 12, 0.48);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.modal-card {
+    width: 100%;
+    max-width: 480px;
+    max-height: 88vh;
+    overflow-y: auto;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    display: flex;
+    flex-direction: column;
+}
+
+.modal-head {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.modal-title {
+    font-size: var(--text-base);
+    font-weight: 600;
+    margin: 0;
+}
+
+.modal-close {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-full);
+    border: none;
+    background: transparent;
+    font-size: 1.15rem;
+    cursor: pointer;
+    color: var(--text-secondary);
+}
+.modal-close:hover { background: var(--surface-tint-strong); }
+
+.modal-body {
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.modal-foot {
+    padding: 11px 18px;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.detail-kv-box {
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--bg-primary);
+    overflow: hidden;
+}
+
+.detail-kv-row {
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: var(--text-xs);
+}
+.detail-kv-row:last-child { border-bottom: none; }
+
+.rate-edit-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border-color);
+}
+.rate-edit-row:last-child { border-bottom: none; }
+
+.rate-input-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    width: 116px;
+}
+.rate-input-box input {
+    width: 100%;
+    border: none;
+    background: transparent;
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    outline: none;
+}
+
+.link-btn {
+    border: none;
+    background: transparent;
+    padding: 0;
+    font-size: 11px;
+    color: var(--accent);
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+</style>
+</head>
+<body>
+
+<header class="proto-bar">
+    <div class="proto-bar-inner">
+        <div class="proto-brand-group">
+            <span class="proto-tag">U-08 Hybrid v3</span>
+            <span class="proto-title">Harmonized heights · Crisp bars · Up-front rates & split · Hover to peek, click to inspect</span>
+        </div>
+        <label style="font-size:11px;color:var(--text-muted);display:inline-flex;align-items:center;gap:6px;">
+            Theme
+            <select id="protoTheme" class="proto-select">
+                <option value="">Parchment (Light)</option>
+                <option value="alabaster">Alabaster (Light)</option>
+                <option value="celadon">Celadon (Light)</option>
+                <option value="espresso">Espresso (Dark)</option>
+                <option value="nocturne">Nocturne (Dark)</option>
+            </select>
+        </label>
+    </div>
+</header>
+
+<div class="shell-frame">
+    <aside class="rail" aria-label="Sections">
+        <div class="rail-header">
+            <span class="rail-brand">Solier</span>
+            <span class="rail-quill" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3.006,21.89c0.51,-4.56 1.691,-9.552 4.252,-13.349c2.568,-3.806 6.804,-6.556 12.924,-6.741l2.014,-0.061l-1.181,1.639c-1.632,2.264 -2.375,4.606 -4.107,7.427l1.549,1.327l-0.731,0.754c-1.848,1.908 -4.436,3.155 -7.577,3.602c-1.105,0.177 -1.996,0.51 -2.85,1.072c-0.426,0.28 -0.769,0.569 -1.12,0.951c-0.237,0.258 -0.627,0.832 -0.858,1.18c-0.131,0.804 -0.239,1.613 -0.328,2.419z"/></svg>
+            </span>
+        </div>
+        <nav class="rail-nav">
+            <button class="rail-item" type="button">
+                <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 14a2 2 0 0 1-2 2H8l-4 3.5V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/></svg>
+                <span>Chats</span>
+            </button>
+            <button class="rail-item" type="button">
+                <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M4 9V6.15C4 5.84 4.07 5.53 4.21 5.25L5.05 3.6H11.2L12.4 6H21C21.55 6 22 6.45 22 7V18C22 19.1 21.1 20 20 20H5.5C4.6 20 3.8 19.4 3.6 18.5L1.35 10.26C1.17 9.63 1.65 9 2.31 9H17.24"/></svg>
+                <span>Workspaces</span>
+            </button>
+            <button class="rail-item" type="button">
+                <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><rect x="5.5" y="3.5" width="13" height="17" rx="2.3"/><circle cx="12" cy="9.1" r="2.3"/><path d="M8.3 17a3.9 3.9 0 0 1 7.4 0"/></svg>
+                <span>Personas</span>
+            </button>
+            <button class="rail-item" type="button">
+                <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/></svg>
+                <span>Models</span>
+            </button>
+            <button class="rail-item active" type="button">
+                <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="3" y1="20" x2="21" y2="20"/></svg>
+                <span>Usage</span>
+            </button>
+        </nav>
+        <div class="rail-footer">
+            <button class="rail-item" type="button">
+                <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+                <span>Profile</span>
+            </button>
+            <button class="rail-item" type="button">
+                <svg class="rail-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                <span>Settings</span>
+            </button>
+        </div>
+    </aside>
+
+    <main class="main-canvas">
+        <div class="usage-wrap" id="usageRoot"></div>
+    </main>
+</div>
+
+<!-- Floating Hover Card -->
+<div class="hover-card" id="hoverCard" hidden></div>
+
+<!-- Unified Inspector / Rate Editor Modal -->
+<div class="modal-overlay" id="inspectModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="inspectModalTitle">
+        <div class="modal-head">
+            <div>
+                <h2 class="modal-title" id="inspectModalTitle"></h2>
+                <div style="font-size:11px;color:var(--text-muted);" id="inspectModalSub" class="mono"></div>
+            </div>
+            <button class="modal-close" type="button" id="inspectModalClose" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body" id="inspectModalBody"></div>
+        <div class="modal-foot" id="inspectModalFoot" hidden>
+            <button class="btn-pill-sm" type="button" id="rateModalReset">Reset rates</button>
+            <div style="display:flex;gap:8px;">
+                <button class="btn-pill-sm" type="button" id="rateModalCancel">Cancel</button>
+                <button class="btn-pill-sm btn-pill-accent" type="button" id="rateModalSave">Save rates</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const ICONS = {
+    anthropic: '<svg class="provider-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.3041 3.541h-3.6718l6.696 16.918H24Zm-10.6082 0L0 20.459h3.7442l1.3693-3.5527h7.0052l1.3693 3.5528h3.7442L10.5363 3.5409Zm-.3712 10.2232 2.2914-5.9456 2.2914 5.9456Z"/></svg>',
+    google: '<svg class="provider-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></svg>',
+    openai: '<svg class="provider-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729z"/></svg>',
+};
+
+const PROV_COLOR = {
+    anthropic: 'var(--prov-anthropic)',
+    google: 'var(--prov-google)',
+    openai: 'var(--prov-openai)',
+};
+
+const MODELS = [
+    {
+        provider: 'anthropic',
+        providerLabel: 'Anthropic',
+        model: 'claude-sonnet-4-6',
+        name: 'Claude Sonnet 4.6',
+        source: 'default',
+        rates: { inputPer1M: 3.00, outputPer1M: 15.00, cacheReadPer1M: 0.30, cacheWritePer1M: 3.75, searchPer1K: 10.00 },
+        defaults: { inputPer1M: 3.00, outputPer1M: 15.00, cacheReadPer1M: 0.30, cacheWritePer1M: 3.75, searchPer1K: 10.00 },
+        calls: 84,
+        inputTokens: 640_000,
+        outputTokens: 215_000,
+        cacheRead: 3_420_000,
+        cacheWrite: 380_000,
+        webSearchRequests: 6,
+        imagesGenerated: 0,
+        imageOutputTokens: 0,
+        kindSplit: { chat: 0.94, bg: 0.02, tools: 0.04 },
+    },
+    {
+        provider: 'anthropic',
+        providerLabel: 'Anthropic',
+        model: 'claude-opus-4-6',
+        name: 'Claude Opus 4.6',
+        source: 'default',
+        rates: { inputPer1M: 5.00, outputPer1M: 25.00, cacheReadPer1M: 0.50, cacheWritePer1M: 6.25, searchPer1K: 10.00 },
+        defaults: { inputPer1M: 5.00, outputPer1M: 25.00, cacheReadPer1M: 0.50, cacheWritePer1M: 6.25, searchPer1K: 10.00 },
+        calls: 19,
+        inputTokens: 220_000,
+        outputTokens: 96_000,
+        cacheRead: 980_000,
+        cacheWrite: 140_000,
+        webSearchRequests: 0,
+        imagesGenerated: 0,
+        imageOutputTokens: 0,
+        kindSplit: { chat: 1.0, bg: 0, tools: 0 },
+    },
+    {
+        provider: 'google',
+        providerLabel: 'Google',
+        model: 'gemini-3.1-pro-preview',
+        name: 'Gemini 3.1 Pro Preview',
+        source: 'custom',
+        rates: { inputPer1M: 2.00, outputPer1M: 12.00, cacheReadPer1M: 0.20, cacheWritePer1M: null, searchPer1K: 0 },
+        defaults: { inputPer1M: 2.00, outputPer1M: 12.00, cacheReadPer1M: 0.20, cacheWritePer1M: null, searchPer1K: 14.00 },
+        calls: 42,
+        inputTokens: 510_000,
+        outputTokens: 148_000,
+        cacheRead: 1_150_000,
+        cacheWrite: 0,
+        webSearchRequests: 14,
+        imagesGenerated: 0,
+        imageOutputTokens: 0,
+        kindSplit: { chat: 0.85, bg: 0.0, tools: 0.15 },
+    },
+    {
+        provider: 'openai',
+        providerLabel: 'OpenAI',
+        model: 'gpt-5.4',
+        name: 'GPT-5.4',
+        source: 'default',
+        rates: { inputPer1M: 2.50, outputPer1M: 15.00, cacheReadPer1M: 0.25, cacheWritePer1M: null, searchPer1K: 10.00 },
+        defaults: { inputPer1M: 2.50, outputPer1M: 15.00, cacheReadPer1M: 0.25, cacheWritePer1M: null, searchPer1K: 10.00 },
+        calls: 31,
+        inputTokens: 390_000,
+        outputTokens: 104_000,
+        cacheRead: 840_000,
+        cacheWrite: 0,
+        webSearchRequests: 4,
+        imagesGenerated: 0,
+        imageOutputTokens: 0,
+        kindSplit: { chat: 0.92, bg: 0.0, tools: 0.08 },
+    },
+    {
+        provider: 'google',
+        providerLabel: 'Google',
+        model: 'gemini-3.1-flash-image-preview',
+        name: 'Nano Banana 2 (Flash Image)',
+        source: 'default',
+        rates: { inputPer1M: 0.50, outputPer1M: 3.00, imageOutputPer1M: 60.00 },
+        defaults: { inputPer1M: 0.50, outputPer1M: 3.00, imageOutputPer1M: 60.00 },
+        calls: 11,
+        inputTokens: 24_000,
+        outputTokens: 19_800,
+        cacheRead: 0,
+        cacheWrite: 0,
+        webSearchRequests: 0,
+        imagesGenerated: 11,
+        imageOutputTokens: 14_200,
+        kindSplit: { chat: 0.0, bg: 0.0, tools: 1.0 },
+    },
+    {
+        provider: 'google',
+        providerLabel: 'Google',
+        model: 'gemini-2.5-flash-lite',
+        name: 'Gemini 2.5 Flash-Lite (Aux)',
+        source: 'default',
+        rates: { inputPer1M: 0.10, outputPer1M: 0.40, cacheReadPer1M: 0.01, cacheWritePer1M: null, searchPer1K: 0 },
+        defaults: { inputPer1M: 0.10, outputPer1M: 0.40, cacheReadPer1M: 0.01, cacheWritePer1M: null, searchPer1K: 0 },
+        calls: 168,
+        inputTokens: 890_000,
+        outputTokens: 112_000,
+        cacheRead: 210_000,
+        cacheWrite: 0,
+        webSearchRequests: 0,
+        imagesGenerated: 0,
+        imageOutputTokens: 0,
+        kindSplit: { chat: 0.0, bg: 1.0, tools: 0.0 },
+    },
+    {
+        provider: 'openai',
+        providerLabel: 'OpenAI',
+        model: 'ft:gpt-custom-writer-v2',
+        name: 'ft:gpt-custom-writer-v2',
+        source: 'unset',
+        rates: null,
+        defaults: null,
+        calls: 7,
+        inputTokens: 48_000,
+        outputTokens: 16_500,
+        cacheRead: 0,
+        cacheWrite: 0,
+        webSearchRequests: 0,
+        imagesGenerated: 0,
+        imageOutputTokens: 0,
+        kindSplit: { chat: 1.0, bg: 0, tools: 0 },
+    },
+];
+
+const DAYS = [
+    { date: '2026-12-08', label: 'Dec 8',  chat: 0.82, bg: 0.02, tools: 0.08, calls: 24, tokens: 510_000, models: [{ p: 'anthropic', name: 'Claude Sonnet 4.6', usd: 0.76 }, { p: 'google', name: 'Nano Banana 2', usd: 0.08 }, { p: 'google', name: 'Gemini 2.5 Flash-Lite', usd: 0.02 }] },
+    { date: '2026-12-09', label: 'Dec 9',  chat: 1.45, bg: 0.03, tools: 0.14, calls: 38, tokens: 840_000, models: [{ p: 'anthropic', name: 'Claude Sonnet 4.6', usd: 1.12 }, { p: 'openai', name: 'GPT-5.4', usd: 0.47 }, { p: 'google', name: 'Gemini 2.5 Flash-Lite', usd: 0.03 }] },
+    { date: '2026-12-10', label: 'Dec 10', chat: 0.54, bg: 0.01, tools: 0.00, calls: 15, tokens: 320_000, models: [{ p: 'google', name: 'Gemini 3.1 Pro Preview', usd: 0.54 }, { p: 'google', name: 'Gemini 2.5 Flash-Lite', usd: 0.01 }] },
+    { date: '2026-12-11', label: 'Dec 11', chat: 2.18, bg: 0.04, tools: 0.32, calls: 44, tokens: 1_190_000, models: [{ p: 'anthropic', name: 'Claude Opus 4.6', usd: 1.98 }, { p: 'google', name: 'Nano Banana 2', usd: 0.32 }, { p: 'anthropic', name: 'Claude Sonnet 4.6', usd: 0.20 }, { p: 'google', name: 'Gemini 2.5 Flash-Lite', usd: 0.04 }] },
+    { date: '2026-12-12', label: 'Dec 12', chat: 1.12, bg: 0.02, tools: 0.06, calls: 29, tokens: 670_000, models: [{ p: 'anthropic', name: 'Claude Sonnet 4.6', usd: 0.84 }, { p: 'openai', name: 'GPT-5.4', usd: 0.36 }] },
+    { date: '2026-12-13', label: 'Dec 13', chat: 0.28, bg: 0.01, tools: 0.00, calls: 9,  tokens: 180_000, models: [{ p: 'google', name: 'Gemini 3.1 Pro Preview', usd: 0.29 }] },
+    { date: '2026-12-14', label: 'Dec 14', chat: 0.95, bg: 0.02, tools: 0.18, calls: 22, tokens: 540_000, models: [{ p: 'anthropic', name: 'Claude Sonnet 4.6', usd: 0.97 }, { p: 'google', name: 'Nano Banana 2', usd: 0.18 }] },
+    { date: '2026-12-15', label: 'Dec 15', chat: 1.76, bg: 0.03, tools: 0.10, calls: 35, tokens: 920_000, models: [{ p: 'anthropic', name: 'Claude Sonnet 4.6', usd: 1.28 }, { p: 'google', name: 'Gemini 3.1 Pro Preview', usd: 0.61 }] },
+    { date: '2026-12-16', label: 'Dec 16', chat: 2.64, bg: 0.05, tools: 0.24, calls: 51, tokens: 1_450_000, models: [{ p: 'anthropic', name: 'Claude Opus 4.6', usd: 1.85 }, { p: 'anthropic', name: 'Claude Sonnet 4.6', usd: 0.79 }, { p: 'google', name: 'Nano Banana 2', usd: 0.24 }, { p: 'openai', name: 'GPT-5.4', usd: 0.05 }] },
+    { date: '2026-12-17', label: 'Dec 17', chat: 1.34, bg: 0.02, tools: 0.04, calls: 27, tokens: 730_000, models: [{ p: 'openai', name: 'GPT-5.4', usd: 0.79 }, { p: 'anthropic', name: 'Claude Sonnet 4.6', usd: 0.61 }] },
+    { date: '2026-12-18', label: 'Dec 18', chat: 0.88, bg: 0.02, tools: 0.12, calls: 21, tokens: 490_000, models: [{ p: 'google', name: 'Gemini 3.1 Pro Preview', usd: 0.90 }, { p: 'google', name: 'Nano Banana 2', usd: 0.12 }] },
+    { date: '2026-12-19', label: 'Dec 19', chat: 1.92, bg: 0.04, tools: 0.16, calls: 41, tokens: 1_080_000, models: [{ p: 'anthropic', name: 'Claude Sonnet 4.6', usd: 1.22 }, { p: 'anthropic', name: 'Claude Opus 4.6', usd: 0.90 }] },
+    { date: '2026-12-20', label: 'Dec 20', chat: 1.58, bg: 0.03, tools: 0.22, calls: 34, tokens: 890_000, models: [{ p: 'anthropic', name: 'Claude Sonnet 4.6', usd: 1.04 }, { p: 'openai', name: 'GPT-5.4', usd: 0.57 }, { p: 'google', name: 'Nano Banana 2', usd: 0.22 }] },
+    { date: '2026-12-21', label: 'Dec 21', chat: 1.24, bg: 0.03, tools: 0.09, calls: 28, tokens: 660_000, models: [{ p: 'anthropic', name: 'Claude Sonnet 4.6', usd: 1.22 }, { p: 'google', name: 'Nano Banana 2', usd: 0.09 }, { p: 'google', name: 'Gemini 2.5 Flash-Lite', usd: 0.05 }] },
+];
+
+const ui = {
+    timeMode: 'relative',
+    relWindow: '30d',
+    calUnit: 'month',
+    providerFilter: 'all',
+    selectedDayIdx: DAYS.length - 1,
+    shareMetric: 'spend',
+    ledgerDim: 'models',
+    editingModelId: null,
+};
+
+function windowScale() {
+    if (ui.timeMode === 'relative') {
+        if (ui.relWindow === '24h') return 0.09;
+        if (ui.relWindow === '7d') return 0.42;
+        if (ui.relWindow === '30d') return 1.0;
+        return 2.65;
+    }
+    if (ui.calUnit === 'day') return 0.08;
+    if (ui.calUnit === 'week') return 0.38;
+    return 1.0;
+}
+
+function modelCost(m, scale = 1) {
+    if (!m.rates) return null;
+    const r = m.rates;
+    const textOut = r.imageOutputPer1M ? Math.max(0, m.outputTokens - m.imageOutputTokens) : m.outputTokens;
+    const usd =
+        (m.inputTokens / 1e6) * (r.inputPer1M || 0)
+        + (textOut / 1e6) * (r.outputPer1M || 0)
+        + (m.cacheRead / 1e6) * (r.cacheReadPer1M || 0)
+        + (m.cacheWrite / 1e6) * (r.cacheWritePer1M || 0)
+        + (m.imageOutputTokens / 1e6) * (r.imageOutputPer1M || 0)
+        + (m.webSearchRequests / 1e3) * (r.searchPer1K || 0);
+    return usd * scale;
+}
+
+function fmtUsd(v, approx = false) {
+    if (v == null) return '—';
+    const prefix = approx ? '~$' : '$';
+    if (v > 0 && v < 0.01) return '<$0.01';
+    return `${prefix}${v.toFixed(2)}`;
+}
+
+function fmtRateNum(n) {
+    if (n == null) return '—';
+    return Number.isInteger(n) ? `$${n}` : `$${Number(n.toPrecision(4))}`;
+}
+
+/** Concise up-front rate summary for the compact Models ledger column. */
+function formatUpfrontRateSummary(m) {
+    if (!m.rates) return { text: 'Set rates…', unit: '', cls: 'is-unset' };
+    const r = m.rates;
+    const cls = m.source === 'custom' ? 'is-custom' : '';
+    const customDot = m.source === 'custom' ? '● ' : '';
+    if (r.perImage != null) {
+        return { text: `${customDot}${fmtRateNum(r.perImage)}`, unit: '/img', cls };
+    }
+    if (r.imageOutputPer1M != null) {
+        return { text: `${customDot}${fmtRateNum(r.inputPer1M)} / ${fmtRateNum(r.imageOutputPer1M)}`, unit: '/M img', cls };
+    }
+    return { text: `${customDot}${fmtRateNum(r.inputPer1M)} / ${fmtRateNum(r.outputPer1M)}`, unit: '/M', cls };
+}
+
+function fmtCompact(n) {
+    const v = Math.round(n);
+    if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`;
+    if (v >= 1_000) return `${(v / 1_000).toFixed(1)}K`;
+    return String(v);
+}
+
+function fmtPct(part, whole) {
+    if (!whole || whole <= 0 || part == null) return '—';
+    const pct = (part / whole) * 100;
+    if (pct > 0 && pct < 1) return '<1%';
+    return `${Math.round(pct)}%`;
+}
+
+function computeSnapshot() {
+    const scale = windowScale();
+    const allRows = MODELS.map((m) => {
+        const usd = modelCost(m, scale);
+        const totalTok = (m.inputTokens + m.outputTokens + m.cacheRead + m.cacheWrite) * scale;
+        return {
+            ...m,
+            scaledUsd: usd,
+            scaledTokens: totalTok,
+            scaledCalls: Math.max(1, Math.round(m.calls * scale)),
+        };
+    }).sort((a, b) => (b.scaledUsd ?? -1) - (a.scaledUsd ?? -1));
+
+    const grandUsd = allRows.reduce((s, r) => s + (r.scaledUsd || 0), 0);
+    const grandTokens = allRows.reduce((s, r) => s + r.scaledTokens, 0);
+    const grandCalls = allRows.reduce((s, r) => s + r.scaledCalls, 0);
+
+    const byProvider = ['anthropic', 'google', 'openai'].map((pid) => {
+        const pRows = allRows.filter((r) => r.provider === pid);
+        const usd = pRows.reduce((s, r) => s + (r.scaledUsd || 0), 0);
+        const tokens = pRows.reduce((s, r) => s + r.scaledTokens, 0);
+        const calls = pRows.reduce((s, r) => s + r.scaledCalls, 0);
+        const hasUnpriced = pRows.some((r) => r.scaledUsd == null);
+        return {
+            id: pid,
+            label: pid === 'anthropic' ? 'Anthropic' : pid === 'google' ? 'Google' : 'OpenAI',
+            color: PROV_COLOR[pid],
+            usd,
+            tokens,
+            calls,
+            hasUnpriced,
+            spendPct: grandUsd > 0 ? (usd / grandUsd) * 100 : 0,
+            tokenPct: grandTokens > 0 ? (tokens / grandTokens) * 100 : 0,
+            modelsCount: pRows.length,
+        };
+    });
+
+    const filteredRows = ui.providerFilter === 'all'
+        ? allRows
+        : allRows.filter((r) => r.provider === ui.providerFilter);
+
+    const viewUsd = filteredRows.reduce((s, r) => s + (r.scaledUsd || 0), 0);
+    const viewTokens = filteredRows.reduce((s, r) => s + r.scaledTokens, 0);
+    const unpriced = filteredRows.filter((r) => r.scaledUsd == null);
+
+    let actChatUsd = 0, actBgUsd = 0, actToolsUsd = 0;
+    let actChatTok = 0, actBgTok = 0, actToolsTok = 0;
+    let actChatCalls = 0, actBgCalls = 0, actToolsCalls = 0;
+    for (const r of filteredRows) {
+        const u = r.scaledUsd || 0;
+        actChatUsd += u * r.kindSplit.chat;
+        actBgUsd += u * r.kindSplit.bg;
+        actToolsUsd += u * r.kindSplit.tools;
+        actChatTok += r.scaledTokens * r.kindSplit.chat;
+        actBgTok += r.scaledTokens * r.kindSplit.bg;
+        actToolsTok += r.scaledTokens * r.kindSplit.tools;
+        actChatCalls += Math.round(r.scaledCalls * r.kindSplit.chat);
+        actBgCalls += Math.round(r.scaledCalls * r.kindSplit.bg);
+        actToolsCalls += Math.round(r.scaledCalls * r.kindSplit.tools);
+    }
+
+    const provFactor = ui.providerFilter === 'all' ? 1 : (ui.providerFilter === 'anthropic' ? 0.58 : ui.providerFilter === 'google' ? 0.23 : 0.19);
+    const days = DAYS.map((d) => ({
+        ...d,
+        chat: d.chat * provFactor,
+        bg: d.bg * provFactor,
+        tools: d.tools * provFactor,
+        total: (d.chat + d.bg + d.tools) * provFactor,
+        calls: Math.max(1, Math.round(d.calls * provFactor)),
+        tokens: Math.round(d.tokens * provFactor),
+    }));
+
+    return {
+        scale,
+        rows: filteredRows,
+        byProvider,
+        grandUsd,
+        grandTokens,
+        grandCalls,
+        viewUsd,
+        viewTokens,
+        unpriced,
+        activities: [
+            {
+                id: 'chat',
+                label: 'Chats',
+                swatch: 'var(--act-chat)',
+                usd: actChatUsd,
+                tokens: actChatTok,
+                calls: actChatCalls,
+                subkinds: [
+                    ['Main conversation turns', `${Math.round(actChatCalls * 0.78)} calls`, fmtUsd(actChatUsd * 0.74, true)],
+                    ['Tool-loop continuation rounds', `${Math.round(actChatCalls * 0.22)} calls`, fmtUsd(actChatUsd * 0.26, true)],
+                ],
+            },
+            {
+                id: 'tools',
+                label: 'Tools & media',
+                swatch: 'var(--act-tools)',
+                usd: actToolsUsd,
+                tokens: actToolsTok,
+                calls: actToolsCalls,
+                subkinds: [
+                    ['Image generation (11 images)', '11 calls', fmtUsd(actToolsUsd * 0.62, true)],
+                    ['Web search fees & bridge (24 searches)', '11 calls', fmtUsd(actToolsUsd * 0.38, true)],
+                ],
+            },
+            {
+                id: 'bg',
+                label: 'Background tasks',
+                swatch: 'var(--act-bg)',
+                usd: actBgUsd,
+                tokens: actBgTok,
+                calls: actBgCalls,
+                subkinds: [
+                    ['Auto-naming titles (Aux)', `${Math.round(actBgCalls * 0.54)} calls`, fmtUsd(actBgUsd * 0.38, true)],
+                    ['Avatar expression picks (Aux)', `${Math.round(actBgCalls * 0.46)} calls`, fmtUsd(actBgUsd * 0.62, true)],
+                    ['Persona calling cards & memory passes', '0 calls', '$0.00'],
+                ],
+            },
+        ],
+        days,
+    };
+}
+
+function renderTimeBarHtml() {
+    const isRel = ui.timeMode === 'relative';
+    const calInputType = ui.calUnit === 'month' ? 'month' : 'date';
+    const calDisplay = ui.calUnit === 'month' ? 'December 2026' : ui.calUnit === 'week' ? 'Dec 15 – Dec 21, 2026' : 'Dec 21, 2026';
+
+    return `
+    <div class="time-bar" role="toolbar" aria-label="Usage controls">
+        <div class="time-mode-group">
+            <div class="pill-group" role="group" aria-label="Time mode">
+                <button type="button" class="pill-btn ${isRel ? 'active' : ''}" data-action="time-mode" data-val="relative">Rolling</button>
+                <button type="button" class="pill-btn ${!isRel ? 'active' : ''}" data-action="time-mode" data-val="calendar">Calendar</button>
+            </div>
+            ${isRel ? `
+                <div class="pill-group" role="group" aria-label="Rolling window">
+                    <button type="button" class="pill-btn ${ui.relWindow === '24h' ? 'active' : ''}" data-action="rel-win" data-val="24h">24h</button>
+                    <button type="button" class="pill-btn ${ui.relWindow === '7d' ? 'active' : ''}" data-action="rel-win" data-val="7d">7d</button>
+                    <button type="button" class="pill-btn ${ui.relWindow === '30d' ? 'active' : ''}" data-action="rel-win" data-val="30d">30d</button>
+                    <button type="button" class="pill-btn ${ui.relWindow === 'all' ? 'active' : ''}" data-action="rel-win" data-val="all">All</button>
+                </div>
+            ` : `
+                <div class="pill-group" role="group" aria-label="Calendar unit">
+                    <button type="button" class="pill-btn ${ui.calUnit === 'day' ? 'active' : ''}" data-action="cal-unit" data-val="day">Day</button>
+                    <button type="button" class="pill-btn ${ui.calUnit === 'week' ? 'active' : ''}" data-action="cal-unit" data-val="week">Week</button>
+                    <button type="button" class="pill-btn ${ui.calUnit === 'month' ? 'active' : ''}" data-action="cal-unit" data-val="month">Month</button>
+                </div>
+            `}
+        </div>
+
+        <div class="time-mode-group">
+            ${!isRel ? `
+                <div class="cal-stepper">
+                    <button type="button" class="cal-step-btn" title="Previous period" aria-label="Previous period">‹</button>
+                    <span class="cal-date-label">${calDisplay}</span>
+                    <button type="button" class="cal-step-btn" disabled title="Next period" aria-label="Next period">›</button>
+                </div>
+                <input type="${calInputType}" class="cal-native-input" value="${ui.calUnit === 'month' ? '2026-12' : '2026-12-21'}" aria-label="Pick calendar date">
+            ` : ''}
+            <div class="pill-group" role="group" aria-label="Share percentage basis">
+                <button type="button" class="pill-btn ${ui.shareMetric === 'spend' ? 'active' : ''}" data-action="share-metric" data-val="spend">% spend</button>
+                <button type="button" class="pill-btn ${ui.shareMetric === 'tokens' ? 'active' : ''}" data-action="share-metric" data-val="tokens">% tokens</button>
+            </div>
+        </div>
+    </div>`;
+}
+
+function renderTopHeroRow(snap) {
+    const bySpend = ui.shareMetric === 'spend';
+    return `
+    <div class="hero-cards-grid" role="group" aria-label="Filter by API provider">
+        <button type="button"
+            class="hero-card is-total ${ui.providerFilter === 'all' ? 'active' : ''}"
+            data-prov-filter="all"
+            data-hover-title="All saved APIs · 100%"
+            data-hover-body="${fmtCompact(snap.grandTokens)} total tokens · ${snap.grandCalls} API calls across 3 providers">
+            <div class="hero-card-top">
+                <span class="hero-name-wrap">All providers</span>
+                <span class="pct-pill">100%</span>
+            </div>
+            <div class="hero-spend mono">${fmtUsd(snap.grandUsd, true)}</div>
+            <div class="mini-prop-bar">
+                ${snap.byProvider.map((p) => {
+                    const w = bySpend ? p.spendPct : p.tokenPct;
+                    return `<div class="mini-meter-fill" style="width:${w}%;background:${p.color};"></div>`;
+                }).join('')}
+            </div>
+        </button>
+
+        ${snap.byProvider.map((p) => {
+            const pctVal = bySpend ? p.spendPct : p.tokenPct;
+            const pctLabel = fmtPct(bySpend ? p.usd : p.tokens, bySpend ? snap.grandUsd : snap.grandTokens);
+            return `
+            <button type="button"
+                class="hero-card ${ui.providerFilter === p.id ? 'active' : ''}"
+                data-prov-filter="${p.id}"
+                data-hover-title="${p.label} · ${pctLabel}"
+                data-hover-body="${fmtCompact(p.tokens)} tokens · ${p.calls} calls · ${p.modelsCount} models · Click to filter">
+                <div class="hero-card-top">
+                    <span class="hero-name-wrap">${ICONS[p.id]}<span>${p.label}</span></span>
+                    <span class="hero-right-badges">
+                        <span class="key-dot" title="API key configured"></span>
+                        <span class="pct-pill">${pctLabel}</span>
+                    </span>
+                </div>
+                <div class="hero-spend mono">${fmtUsd(p.usd, true)}${p.hasUnpriced ? '*' : ''}</div>
+                <div class="mini-prop-bar">
+                    <div class="mini-meter-fill" style="width:${Math.max(3, pctVal)}%;background:${p.color};"></div>
+                </div>
+            </button>`;
+        }).join('')}
+    </div>`;
+}
+
+function renderDailyGraphCard(snap) {
+    const maxDay = Math.max(0.01, ...snap.days.map((d) => d.total));
+    const selIdx = ui.selectedDayIdx;
+    const sel = snap.days[selIdx] || snap.days[snap.days.length - 1];
+
+    const barsHtml = snap.days.map((d, idx) => {
+        const totalPct = Math.max(4, Math.round((d.total / maxDay) * 96));
+        const chatH = d.total > 0 ? (d.chat / d.total) * 100 : 0;
+        const bgH = d.total > 0 ? (d.bg / d.total) * 100 : 0;
+        const toolsH = d.total > 0 ? (d.tools / d.total) * 100 : 0;
+        const isSel = idx === selIdx;
+        const tipBody = `Chats ${fmtUsd(d.chat)} · Tools ${fmtUsd(d.tools)} · Aux ${fmtUsd(d.bg)} · ${d.calls} calls (${fmtCompact(d.tokens)} tok)`;
+        return `
+        <button type="button"
+            class="day-col ${isSel ? 'selected' : ''}"
+            data-day-idx="${idx}"
+            data-hover-title="${d.label}, 2026 · ${fmtUsd(d.total, true)}"
+            data-hover-body="${tipBody}"
+            aria-label="${d.label}: ${fmtUsd(d.total, true)}">
+            <div class="day-stack" style="height:${totalPct}%;">
+                <div class="day-seg-chat" style="height:${chatH}%;"></div>
+                <div class="day-seg-bg" style="height:${bgH}%;"></div>
+                <div class="day-seg-tools" style="height:${toolsH}%;"></div>
+            </div>
+        </button>`;
+    }).join('');
+
+    return `
+    <section class="surface-card">
+        <div class="surface-card-head">
+            <span class="surface-card-title">Daily pulse</span>
+            <div class="legend-row">
+                <span class="legend-item"><span class="legend-swatch" style="background:var(--act-chat)"></span>Chats</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:var(--act-tools)"></span>Tools</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:var(--act-bg)"></span>Background</span>
+            </div>
+        </div>
+        <div class="daily-strip-body">
+            <div class="daily-bars">${barsHtml}</div>
+            <div class="daily-axis">
+                <span>${snap.days[0].label}</span>
+                <span>${snap.days[Math.floor(snap.days.length / 2)].label}</span>
+                <span>${snap.days[snap.days.length - 1].label}</span>
+            </div>
+        </div>
+        <div class="day-footer-bar">
+            <span class="day-footer-left">${sel.label} · <span class="mono">${fmtUsd(sel.total, true)}</span></span>
+            <span class="day-footer-right">
+                <span>Chats ${fmtPct(sel.chat, sel.total)} · Tools ${fmtPct(sel.tools, sel.total)} · Aux ${fmtPct(sel.bg, sel.total)}</span>
+                <button type="button" class="link-btn" data-open-day="${selIdx}">Inspect</button>
+            </span>
+        </div>
+    </section>`;
+}
+
+function renderActivityOverviewCard(snap) {
+    const bySpend = ui.shareMetric === 'spend';
+    const denom = bySpend ? snap.viewUsd : snap.viewTokens;
+
+    return `
+    <section class="surface-card">
+        <div class="surface-card-head">
+            <span class="surface-card-title">By activity</span>
+            <span style="font-size:11px;color:var(--text-muted);" class="mono">${fmtUsd(snap.viewUsd, true)}</span>
+        </div>
+        <div class="activity-equal-rows">
+            ${snap.activities.map((a) => {
+                const numer = bySpend ? a.usd : a.tokens;
+                const pctNum = denom > 0 ? Math.min(100, (numer / denom) * 100) : 0;
+                const pctStr = fmtPct(numer, denom);
+                return `
+                <button type="button"
+                    class="act-row"
+                    data-open-activity="${a.id}"
+                    data-hover-title="${a.label} · ${pctStr}"
+                    data-hover-body="${fmtCompact(a.tokens)} tokens · ${a.calls} calls · Click for sub-breakdown">
+                    <div class="act-row-top">
+                        <span class="act-row-label">
+                            <span class="legend-swatch" style="background:${a.swatch}"></span>
+                            <span>${a.label}</span>
+                        </span>
+                        <span class="act-row-figures">
+                            <strong class="mono" style="font-size:var(--text-sm);">${fmtUsd(a.usd, true)}</strong>
+                            <span class="act-pct mono">${pctStr}</span>
+                        </span>
+                    </div>
+                    <div class="share-bar-track">
+                        <div class="share-bar-fill" style="width:${Math.max(2, pctNum)}%;background:${a.swatch};"></div>
+                    </div>
+                </button>`;
+            }).join('')}
+        </div>
+    </section>`;
+}
+
+function renderBottomLedgerCard(snap) {
+    const bySpend = ui.shareMetric === 'spend';
+    const denom = bySpend ? snap.viewUsd : snap.viewTokens;
+
+    return `
+    <section class="surface-card">
+        <div class="surface-card-head" style="padding-top:0;padding-bottom:0;">
+            <div class="dimension-tabs" role="tablist" aria-label="Usage ledger view">
+                <button type="button" role="tab" class="dim-tab" data-dim="models" aria-selected="${ui.ledgerDim === 'models'}">Models (${snap.rows.length})</button>
+                <button type="button" role="tab" class="dim-tab" data-dim="daily" aria-selected="${ui.ledgerDim === 'daily'}">Daily log (${snap.days.length}d)</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;">
+                ${ui.providerFilter !== 'all'
+                    ? `<button type="button" class="link-btn" data-prov-filter="all">Show all providers</button>`
+                    : `<span class="ledger-hint">Click any row for token details & rates</span>`}
+            </div>
+        </div>
+
+        <div class="table-region" tabindex="0" role="region" aria-label="Usage ledger">
+            ${ui.ledgerDim === 'models' ? `
+            <table class="compact-ledger">
+                <thead>
+                    <tr>
+                        <th class="col-primary">Model</th>
+                        <th class="col-rates">Rates (in / out)</th>
+                        <th class="col-split">Share (${bySpend ? '$' : 'tok'})</th>
+                        <th class="col-spend">Spend</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${snap.rows.map((m) => {
+                        const s = snap.scale;
+                        const rateMeta = formatUpfrontRateSummary(m);
+                        const numer = bySpend ? m.scaledUsd : m.scaledTokens;
+                        const pctNum = (denom > 0 && numer != null) ? Math.min(100, (numer / denom) * 100) : 0;
+                        const pctText = (bySpend && m.scaledUsd == null) ? '—' : fmtPct(numer, denom);
+
+                        const hoverParts = [
+                            `${m.scaledCalls} calls`,
+                            `${fmtCompact(m.inputTokens * s)} in`,
+                            `${fmtCompact(m.outputTokens * s)} out`,
+                        ];
+                        if (m.cacheRead > 0) hoverParts.push(`${fmtCompact(m.cacheRead * s)} cache`);
+                        if (m.imagesGenerated > 0) hoverParts.push(`${Math.max(1, Math.round(m.imagesGenerated * s))} img`);
+                        if (m.webSearchRequests > 0) hoverParts.push(`${Math.max(1, Math.round(m.webSearchRequests * s))} searches`);
+
+                        return `
+                        <tr data-open-model="${m.model}"
+                            data-hover-title="${m.name} (${m.model})"
+                            data-hover-body="${hoverParts.join(' · ')}">
+                            <th scope="row" class="col-primary">
+                                <div class="primary-cell">
+                                    ${ICONS[m.provider]}
+                                    <span class="primary-name">${m.name}</span>
+                                </div>
+                            </th>
+                            <td class="col-rates">
+                                <button type="button" class="rate-pill-btn ${rateMeta.cls}" data-edit-rates-only="${m.model}">
+                                    <span>${rateMeta.text}</span>
+                                    ${rateMeta.unit ? `<span class="rate-unit-muted">${rateMeta.unit}</span>` : ''}
+                                </button>
+                            </td>
+                            <td class="col-split">
+                                <div class="split-cell">
+                                    <div class="split-track">
+                                        <div style="width:${pctNum}%;background:${PROV_COLOR[m.provider]};"></div>
+                                    </div>
+                                    <span class="split-pct">${pctText}</span>
+                                </div>
+                            </td>
+                            <td class="col-spend mono"><strong>${m.scaledUsd == null ? 'No rate' : fmtUsd(m.scaledUsd, true)}</strong></td>
+                        </tr>`;
+                    }).join('')}
+                </tbody>
+            </table>
+            ` : `
+            <table class="compact-ledger">
+                <thead>
+                    <tr>
+                        <th class="col-primary" style="width:26%;">Date</th>
+                        <th class="col-rates" style="width:34%;">Models used</th>
+                        <th class="col-split" style="width:25%;">Activity split</th>
+                        <th class="col-spend" style="width:15%;">Spend</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${snap.days.slice().reverse().map((d, revIdx) => {
+                        const origIdx = snap.days.length - 1 - revIdx;
+                        const uniqProvs = [...new Set(d.models.map((x) => x.p))];
+                        const leadModel = d.models[0]?.name || '—';
+                        const extraCount = d.models.length - 1;
+                        const cPct = d.total > 0 ? (d.chat / d.total) * 100 : 0;
+                        const tPct = d.total > 0 ? (d.tools / d.total) * 100 : 0;
+                        const bPct = d.total > 0 ? (d.bg / d.total) * 100 : 0;
+                        const modelNames = d.models.map((x) => `${x.name} (${fmtUsd(x.usd)})`).join(' · ');
+
+                        return `
+                        <tr data-open-day="${origIdx}"
+                            data-hover-title="${d.label}, 2026 · ${d.calls} calls (${fmtCompact(d.tokens)} tok)"
+                            data-hover-body="${modelNames}">
+                            <th scope="row" class="col-primary">
+                                <div class="primary-cell">
+                                    <span class="primary-name">${d.label}, 2026</span>
+                                </div>
+                            </th>
+                            <td class="col-rates">
+                                <div class="day-models-summary">
+                                    <span class="day-prov-icons">${uniqProvs.map((p) => ICONS[p]).join('')}</span>
+                                    <span class="day-top-model-name">${leadModel}</span>
+                                    ${extraCount > 0 ? `<span class="more-count-pill">+${extraCount}</span>` : ''}
+                                </div>
+                            </td>
+                            <td class="col-split">
+                                <div class="split-cell">
+                                    <div class="split-track">
+                                        <div style="width:${cPct}%;background:var(--act-chat);"></div>
+                                        <div style="width:${tPct}%;background:var(--act-tools);"></div>
+                                        <div style="width:${bPct}%;background:var(--act-bg);"></div>
+                                    </div>
+                                    <span class="split-pct">${fmtPct(d.chat, d.total)}</span>
+                                </div>
+                            </td>
+                            <td class="col-spend mono"><strong>${fmtUsd(d.total, true)}</strong></td>
+                        </tr>`;
+                    }).join('')}
+                </tbody>
+            </table>
+            `}
+        </div>
+    </section>`;
+}
+
+function renderUnpricedBanner(snap) {
+    if (snap.unpriced.length === 0) return '';
+    const m = snap.unpriced[0];
+    return `
+    <div class="unpriced-banner">
+        <span><strong>1 model has no pricing rates</strong> (<span class="mono">${m.model}</span> · ${fmtCompact(m.scaledTokens)} tok excluded from USD).</span>
+        <button type="button" class="btn-pill-sm" data-open-model="${m.model}">Set rates…</button>
+    </div>`;
+}
+
+function render() {
+    const snap = computeSnapshot();
+    document.getElementById('usageRoot').innerHTML = `
+        <div class="section-head">
+            <div>
+                <h1 class="section-title">Usage</h1>
+                <p class="section-sub">Estimated spend and activity across your saved API keys.</p>
+            </div>
+        </div>
+        ${renderTimeBarHtml()}
+        ${renderUnpricedBanner(snap)}
+        ${renderTopHeroRow(snap)}
+        <div class="workbench-mid-grid">
+            ${renderDailyGraphCard(snap)}
+            ${renderActivityOverviewCard(snap)}
+        </div>
+        ${renderBottomLedgerCard(snap)}
+    `;
+}
+
+/* ===== Modals: Model Detail + Rates, Activity Sub-breakdown, Day Breakdown ===== */
+function openModelModal(modelId) {
+    const snap = computeSnapshot();
+    const m = MODELS.find((x) => x.model === modelId);
+    if (!m) return;
+    ui.editingModelId = modelId;
+    const s = snap.scale;
+    const r = m.rates || {};
+    const textOut = r.imageOutputPer1M ? Math.max(0, m.outputTokens - m.imageOutputTokens) : m.outputTokens;
+
+    document.getElementById('inspectModalTitle').textContent = m.name;
+    document.getElementById('inspectModalSub').textContent = `${m.provider} · ${m.model} · ${Math.max(1, Math.round(m.calls * s))} API calls`;
+
+    const buckets = [
+        ['Uncached input', `${fmtCompact(m.inputTokens * s)} tokens`, r.inputPer1M != null ? fmtUsd((m.inputTokens * s / 1e6) * r.inputPer1M) : '—'],
+        ['Text & thinking output', `${fmtCompact(textOut * s)} tokens`, r.outputPer1M != null ? fmtUsd((textOut * s / 1e6) * r.outputPer1M) : '—'],
+    ];
+    if (m.cacheRead > 0) buckets.push(['Cache read', `${fmtCompact(m.cacheRead * s)} tokens`, r.cacheReadPer1M != null ? fmtUsd((m.cacheRead * s / 1e6) * r.cacheReadPer1M) : '$0.00']);
+    if (m.cacheWrite > 0) buckets.push(['Cache write', `${fmtCompact(m.cacheWrite * s)} tokens`, r.cacheWritePer1M != null ? fmtUsd((m.cacheWrite * s / 1e6) * r.cacheWritePer1M) : '$0.00']);
+    if (m.imagesGenerated > 0) buckets.push(['Generated images', `${Math.max(1, Math.round(m.imagesGenerated * s))} images (${fmtCompact(m.imageOutputTokens * s)} img tok)`, r.imageOutputPer1M != null ? fmtUsd((m.imageOutputTokens * s / 1e6) * r.imageOutputPer1M) : '—']);
+    if (m.webSearchRequests > 0) buckets.push(['Web searches', `${Math.max(1, Math.round(m.webSearchRequests * s))} searches`, r.searchPer1K != null ? fmtUsd((m.webSearchRequests * s / 1e3) * r.searchPer1K) : '$0.00']);
+
+    const fields = [
+        ['inputPer1M', 'Input ($ / 1M tokens)', r.inputPer1M],
+        ['outputPer1M', 'Output ($ / 1M tokens)', r.outputPer1M],
+        ['cacheReadPer1M', 'Cache read ($ / 1M tokens)', r.cacheReadPer1M],
+        ['cacheWritePer1M', 'Cache write ($ / 1M tokens)', r.cacheWritePer1M],
+        ['searchPer1K', 'Web search ($ / 1,000 searches)', r.searchPer1K],
+    ];
+    if (m.imagesGenerated > 0 || r.imageOutputPer1M != null) {
+        fields.push(['imageOutputPer1M', 'Image output ($ / 1M tokens)', r.imageOutputPer1M]);
+    }
+
+    document.getElementById('inspectModalBody').innerHTML = `
+        <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);">Window token & cost breakdown</div>
+        <div class="detail-kv-box">
+            ${buckets.map(([k, tok, cost]) => `
+                <div class="detail-kv-row">
+                    <span>${k} <span style="color:var(--text-muted);">· ${tok}</span></span>
+                    <strong class="mono">${cost}</strong>
+                </div>
+            `).join('')}
+        </div>
+        <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);margin-top:4px;">Pricing rates (${m.source === 'custom' ? 'Custom override' : m.source === 'default' ? 'Built-in default' : 'No rates set'})</div>
+        <div>
+            ${fields.map(([key, label, val]) => `
+                <div class="rate-edit-row">
+                    <label style="font-size:var(--text-xs);font-weight:500;">${label}</label>
+                    <div class="rate-input-box">
+                        <span style="color:var(--text-muted);font-size:11px;">$</span>
+                        <input type="number" step="any" min="0" data-rate-key="${key}" placeholder="—" value="${val ?? ''}">
+                    </div>
+                </div>
+            `).join('')}
+        </div>
+    `;
+    document.getElementById('inspectModalFoot').hidden = false;
+    document.getElementById('inspectModal').hidden = false;
+}
+
+function openActivityModal(actId) {
+    const snap = computeSnapshot();
+    const a = snap.activities.find((x) => x.id === actId);
+    if (!a) return;
+    ui.editingModelId = null;
+    document.getElementById('inspectModalTitle').textContent = `${a.label} breakdown`;
+    document.getElementById('inspectModalSub').textContent = `${a.calls} calls · ${fmtCompact(a.tokens)} tokens · ${fmtUsd(a.usd, true)}`;
+    document.getElementById('inspectModalBody').innerHTML = `
+        <div class="detail-kv-box">
+            ${a.subkinds.map(([name, calls, cost]) => `
+                <div class="detail-kv-row">
+                    <span>${name} <span style="color:var(--text-muted);">· ${calls}</span></span>
+                    <strong class="mono">${cost}</strong>
+                </div>
+            `).join('')}
+        </div>
+    `;
+    document.getElementById('inspectModalFoot').hidden = true;
+    document.getElementById('inspectModal').hidden = false;
+}
+
+function openDayModal(idx) {
+    const snap = computeSnapshot();
+    const d = snap.days[idx];
+    if (!d) return;
+    ui.editingModelId = null;
+    document.getElementById('inspectModalTitle').textContent = `${d.label}, 2026`;
+    document.getElementById('inspectModalSub').textContent = `${d.calls} API calls · ${fmtCompact(d.tokens)} tokens · ${fmtUsd(d.total, true)}`;
+    document.getElementById('inspectModalBody').innerHTML = `
+        <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);">By activity</div>
+        <div class="detail-kv-box">
+            <div class="detail-kv-row"><span>Chats</span><strong class="mono">${fmtUsd(d.chat)} (${fmtPct(d.chat, d.total)})</strong></div>
+            <div class="detail-kv-row"><span>Tools & media</span><strong class="mono">${fmtUsd(d.tools)} (${fmtPct(d.tools, d.total)})</strong></div>
+            <div class="detail-kv-row"><span>Background tasks (Aux)</span><strong class="mono">${fmtUsd(d.bg)} (${fmtPct(d.bg, d.total)})</strong></div>
+        </div>
+        <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);">Models active (${d.models.length})</div>
+        <div class="detail-kv-box">
+            ${d.models.map((m) => `
+                <div class="detail-kv-row">
+                    <span style="display:inline-flex;align-items:center;gap:6px;">${ICONS[m.p]}<span>${m.name}</span></span>
+                    <strong class="mono">${fmtUsd(m.usd)}</strong>
+                </div>
+            `).join('')}
+        </div>
+    `;
+    document.getElementById('inspectModalFoot').hidden = true;
+    document.getElementById('inspectModal').hidden = false;
+}
+
+/* ===== Floating Hover Telemetry Handler ===== */
+const hoverCard = document.getElementById('hoverCard');
+
+function positionHoverCard(clientX, clientY) {
+    const pad = 12;
+    const rect = hoverCard.getBoundingClientRect();
+    let x = clientX + 14;
+    let y = clientY - rect.height - 12;
+    if (x + rect.width + pad > window.innerWidth) x = window.innerWidth - rect.width - pad;
+    if (x < pad) x = pad;
+    if (y < pad) y = clientY + 16;
+    hoverCard.style.left = `${x}px`;
+    hoverCard.style.top = `${y}px`;
+}
+
+document.addEventListener('mousemove', (e) => {
+    const host = e.target.closest('[data-hover-title]');
+    if (!host) {
+        hoverCard.hidden = true;
+        return;
+    }
+    hoverCard.innerHTML = `
+        <div class="hover-card-title"><span>${host.dataset.hoverTitle}</span></div>
+        <div class="hover-card-muted">${host.dataset.hoverBody || ''}</div>
+    `;
+    hoverCard.hidden = false;
+    positionHoverCard(e.clientX, e.clientY);
+
+    const dayBtn = host.closest('[data-day-idx]');
+    if (dayBtn) {
+        const idx = Number(dayBtn.dataset.dayIdx);
+        if (idx !== ui.selectedDayIdx) {
+            ui.selectedDayIdx = idx;
+            render();
+        }
+    }
+});
+
+document.addEventListener('click', (e) => {
+    const tmBtn = e.target.closest('[data-action="time-mode"]');
+    if (tmBtn) { ui.timeMode = tmBtn.dataset.val; render(); return; }
+    const rwBtn = e.target.closest('[data-action="rel-win"]');
+    if (rwBtn) { ui.relWindow = rwBtn.dataset.val; render(); return; }
+    const cuBtn = e.target.closest('[data-action="cal-unit"]');
+    if (cuBtn) { ui.calUnit = cuBtn.dataset.val; render(); return; }
+    const smBtn = e.target.closest('[data-action="share-metric"]');
+    if (smBtn) { ui.shareMetric = smBtn.dataset.val; render(); return; }
+
+    const pfBtn = e.target.closest('[data-prov-filter]');
+    if (pfBtn) {
+        const next = pfBtn.dataset.provFilter;
+        ui.providerFilter = (ui.providerFilter === next && next !== 'all') ? 'all' : next;
+        render();
+        return;
+    }
+    const dimBtn = e.target.closest('[data-dim]');
+    if (dimBtn) {
+        ui.ledgerDim = dimBtn.dataset.dim;
+        render();
+        return;
+    }
+    const editOnly = e.target.closest('[data-edit-rates-only]');
+    if (editOnly) {
+        e.stopPropagation();
+        openModelModal(editOnly.dataset.editRatesOnly);
+        return;
+    }
+    const modelRow = e.target.closest('[data-open-model]');
+    if (modelRow) {
+        openModelModal(modelRow.dataset.openModel);
+        return;
+    }
+    const actRow = e.target.closest('[data-open-activity]');
+    if (actRow) {
+        openActivityModal(actRow.dataset.openActivity);
+        return;
+    }
+    const dayOpen = e.target.closest('[data-open-day]');
+    if (dayOpen) {
+        openDayModal(Number(dayOpen.dataset.openDay));
+        return;
+    }
+    const dayBar = e.target.closest('[data-day-idx]');
+    if (dayBar) {
+        const idx = Number(dayBar.dataset.dayIdx);
+        ui.selectedDayIdx = idx;
+        openDayModal(idx);
+    }
+});
+
+document.getElementById('protoTheme').addEventListener('change', (e) => {
+    const val = e.target.value;
+    if (val) document.documentElement.setAttribute('data-theme', val);
+    else document.documentElement.removeAttribute('data-theme');
+});
+
+const closeModal = () => { document.getElementById('inspectModal').hidden = true; };
+document.getElementById('inspectModalClose').addEventListener('click', closeModal);
+document.getElementById('rateModalCancel').addEventListener('click', closeModal);
+document.getElementById('inspectModal').addEventListener('click', (e) => {
+    if (e.target.id === 'inspectModal') closeModal();
+});
+
+document.getElementById('rateModalSave').addEventListener('click', () => {
+    const m = MODELS.find((x) => x.model === ui.editingModelId);
+    if (m) {
+        const next = { ...(m.rates || {}) };
+        document.querySelectorAll('#inspectModalBody input[data-rate-key]').forEach((inp) => {
+            const raw = inp.value.trim();
+            next[inp.dataset.rateKey] = raw === '' ? null : Number(raw);
+        });
+        const anyFinite = Object.values(next).some((v) => typeof v === 'number' && Number.isFinite(v));
+        m.rates = anyFinite ? next : null;
+        m.source = anyFinite ? 'custom' : 'unset';
+    }
+    closeModal();
+    render();
+});
+
+document.getElementById('rateModalReset').addEventListener('click', () => {
+    const m = MODELS.find((x) => x.model === ui.editingModelId);
+    if (m) {
+        m.rates = m.defaults ? { ...m.defaults } : null;
+        m.source = m.defaults ? 'default' : 'unset';
+    }
+    closeModal();
+    render();
+});
+
+render();
+</script>
+</body>
+</html>

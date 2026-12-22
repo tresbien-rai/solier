@@ -1,6 +1,6 @@
 # Account Usage & Spend Dashboard — Design & Implementation Plan
 
-> **Status (2026-12-20):** Designed, not built — account-wide `Usage` rail view, background Aux & multimodal usage capture, and pre-filled user-editable model rate cards (`U-06`…`U-09`). Current status of everything: `docs/PROJECT.md`.
+> **Status (2026-12-21):** `U-06`, `U-07`, and `U-08` shipped — account-wide `usage_events` v2 ledger, pre-filled user-editable model rate cards, and the top-level `Usage` rail view (`U-09` per-chat usage panel polish next). Current status of everything: `docs/PROJECT.md`.
 
 Arising from: the 2026-12-20 Persona Memory System & Usage design session.
 **Relates to:** `docs/design/USAGE_MEASUREMENT_DESIGN.md` (`U-01`…`U-05`), `docs/design/MULTIMODAL_DESIGN.md` (`MM-05`), `docs/design/WEB_SEARCH_DESIGN.md` (`WS-01`…`WS-04`), and `docs/design/MEMORY_SYSTEM_DESIGN.md` (`MEM-01`…`MEM-06`).
@@ -82,15 +82,22 @@ Support both rolling checks and exact billing-cycle reconciliation (evaluated in
 - **Relative quick-picks:** `Last 24 hours` · `Last 7 days` · `Last 30 days` · `All time`.
 - **Fixed calendar periods:** `Day` · `Week` · `Month` mode with `‹` / `›` stepping and direct calendar date/month picking (defaulting `Month` to the current calendar month so totals line up directly against monthly provider API bills).
 
-### D5. Breakdown Surfaces & Prototype-First UI
+### D5. Breakdown Surfaces & Locked Hybrid v3 Layout
 
-Per `CLAUDE.md`, build **2–3 throwaway HTML/CSS prototypes** (`docs/design/prototypes/`, checked at desktop `1280×900` and phone `390×844`) before writing the production view, testing how best to arrange:
-1. **By provider:** Spend and token rollup per saved API (`Anthropic`, `Google`, `OpenAI`) — allowing side-by-side comparison of spend across API keys and acting as a quick filter.
-2. **Daily timeline / drill-down:** Lightweight zero-dependency CSS/SVG daily strip across the selected window where hovering or clicking a day reveals that day's breakdown (*Chats vs. Background tasks vs. Tools & media*, and models used) in a clean popover or detail card, without heavy third-party chart clutter.
-3. **By model:** Each active `(provider, model)` with its separated token buckets (`in`, `out`, `cache read`, `cache write`, plus image/search counts where non-zero), rate badge (`Default` / `Custom` / `Set rates…`), and calculated spend.
-4. **By activity:** Grouping calls into **Chats** (`chat`), **Background tasks** (`title`, `expression`, `persona_card`, `memory_extract`, `memory_tidy`, `background`), and **Tools & media** (`image_gen`, `web_search_bridge`, plus native web search fees), so silent Aux or tool costs are immediately transparent.
+Prototyped in `docs/design/prototypes/usage-dashboard-u08.html` (comparing Study Folio, Billing Ledger, Split Workbench, and iterative Hybrid v2/v3 refinements) and locked on **Hybrid v3 (Harmonized Compact Workbench)**:
 
-**Deferred to horizon:** *By Persona* and *By Workspace / Project* breakdowns in the UI (data is already captured via `persona_id` and `conversation_id` from `U-06`).
+1. **Roomy `920px` workbench canvas (`#usageView`):** Uses a comfortable two-column-capable max-width while adapting cleanly down to `~720px` split-screen panes and `390px` mobile screens with zero horizontal scrolling.
+2. **Dual time & share-basis bar:** Pairs **Rolling** (`24h` · `7d` · `30d` · `All`) and **Calendar** (`Day` · `Week` · `Month` with `‹ / ›` period stepping and native date/month picker) on the left with a **`% spend` / `% tokens`** percentage-basis toggle on the right.
+3. **Top provider filter cards:** 4-card hero strip (`All providers` + `Anthropic`, `Google`, `OpenAI`) showing estimated spend, share `%` pill, key-configured dot, and proportional meter bar. Clicking a provider filters the daily graph, activity card, and bottom ledger instantaneously; raw token/call counts surface on hover/focus to keep narrow windows uncluttered.
+4. **Harmonized middle split (`Daily pulse` | `By activity`):**
+   - **`Daily pulse` (left):** Crisp `1px`-corner stacked activity bars across the window with hover/focus telemetry tooltips and a fixed single-line status footer (`Date · ~$X.XX | Chats % · Tools % · Aux % · Inspect`) so hovering across days never shifts card height. Clicking any bar or `Inspect` opens that day's full breakdown modal.
+   - **`By activity` (right):** Equal-height `repeat(3, 1fr)` rows for **Chats** (`chat`, `subagent`), **Tools & media** (`image_gen`, `web_search_bridge`, plus native `web_search` tool fees shifted out of chat turns), and **Background tasks** (`title`, `expression`, `persona_card`, `memory_extract`, `memory_tidy`, `background`). Clicking an activity row opens its sub-kind breakdown modal.
+5. **Compact single-line bottom ledger (`Models` | `Daily log` underline tabs):**
+   - Uses `table-layout: fixed` with 4 single-line (`42px`) columns so rows never wrap into multi-line towers in split-view windows, collapsing via `@container (width < 520px)` into compact 2-line rows on phones:
+     - **`Models` tab:** `Model` · `Rates (in / out)` (displaying actual effective rates up front, e.g., `$3 / $15 /M`, `●` custom override indicator, or dashed `Set rates…`) · `Share` (proportional bar + `%`) · `Spend`. Hovering peeks at calls/tokens; clicking opens a unified **Window token & cost breakdown + Pricing rates** modal.
+     - **`Daily log` tab:** `Date` · `Models used` (provider icons + lead model + `+N` badge) · `Activity split` (3-color proportional bar + chat `%`) · `Spend`. Clicking opens that day's per-model & activity modal.
+
+**Deferred to horizon:** *By Persona* and *By Workspace / Project* tabs in the bottom ledger (data is already captured via `persona_id` and `conversation_id` from `U-06`).
 
 ---
 
