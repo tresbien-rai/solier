@@ -536,6 +536,7 @@ function buildToolLoopInvocation(req, containers, chatParams, turnOrdinal = null
       workspace: containers.workspace,
       project: containers.project,
       conversationId: containers.conversation?.id || null,
+      personaId: containers.conversation?.persona_id || null,
       // Turn a tool write is stamped with (FC-03b) = the user-message count of
       // THIS request, so the file is live on the next turn. Computed from the
       // raw messages (before the KB synthetic turn is prepended).
@@ -977,17 +978,22 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
         if (Number.isFinite(usage.webSearchRequests)) {
           turnUsage.webSearchRequests += usage.webSearchRequests;
         }
-        dal.addUsageEvent({
-          conversationId: toolContext.conversationId,
-          turn: toolContext.turnOrdinal,
-          round,
-          provider,
-          model: params.model,
-          ...usage,
-          // The output side of an interrupted round is a floor: the count only
-          // settles on the provider's final frame, which never arrived.
-          outputPartial: aborted,
-        });
+        if (toolContext.userId || toolContext.conversationId) {
+          dal.addUsageEvent({
+            userId: toolContext.userId || null,
+            conversationId: toolContext.conversationId || null,
+            personaId: toolContext.personaId || null,
+            kind: 'chat',
+            turn: toolContext.turnOrdinal,
+            round,
+            provider,
+            model: params.model,
+            ...usage,
+            // The output side of an interrupted round is a floor: the count only
+            // settles on the provider's final frame, which never arrived.
+            outputPartial: aborted,
+          });
+        }
       }
       if (aborted) dal.markTurnAborted(toolContext.conversationId, toolContext.turnOrdinal);
     } catch (err) {
@@ -1262,18 +1268,54 @@ router.post('/', asyncHandler(async (req, res) => {
     };
     result = { ...loopResult, toolEvents, ...(sources ? { sources } : {}), meta: responseMeta };
   } else {
-    // Call provider's chat method
-    result = await providerModule.chat(apiKey, {
+    // Call provider's raw chat method when available so `extractUsage(rawData)`
+    // receives the native upstream response (`usageMetadata` on Gemini, `usage`
+    // on Anthropic/OpenAI) before `formatChatResult` reshapes `result.usage`.
+    const chatParams = {
       model,
       messages: effectiveMessages,
       systemPrompt: effectiveSystemPrompt,
       modelParams,
       prefill,
       attachments,
-    });
-    const extracted = typeof providerModule.extractUsage === 'function'
-      ? providerModule.extractUsage(provider === 'google' ? { usageMetadata: result?.usage } : { usage: result?.usage })
-      : null;
+    };
+    let extracted = null;
+    if (typeof providerModule.chatRaw === 'function' && typeof providerModule.formatChatResult === 'function') {
+      const rawData = await providerModule.chatRaw(apiKey, chatParams);
+      result = providerModule.formatChatResult(rawData, model);
+      if (typeof providerModule.extractUsage === 'function') {
+        extracted = providerModule.extractUsage(rawData);
+      }
+    } else {
+      result = await providerModule.chat(apiKey, chatParams);
+      extracted = typeof providerModule.extractUsage === 'function'
+        ? providerModule.extractUsage(
+            provider === 'google'
+              ? {
+                  usageMetadata: result?.usage,
+                  imagesGenerated: Array.isArray(result?.generatedImages) ? result.generatedImages.length : 0,
+                }
+              : { usage: result?.usage }
+          )
+        : null;
+    }
+    if (extracted) {
+      try {
+        dal.addUsageEvent({
+          userId: req.user.userId,
+          conversationId: containers.conversation?.id || null,
+          personaId: containers.conversation?.persona_id || null,
+          kind: 'chat',
+          turn: currentTurn,
+          round: 0,
+          provider,
+          model,
+          ...extracted,
+        });
+      } catch (err) {
+        logger.warn({ reason: err.message }, 'non-stream chat usage capture failed');
+      }
+    }
     const chatUsage = extracted
       ? {
           inputTokens: extracted.inputTokens || 0,
@@ -1476,7 +1518,10 @@ router.post('/stream', asyncHandler(async (req, res) => {
     if (passthroughUsage) {
       try {
         dal.addUsageEvent({
+          userId: req.user.userId,
           conversationId: containers.conversation?.id || null,
+          personaId: containers.conversation?.persona_id || null,
+          kind: 'chat',
           turn: currentTurn,
           round: 0,
           provider,

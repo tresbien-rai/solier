@@ -182,6 +182,28 @@ async function executeGenerateImage(input, ctx) {
     return { content: `Image generation failed: ${err.message}`, isError: true };
   }
 
+  // Record upstream image-model usage immediately after the paid provider call
+  // succeeded (U-06) — even if a later Drive upload fails, the upstream call was
+  // already billed. Best-effort so a DB hiccup never drops a generated image.
+  try {
+    if (typeof dalApi.addUsageEvent === 'function' && (ctx.userId || ctx.conversationId)) {
+      const imageUsage = generated?.usage || { imagesGenerated: 1 };
+      dalApi.addUsageEvent({
+        userId: ctx.userId || null,
+        conversationId: ctx.conversationId || null,
+        personaId: ctx.personaId || null,
+        kind: 'image_gen',
+        turn: ctx.turnOrdinal ?? null,
+        round: Number.isInteger(ctx.round) ? ctx.round : 0,
+        provider: imageModel.provider,
+        model: imageModel.model,
+        ...imageUsage,
+      });
+    }
+  } catch (err) {
+    logger.warn({ userId: ctx.userId, model: imageModel.model, reason: err.message }, 'generate_image usage capture failed');
+  }
+
   const mimeType = generated.mimeType || 'image/png';
   const desiredName = deriveSlugFilename(input?.filename, prompt, mimeType);
   const existing = dalApi.listConversationFiles(ctx.conversationId);

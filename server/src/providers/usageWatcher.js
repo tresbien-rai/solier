@@ -88,16 +88,35 @@ function anthropicUsageWatcher() {
 
 /**
  * Latch Gemini usage across a passthrough stream. Every chunk repeats the
- * running `usageMetadata`, so the last one seen is the total.
+ * running `usageMetadata`, so the last one seen is the total. Also counts
+ * generated inline image parts (`inlineData` / `inline_data` with `image/*`)
+ * so direct toolless chats with native `gemini-*-image*` models record
+ * `images_generated` alongside `image_output_tokens` (U-06).
  *
- * @returns {{push: (text: string) => void, usage: () => Object|null}}
+ * @returns {{push: (text: string) => void, usage: () => Object|null, imagesGenerated: () => number}}
  */
 function geminiUsageWatcher() {
   let usage = null;
+  let imagesGenerated = 0;
   const watcher = createUsageWatcher((payload) => {
     if (payload?.usageMetadata) usage = payload.usageMetadata;
+    const parts = payload?.candidates?.[0]?.content?.parts;
+    if (Array.isArray(parts)) {
+      for (const p of parts) {
+        if (p?.thought === true) continue;
+        const inline = p?.inlineData || p?.inline_data;
+        const mime = String(inline?.mimeType || inline?.mime_type || '').toLowerCase();
+        if (inline?.data && (!mime || mime.startsWith('image/'))) {
+          imagesGenerated += 1;
+        }
+      }
+    }
   });
-  return { push: watcher.push, usage: () => usage };
+  return {
+    push: watcher.push,
+    usage: () => usage,
+    imagesGenerated: () => imagesGenerated,
+  };
 }
 
 /**

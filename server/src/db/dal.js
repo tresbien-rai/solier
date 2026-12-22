@@ -15,6 +15,7 @@ const {
 } = require('../utils/localizedNames');
 const { sanitizeWebSources } = require('../utils/webSources');
 const { normalizeTimeZone } = require('../utils/timeAwareness');
+const { logger } = require('../utils/logger');
 
 // =============================================================================
 // USERS
@@ -352,8 +353,10 @@ function cleanupUserContainerRevisions(db, userId) {
 }
 
 /**
- * Delete all conversations (and cascading messages, usage, scratchpads, and
- * chat files) for a user, keeping personas, containers, settings, and API keys.
+ * Delete all conversations (and cascading messages, scratchpads, and chat
+ * files) for a user, keeping personas, containers, settings, API keys, and
+ * the account-wide `usage_events` ledger (`conversation_id` becomes NULL via
+ * `ON DELETE SET NULL`, U-06).
  * @param {string} userId
  * @returns {number} Number of conversations deleted
  */
@@ -364,8 +367,8 @@ function clearUserConversations(userId) {
 
 /**
  * Factory-reset a user's account in one transaction: removes conversations,
- * workspaces, projects, personas, profile, presets, downloaded files, and
- * settings (and optionally API keys), then re-seeds fresh Soli + defaults.
+ * usage ledger, workspaces, projects, personas, profile, presets, downloaded
+ * files, and settings (and optionally API keys), then re-seeds fresh Soli + defaults.
  * @param {string} userId
  * @param {{ keepApiKeys?: boolean }} [opts]
  */
@@ -373,6 +376,7 @@ function resetUserAccount(userId, { keepApiKeys = true } = {}) {
   const db = getDb();
   const tx = db.transaction(() => {
     cleanupUserContainerRevisions(db, userId);
+    db.prepare('DELETE FROM usage_events WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM conversations WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM projects WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM workspaces WHERE user_id = ?').run(userId);
@@ -2418,30 +2422,130 @@ function listFileRevisions(scope, fileId) {
  * @param {Object} [data.raw] - the provider's own usage object, stored verbatim
  * @returns {Object} the created row
  */
+const VALID_USAGE_KINDS = new Set([
+  'chat',
+  'title',
+  'expression',
+  'web_search_bridge',
+  'image_gen',
+  'persona_card',
+  'memory_extract',
+  'memory_tidy',
+  'subagent',
+  'background',
+]);
+
+const USAGE_ACTIVITY_ORDER = ['chats', 'background', 'tools'];
+
+/**
+ * Classify a `usage_events.kind` value into one of the three high-level
+ * dashboard activity buckets (`chats`, `background`, `tools`).
+ * @param {string} kind
+ * @returns {'chats'|'background'|'tools'}
+ */
+function classifyUsageActivity(kind) {
+  if (kind === 'image_gen' || kind === 'web_search_bridge') return 'tools';
+  if (
+    kind === 'title'
+    || kind === 'expression'
+    || kind === 'persona_card'
+    || kind === 'memory_extract'
+    || kind === 'memory_tidy'
+    || kind === 'subagent'
+    || kind === 'background'
+  ) {
+    return 'background';
+  }
+  return 'chats';
+}
+
+function clampNonNegInt(val) {
+  const n = Number(val);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
 function addUsageEvent({
-  conversationId, messageId, turn, round, provider, model,
+  userId, conversationId, personaId, kind = 'chat',
+  messageId, turn, round = 0, provider, model,
   inputTokens, outputTokens, cacheRead, cacheWrite, thinkingTokens,
-  webSearchRequests, outputPartial, raw,
+  webSearchRequests, imageInputTokens, imageOutputTokens, imagesGenerated,
+  outputPartial, raw, createdAt,
 }) {
   const db = getDb();
   const id = generateId();
-  const timestamp = now();
-  const searches = Number.isInteger(webSearchRequests) && webSearchRequests > 0 ? webSearchRequests : 0;
+  const timestamp = Number.isInteger(createdAt) ? createdAt : now();
+  let normalizedKind = 'chat';
+  if (kind != null && kind !== '') {
+    if (typeof kind === 'string' && VALID_USAGE_KINDS.has(kind)) {
+      normalizedKind = kind;
+    } else {
+      logger.warn({ kind }, 'Unknown usage_events.kind; recording as background');
+      normalizedKind = 'background';
+    }
+  }
+
+  let resolvedUserId = userId || null;
+  let resolvedConversationId = conversationId || null;
+  let resolvedPersonaId = personaId === undefined ? undefined : (personaId || null);
+
+  // Always verify `conversationId` against `conversations`: resolves missing
+  // `userId`/`personaId` AND prevents a `FOREIGN KEY constraint failed` drop if
+  // the user deleted the conversation while a provider request was in flight.
+  if (resolvedConversationId) {
+    const conv = db.prepare('SELECT id, user_id, persona_id FROM conversations WHERE id = ?').get(resolvedConversationId);
+    if (conv) {
+      if (!resolvedUserId) resolvedUserId = conv.user_id;
+      if (resolvedPersonaId === undefined) resolvedPersonaId = conv.persona_id || null;
+    } else {
+      resolvedConversationId = null;
+    }
+  }
+  if (resolvedPersonaId === undefined) resolvedPersonaId = null;
+
+  // Guard FK on persona_id in case a caller passed a stale deleted persona id.
+  if (resolvedPersonaId) {
+    const exists = db.prepare('SELECT 1 FROM personas WHERE id = ?').get(resolvedPersonaId);
+    if (!exists) resolvedPersonaId = null;
+  }
+
+  if (!resolvedUserId) {
+    throw new Error('addUsageEvent requires userId (or an existing conversationId)');
+  }
+
+  const searches = clampNonNegInt(webSearchRequests);
+  const imgIn = clampNonNegInt(imageInputTokens);
+  const imgOut = clampNonNegInt(imageOutputTokens);
+  const imgsGen = clampNonNegInt(imagesGenerated);
 
   db.prepare(`
     INSERT INTO usage_events
-      (id, conversation_id, message_id, turn, round, provider, model,
+      (id, user_id, conversation_id, persona_id, kind, message_id, turn, round, provider, model,
        input_tokens, output_tokens, cache_read, cache_write, thinking_tokens,
-       web_search_requests, aborted, output_partial, raw, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+       web_search_requests, image_input_tokens, image_output_tokens, images_generated,
+       aborted, output_partial, raw, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
   `).run(
-    id, conversationId || null, messageId || null,
-    turn == null ? null : turn, round, provider, model,
-    inputTokens || 0, outputTokens || 0, cacheRead || 0, cacheWrite || 0,
+    id,
+    resolvedUserId,
+    resolvedConversationId,
+    resolvedPersonaId,
+    normalizedKind,
+    messageId || null,
+    turn == null ? null : turn,
+    Number.isInteger(round) ? round : 0,
+    provider,
+    model,
+    clampNonNegInt(inputTokens),
+    clampNonNegInt(outputTokens),
+    clampNonNegInt(cacheRead),
+    clampNonNegInt(cacheWrite),
     // null and 0 are DIFFERENT claims: null is "the provider does not report
     // thinking separately", 0 is "it does, and there was none".
-    thinkingTokens == null ? null : thinkingTokens,
+    thinkingTokens == null ? null : clampNonNegInt(thinkingTokens),
     searches,
+    imgIn,
+    imgOut,
+    imgsGen,
     outputPartial ? 1 : 0,
     raw === undefined ? null : JSON.stringify(raw),
     timestamp
@@ -2504,56 +2608,72 @@ function listUsageEvents(conversationId) {
  * @param {string} conversationId
  * @returns {{rounds: Array, turns: Array, total: Object}}
  */
+function blankUsageMetrics() {
+  return {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    thinkingTokens: null,
+    webSearchRequests: 0,
+    imageInputTokens: 0,
+    imageOutputTokens: 0,
+    imagesGenerated: 0,
+  };
+}
+
+function accumulateUsageMetrics(acc, r) {
+  acc.inputTokens += r.input_tokens || 0;
+  acc.outputTokens += r.output_tokens || 0;
+  acc.cacheRead += r.cache_read || 0;
+  acc.cacheWrite += r.cache_write || 0;
+  acc.webSearchRequests += r.web_search_requests || 0;
+  acc.imageInputTokens += r.image_input_tokens || 0;
+  acc.imageOutputTokens += r.image_output_tokens || 0;
+  acc.imagesGenerated += r.images_generated || 0;
+  // null + number must not become the number's own value: a provider that
+  // never reports thinking apart should not read as "0 thinking tokens"
+  // just because another one in the same conversation does.
+  if (r.thinking_tokens != null) {
+    acc.thinkingTokens = (acc.thinkingTokens || 0) + r.thinking_tokens;
+  }
+  return acc;
+}
+
+/**
+ * Group a subset of `usage_events` rows by `(provider, model)` using a
+ * collision-proof U+0000 escape separator so providers or models containing
+ * `/` or spaces can never merge into an un-priceable cross-model row.
+ *
+ * @param {Array<Object>} subset
+ * @returns {Array<Object>}
+ */
+function foldUsageByModel(subset) {
+  const byModel = new Map();
+  for (const r of subset) {
+    const key = `${r.provider}\u0000${r.model}`;
+    if (!byModel.has(key)) {
+      byModel.set(key, {
+        provider: r.provider,
+        model: r.model,
+        rounds: 0,
+        ...blankUsageMetrics(),
+        aborted: false,
+        outputPartial: false,
+      });
+    }
+    const m = byModel.get(key);
+    accumulateUsageMetrics(m, r);
+    m.rounds += 1;
+    if (r.aborted) m.aborted = true;
+    if (r.output_partial) m.outputPartial = true;
+  }
+  return [...byModel.values()];
+}
+
 function summariseUsage(conversationId) {
   const rows = listUsageEvents(conversationId);
-
-  const blank = () => ({ inputTokens: 0, outputTokens: 0, cacheRead: 0, cacheWrite: 0, thinkingTokens: null, webSearchRequests: 0 });
-  const add = (acc, r) => {
-    acc.inputTokens += r.input_tokens || 0;
-    acc.outputTokens += r.output_tokens || 0;
-    acc.cacheRead += r.cache_read || 0;
-    acc.cacheWrite += r.cache_write || 0;
-    acc.webSearchRequests += r.web_search_requests || 0;
-    // null + number must not become the number's own value: a provider that
-    // never reports thinking apart should not read as "0 thinking tokens"
-    // just because another one in the same conversation does.
-    if (r.thinking_tokens != null) acc.thinkingTokens = (acc.thinkingTokens || 0) + r.thinking_tokens;
-    return acc;
-  };
-
-  // Keyed on provider + model with a separator that cannot occur in either.
-  // A plain "provider/model" join collides when a provider name contains a
-  // slash — ('openrouter', 'x/y') and ('openrouter/x', 'y') would merge into
-  // one entry labelled with whichever row arrived first, producing exactly the
-  // un-priceable cross-model figure this grouping exists to prevent. No
-  // current provider can trigger it; the guard costs one character.
-  //
-  // The separator is U+0000, written as a six-character unicode ESCAPE in the
-  // source rather than as a literal byte. It was a literal byte until it was
-  // noticed that one makes the whole file read as binary to git and to
-  // editors, and look like corruption to anyone who does not know it is
-  // load-bearing. Identical at runtime.
-  //
-  // Do not 'tidy' it into a space: a space is a character both a provider
-  // name and a model id can contain, which is the collision this avoids.
-  const fold = (subset) => {
-    const byModel = new Map();
-    for (const r of subset) {
-      const key = `${r.provider}\u0000${r.model}`;
-      if (!byModel.has(key)) {
-        byModel.set(key, {
-          provider: r.provider, model: r.model, rounds: 0, ...blank(),
-          aborted: false, outputPartial: false,
-        });
-      }
-      const m = byModel.get(key);
-      add(m, r);
-      m.rounds += 1;
-      if (r.aborted) m.aborted = true;
-      if (r.output_partial) m.outputPartial = true;
-    }
-    return [...byModel.values()];
-  };
+  const fold = foldUsageByModel;
 
   // A null turn cannot be grouped, so each such row stands alone rather than
   // collapsing with every other null-turn row in the conversation. Collapsing
@@ -2591,6 +2711,7 @@ function summariseUsage(conversationId) {
     rounds: rows.map((r) => ({
       turn: r.turn,
       round: r.round,
+      kind: r.kind || 'chat',
       provider: r.provider,
       model: r.model,
       inputTokens: r.input_tokens,
@@ -2599,6 +2720,9 @@ function summariseUsage(conversationId) {
       cacheWrite: r.cache_write,
       thinkingTokens: r.thinking_tokens,
       webSearchRequests: r.web_search_requests || 0,
+      imageInputTokens: r.image_input_tokens || 0,
+      imageOutputTokens: r.image_output_tokens || 0,
+      imagesGenerated: r.images_generated || 0,
       aborted: r.aborted === 1,
       outputPartial: r.output_partial === 1,
       createdAt: r.created_at,
@@ -2611,6 +2735,182 @@ function summariseUsage(conversationId) {
       outputPartial: rows.some((r) => r.output_partial === 1),
       byModel: fold(rows),
     },
+  };
+}
+
+/**
+ * List account-wide `usage_events` rows for a user over an optional `[fromMs, toMs)`
+ * half-open timestamp window and optional provider / kind filter (U-06).
+ *
+ * @param {string} userId
+ * @param {{ fromMs?: number|null, toMs?: number|null, provider?: string|null, kind?: string|null }} [opts]
+ * @returns {Array<Object>}
+ */
+function listUserUsageEvents(userId, { fromMs = null, toMs = null, provider = null, kind = null } = {}) {
+  const db = getDb();
+  const clauses = ['user_id = ?'];
+  const params = [userId];
+
+  if (Number.isFinite(fromMs)) {
+    clauses.push('created_at >= ?');
+    params.push(Math.floor(fromMs));
+  }
+  if (Number.isFinite(toMs)) {
+    clauses.push('created_at < ?');
+    params.push(Math.floor(toMs));
+  }
+  if (typeof provider === 'string' && provider.trim()) {
+    clauses.push('provider = ?');
+    params.push(provider.trim());
+  }
+  if (typeof kind === 'string' && kind.trim()) {
+    clauses.push('kind = ?');
+    params.push(kind.trim());
+  }
+
+  return db
+    .prepare(`SELECT * FROM usage_events WHERE ${clauses.join(' AND ')} ORDER BY created_at ASC, round ASC`)
+    .all(...params);
+}
+
+/**
+ * Format a Unix-ms timestamp into a `YYYY-MM-DD` calendar date string in the
+ * caller's validated IANA timezone using `formatToParts` (never relying on
+ * locale separator quirks).
+ *
+ * @param {Intl.DateTimeFormat} formatter
+ * @param {number} timestampMs
+ * @returns {string}
+ */
+function formatDayKey(formatter, timestampMs) {
+  const parts = formatter.formatToParts(new Date(timestampMs));
+  let y = '1970';
+  let m = '01';
+  let d = '01';
+  for (const p of parts) {
+    if (p.type === 'year') y = p.value;
+    else if (p.type === 'month') m = p.value;
+    else if (p.type === 'day') d = p.value;
+  }
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Roll up a user's account-wide usage across chats, chatless background tasks,
+ * and deleted conversations for the `Usage` dashboard (U-06).
+ *
+ * Every rollup slice (`total`, `byProvider`, `byActivity`, `byKind`, `byDay`)
+ * preserves the `(provider, model)` breakdown (`byModel`) so per-model rate
+ * cards (`U-07`) can price any slice accurately without collapsing distinct models.
+ *
+ * @param {string} userId
+ * @param {{ fromMs?: number|null, toMs?: number|null, timeZone?: string, provider?: string|null }} [opts]
+ */
+function summariseAccountUsage(userId, { fromMs = null, toMs = null, timeZone = 'UTC', provider = null } = {}) {
+  let effectiveTz = 'UTC';
+  if (typeof timeZone === 'string' && timeZone.trim()) {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: timeZone.trim() });
+      effectiveTz = timeZone.trim();
+    } catch {
+      effectiveTz = 'UTC';
+    }
+  }
+
+  const dayFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: effectiveTz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+
+  const rows = listUserUsageEvents(userId, { fromMs, toMs, provider });
+
+  const summarizeSubset = (subset) => ({
+    calls: subset.length,
+    aborted: subset.some((r) => r.aborted === 1),
+    outputPartial: subset.some((r) => r.output_partial === 1),
+    byModel: foldUsageByModel(subset),
+  });
+
+  const providerBuckets = new Map();
+  const activityBuckets = new Map();
+  const kindBuckets = new Map();
+  const dayBuckets = new Map();
+
+  for (const r of rows) {
+    const kind = r.kind || 'chat';
+    const activity = classifyUsageActivity(kind);
+    const day = formatDayKey(dayFormatter, r.created_at);
+
+    if (!providerBuckets.has(r.provider)) providerBuckets.set(r.provider, []);
+    providerBuckets.get(r.provider).push(r);
+
+    if (!activityBuckets.has(activity)) activityBuckets.set(activity, []);
+    activityBuckets.get(activity).push(r);
+
+    if (!kindBuckets.has(kind)) kindBuckets.set(kind, []);
+    kindBuckets.get(kind).push(r);
+
+    if (!dayBuckets.has(day)) dayBuckets.set(day, []);
+    dayBuckets.get(day).push(r);
+  }
+
+  const byProvider = [...providerBuckets.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([prov, subset]) => ({
+      provider: prov,
+      ...summarizeSubset(subset),
+    }));
+
+  const byActivity = USAGE_ACTIVITY_ORDER
+    .filter((act) => activityBuckets.has(act))
+    .map((act) => ({
+      activity: act,
+      ...summarizeSubset(activityBuckets.get(act)),
+    }));
+
+  const byKind = [...kindBuckets.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, subset]) => ({
+      kind: k,
+      activity: classifyUsageActivity(k),
+      ...summarizeSubset(subset),
+    }));
+
+  const byDay = [...dayBuckets.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, subset]) => {
+      const dayActivities = new Map();
+      for (const r of subset) {
+        const act = classifyUsageActivity(r.kind || 'chat');
+        if (!dayActivities.has(act)) dayActivities.set(act, []);
+        dayActivities.get(act).push(r);
+      }
+      return {
+        date,
+        ...summarizeSubset(subset),
+        byActivity: USAGE_ACTIVITY_ORDER
+          .filter((act) => dayActivities.has(act))
+          .map((act) => ({
+            activity: act,
+            ...summarizeSubset(dayActivities.get(act)),
+          })),
+      };
+    });
+
+  return {
+    range: {
+      from: Number.isFinite(fromMs) ? Math.floor(fromMs) : null,
+      to: Number.isFinite(toMs) ? Math.floor(toMs) : null,
+      timeZone: effectiveTz,
+      provider: typeof provider === 'string' && provider.trim() ? provider.trim() : null,
+    },
+    total: summarizeSubset(rows),
+    byProvider,
+    byActivity,
+    byKind,
+    byDay,
   };
 }
 
@@ -3002,6 +3302,10 @@ module.exports = {
   markTurnAborted,
   listUsageEvents,
   summariseUsage,
+  listUserUsageEvents,
+  summariseAccountUsage,
+  classifyUsageActivity,
+  VALID_USAGE_KINDS,
   listConversationFileRevisions,
   countUserMessages,
   deleteFileRevisions,

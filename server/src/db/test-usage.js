@@ -160,15 +160,20 @@ async function check(label, fn) {
       assert.strictEqual(dal.markTurnAborted(conv.id, null), 0);
     });
 
-    await check('deleting the conversation cascades its usage away', () => {
+    await check('deleting the conversation unlinks conversation_id while keeping account-wide usage (U-06)', () => {
       const other = dal.createConversation(userId, { title: 'doomed' });
-      dal.addUsageEvent({
+      const created = dal.addUsageEvent({
         conversationId: other.id, turn: 1, round: 0,
         provider: 'google', model: 'gemini-3.1-pro-preview', inputTokens: 9,
       });
       assert.strictEqual(dal.listUsageEvents(other.id).length, 1);
       db.prepare('DELETE FROM conversations WHERE id = ?').run(other.id);
       assert.strictEqual(dal.listUsageEvents(other.id).length, 0);
+      const retained = db.prepare('SELECT * FROM usage_events WHERE id = ?').get(created.id);
+      assert.ok(retained, 'historical billed row must survive chat deletion');
+      assert.strictEqual(retained.user_id, userId);
+      assert.strictEqual(retained.conversation_id, null);
+      db.prepare('DELETE FROM usage_events WHERE id = ?').run(created.id);
     });
 
     // -----------------------------------------------------------------------
@@ -442,6 +447,371 @@ async function check(label, fn) {
         'one send being a floor must not contaminate the other');
       db.prepare('DELETE FROM conversations WHERE id = ?').run(c.id);
     });
+
+    // -----------------------------------------------------------------------
+    console.log('\n8. U-06 account-wide ledger, multimodal capture & GET /api/usage...');
+
+    const ledgerUser = dal.createUser({ googleId: `ledger-u06-${Date.now()}`, email: 'ledger@test.local' });
+    const otherUser = dal.createUser({ googleId: `other-u06-${Date.now()}`, email: 'other@test.local' });
+
+    try {
+      await check('Gemini extractUsage & geminiUsageWatcher capture image modality tokens and generated image counts', () => {
+        const { geminiUsageWatcher } = require('../providers/usageWatcher');
+        const g = gemini.extractUsage({
+          usageMetadata: {
+            promptTokenCount: 500,
+            cachedContentTokenCount: 100,
+            candidatesTokenCount: 1200,
+            thoughtsTokenCount: 40,
+            promptTokensDetails: [
+              { modality: 'TEXT', tokenCount: 150 },
+              { modality: 'IMAGE', tokenCount: 350 },
+            ],
+            cacheTokensDetails: [
+              { modality: 'IMAGE', tokenCount: 50 },
+            ],
+            candidatesTokensDetails: [
+              { modality: 'TEXT', tokenCount: 80 },
+              { modality: 'IMAGE', tokenCount: 1120 },
+            ],
+          },
+          candidates: [{
+            content: {
+              parts: [
+                { text: 'Here is your sketch.' },
+                { inlineData: { mimeType: 'image/png', data: 'aGVsbG8=' } },
+              ],
+            },
+          }],
+        });
+        assert.strictEqual(g.inputTokens, 400, '500 - 100 cached');
+        assert.strictEqual(g.outputTokens, 1240, '1200 + 40 thoughts');
+        assert.strictEqual(g.imageInputTokens, 300, '350 prompt image - 50 cached image');
+        assert.strictEqual(g.imageOutputTokens, 1120);
+        assert.strictEqual(g.imagesGenerated, 1);
+
+        const watcher = geminiUsageWatcher();
+        watcher.push(
+          'data: {"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"YWJj"}}]}}],"usageMetadata":{"promptTokenCount":20,"candidatesTokenCount":1120,"candidatesTokensDetails":[{"modality":"IMAGE","tokenCount":1120}]}}\r\n\r\n'
+        );
+        assert.strictEqual(watcher.imagesGenerated(), 1);
+        const streamed = gemini.extractUsage({
+          usageMetadata: watcher.usage(),
+          imagesGenerated: watcher.imagesGenerated(),
+        });
+        assert.strictEqual(streamed.imageOutputTokens, 1120);
+        assert.strictEqual(streamed.imagesGenerated, 1);
+
+        // Thought/draft inline images (`thought: true`) must not inflate imagesGenerated
+        const withDraft = gemini.extractUsage({
+          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 1120 },
+          candidates: [{
+            content: {
+              parts: [
+                { thought: true, inlineData: { mimeType: 'image/png', data: 'ZHJhZnQ=' } },
+                { inlineData: { mimeType: 'image/png', data: 'ZmluYWw=' } },
+              ],
+            },
+          }],
+        });
+        assert.strictEqual(withDraft.imagesGenerated, 1, 'thought image parts excluded from imagesGenerated');
+      });
+
+      await check('addUsageEvent preserves billed row with conversation_id=NULL when conversation was deleted mid-flight', () => {
+        const row = dal.addUsageEvent({
+          userId: ledgerUser.id,
+          conversationId: 'deleted-mid-flight-convo-id',
+          personaId: 'deleted-mid-flight-persona-id',
+          kind: 'unknown_future_kind_typo',
+          turn: 1,
+          round: 0,
+          provider: 'anthropic',
+          model: 'claude-sonnet-4-6',
+          inputTokens: 42,
+          outputTokens: 7,
+          thinkingTokens: -3,
+        });
+        assert.strictEqual(row.user_id, ledgerUser.id);
+        assert.strictEqual(row.conversation_id, null);
+        assert.strictEqual(row.persona_id, null);
+        assert.strictEqual(row.kind, 'background', 'unrecognized non-empty kind falls back safely to background');
+        assert.strictEqual(row.thinking_tokens, 0, 'negative thinkingTokens clamped to 0 while null stays null');
+        db.prepare('DELETE FROM usage_events WHERE id = ?').run(row.id);
+      });
+
+      await check('non-streaming Gemini POST /api/chat records exact usageMetadata tokens (not reshaped result.usage zeroes)', async () => {
+        const express = require('express');
+        const cookieParser = require('cookie-parser');
+        const http = require('node:http');
+        const { chatRouter } = require('../routes/chat');
+        const { errorHandler } = require('../middleware/errorHandler');
+        const { generateToken } = require('../middleware/authenticate');
+        const { encrypt } = require('../utils/encryption');
+
+        const nonStreamUser = dal.createUser({ googleId: `ns-gem-${Date.now()}`, email: 'nsgem@test.local' });
+        dal.upsertApiKey(nonStreamUser.id, 'google', encrypt('fake-google-key'));
+        // Disable scratchpad so POST /api/chat exercises the toolless non-streaming branch
+        const nsConv = dal.createConversation(nonStreamUser.id, { title: 'Toolless Non-Stream' });
+        dal.updateConversation(nsConv.id, nonStreamUser.id, { scratchpadEnabled: false, toolsEnabled: false });
+
+        const app = express();
+        app.use(express.json());
+        app.use(cookieParser());
+        app.use('/api/chat', require('../middleware/authenticate').authenticate, chatRouter);
+        app.use(errorHandler);
+
+        const server = http.createServer(app);
+        await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+        const port = server.address().port;
+        const token = generateToken({ userId: nonStreamUser.id, email: nonStreamUser.email, displayName: 'NS' });
+
+        const realFetch = global.fetch;
+        global.fetch = async () => ({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [{
+              content: { parts: [{ text: 'Hello from Gemini' }] },
+              finishReason: 'STOP',
+            }],
+            usageMetadata: {
+              promptTokenCount: 310,
+              cachedContentTokenCount: 60,
+              candidatesTokenCount: 25,
+              thoughtsTokenCount: 15,
+            },
+          }),
+        });
+
+        try {
+          const payload = JSON.stringify({
+            provider: 'google',
+            model: 'gemini-2.5-flash',
+            conversationId: nsConv.id,
+            messages: [{ role: 'user', content: 'Hi' }],
+          });
+          const resp = await new Promise((resolve, reject) => {
+            const req = http.request({
+              hostname: '127.0.0.1',
+              port,
+              path: '/api/chat',
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Content-Length': Buffer.byteLength(payload),
+                Cookie: `token=${token}`,
+              },
+            }, (res) => {
+              let body = '';
+              res.on('data', (c) => { body += c; });
+              res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(body) }));
+            });
+            req.on('error', reject);
+            req.write(payload);
+            req.end();
+          });
+
+          assert.strictEqual(resp.status, 200);
+          assert.strictEqual(resp.body.meta.usage.inputTokens, 250, '310 - 60 cached');
+          assert.strictEqual(resp.body.meta.usage.outputTokens, 40, '25 + 15 thoughts');
+          assert.strictEqual(resp.body.meta.usage.cacheReadTokens, 60);
+
+          const recorded = dal.listUsageEvents(nsConv.id);
+          assert.strictEqual(recorded.length, 1);
+          assert.strictEqual(recorded[0].input_tokens, 250);
+          assert.strictEqual(recorded[0].output_tokens, 40);
+          assert.strictEqual(recorded[0].cache_read, 60);
+          assert.strictEqual(recorded[0].thinking_tokens, 15);
+          assert.strictEqual(recorded[0].kind, 'chat');
+        } finally {
+          global.fetch = realFetch;
+          await new Promise((resolve) => server.close(resolve));
+          db.prepare('DELETE FROM users WHERE id = ?').run(nonStreamUser.id);
+        }
+      });
+
+      await check('chatless background calls, deleted chats, activities, and timezone day buckets roll up cleanly', () => {
+        const persona = dal.createPersona(ledgerUser.id, { name: 'Soli' });
+        const chat1 = dal.createConversation(ledgerUser.id, { personaId: persona.id, title: 'Morning Chat' });
+        // 2026-12-20T05:30:00Z -> 2026-12-19 in America/Los_Angeles (UTC-8), 2026-12-20 in Asia/Seoul (UTC+9)
+        // 2026-12-20T14:00:00Z -> 2026-12-20 in both America/Los_Angeles (06:00) and Asia/Seoul (23:00)
+        const tsBoundary = Date.UTC(2026, 11, 20, 5, 30, 0);
+        const tsLater = Date.UTC(2026, 11, 20, 14, 0, 0);
+
+        dal.addUsageEvent({
+          userId: ledgerUser.id,
+          conversationId: chat1.id,
+          personaId: persona.id,
+          kind: 'chat',
+          turn: 1,
+          round: 0,
+          provider: 'anthropic',
+          model: 'claude-sonnet-4-6',
+          inputTokens: 1000,
+          outputTokens: 250,
+          cacheRead: 800,
+          webSearchRequests: 1,
+          createdAt: tsBoundary,
+        });
+
+        dal.addUsageEvent({
+          userId: ledgerUser.id,
+          conversationId: chat1.id,
+          personaId: persona.id,
+          kind: 'title',
+          turn: null,
+          round: 0,
+          provider: 'google',
+          model: 'gemini-2.5-flash',
+          inputTokens: 120,
+          outputTokens: 8,
+          createdAt: tsBoundary + 1000,
+        });
+
+        // Chatless background call (e.g., Persona Calling card or Tidy memory)
+        dal.addUsageEvent({
+          userId: ledgerUser.id,
+          conversationId: null,
+          personaId: persona.id,
+          kind: 'persona_card',
+          turn: null,
+          round: 0,
+          provider: 'google',
+          model: 'gemini-2.5-flash',
+          inputTokens: 300,
+          outputTokens: 45,
+          createdAt: tsLater,
+        });
+
+        // Image generation tool call
+        dal.addUsageEvent({
+          userId: ledgerUser.id,
+          conversationId: chat1.id,
+          personaId: persona.id,
+          kind: 'image_gen',
+          turn: 1,
+          round: 0,
+          provider: 'openai',
+          model: 'gpt-image-1.5',
+          inputTokens: 60,
+          outputTokens: 4160,
+          imageInputTokens: 40,
+          imageOutputTokens: 4160,
+          imagesGenerated: 1,
+          createdAt: tsLater + 1000,
+        });
+
+        // Another user's row — must never bleed into ledgerUser's summary
+        dal.addUsageEvent({
+          userId: otherUser.id,
+          conversationId: null,
+          kind: 'persona_card',
+          provider: 'anthropic',
+          model: 'claude-sonnet-4-6',
+          inputTokens: 99999,
+          outputTokens: 9999,
+          createdAt: tsLater,
+        });
+
+        // Delete chat1 via CLEAR CHATS — historical usage MUST remain in account summary
+        dal.clearUserConversations(ledgerUser.id);
+        assert.strictEqual(dal.getConversationsByUser(ledgerUser.id).length, 0);
+
+        const laSummary = dal.summariseAccountUsage(ledgerUser.id, { timeZone: 'America/Los_Angeles' });
+        assert.strictEqual(laSummary.total.calls, 4, 'all 4 calls survive chat deletion and exclude otherUser');
+        assert.strictEqual(laSummary.byProvider.length, 3);
+        assert.deepStrictEqual(
+          laSummary.byActivity.map((a) => [a.activity, a.calls]),
+          [['chats', 1], ['background', 2], ['tools', 1]]
+        );
+        assert.deepStrictEqual(laSummary.byDay.map((d) => d.date), ['2026-12-19', '2026-12-20']);
+        assert.strictEqual(laSummary.byDay[0].calls, 2, '05:30Z lands on Dec 19 in Los Angeles');
+        assert.strictEqual(laSummary.byDay[1].calls, 2);
+
+        const seoulSummary = dal.summariseAccountUsage(ledgerUser.id, { timeZone: 'Asia/Seoul' });
+        assert.deepStrictEqual(seoulSummary.byDay.map((d) => d.date), ['2026-12-20']);
+        assert.strictEqual(seoulSummary.byDay[0].calls, 4, 'both timestamps land on Dec 20 in Seoul (UTC+9)');
+
+        // Half-open [fromMs, toMs) window excludes rows < fromMs and >= toMs
+        const windowSummary = dal.summariseAccountUsage(ledgerUser.id, {
+          fromMs: tsLater,
+          toMs: tsLater + 1000,
+        });
+        assert.strictEqual(windowSummary.total.calls, 1);
+        assert.strictEqual(windowSummary.byKind[0].kind, 'persona_card');
+      });
+
+      await check('GET /api/usage enforces auth scoping, filters, and parameter validation, and resetUserAccount wipes ledger', async () => {
+        const express = require('express');
+        const cookieParser = require('cookie-parser');
+        const http = require('node:http');
+        const usageRoutes = require('../routes/usage');
+        const { errorHandler } = require('../middleware/errorHandler');
+        const { generateToken } = require('../middleware/authenticate');
+
+        const app = express();
+        app.use(cookieParser());
+        app.use('/api/usage', usageRoutes);
+        app.use(errorHandler);
+
+        const server = http.createServer(app);
+        await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+        const port = server.address().port;
+        const token = generateToken({ userId: ledgerUser.id, email: ledgerUser.email, displayName: 'Ledger' });
+
+        const getJson = (path, authCookie = true) => new Promise((resolve, reject) => {
+          const req = http.request({
+            hostname: '127.0.0.1',
+            port,
+            path,
+            method: 'GET',
+            headers: authCookie ? { Cookie: `token=${token}` } : {},
+          }, (res) => {
+            let body = '';
+            res.on('data', (chunk) => { body += chunk; });
+            res.on('end', () => {
+              try { resolve({ status: res.statusCode, body: JSON.parse(body) }); }
+              catch (e) { reject(e); }
+            });
+          });
+          req.on('error', reject);
+          req.end();
+        });
+
+        try {
+          const unauth = await getJson('/api/usage', false);
+          assert.strictEqual(unauth.status, 401);
+
+          const okAll = await getJson('/api/usage?tz=America%2FLos_Angeles');
+          assert.strictEqual(okAll.status, 200);
+          assert.strictEqual(okAll.body.total.calls, 4);
+
+          const okOpenai = await getJson('/api/usage?provider=openai');
+          assert.strictEqual(okOpenai.status, 200);
+          assert.strictEqual(okOpenai.body.total.calls, 1);
+          assert.strictEqual(okOpenai.body.total.byModel[0].imagesGenerated, 1);
+          assert.strictEqual(okOpenai.body.total.byModel[0].imageOutputTokens, 4160);
+
+          const badTz = await getJson('/api/usage?tz=Mars%2FOlympus_Mons');
+          assert.strictEqual(badTz.status, 400);
+
+          const badRange = await getJson('/api/usage?from=2000&to=1000');
+          assert.strictEqual(badRange.status, 400);
+
+          const badTs = await getJson('/api/usage?from=notanumber');
+          assert.strictEqual(badTs.status, 400);
+        } finally {
+          await new Promise((resolve) => server.close(resolve));
+        }
+
+        // Factory reset MUST wipe the account's usage ledger clean
+        dal.resetUserAccount(ledgerUser.id, { keepApiKeys: true });
+        assert.strictEqual(dal.summariseAccountUsage(ledgerUser.id).total.calls, 0);
+      });
+    } finally {
+      try { db.prepare('DELETE FROM users WHERE id = ?').run(ledgerUser.id); } catch { /* noop */ }
+      try { db.prepare('DELETE FROM users WHERE id = ?').run(otherUser.id); } catch { /* noop */ }
+    }
 
     console.log('');
     if (failures > 0) {

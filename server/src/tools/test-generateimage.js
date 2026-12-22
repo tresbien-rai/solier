@@ -456,6 +456,142 @@ async function withStubbedFetch(handler, fn) {
       assert.ok(res.image && res.image.mimeType === 'image/png' && res.image.base64Data === PNG_B64);
     });
 
+    console.log('\n6. U-06 image generation usage capture across providers...');
+
+    await check('generateImage normalises token & per-image usage across Imagen, Gemini native image, and OpenAI gpt-image-*', async () => {
+      const imagenOut = await withStubbedFetch(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ predictions: [{ bytesBase64Encoded: PNG_B64, mimeType: 'image/png' }] }),
+      }), () => generateImage({
+        provider: 'google',
+        model: 'imagen-4.0-generate-001',
+        apiKey: 'g-key',
+        prompt: 'A quiet courtyard',
+      }));
+      assert.equal(imagenOut.usage.imagesGenerated, 1);
+      assert.equal(imagenOut.usage.inputTokens, 0);
+
+      const geminiImgOut = await withStubbedFetch(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: PNG_B64 } }] } }],
+          usageMetadata: {
+            promptTokenCount: 140,
+            cachedContentTokenCount: 40,
+            candidatesTokenCount: 1120,
+            candidatesTokensDetails: [{ modality: 'IMAGE', tokenCount: 1120 }],
+          },
+        }),
+      }), () => generateImage({
+        provider: 'google',
+        model: 'gemini-3.1-flash-image-preview',
+        apiKey: 'g-key',
+        prompt: 'A sunlit room',
+      }));
+      assert.equal(geminiImgOut.usage.inputTokens, 100, 'uncached input tokens');
+      assert.equal(geminiImgOut.usage.cacheRead, 40);
+      assert.equal(geminiImgOut.usage.outputTokens, 1120);
+      assert.equal(geminiImgOut.usage.imageOutputTokens, 1120);
+      assert.equal(geminiImgOut.usage.imagesGenerated, 1);
+
+      const openaiImgOut = await withStubbedFetch(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: [{ b64_json: PNG_B64 }],
+          usage: {
+            input_tokens: 110,
+            output_tokens: 4180,
+            input_tokens_details: {
+              text_tokens: 30,
+              image_tokens: 80,
+              cached_tokens: 10,
+            },
+            output_tokens_details: {
+              text_tokens: 20,
+              image_tokens: 4160,
+            },
+          },
+        }),
+      }), () => generateImage({
+        provider: 'openai',
+        model: 'gpt-image-1.5',
+        apiKey: 'sk-test',
+        prompt: 'Edit sketch',
+      }));
+      assert.equal(openaiImgOut.usage.inputTokens, 100, '110 - 10 cached');
+      assert.equal(openaiImgOut.usage.cacheRead, 10);
+      assert.equal(openaiImgOut.usage.imageInputTokens, 80);
+      assert.equal(openaiImgOut.usage.outputTokens, 4180);
+      assert.equal(openaiImgOut.usage.imageOutputTokens, 4160);
+      assert.equal(openaiImgOut.usage.imagesGenerated, 1);
+    });
+
+    await check('executeGenerateImage records kind=image_gen usage_events row even if Drive upload fails later', async () => {
+      const usageConv = dal.createConversation(userId, { title: 'Image Usage Conv' });
+      const ctx = {
+        userId,
+        conversationId: usageConv.id,
+        turnOrdinal: 3,
+        round: 1,
+        imageModel: { provider: 'google', model: 'gemini-3.1-flash-image-preview' },
+        turnImageGenCount: 0,
+        _deps: {
+          generateImage: async () => ({
+            bytes: PNG_BYTES,
+            mimeType: 'image/png',
+            usage: {
+              inputTokens: 85,
+              outputTokens: 1120,
+              cacheRead: 0,
+              cacheWrite: 0,
+              thinkingTokens: 0,
+              imageInputTokens: 0,
+              imageOutputTokens: 1120,
+              imagesGenerated: 1,
+              raw: { promptTokenCount: 85, candidatesTokenCount: 1120 },
+            },
+          }),
+          getDecryptedApiKey: () => 'g-key',
+          resolveToolDriveAuth: () => ({ auth: { mock: true }, unavailable: null }),
+          drive: driveMock,
+        },
+      };
+      const okRes = await executeGenerateImage({ prompt: 'A brass compass', filename: 'compass.png' }, ctx);
+      assert.ok(!okRes.isError, okRes.content);
+
+      const rows = dal.listUsageEvents(usageConv.id);
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].kind, 'image_gen');
+      assert.equal(rows[0].user_id, userId);
+      assert.equal(rows[0].provider, 'google');
+      assert.equal(rows[0].model, 'gemini-3.1-flash-image-preview');
+      assert.equal(rows[0].turn, 3);
+      assert.equal(rows[0].round, 1);
+      assert.equal(rows[0].input_tokens, 85);
+      assert.equal(rows[0].image_output_tokens, 1120);
+      assert.equal(rows[0].images_generated, 1);
+
+      // Even if Drive upload rejects AFTER the paid upstream generation ran, usage is still recorded
+      await assert.rejects(
+        () => executeGenerateImage({ prompt: 'Drive fails after paid gen' }, {
+          ...ctx,
+          turnImageGenCount: 1,
+          _deps: {
+            ...ctx._deps,
+            drive: {
+              ...driveMock,
+              uploadFile: async () => { throw new Error('Drive quota exceeded'); },
+            },
+          },
+        }),
+        /Drive quota exceeded/
+      );
+      assert.equal(dal.listUsageEvents(usageConv.id).length, 2, 'billed upstream call recorded despite later Drive failure');
+    });
+
   } finally {
     Object.assign(drive, realDrive);
     if (userId) {
