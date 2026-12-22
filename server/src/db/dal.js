@@ -2716,6 +2716,7 @@ function summariseUsage(conversationId) {
 
   const turns = [...byTurn.values()].map((subset) => ({
     turn: subset[0].turn,
+    kind: subset[0].turn == null ? (subset[0].kind || 'background') : 'chat',
     rounds: subset.length,
     aborted: subset.some((r) => r.aborted === 1),
     outputPartial: subset.some((r) => r.output_partial === 1),

@@ -1,6 +1,6 @@
 # Account Usage & Spend Dashboard — Design & Implementation Plan
 
-> **Status (2026-12-21):** `U-06`, `U-07`, and `U-08` shipped — account-wide `usage_events` v2 ledger, pre-filled user-editable model rate cards, and the top-level `Usage` rail view (`U-09` per-chat usage panel polish next). Current status of everything: `docs/PROJECT.md`.
+> **Status (2026-12-21):** `U-06`…`U-09` shipped (`#333`–`#336`) — account-wide `usage_events` v2 ledger, pre-filled user-editable model rate cards, top-level `Usage` rail view (Hybrid v3 Harmonized Compact Workbench), and per-chat usage modal spend & activity polish. Current status of everything: `docs/PROJECT.md`.
 
 Arising from: the 2026-12-20 Persona Memory System & Usage design session.
 **Relates to:** `docs/design/USAGE_MEASUREMENT_DESIGN.md` (`U-01`…`U-05`), `docs/design/MULTIMODAL_DESIGN.md` (`MM-05`), `docs/design/WEB_SEARCH_DESIGN.md` (`WS-01`…`WS-04`), and `docs/design/MEMORY_SYSTEM_DESIGN.md` (`MEM-01`…`MEM-06`).

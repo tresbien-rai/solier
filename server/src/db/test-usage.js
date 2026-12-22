@@ -435,16 +435,20 @@ async function check(label, fn) {
       db.prepare('DELETE FROM conversations WHERE id = ?').run(c.id);
     });
 
-    await check('null-turn rows do not collapse into one pseudo-turn', () => {
-      // Unreachable today, but the failure is silent: two unrelated sends would
-      // merge, and a partial flag on either would mark both as a floor.
+    await check('null-turn rows do not collapse into one pseudo-turn and expose their background kind (U-09)', () => {
+      // Unreachable in U-03, reachable since AX-02 / U-06: auto-title and
+      // expression passes record `turn: null` with explicit `kind`.
       const c = dal.createConversation(userId, { title: 'null turns' });
-      dal.addUsageEvent({ conversationId: c.id, round: 0, provider: 'anthropic', model: 'm', inputTokens: 10 });
-      dal.addUsageEvent({ conversationId: c.id, round: 0, provider: 'anthropic', model: 'm', inputTokens: 20, outputPartial: true });
+      dal.addUsageEvent({ conversationId: c.id, round: 0, kind: 'title', provider: 'anthropic', model: 'm', inputTokens: 10 });
+      dal.addUsageEvent({ conversationId: c.id, round: 0, kind: 'expression', provider: 'anthropic', model: 'm', inputTokens: 20, outputPartial: true });
+      dal.addUsageEvent({ conversationId: c.id, turn: 1, round: 0, kind: 'chat', provider: 'anthropic', model: 'm', inputTokens: 30 });
       const s = dal.summariseUsage(c.id);
-      assert.strictEqual(s.turns.length, 2, 'two sends must stay two turns');
+      assert.strictEqual(s.turns.length, 3, 'two null-turn sends + one numbered turn stay separate');
       assert.strictEqual(s.turns.filter((t) => t.outputPartial).length, 1,
         'one send being a floor must not contaminate the other');
+      assert.strictEqual(s.turns[0].kind, 'title');
+      assert.strictEqual(s.turns[1].kind, 'expression');
+      assert.strictEqual(s.turns[2].kind, 'chat');
       db.prepare('DELETE FROM conversations WHERE id = ?').run(c.id);
     });
 
