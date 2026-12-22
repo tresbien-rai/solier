@@ -339,6 +339,7 @@ export function persistSettings() {
         autoTitle: state.settings.autoTitle,               // auto-name new chats (AX-02)
         auxExpressions: Boolean(state.settings.auxExpressions), // aux-picked avatar pose
         uiLanguage: state.settings.uiLanguage ?? null,     // display language (I18N-02)
+        modelPricing: state.settings.modelPricing || {},   // sparse per-model rate overrides (U-07)
     };
     trackSave(
         API.settings.update(settingsPayload).catch(err => {

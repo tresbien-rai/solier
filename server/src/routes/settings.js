@@ -15,6 +15,7 @@ const { asyncHandler } = require('../middleware/errorHandler');
 const AppError = require('../utils/AppError');
 const { IMPLEMENTED_PROVIDER_IDS } = require('../providers/registry');
 const { isPureImageModel, isImageCapableModel } = require('../providers/capabilities');
+const { normalizeModelPricingInput } = require('../providers/pricingCatalog');
 
 const router = express.Router();
 
@@ -130,7 +131,7 @@ function normalizeUiLanguageInput(v) {
 }
 
 router.put('/', asyncHandler(async (req, res) => {
-  const { avatarSize, avatarPosition, showAvatar, avatarMode, inlineAvatarSize, stageAvatarSize, avatarScrollSync, customModels, currentModelConfig, activeFileTurns, activeMediaTurns, catalogProviders, defaultPresetId, auxModel, imageModel, autoTitle, auxExpressions, uiLanguage } = req.body;
+  const { avatarSize, avatarPosition, showAvatar, avatarMode, inlineAvatarSize, stageAvatarSize, avatarScrollSync, customModels, currentModelConfig, activeFileTurns, activeMediaTurns, catalogProviders, defaultPresetId, auxModel, imageModel, autoTitle, auxExpressions, uiLanguage, modelPricing } = req.body;
 
   // Validate avatarSize if provided (preset name or numeric px string)
   if (avatarSize !== undefined && !isValidAvatarSize(avatarSize)) {
@@ -237,6 +238,15 @@ router.put('/', asyncHandler(async (req, res) => {
     normalizedUiLanguage = check.value;
   }
 
+  let normalizedModelPricing;
+  if (modelPricing !== undefined) {
+    const check = normalizeModelPricingInput(modelPricing);
+    if (!check.ok) {
+      throw AppError.validation(check.error);
+    }
+    normalizedModelPricing = check.value;
+  }
+
   // Build update data (only include fields that were provided)
   const updateData = {};
   if (avatarSize !== undefined) updateData.avatarSize = avatarSize;
@@ -257,6 +267,7 @@ router.put('/', asyncHandler(async (req, res) => {
   if (autoTitle !== undefined) updateData.autoTitle = Boolean(autoTitle);
   if (auxExpressions !== undefined) updateData.auxExpressions = auxExpressions;
   if (uiLanguage !== undefined) updateData.uiLanguage = normalizedUiLanguage;
+  if (modelPricing !== undefined) updateData.modelPricing = normalizedModelPricing;
 
   // Upsert settings
   const settings = dal.upsertSettings(req.user.userId, updateData);

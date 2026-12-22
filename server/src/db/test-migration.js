@@ -378,6 +378,8 @@ try {
   const usageFks = db.prepare('PRAGMA foreign_key_list(usage_events)').all();
   const convFk = usageFks.find((fk) => fk.table === 'conversations' && fk.from === 'conversation_id');
   check('034 sets conversation_id FK on_delete to SET NULL', Boolean(convFk && convFk.on_delete === 'SET NULL'));
+  check('035_model_pricing applied', applied.includes('035_model_pricing'));
+  check('settings.model_pricing column added, defaulting to {}', settingsCols.includes('model_pricing') && db.prepare('SELECT model_pricing FROM settings WHERE user_id = ?').get(userA).model_pricing === '{}');
 
   // Production boot-order guard: `connection.js` runs `schema.sql` BEFORE
   // `runMigrations(db)`. Confirm a real pre-034 database (with full `users`,

@@ -31,6 +31,13 @@ import { loadModelProfileIntoLayer } from '../model-layer.js';
 import { updateFixedPersonaPin } from '../settings-store.js';
 import { escapeHtml } from '../util/format.js';
 import { getModelCapabilities, isPureImageModel, isNativeImageChatModel, isImageCapableModel } from '../util/model-rules.js';
+import {
+    MAX_RATE_USD,
+    resolveEffectiveRateCard,
+    setModelRateOverrideField,
+    clearModelRateOverrides,
+    formatRateInputValue,
+} from '../util/model-pricing.js';
 import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
 import { activateModalFocus, deactivateModalFocus } from '../components/dialogs.js';
@@ -186,10 +193,269 @@ function renderCapabilitiesStrip(provider, modelId, { compact = false } = {}) {
 }
 
 /**
+ * Determine which pricing rate descriptors apply to `(provider, modelId)` on
+ * its Model detail view (U-07).
+ */
+function getPricingDescriptorsForModel(provider, modelId, resolvedPricing) {
+    const pureImage = isPureImageModel(provider, modelId);
+    const canBeImage = isImageCapableModel(provider, modelId);
+    const unitPer1M = t('models.pricing.unitPer1M', {}, '$ / 1M tokens');
+    const unitPerImage = t('models.pricing.unitPerImage', {}, '$ / image');
+    const unitPer1KSearch = t('models.pricing.unitPer1KSearch', {}, '$ / 1,000 searches');
+
+    if (pureImage) {
+        return [
+            {
+                field: 'perImage',
+                label: t('models.pricing.perImageLabel', {}, 'Per image'),
+                unit: unitPerImage,
+                desc: t('models.pricing.perImageDesc', {}, 'Flat rate per generated image (e.g., Imagen or DALL-E).'),
+            },
+            {
+                field: 'inputPer1M',
+                label: t('models.pricing.textInputLabel', {}, 'Text input'),
+                unit: unitPer1M,
+                desc: t('models.pricing.textInputDesc', {}, 'Prompt text tokens on token-billed image models.'),
+            },
+            {
+                field: 'imageInputPer1M',
+                label: t('models.pricing.imageInputLabel', {}, 'Image input'),
+                unit: unitPer1M,
+                desc: t('models.pricing.imageInputDesc', {}, 'Image input tokens when priced separately from text input.'),
+            },
+            {
+                field: 'imageOutputPer1M',
+                label: t('models.pricing.imageOutputLabel', {}, 'Image output'),
+                unit: unitPer1M,
+                desc: t('models.pricing.imageOutputDesc', {}, 'Generated image output tokens.'),
+            },
+        ];
+    }
+
+    const rows = [
+        {
+            field: 'inputPer1M',
+            label: t('models.pricing.inputLabel', {}, 'Input'),
+            unit: unitPer1M,
+            desc: t('models.pricing.inputDesc', {}, 'Uncached prompt tokens.'),
+        },
+        {
+            field: 'outputPer1M',
+            label: t('models.pricing.outputLabel', {}, 'Output'),
+            unit: unitPer1M,
+            desc: t('models.pricing.outputDesc', {}, 'Reply and thinking tokens.'),
+        },
+        {
+            field: 'cacheReadPer1M',
+            label: t('models.pricing.cacheReadLabel', {}, 'Cache read'),
+            unit: unitPer1M,
+            desc: t('models.pricing.cacheReadDesc', {}, 'Cached prompt tokens.'),
+        },
+        {
+            field: 'cacheWritePer1M',
+            label: t('models.pricing.cacheWriteLabel', {}, 'Cache write'),
+            unit: unitPer1M,
+            desc: t('models.pricing.cacheWriteDesc', {}, 'Cache creation tokens (when billed by the provider).'),
+        },
+        {
+            field: 'searchPer1K',
+            label: t('models.pricing.searchLabel', {}, 'Web search'),
+            unit: unitPer1KSearch,
+            desc: t('models.pricing.searchDesc', {}, 'Tool fee per 1,000 web searches (set to 0 if covered by a free quota).'),
+        },
+    ];
+
+    const b = resolvedPricing?.builtin || {};
+    const o = resolvedPricing?.override || {};
+    const hasImageRate =
+        canBeImage
+        || b.imageInputPer1M != null || b.imageOutputPer1M != null || b.perImage != null
+        || o.imageInputPer1M != null || o.imageOutputPer1M != null || o.perImage != null;
+
+    if (hasImageRate) {
+        rows.push(
+            {
+                field: 'imageInputPer1M',
+                label: t('models.pricing.imageInputLabel', {}, 'Image input'),
+                unit: unitPer1M,
+                desc: t('models.pricing.imageInputDesc', {}, 'Image input tokens when priced separately from text input.'),
+            },
+            {
+                field: 'imageOutputPer1M',
+                label: t('models.pricing.imageOutputLabel', {}, 'Image output'),
+                unit: unitPer1M,
+                desc: t('models.pricing.imageOutputDesc', {}, 'Generated image output tokens.'),
+            },
+            {
+                field: 'perImage',
+                label: t('models.pricing.perImageLabel', {}, 'Per image'),
+                unit: unitPerImage,
+                desc: t('models.pricing.perImageDesc', {}, 'Flat rate per generated image (e.g., Imagen or DALL-E).'),
+            },
+        );
+    }
+
+    return rows;
+}
+
+function getPricingSourceBadgeMeta(resolved) {
+    if (resolved.source === 'custom') {
+        return {
+            cls: 'is-custom',
+            text: t('models.pricing.badgeCustom', {}, 'Custom'),
+        };
+    }
+    if (resolved.source === 'default') {
+        return {
+            cls: 'is-default',
+            text: t('models.pricing.badgeDefault', {}, 'Default'),
+        };
+    }
+    return {
+        cls: 'is-unset',
+        text: t('models.pricing.badgeUnset', {}, 'No rates set'),
+    };
+}
+
+/**
+ * Render the editable `Pricing rates` Setting Card on the Model detail view (U-07).
+ */
+export function renderPricingRatesSection(provider, modelId) {
+    const resolved = resolveEffectiveRateCard(provider, modelId, state.settings.modelPricing);
+    const effective = resolved.rates || resolved.builtin || {};
+    const descriptors = getPricingDescriptorsForModel(provider, modelId, resolved);
+    const badge = getPricingSourceBadgeMeta(resolved);
+
+    const rowsHtml = descriptors.map((d) => {
+        const val = Object.prototype.hasOwnProperty.call(resolved.override || {}, d.field)
+            ? resolved.override[d.field]
+            : (effective[d.field] ?? null);
+        const formatted = formatRateInputValue(val);
+        const builtinVal = resolved.builtin ? resolved.builtin[d.field] : null;
+        const placeholder = builtinVal != null ? formatRateInputValue(builtinVal) : '—';
+        const isFieldOverridden = Boolean(
+            resolved.override && Object.prototype.hasOwnProperty.call(resolved.override, d.field)
+        );
+        return `<div class="setting-row pricing-rate-row${isFieldOverridden ? ' is-overridden' : ''}" data-rate-row="${escapeHtml(d.field)}">
+            <div class="setting-copy">
+                <div class="setting-label">${escapeHtml(d.label)} <span class="param-unit">(${escapeHtml(d.unit)})</span></div>
+                <div class="setting-desc">${escapeHtml(d.desc)}</div>
+            </div>
+            <div class="setting-control">
+                <div class="pricing-input-wrap">
+                    <span class="pricing-currency" aria-hidden="true">$</span>
+                    <input
+                        type="number"
+                        class="model-num-input pricing-num-input"
+                        data-rate-field="${escapeHtml(d.field)}"
+                        min="0"
+                        max="${MAX_RATE_USD}"
+                        step="any"
+                        inputmode="decimal"
+                        placeholder="${escapeHtml(placeholder)}"
+                        value="${escapeHtml(formatted)}"
+                        aria-label="${escapeHtml(`${d.label} (${d.unit})`)}"
+                    >
+                </div>
+            </div>
+        </div>`;
+    }).join('');
+
+    return `
+        <div class="param-group-head">
+            <div class="param-group-title">${escapeHtml(t('models.pricing.groupTitle', {}, 'Pricing rates'))}</div>
+            <div class="param-group-actions">
+                <span class="pricing-source-badge ${badge.cls}" id="modelPricingBadge">${escapeHtml(badge.text)}</span>
+                <button
+                    class="btn btn-secondary btn-pill btn-sm pricing-reset-btn"
+                    id="modelPricingResetBtn"
+                    type="button"
+                    ${resolved.hasOverride ? '' : 'hidden'}
+                ><span class="ui-btn-label">${escapeHtml(t('models.pricing.resetBtn', {}, 'Reset rates'))}</span></button>
+            </div>
+        </div>
+        <div class="setting-card model-setting-card model-pricing-card">
+            <div class="model-info-row">${INFO_ICON_SVG}<span>${escapeHtml(t('models.pricing.infoNote', {}, 'Used to estimate spend in Usage (USD). Pre-filled from published standard API rates where known — edit any rate to match your billing tier.'))}</span></div>
+            ${rowsHtml}
+        </div>`;
+}
+
+/**
+ * Wire in-place mutation handlers for the `Pricing rates` inputs and `Reset rates`
+ * button without re-rendering on keystrokes (preserving input focus and caret).
+ */
+function wirePricingControls(panel, provider, modelId) {
+    const syncChromeInPlace = () => {
+        const resolved = resolveEffectiveRateCard(provider, modelId, state.settings.modelPricing);
+        const badgeMeta = getPricingSourceBadgeMeta(resolved);
+        const badgeEl = panel.querySelector('#modelPricingBadge');
+        if (badgeEl) {
+            badgeEl.className = `pricing-source-badge ${badgeMeta.cls}`;
+            badgeEl.textContent = badgeMeta.text;
+        }
+        const resetBtn = panel.querySelector('#modelPricingResetBtn');
+        if (resetBtn) {
+            resetBtn.hidden = !resolved.hasOverride;
+        }
+        panel.querySelectorAll('[data-rate-row]').forEach((row) => {
+            const field = row.dataset.rateRow;
+            const overridden = Boolean(
+                resolved.override && Object.prototype.hasOwnProperty.call(resolved.override, field)
+            );
+            row.classList.toggle('is-overridden', overridden);
+        });
+    };
+
+    panel.querySelectorAll('input.pricing-num-input[data-rate-field]').forEach((inp) => {
+        inp.addEventListener('input', () => {
+            // Skip mid-keystroke incomplete decimals where browser reports badInput.
+            if (inp.validity?.badInput) return;
+            const field = inp.dataset.rateField;
+            if (!state.settings.modelPricing || typeof state.settings.modelPricing !== 'object') {
+                state.settings.modelPricing = {};
+            }
+            const raw = inp.value.trim();
+            if (raw === '') {
+                // Clearing an input deletes any custom override so the field
+                // falls back to the built-in catalog rate (or unset on custom models).
+                setModelRateOverrideField(state.settings.modelPricing, provider, modelId, field, undefined);
+                syncChromeInPlace();
+                autoSaveSettings();
+                return;
+            }
+            const num = Number(raw);
+            if (!Number.isFinite(num) || num < 0 || num > MAX_RATE_USD) return;
+            setModelRateOverrideField(state.settings.modelPricing, provider, modelId, field, num);
+            syncChromeInPlace();
+            autoSaveSettings();
+        });
+
+        inp.addEventListener('blur', () => {
+            if (inp.value.trim() !== '') return;
+            const resolved = resolveEffectiveRateCard(provider, modelId, state.settings.modelPricing);
+            const fallback = resolved.rates ? resolved.rates[inp.dataset.rateField] : null;
+            if (typeof fallback === 'number' && Number.isFinite(fallback)) {
+                inp.value = formatRateInputValue(fallback);
+            }
+        });
+    });
+
+    const resetBtn = panel.querySelector('#modelPricingResetBtn');
+    if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+            if (!clearModelRateOverrides(state.settings.modelPricing, provider, modelId)) return;
+            autoSaveSettings();
+            renderModelDetail(provider, modelId);
+            showToast(t('models.pricing.resetToast', {}, 'Pricing rates reset to defaults'), { type: 'info' });
+        });
+    }
+}
+
+/**
  * Render the per-model detail view into #modelDetailPanel (UIP-11 Option A):
  * header (back, Reset defaults, name, badges, Use button, id · provider), then
- * three structured Setting Cards (Reasoning & Output, Sampling, API &
- * Infrastructure) with collapsible Safety filters nested inside API.
+ * structured Setting Cards (Reasoning & Output, Sampling, API & Infrastructure,
+ * and Pricing rates).
  */
 export function renderModelDetail(provider, modelId) {
     const panel = document.getElementById('modelDetailPanel');
@@ -225,12 +491,14 @@ export function renderModelDetail(provider, modelId) {
             <div class="param-group-title">${escapeHtml(t('models.roleSection', {}, 'Role'))}</div>
             <div class="setting-card model-setting-card">
                 <div class="model-info-row">${INFO_ICON_SVG}<span>${escapeHtml(t('models.imageOnlyDesc', {}, 'This is a dedicated image-generation model rather than a chat model. Set it as your Image model above so personas can generate images with it.'))}</span></div>
-            </div>`;
+            </div>
+            ${renderPricingRatesSection(provider, modelId)}`;
         document.getElementById('modelDetailBack').addEventListener('click', () => navigate({ type: 'models' }));
         document.getElementById('modelDetailUseImage').addEventListener('click', () => {
             setImageModel(isImgRole ? null : { provider, model: modelId });
             renderModelDetail(provider, modelId);
         });
+        wirePricingControls(panel, provider, modelId);
         wireHintTooltips(panel);
         return;
     }
@@ -294,6 +562,7 @@ export function renderModelDetail(provider, modelId) {
         });
         html += `</div>`;
     }
+    html += renderPricingRatesSection(provider, modelId);
     panel.innerHTML = html;
 
     document.getElementById('modelDetailBack').addEventListener('click', () => navigate({ type: 'models' }));
@@ -318,6 +587,7 @@ export function renderModelDetail(provider, modelId) {
         });
     }
     wireParamControls(panel, provider, modelId, params, isActive);
+    wirePricingControls(panel, provider, modelId);
     wireHintTooltips(panel);
     setupTextareaResizers(); // the prefill field's handle is freshly rendered
 }
