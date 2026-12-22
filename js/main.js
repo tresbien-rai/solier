@@ -108,6 +108,7 @@ import {
 } from './settings-store.js';
 import { flushProfileSave } from './views/profile.js';
 import { openModelModal, setupModelsEvents } from './views/models.js';
+import { refreshUsageDashboardView } from './views/usage-dashboard.js';
 import { navigate, registerShell, renderShell, renderRail, renderMainView, renderModelsCatalog, mobileMenuButtonHTML } from './shell.js';
 import {
     initI18n, setLocale, getLanguagePref, getLocale, SUPPORTED_LOCALES,
@@ -968,6 +969,7 @@ function updateSettingsUI() {
     // Keep the Models catalog's key badges current while it's open (e.g. a
     // key was just typed — the optimistic hasKey update lands on this path).
     if ((state.ui.mainView || {}).type === 'models') renderModelsCatalog();
+    if ((state.ui.mainView || {}).type === 'usage') refreshUsageDashboardView();
 }
 
 // ===== UI Updates =====
@@ -1021,6 +1023,7 @@ async function updateUI() {
 
     // Keep the Models catalog current (Active badge, key badges) while open.
     if ((state.ui.mainView || {}).type === 'models') renderModelsCatalog();
+    if ((state.ui.mainView || {}).type === 'usage') refreshUsageDashboardView();
 
     // Update header
     elements.headerAssistantName.textContent = personaDisplayName(persona);
@@ -1847,6 +1850,7 @@ function setupEventListeners() {
             else if (section === 'profile') navigate({ type: 'profile' });
             else if (section === 'personas') navigate({ type: 'personas' });
             else if (section === 'models') navigate({ type: 'models' });
+            else if (section === 'usage') navigate({ type: 'usage' });
             else if (section === 'settings') navigate({ type: 'settings' });
         });
     });

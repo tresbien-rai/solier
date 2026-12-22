@@ -362,7 +362,7 @@ const CHECKS = [
         // silently: it is the path the original bug report described.
         async run(ctx) {
             const { state, elements, switchConversation } = app();
-            for (const section of ['workspaces', 'personas', 'models', 'settings', 'chats']) {
+            for (const section of ['workspaces', 'personas', 'models', 'usage', 'settings', 'chats']) {
                 await switchConversation(ctx.chatA);
                 await sleep(60);
                 elements.messageInput.value = `draft via ${section}`;

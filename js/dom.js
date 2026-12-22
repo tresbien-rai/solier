@@ -192,6 +192,7 @@ export const elements = {
     settingsView: document.getElementById('settingsView'),
     personaEditView: document.getElementById('personaEditView'),
     modelsView: document.getElementById('modelsView'),
+    usageView: document.getElementById('usageView'),
     profileView: document.getElementById('profileView'),
     inputContainer: document.getElementById('inputContainer'),
     messageInput: document.getElementById('messageInput'),
