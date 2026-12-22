@@ -993,6 +993,26 @@ const API = (function () {
     },
 
     // -------------------------------------------------------------------------
+    // ACCOUNT USAGE LEDGER (U-06)
+    // -------------------------------------------------------------------------
+    usage: {
+      /**
+       * Fetch account-wide usage rollups (`total`, `byProvider`, `byActivity`,
+       * `byKind`, `byDay`) across active chats, deleted chats, and background tasks.
+       * @param {{ from?: number|null, to?: number|null, tz?: string|null, provider?: string|null }} [params]
+       */
+      summary(params = {}) {
+        const qs = new URLSearchParams();
+        if (params.from != null) qs.set('from', String(params.from));
+        if (params.to != null) qs.set('to', String(params.to));
+        if (params.tz) qs.set('tz', String(params.tz));
+        if (params.provider) qs.set('provider', String(params.provider));
+        const query = qs.toString();
+        return request('GET', query ? `/api/usage?${query}` : '/api/usage');
+      },
+    },
+
+    // -------------------------------------------------------------------------
     // ACCOUNT DANGER ZONE (QoL Pass 3)
     // -------------------------------------------------------------------------
     account: {

@@ -90,12 +90,15 @@ async function executeWebSearchBridge(input, ctx = {}) {
   );
 
   // Record inner bridge usage best-effort so tokens and webSearchRequests are
-  // never lost from the conversation's usage breakdown.
+  // never lost from the conversation's or account's usage breakdown (WS-03, U-06).
   try {
     const usage = typeof providerMod.extractUsage === 'function' ? providerMod.extractUsage(data) : null;
-    if (usage && ctx.conversationId) {
+    if (usage && (ctx.userId || ctx.conversationId)) {
       dal.addUsageEvent({
-        conversationId: ctx.conversationId,
+        userId: ctx.userId || null,
+        conversationId: ctx.conversationId || null,
+        personaId: ctx.personaId || null,
+        kind: 'web_search_bridge',
         turn: ctx.turnOrdinal ?? null,
         round: Number.isInteger(ctx.round) ? ctx.round : 0,
         provider: 'google',

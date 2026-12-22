@@ -31,6 +31,7 @@ const presetsRoutes = require('./routes/presets');
 const filesRoutes = require('./routes/files');
 const locationRoutes = require('./routes/location');
 const accountRoutes = require('./routes/account');
+const usageRoutes = require('./routes/usage');
 const legalRoutes = require('./routes/legal');
 const { chatRouter, modelsRouter } = require('./routes/chat');
 const { personaAvatarRouter, profileAvatarRouter, avatarServingRouter } = require('./routes/avatars');
@@ -120,6 +121,9 @@ app.use('/api/location', locationRoutes);
 
 // Account danger-zone actions (clear chats, factory reset, delete account)
 app.use('/api/account', accountRoutes);
+
+// Account-wide usage & spend ledger (U-06)
+app.use('/api/usage', usageRoutes);
 
 // Avatar upload/delete (on persona routes) and serving
 app.use('/api/personas', personaAvatarRouter);

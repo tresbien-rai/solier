@@ -516,6 +516,36 @@ function parseMultimodalResponse(candidate) {
  * @param {Object} data - a generateContent response (or anything with usageMetadata)
  * @returns {Object|null} normalised usage, or null when the response carries none
  */
+function sumGeminiModalityTokens(details, modality) {
+  if (!Array.isArray(details)) return 0;
+  const target = String(modality || '').toUpperCase();
+  let sum = 0;
+  for (const entry of details) {
+    if (entry && String(entry.modality || '').toUpperCase() === target) {
+      const n = Number(entry.tokenCount);
+      if (Number.isFinite(n) && n > 0) sum += Math.floor(n);
+    }
+  }
+  return sum;
+}
+
+function countGeminiGeneratedImages(data) {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  let count = 0;
+  if (Array.isArray(parts)) {
+    for (const p of parts) {
+      if (p?.thought === true) continue;
+      const inline = p?.inlineData || p?.inline_data;
+      const mime = String(inline?.mimeType || inline?.mime_type || '').toLowerCase();
+      if (inline?.data && (!mime || mime.startsWith('image/'))) {
+        count += 1;
+      }
+    }
+  }
+  if (count > 0) return count;
+  return Number.isInteger(data?.imagesGenerated) && data.imagesGenerated > 0 ? data.imagesGenerated : 0;
+}
+
 function extractUsage(data) {
   const u = data?.usageMetadata;
   if (!u) return null;
@@ -527,6 +557,17 @@ function extractUsage(data) {
     : 0;
   const wsChunks = Array.isArray(gm?.groundingChunks) ? gm.groundingChunks.length : 0;
   const webSearchRequests = wsQueries > 0 ? wsQueries : (wsChunks > 0 ? 1 : 0);
+
+  // U-06: separate image-modality tokens (e.g. Gemini native image / Nano Banana,
+  // where IMAGE output tokens are priced separately from text output tokens).
+  // Subtract any cached IMAGE tokens so `imageInputTokens` upholds the same
+  // uncached-input contract as `inputTokens`.
+  const promptImageTokens = sumGeminiModalityTokens(u.promptTokensDetails, 'IMAGE');
+  const cachedImageTokens = sumGeminiModalityTokens(u.cacheTokensDetails, 'IMAGE');
+  const imageInputTokens = Math.max(0, promptImageTokens - cachedImageTokens);
+  const imageOutputTokens = sumGeminiModalityTokens(u.candidatesTokensDetails, 'IMAGE');
+  const imagesGenerated = countGeminiGeneratedImages(data);
+
   return {
     // THE SAME TRAP ON THE INPUT SIDE. Anthropic's `input_tokens` is the
     // UNCACHED remainder — the full prompt is input + cache_read + cache_write
@@ -546,6 +587,9 @@ function extractUsage(data) {
     cacheWrite: 0,                       // Gemini has no cache-write equivalent
     thinkingTokens: thoughts,
     ...(webSearchRequests > 0 ? { webSearchRequests } : {}),
+    ...(imageInputTokens > 0 ? { imageInputTokens } : {}),
+    ...(imageOutputTokens > 0 ? { imageOutputTokens } : {}),
+    ...(imagesGenerated > 0 ? { imagesGenerated } : {}),
     raw: u,
   };
 }
@@ -977,7 +1021,14 @@ async function stream(apiKey, params, res, signal) {
       logger.error({ err }, 'Error reading Gemini stream');
       // See the matching note in anthropic.js.
       const partial = watcher.usage();
-      if (partial) { try { err.partialUsage = extractUsage({ usageMetadata: partial }); } catch { /* never mask */ } }
+      if (partial) {
+        try {
+          err.partialUsage = extractUsage({
+            usageMetadata: partial,
+            imagesGenerated: watcher.imagesGenerated(),
+          });
+        } catch { /* never mask */ }
+      }
       throw err;
     }
   } finally {
@@ -985,7 +1036,9 @@ async function stream(apiKey, params, res, signal) {
   }
 
   const usageMetadata = watcher.usage();
-  return usageMetadata ? extractUsage({ usageMetadata }) : null;
+  return usageMetadata
+    ? extractUsage({ usageMetadata, imagesGenerated: watcher.imagesGenerated() })
+    : null;
 }
 
 /**

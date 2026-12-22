@@ -1262,7 +1262,10 @@ router.post('/:id/title', asyncHandler(async (req, res) => {
           const usage = providerModule.extractUsage(data);
           if (usage) {
             dal.addUsageEvent({
+              userId,
               conversationId: req.params.id,
+              personaId: conversation.persona_id || null,
+              kind: 'title',
               turn: null,
               round: 0,
               provider: aux.provider,
@@ -1361,7 +1364,10 @@ router.post('/:id/expression', asyncHandler(async (req, res) => {
       const usage = providerModule.extractUsage(data);
       if (usage) {
         dal.addUsageEvent({
+          userId,
           conversationId: req.params.id,
+          personaId: conversation.persona_id || null,
+          kind: 'expression',
           turn: null,
           round: 0,
           provider: aux.provider,

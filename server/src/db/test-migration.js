@@ -124,6 +124,18 @@ try {
   const legacyPersona = uuid();
   db.prepare('INSERT INTO personas (id, user_id, name, system_prompt, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
     .run(legacyPersona, userA, 'Legacy', 'You are helpful.', t, t);
+  db.prepare('UPDATE conversations SET persona_id = ? WHERE id = ?').run(legacyPersona, cP1);
+
+  const legacyUsageChat = uuid();
+  const legacyUsageAux = uuid();
+  const legacyUsageOrphan = uuid();
+  const insLegacyUsage = db.prepare(`
+    INSERT INTO usage_events (id, conversation_id, turn, round, provider, model, input_tokens, output_tokens, created_at)
+    VALUES (?, ?, ?, 0, 'anthropic', 'claude-sonnet-4-6', ?, ?, ?)
+  `);
+  insLegacyUsage.run(legacyUsageChat, cP1, 1, 120, 40, t);
+  insLegacyUsage.run(legacyUsageAux, cUnfiledA, null, 80, 8, t + 1);
+  insLegacyUsage.run(legacyUsageOrphan, null, null, 50, 5, t + 2);
 
   db.prepare('INSERT INTO settings (id, user_id, show_avatar, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
     .run(uuid(), userA, 1, t, t);
@@ -341,6 +353,74 @@ try {
   check('an existing persona keeps its prompt and sections', legacyRow.system_prompt === 'You are helpful.' && legacyRow.sections === '{}');
   check('existing chats default to NULL (inherit)',
     db.prepare('SELECT tools_enabled FROM conversations WHERE id = ?').get(cP1).tools_enabled === null);
+
+  // --- Assert 034 (usage_events v2 account-wide ledger) ---------------------
+  check('034_usage_ledger_v2 applied', applied.includes('034_usage_ledger_v2'));
+  check(
+    'usage_events v2 columns present (user_id, persona_id, kind, image_input_tokens, image_output_tokens, images_generated)',
+    ['user_id', 'persona_id', 'kind', 'image_input_tokens', 'image_output_tokens', 'images_generated'].every((c) => usageCols.includes(c))
+  );
+  const migratedChatUsage = db.prepare('SELECT * FROM usage_events WHERE id = ?').get(legacyUsageChat);
+  const migratedAuxUsage = db.prepare('SELECT * FROM usage_events WHERE id = ?').get(legacyUsageAux);
+  const migratedOrphanUsage = db.prepare('SELECT * FROM usage_events WHERE id = ?').get(legacyUsageOrphan);
+  check(
+    '034 backfills chat row with user_id, persona_id, and kind=chat',
+    migratedChatUsage
+      && migratedChatUsage.user_id === userA
+      && migratedChatUsage.persona_id === legacyPersona
+      && migratedChatUsage.kind === 'chat'
+  );
+  check(
+    '034 backfills turn=NULL row with user_id and kind=background',
+    migratedAuxUsage && migratedAuxUsage.user_id === userA && migratedAuxUsage.kind === 'background'
+  );
+  check('034 drops unattributable orphan usage row cleanly', !migratedOrphanUsage);
+  const usageFks = db.prepare('PRAGMA foreign_key_list(usage_events)').all();
+  const convFk = usageFks.find((fk) => fk.table === 'conversations' && fk.from === 'conversation_id');
+  check('034 sets conversation_id FK on_delete to SET NULL', Boolean(convFk && convFk.on_delete === 'SET NULL'));
+
+  // Production boot-order guard: `connection.js` runs `schema.sql` BEFORE
+  // `runMigrations(db)`. Confirm a real pre-034 database (with full `users`,
+  // `conversations`, and legacy `usage_events` lacking `user_id`) boots cleanly
+  // through `db.exec(schemaSql)` followed by `runMigrations(db)`.
+  {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const bootDb = new Database(':memory:');
+    bootDb.pragma('foreign_keys = ON');
+    const schemaSql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+    // Seed pre-034 `usage_events` first so `CREATE TABLE IF NOT EXISTS usage_events`
+    // in `schema.sql` leaves the legacy column set in place until migration 034 runs.
+    bootDb.exec(`
+      CREATE TABLE usage_events (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT,
+        message_id TEXT,
+        turn INTEGER,
+        round INTEGER NOT NULL,
+        provider TEXT NOT NULL,
+        model TEXT NOT NULL,
+        input_tokens INTEGER DEFAULT 0,
+        output_tokens INTEGER DEFAULT 0,
+        cache_read INTEGER DEFAULT 0,
+        cache_write INTEGER DEFAULT 0,
+        thinking_tokens INTEGER,
+        web_search_requests INTEGER DEFAULT 0,
+        aborted INTEGER DEFAULT 0,
+        output_partial INTEGER DEFAULT 0,
+        raw TEXT,
+        created_at INTEGER NOT NULL
+      );
+    `);
+    bootDb.exec(schemaSql);
+    runMigrations(bootDb);
+    const bootIdx = bootDb.prepare(`PRAGMA index_list(usage_events)`).all().map((i) => i.name);
+    check(
+      'schema.sql followed by runMigrations upgrades pre-034 usage_events and builds user indexes cleanly',
+      bootIdx.includes('idx_usage_events_user_created') && bootIdx.includes('idx_usage_events_user_model')
+    );
+    bootDb.close();
+  }
 
   // --- Assert idempotency ---------------------------------------------------
   console.log('\n3. Asserting idempotency...');

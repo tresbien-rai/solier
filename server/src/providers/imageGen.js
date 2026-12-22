@@ -15,6 +15,7 @@
 const AppError = require('../utils/AppError');
 const { logger } = require('../utils/logger');
 const { getModelCapabilities } = require('./capabilities');
+const gemini = require('./gemini');
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const OPENAI_IMAGES_GEN_URL = 'https://api.openai.com/v1/images/generations';
@@ -73,6 +74,17 @@ async function generateWithGoogleImagen({ model, apiKey, prompt, aspectRatio, si
   return {
     bytes: Buffer.from(b64, 'base64'),
     mimeType: pred.mimeType || 'image/png',
+    usage: {
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      thinkingTokens: null,
+      imageInputTokens: 0,
+      imageOutputTokens: 0,
+      imagesGenerated: 1,
+      raw: data?.usageMetadata || { sampleCount: 1 },
+    },
   };
 }
 
@@ -136,9 +148,71 @@ async function generateWithGeminiNative({ model, apiKey, prompt, aspectRatio, re
     throw AppError.provider(reason, { provider: 'google' });
   }
 
+  const extracted = gemini.extractUsage(data);
+  const usage = extracted
+    ? {
+        ...extracted,
+        imagesGenerated: Math.max(1, extracted.imagesGenerated || 1),
+      }
+    : {
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        thinkingTokens: null,
+        imageInputTokens: 0,
+        imageOutputTokens: 0,
+        imagesGenerated: 1,
+        raw: null,
+      };
+
   return {
     ...imagePart,
     ...(textBits.length > 0 ? { revisedPrompt: textBits.join(' ') } : {}),
+    usage,
+  };
+}
+
+/**
+ * Normalise OpenAI `/v1/images/*` usage (`gpt-image-*` token-metered payloads
+ * vs. `dall-e-*` flat per-image responses without `usage`) into Solier's
+ * uncached-input usage contract (U-06).
+ *
+ * @param {Object} data
+ * @returns {Object}
+ */
+function extractOpenAIImageUsage(data) {
+  const u = data?.usage;
+  if (!u || typeof u !== 'object') {
+    return {
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      thinkingTokens: null,
+      imageInputTokens: 0,
+      imageOutputTokens: 0,
+      imagesGenerated: 1,
+      raw: null,
+    };
+  }
+  const cached = u.input_tokens_details?.cached_tokens || 0;
+  const cachedImage = u.input_tokens_details?.cached_tokens_details?.image_tokens || 0;
+  const rawImageIn = u.input_tokens_details?.image_tokens || 0;
+  const imageOut = u.output_tokens_details?.image_tokens != null
+    ? u.output_tokens_details.image_tokens
+    : (u.output_tokens || 0);
+
+  return {
+    inputTokens: Math.max(0, (u.input_tokens || 0) - cached),
+    outputTokens: u.output_tokens || 0,
+    cacheRead: cached,
+    cacheWrite: 0,
+    thinkingTokens: null,
+    imageInputTokens: Math.max(0, rawImageIn - cachedImage),
+    imageOutputTokens: Math.max(0, imageOut),
+    imagesGenerated: 1,
+    raw: u,
   };
 }
 
@@ -197,6 +271,7 @@ async function generateWithOpenAI({ model, apiKey, prompt, aspectRatio, referenc
     bytes: Buffer.from(item.b64_json, 'base64'),
     mimeType: 'image/png',
     ...(item.revised_prompt ? { revisedPrompt: item.revised_prompt } : {}),
+    usage: extractOpenAIImageUsage(data),
   };
 }
 
@@ -248,6 +323,7 @@ async function generateImage(opts) {
 
 module.exports = {
   generateImage,
+  extractOpenAIImageUsage,
   VALID_ASPECT_RATIOS,
   mapAspectRatioToOpenAISize,
 };
