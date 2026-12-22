@@ -3006,11 +3006,9 @@ dialog.card-modal .persona-live-card {
     vertical-align: middle;
 }
 
-/* ===== Usage breakdown (U-04) =====
-   Shows WHERE a chat tokens went. Rows are per (provider, model) and are
-   never summed across models: Tessera reports tokens and never money, so a
-   figure is only useful if the user can apply their own per-MTok rate, and a
-   mixed total is a number nobody can price. */
+/* ===== Usage breakdown (U-04 / U-09) =====
+   Shows WHERE a chat's tokens went. Token rows stay grouped per (provider, model);
+   optional estimated spend (~$X.XX) uses saved model rates. */
 .usage-modal { max-width: 640px; }
 
 /* The panel is a list that can run long; keep it scrolling inside itself so
@@ -3027,6 +3025,26 @@ dialog.card-modal .persona-live-card {
     line-height: 1.5;
 }
 
+.usage-open-dashboard-link {
+    display: inline;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: opacity 0.15s ease;
+}
+
+.usage-open-dashboard-link:hover,
+.usage-open-dashboard-link:focus-visible {
+    text-decoration: underline;
+    opacity: 0.88;
+}
+
 .usage-total,
 .usage-turns { margin-bottom: 1.25rem; }
 
@@ -3037,6 +3055,28 @@ dialog.card-modal .persona-live-card {
     color: var(--text-primary);
 }
 
+.usage-section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.6rem;
+}
+
+.usage-section-head h3 {
+    margin: 0;
+}
+
+.usage-total-cost {
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 0.86rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
 .usage-model {
     padding: 0.5rem 0.7rem;
     margin-bottom: 0.4rem;
@@ -3044,12 +3084,29 @@ dialog.card-modal .persona-live-card {
     border-radius: 6px;
 }
 
+.usage-model-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.25rem;
+}
+
 .usage-model-name {
     font-size: 0.78rem;
     color: var(--text-secondary);
-    margin-bottom: 0.25rem;
+    min-width: 0;
     /* Model ids are long and must wrap rather than scroll the panel sideways. */
     overflow-wrap: anywhere;
+}
+
+.usage-model-cost {
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .usage-model-figures {
@@ -3062,7 +3119,8 @@ dialog.card-modal .persona-live-card {
 
 .usage-cache,
 .usage-thinking,
-.usage-searches { color: var(--text-secondary); }
+.usage-searches,
+.usage-images { color: var(--text-secondary); }
 
 .usage-turn-list {
     list-style: none;
@@ -3078,12 +3136,24 @@ dialog.card-modal .persona-live-card {
 .usage-turn-head {
     display: flex;
     justify-content: space-between;
+    align-items: center;
     gap: 1rem;
     margin-bottom: 0.35rem;
     font-size: 0.82rem;
 }
 
 .usage-turn-n { color: var(--text-primary); font-weight: 500; }
+.usage-turn-n.is-background {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.08rem 0.42rem;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: 0.76rem;
+    font-weight: 500;
+}
 .usage-turn-meta { color: var(--text-secondary); }
 
 .usage-flag {

@@ -137,6 +137,7 @@ How we work (branches, verification, merging, wrap-up) lives in
 > 2026-12-15: built **`UIP-15`** (Persona & User Profile editor unification: 1000ms autosave debounce + flicker-free avatar caching, 10-language inside-input switcher [`js/components/locale-switcher.js`] with automatic `_base -> en -> firstFilled` canonical derivation + localized `Full name` aliases [migration `031_localized_full_names`], 1:1 Persona `Profile` card & aligned `Basic details` [adding Persona `Role / Occupation`, pairing User `Gender / Sex` + `Identity` + `Language & culture`, and dropping unused `Custom notes`/`Quick notes`], elevated `--bg-secondary` Persona `.prompt-card` sections, Tab 2 renamed `Expressions`, WYSIWYG Stage & light-dismiss `<dialog>` Persona Card, and shared centered sticky bottom dock with `Preview as sent` + `Prompt size breakdown`).
 > 2026-12-20: shipped **`DF-05`** (`#325`: renamed UI-driven reserved `generating` expression slot to `working` via migration `032_working_expression`, refreshed new-persona `CONFIG.defaultExpressions` to an 8-emotion starter palette + `working`, and included `working` art in persona bundle export/import), **`DF-06`** (`#326`: bundled Soli's 16 `.webp` portraits under `assets/personas/soli/` with zero-copy `builtin:soli/*` serving, per-slot user overrides & reset, completed Soli's `Soline Lumière` character-sheet defaults + `timeAwarenessEnabled: true`, and backfilled existing starter Soli rows via migration `033_soli_avatar_and_defaults`), **`DF-07`** (`#327`: `<operating_environment>` capability-harness preamble, `## Inactive in This Session` disclosure inside `<capabilities>`, and Persona Editor **Enable scratchpad by default** switch across 10 locales), **`BR-03`** (`#328`: harmonised persona & preset exports/imports to `carte.<Name>.solier` and `folio.<Name>.solier` on `"format": "solier.bundle"`), **`UIP-16`** (`#329`: 2-tab **Add expressions** modal with a 65-item searchable emotion & pose vocabulary library in `js/expression-library.js` + `Custom` tab across 10 locales, raising `MAX_EXPRESSIONS` to 48), and **`OI-04`** (`#330`: server-side `sharp` `libwebp` `2048px` WebP optimization with `20 MB` upload cap, animated GIF/WebP & passthrough WebP preservation, and `utils/avatarStore.js` Hybrid Google Drive `Solier/Avatars/<Persona> (<shortId>)/` storage + `250 MB` LRU local disk cache with pure-local fallback for dev-login & future desktop PC mode).
 > 2026-12-20 (late evening): designed **Account Usage & Spend Dashboard** (`docs/design/USAGE_DASHBOARD_DESIGN.md`, `U-06`…`U-09`: account-wide `usage_events` v2 ledger with `user_id`/`kind`/`persona_id`/`ON DELETE SET NULL` + image-modality token capture, pre-filled user-editable model rate cards, and top-level `Usage` rail view with Relative + Calendar periods, Provider summary cards, Daily drill-down, and Model/Activity breakdowns) and **Persona Memory System, Chat Reference & Study Browsing** (`docs/design/MEMORY_SYSTEM_DESIGN.md`, `MEM-01`…`MEM-06`, superseding `UP-05/06`: hybrid tiered topic-indexed Memory Library with subjective author tags & batch `read_memories`, Persona Calling Cards, 3-mode writer + `Tidy memory`, SQLite FTS5 Chat Reference with locked host persona & `Private` chats, and `browse_solier` + `Locked` container permission prompts).
+> 2026-12-21: shipped **Account Usage & Spend Dashboard** (`U-06`…`U-09`, `#333`–`#336`): `U-06` (`#333`: migration `034_usage_ledger_v2` adding `user_id`, `persona_id`, `kind`, `ON DELETE SET NULL`, and `image_input_tokens`/`image_output_tokens`/`images_generated`, multimodal/Aux capture across `imageGen`, `generateImage`, `webSearchBridge`, `title`, and `expression`, plus `GET /api/usage`), `U-07` (`#334`: migration `035_model_pricing`, published Anthropic/Google/OpenAI rate catalog `pricingCatalog.js` + 100%-parity `js/util/model-pricing.js` cost engine, and editable **Pricing rates** card in Models), `U-08` (`#335`: Hybrid v3 Harmonized Compact Workbench top-level **Usage** rail view with Rolling + Calendar local-TZ windows, `% spend` / `% tokens` share toggle, provider hero filter cards, `Daily pulse` stacked chart + `By activity` split, compact single-line `Models` & `Daily log` ledgers, drill-down & rate-edit modals across 10 locales, and quote-hardened `escapeHtml()`), and `U-09` (`#336`: per-chat `Token usage` modal spend estimates `~$X.XX`, generated-image counts, friendly Aux background labels, and quick `Open Usage →` jump).
 
 ---
 
@@ -241,7 +242,7 @@ The schema is `server/src/db/schema.sql` plus numbered migrations in
 ### Server layout
 | Directory | What's there |
 |---|---|
-| `routes/` | One file per resource: `auth`, `personas`, `conversations`, `chat`, `files`, `projects`, `workspaces`, `presets`, `profile`, `settings`, `apiKeys`, `avatars` |
+| `routes/` | One file per resource: `auth`, `personas`, `conversations`, `chat`, `files`, `projects`, `workspaces`, `presets`, `profile`, `settings`, `apiKeys`, `avatars`, `usage`, `location` |
 | `providers/` | `anthropic.js`, `gemini.js`, `openai.js`, and `registry.js` — **the one provider dispatch map**. `IMPLEMENTED_PROVIDER_IDS` is narrower than the valid-id list whenever a future provider has key storage before its module lands; anything that makes a call must check it |
 | `prompts/` | `tessera.js` (base layer), `presets.js` (block composition), `profile.js`, `sessionState.js`, `title.js` |
 | `tools/` | Model tools (`create/read/edit/move` file, scratchpad) and their shared write path `storeWriter.js` |
@@ -375,7 +376,7 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Session state + tool feedback | ✅ | SS-01…04, #162–#166 | `SESSION_STATE_DESIGN.md` |
 | File provenance | ✅ live-verified | FP-01…04 (were "P-"), #173, #174 | `FILE_PROVENANCE_DESIGN.md` |
 | Usage measurement | ✅ | U-01…05, #175–#179 | `USAGE_MEASUREMENT_DESIGN.md` |
-| Account usage & spend dashboard (rail view, background Aux & image capture, pre-filled editable rate cards) | 📐 | U-06…09 | `USAGE_DASHBOARD_DESIGN.md` |
+| Account usage & spend dashboard (rail view, background Aux & image capture, pre-filled editable rate cards, per-chat spend) | ✅ | U-06…09, #333–#336 | `USAGE_DASHBOARD_DESIGN.md` |
 | Prompt caching | ✅ live-verified (92% hit) | PC-01, PC-02, #180–#182 | `PROMPT_CACHING_DESIGN.md` |
 | Aux model + auto chat titles | ✅ | AX-01, AX-02, #185, #186, #190 | — |
 | Prompt skeleton & expression delivery (Option A + opt-in aux Option B) | 🟡 | #243 | — |
@@ -407,13 +408,11 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 ## 7. Current focus and next targets
 
 **Next up (unless the user redirects):**
-1. **Account Usage & Spend Dashboard (`U-06`…`U-09`)** (`docs/design/USAGE_DASHBOARD_DESIGN.md` — *lands first before Memory slices*):
-   Upgrade `usage_events` to an account-wide ledger (`user_id`, `kind`, `persona_id`, `ON DELETE SET NULL`, and `generate_image` / image-modality token capture), ship a pre-filled user-editable model rate catalog, and prototype → build a top-level **`Usage`** rail section with Relative + Calendar period filters, Provider summary cards, Daily drill-down, and Model & Activity breakdowns.
-2. **Persona Memory System, Chat Reference & Study Browsing (`MEM-01`…`MEM-06`)** (`docs/design/MEMORY_SYSTEM_DESIGN.md` — *supersedes `UP-05/06`*):
+1. **Persona Memory System, Chat Reference & Study Browsing (`MEM-01`…`MEM-06`)** (`docs/design/MEMORY_SYSTEM_DESIGN.md` — *supersedes `UP-05/06`*):
    Build locked chat host personas, `Private` chats, `Locked` containers, and Persona **Calling cards** (`MEM-01`), followed by the tiered topic-indexed Memory Library (`memory_topics` + `memory_revisions` + FTS5 + Editor tabs in `MEM-02`), cache-safe `<memory_index>` & batch `read_memories`/`search_memories`/`save_memory` tools with inline Undo chips (`MEM-03`), 3-mode writer + post-chat Aux extraction & `Tidy memory` (`MEM-04`), SQLite FTS5 Chat Reference (`MEM-05`), and `browse_solier` + in-chat `Locked` container unlock prompts (`MEM-06`).
-3. **Agentic Skill System & built-in `how-to-solier` skill on Soli** *(flagged by the user on 2026-12-20 for its own dedicated design/build session)*:
+2. **Agentic Skill System & built-in `how-to-solier` skill on Soli** *(flagged by the user on 2026-12-20 for its own dedicated design/build session)*:
    Design an on-demand skill system so personas can load specialized knowledge/workflows without bloating their everyday system prompt, and ship Soli with a default `how-to-solier` skill so users can ask her how Workspaces, Presets, Expressions, and Tools work inside Solier (also laying groundwork for future Soli-led tutorials).
-4. **Multimodal capabilities (`MM-01`…`MM-05` + Pass 1–3 QoL shipped `#287`–`#297`; live localhost checks owed)** (`docs/design/MULTIMODAL_DESIGN.md`):
+3. **Multimodal capabilities (`MM-01`…`MM-05` + Pass 1–3 QoL shipped `#287`–`#297`; live localhost checks owed)** (`docs/design/MULTIMODAL_DESIGN.md`):
    Core multimodal slices (`#287`–`#291`), Pass 1 composer/media UX (`#293`–`#295`), QoL Pass 2 (`#296` pinning & save indicator), and QoL Pass 3 (`#297` Soli Option 2, Drive `Tessera` → `Solier` rename, Danger Zone) are merged to `main` and ready for live verification + follow-up polish (checklist in §8):
    - `MM-01` (`#287`, `#294`): Model capability metadata + catalog pills, pure image model discovery (`imagen-*`, `gpt-image-*`, `dall-e-*`) & composer guards.
    - `MM-02` (`#288`, `#294`): Cross-device **Drive-backed chat media** (multipart upload, server-side resolution, `?inline=1` caching, snug framing, upload progress pill, click/wheel zoom lightbox, `activeMediaTurns` window & visual `read_file`).
@@ -422,12 +421,12 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
    - `MM-05` (`#291`, `#293`): **Image generation** via Dedicated Image Model + `generate_image` tool (optional `reference_image`, Drive save, vision QC across Anthropic/Gemini/OpenAI, 2/turn cap, `<tool_trail>`) + direct native Gemini multimodal image Drive persistence.
    - `QoL-Pass2/Pass3` (`#296`–`#297`): Sidebar Recent Chats `⋯` + right-click Pin/Rename/Delete menu, Pinned rail section, quiet top-right save/sync indicator, Soli Option 2 always-present starter + `Reset to defaults`, in-place `Tessera` → `Solier` Drive folder rename, and Settings → Account Danger Zone.
    - `MM-06` *(parked for its own planning pass)*: **Audio input & on-demand TTS**.
-5. **Live verification pass** — test the completed UI polish (`UIP-03…09`),
+4. **Live verification pass** — test the completed UI polish (`UIP-03…09`),
    persona traits (`PT-05` + `#251` list assembly), Persona Profile (`#252`),
    and Defaults v2 / expression streaming (`#243`, `#246–#249`) on a real phone
    and with real provider keys (checklist in §8). PT-06 (bundles) and PT-07
    (user-saved traits) stay parked unless living with traits asks for them.
-6. **Web search — Stage 2 remaining (`WS-05`)** (`docs/design/WEB_SEARCH_DESIGN.md`):
+5. **Web search — Stage 2 remaining (`WS-05`)** (`docs/design/WEB_SEARCH_DESIGN.md`):
    Stage 1 (`WS-01`…`WS-04`, provider-native Anthropic + OpenAI + Gemini/Search Bridge,
    C1 composer pill, S2 collapsible sources strip, `<tool_trail>`, and Usage search counts)
    and `WS-06` (`#304`–`#306`, `fetch_url` companion tool + auto-attached editable web link
@@ -435,31 +434,31 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
    users who prefer it or for providers/local LLMs without native search.
 
 **Later:**
-7. **Solier Studio (`ST-*`)** *(horizon)* — a dedicated creative Studio view alongside
+6. **Solier Studio (`ST-*`)** *(horizon)* — a dedicated creative Studio view alongside
    the *solar* study for direct prompting of pure image models, video generation models,
    specialized creative providers (e.g. NovelAI native controls, Nano Banana 3 advanced
    editing controls after developer-doc research), reference-image workflows, Drive-backed
    gallery, and future 3D/rigging/MCP creative tools.
-8. **File digests** (`docs/design/SESSION_STATE_DESIGN.md` §7) — deterministic first line,
+7. **File digests** (`docs/design/SESSION_STATE_DESIGN.md` §7) — deterministic first line,
    then model-written summaries, then aux model; store provenance from day one.
-9. **More providers — OpenAI-compatible gateways** (`docs/design/OPENAI_COMPAT_GATEWAY_DESIGN.md`,
+8. **More providers — OpenAI-compatible gateways** (`docs/design/OPENAI_COMPAT_GATEWAY_DESIGN.md`,
    `GW-01`…`GW-04`): First-class OpenAI (Responses API) is shipped (`OA-01`…`OA-04`);
    next is a Chat Completions (`/v1/chat/completions`) adapter with user-configured base URL
    + optional key for third-party & local gateways (OpenRouter, Ollama, LM Studio, DeepSeek, etc.).
-10. **Persona-powered sub-agents & Harness** (`docs/design/SUBAGENTS_DESIGN.md`,
-    `SA-01`…`SA-05` — sits later, after Memory System, Web Search, and early Multimodal):
-    v1 starts lean with opt-in helper personas (`chat → persona → off`), single-turn
-    read-only `consult_persona` calls with parallel fan-out (max 4 per turn, pinned-model
-    routing, no recursion), inline collapsible Guest Cards (prototyped before build), and
-    composer `@mention` summoning. Longer-horizon v2 expands into helper tool use,
-    multi-turn sub-threads, and deeper Harness autonomy.
-11. **Time & location awareness — Horizon (`TL-03b` & `TL-04`)** (`docs/design/TIME_LOCATION_AWARENESS_DESIGN.md`):
+9. **Persona-powered sub-agents & Harness** (`docs/design/SUBAGENTS_DESIGN.md`,
+   `SA-01`…`SA-05` — sits later, after Memory System, Web Search, and early Multimodal):
+   v1 starts lean with opt-in helper personas (`chat → persona → off`), single-turn
+   read-only `consult_persona` calls with parallel fan-out (max 4 per turn, pinned-model
+   routing, no recursion), inline collapsible Guest Cards (prototyped before build), and
+   composer `@mention` summoning. Longer-horizon v2 expands into helper tool use,
+   multi-turn sub-threads, and deeper Harness autonomy.
+10. **Time & location awareness — Horizon (`TL-03b` & `TL-04`)** (`docs/design/TIME_LOCATION_AWARENESS_DESIGN.md`):
     Stage 1 (`TL-01`…`TL-02`, opt-in persona clock + immutable user timestamps + subtle UI
     timestamps) and Stage 2 (`TL-03`, opt-in coarse offline location + manual override +
     contextual top-bar popover) are shipped (`#281–#284`). Next on this track: `TL-03b`
     (external reverse geocoding & Google Maps API / Gemini Maps grounding for routes and
     nearby recommendations) and `TL-04` (time- & location-based triggers/scheduled tasks).
-12. ~~**Inline (messaging-style) avatar mode (`UIP-14`)**~~ *(shipped 2026-12-14 in `docs/UI_POLISH.md`)*:
+11. ~~**Inline (messaging-style) avatar mode (`UIP-14`)**~~ *(shipped 2026-12-14 in `docs/UI_POLISH.md`)*:
     4-way mutually exclusive avatar modes (`Stage` default `M`/`128px` + `Inline` default
     `L`/`64px` + `Floating` w/ bounds fix + `Off`), user profile photo upload/rail icon
     replacement, and `messages.meta.expression` persistence + restore.
@@ -789,7 +788,7 @@ check it isn't here, then add it.** (Two features once both used `P-`.)
 | TS | Streaming tool loop |
 | SS | Session state |
 | FP | File provenance (the design doc still says `P-`) |
-| U | Usage measurement + account usage & spend dashboard (`U-01…05` shipped; `U-06…09` designed) |
+| U | Usage measurement + account usage & spend dashboard (`U-01…09` shipped) |
 | PC | Prompt caching |
 | AX | Aux model |
 | BR | Branding |
