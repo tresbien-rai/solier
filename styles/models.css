@@ -394,6 +394,79 @@
     margin: 20px 0 8px 4px;
 }
 
+.param-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 20px 0 8px 0;
+}
+
+.param-group-head .param-group-title {
+    margin: 0 0 0 4px;
+}
+
+.param-group-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.pricing-source-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    padding: 4px 9px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+}
+
+.pricing-source-badge.is-custom {
+    background: var(--accent-subtle);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border-color));
+    color: var(--accent);
+}
+
+.pricing-source-badge.is-unset {
+    color: var(--text-muted);
+    border-style: dashed;
+}
+
+.pricing-reset-btn[hidden] {
+    display: none;
+}
+
+.pricing-input-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.pricing-currency {
+    position: absolute;
+    left: 10px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    pointer-events: none;
+}
+
+.model-detail-panel .model-num-input.pricing-num-input {
+    width: 122px;
+    padding-left: 22px;
+    padding-right: 10px;
+    text-align: right;
+}
+
+.pricing-rate-row.is-overridden .model-num-input.pricing-num-input {
+    border-color: color-mix(in srgb, var(--accent) 50%, var(--border-color));
+}
+
 .model-setting-card {
     margin-bottom: 4px;
 }
@@ -723,6 +796,15 @@
         flex: 1;
         width: auto;
         text-align: center;
+    }
+
+    .model-detail-panel .pricing-input-wrap {
+        width: 100%;
+    }
+
+    .model-detail-panel .model-num-input.pricing-num-input {
+        width: 100%;
+        text-align: right;
     }
 }
 

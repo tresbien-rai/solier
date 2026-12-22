@@ -640,6 +640,10 @@ function hydrateSettings(settings) {
     state.settings.autoTitle = settings.autoTitle !== false;
     state.settings.auxExpressions = Boolean(settings.auxExpressions);
     state.settings.uiLanguage = settings.uiLanguage || null;
+    state.settings.modelPricing =
+        settings.modelPricing && typeof settings.modelPricing === 'object' && !Array.isArray(settings.modelPricing)
+            ? settings.modelPricing
+            : {};
     // The active model layer (WR-12). NULL sentinel = not yet seeded (first
     // load after the de-sync upgrade) — init() seeds it from the active
     // persona once personas are hydrated.

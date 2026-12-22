@@ -342,6 +342,7 @@ CREATE TABLE IF NOT EXISTS settings (
     aux_expressions INTEGER DEFAULT 0,   -- pick avatar expressions via aux model instead of main-model tags (migration 017)
     image_model     TEXT DEFAULT NULL,   -- JSON {provider, model}: dedicated Image model for generate_image (MM-05, migration 023)
     ui_language     TEXT DEFAULT NULL,   -- UI display language BCP-47 tag (I18N-02, migration 028); NULL = auto-detect
+    model_pricing   TEXT DEFAULT '{}',   -- JSON sparse per-(provider, model) rate card overrides (U-07, migration 035)
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
 );

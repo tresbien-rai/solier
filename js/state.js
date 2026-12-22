@@ -54,7 +54,9 @@ export const state = {
         // Pick avatar expressions with the aux model instead of inline tags.
         auxExpressions: false,
         // Synced UI display language BCP-47 tag (I18N-02); null = browser auto-detect.
-        uiLanguage: null
+        uiLanguage: null,
+        // Sparse per-(provider, model) pricing overrides (U-07): { [provider]: { [modelId]: { ... } } }
+        modelPricing: {},
     },
     // Prompt presets by id (from API.presets.list). The platform prompt layer's
     // override sets — see docs/design/ADVANCED_PROMPTS_PLAN.md.

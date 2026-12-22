@@ -929,6 +929,7 @@ function getSettingsByUser(userId) {
     autoTitle: true,
     auxExpressions: false,
     uiLanguage: null,
+    modelPricing: {},
   };
 }
 
@@ -1027,6 +1028,10 @@ function upsertSettings(userId, data) {
       updates.push('ui_language = ?');
       values.push(data.uiLanguage || null);
     }
+    if (data.modelPricing !== undefined) {
+      updates.push('model_pricing = ?');
+      values.push(JSON.stringify(data.modelPricing || {}));
+    }
 
     if (updates.length > 0) {
       updates.push('updated_at = ?');
@@ -1045,8 +1050,8 @@ function upsertSettings(userId, data) {
     const initialStageSize = normalizeCompactAvatarSize(data.stageAvatarSize, 'medium');
     const initialScrollSync = data.avatarScrollSync === false ? 0 : 1;
     db.prepare(`
-      INSERT INTO settings (id, user_id, avatar_size, avatar_position, show_avatar, avatar_mode, inline_avatar_size, stage_avatar_size, avatar_scroll_sync, custom_models, current_model_config, active_file_turns, active_media_turns, catalog_providers, default_preset_id, aux_model, auto_title, aux_expressions, image_model, ui_language, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO settings (id, user_id, avatar_size, avatar_position, show_avatar, avatar_mode, inline_avatar_size, stage_avatar_size, avatar_scroll_sync, custom_models, current_model_config, active_file_turns, active_media_turns, catalog_providers, default_preset_id, aux_model, auto_title, aux_expressions, image_model, ui_language, model_pricing, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       userId,
@@ -1068,6 +1073,7 @@ function upsertSettings(userId, data) {
       data.auxExpressions === true ? 1 : 0,
       data.imageModel == null ? null : JSON.stringify(data.imageModel),
       data.uiLanguage || null,
+      JSON.stringify(data.modelPricing || {}),
       timestamp,
       timestamp
     );
@@ -1227,6 +1233,17 @@ function parseAuxModel(raw) {
   }
 }
 
+function parseModelPricing(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch {
+    // Degrade gracefully on malformed JSON rather than failing every settings read.
+  }
+  return {};
+}
+
 /**
  * Parse JSON fields in a settings record and convert to camelCase
  */
@@ -1264,6 +1281,7 @@ function parseSettingsJson(settings) {
     autoTitle: settings.auto_title == null ? true : Boolean(settings.auto_title),
     auxExpressions: Boolean(settings.aux_expressions),
     uiLanguage: settings.ui_language == null ? null : settings.ui_language,
+    modelPricing: parseModelPricing(settings.model_pricing),
     createdAt: settings.created_at,
     updatedAt: settings.updated_at,
   };
