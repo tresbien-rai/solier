@@ -32,6 +32,7 @@ const filesRoutes = require('./routes/files');
 const locationRoutes = require('./routes/location');
 const accountRoutes = require('./routes/account');
 const usageRoutes = require('./routes/usage');
+const memoriesRoutes = require('./routes/memories');
 const legalRoutes = require('./routes/legal');
 const { chatRouter, modelsRouter } = require('./routes/chat');
 const { personaAvatarRouter, profileAvatarRouter, avatarServingRouter } = require('./routes/avatars');
@@ -118,6 +119,9 @@ app.use('/api/files', authenticate, filesRoutes);
 
 // Coarse offline location resolution (TL-03 — never logs or persists coordinates)
 app.use('/api/location', locationRoutes);
+
+// Tiered Memory Library & Container Notes (MEM-02)
+app.use('/api/memories', memoriesRoutes);
 
 // Account danger-zone actions (clear chats, factory reset, delete account)
 app.use('/api/account', accountRoutes);

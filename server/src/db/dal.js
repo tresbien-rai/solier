@@ -16,6 +16,7 @@ const {
 const { sanitizeWebSources } = require('../utils/webSources');
 const { normalizeTimeZone } = require('../utils/timeAwareness');
 const { logger } = require('../utils/logger');
+const memoryDal = require('./memoryDal');
 
 // =============================================================================
 // USERS
@@ -100,7 +101,11 @@ function updateUserDriveTokens(userId, { driveToken, driveRefresh }) {
 function getPersonasByUser(userId) {
   const db = getDb();
   const personas = db.prepare(`
-    SELECT * FROM personas WHERE user_id = ? ORDER BY updated_at DESC
+    SELECT p.*,
+           (SELECT COUNT(*) FROM memory_topics mt WHERE mt.persona_id = p.id) AS memory_count
+    FROM personas p
+    WHERE p.user_id = ?
+    ORDER BY p.updated_at DESC
   `).all(userId);
 
   return personas.map(parsePersonaJson);
@@ -138,7 +143,10 @@ function getAllPersonaImageRefs() {
 function getPersonaById(personaId, userId) {
   const db = getDb();
   const persona = db.prepare(`
-    SELECT * FROM personas WHERE id = ? AND user_id = ?
+    SELECT p.*,
+           (SELECT COUNT(*) FROM memory_topics mt WHERE mt.persona_id = p.id) AS memory_count
+    FROM personas p
+    WHERE p.id = ? AND p.user_id = ?
   `).get(personaId, userId);
 
   return persona ? parsePersonaJson(persona) : undefined;
@@ -297,6 +305,9 @@ function deletePersona(personaId, userId) {
   // Project threads survive with `persona_id = NULL` (MEMORY_SYSTEM_DESIGN.md D4).
   const deleteTransaction = db.transaction(() => {
     db.prepare(
+      'DELETE FROM memory_revisions WHERE user_id = ? AND topic_id IN (SELECT id FROM memory_topics WHERE user_id = ? AND persona_id = ?)'
+    ).run(userId, userId, personaId);
+    db.prepare(
       'DELETE FROM conversations WHERE persona_id = ? AND user_id = ? AND workspace_id IS NULL AND project_id IS NULL'
     ).run(personaId, userId);
     db.prepare(
@@ -386,6 +397,8 @@ function resetUserAccount(userId, { keepApiKeys = true } = {}) {
   const db = getDb();
   const tx = db.transaction(() => {
     cleanupUserContainerRevisions(db, userId);
+    db.prepare('DELETE FROM memory_revisions WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM memory_topics WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM usage_events WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM conversations WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM projects WHERE user_id = ?').run(userId);
@@ -1543,7 +1556,8 @@ function listWorkspacesByUser(userId) {
   return db.prepare(`
     SELECT w.*,
            (SELECT COUNT(*) FROM projects p WHERE p.workspace_id = w.id) as project_count,
-           (SELECT COUNT(*) FROM workspace_files f WHERE f.workspace_id = w.id) as file_count
+           (SELECT COUNT(*) FROM workspace_files f WHERE f.workspace_id = w.id) as file_count,
+           (SELECT COUNT(*) FROM memory_topics mt WHERE mt.workspace_id = w.id AND mt.project_id IS NULL) as note_count
     FROM workspaces w
     WHERE w.user_id = ?
     ORDER BY w.updated_at DESC
@@ -1559,7 +1573,10 @@ function listWorkspacesByUser(userId) {
 function getWorkspaceById(workspaceId, userId) {
   const db = getDb();
   return db.prepare(`
-    SELECT * FROM workspaces WHERE id = ? AND user_id = ?
+    SELECT w.*,
+           (SELECT COUNT(*) FROM memory_topics mt WHERE mt.workspace_id = w.id AND mt.project_id IS NULL) as note_count
+    FROM workspaces w
+    WHERE w.id = ? AND w.user_id = ?
   `).get(workspaceId, userId);
 }
 
@@ -1633,6 +1650,17 @@ function deleteWorkspace(workspaceId, userId) {
       WHERE user_id = ? AND workspace_id = ?
     `).run(now(), userId, workspaceId);
 
+    db.prepare(`
+      DELETE FROM memory_revisions
+      WHERE user_id = ? AND topic_id IN (
+        SELECT id FROM memory_topics
+        WHERE user_id = ? AND (
+          workspace_id = ?
+          OR project_id IN (SELECT id FROM projects WHERE user_id = ? AND workspace_id = ?)
+        )
+      )
+    `).run(userId, userId, workspaceId, userId, workspaceId);
+
     db.prepare('DELETE FROM projects WHERE user_id = ? AND workspace_id = ?').run(userId, workspaceId);
     db.prepare('DELETE FROM workspaces WHERE id = ? AND user_id = ?').run(workspaceId, userId);
   });
@@ -1680,7 +1708,8 @@ function listProjectsByWorkspace(workspaceId, userId) {
   const db = getDb();
   return db.prepare(`
     SELECT p.*,
-           (SELECT COUNT(*) FROM project_files f WHERE f.project_id = p.id) as file_count
+           (SELECT COUNT(*) FROM project_files f WHERE f.project_id = p.id) as file_count,
+           (SELECT COUNT(*) FROM memory_topics mt WHERE mt.project_id = p.id) as note_count
     FROM projects p
     WHERE p.workspace_id = ? AND p.user_id = ?
     ORDER BY p.updated_at DESC
@@ -1696,7 +1725,8 @@ function listProjectsByUser(userId) {
   const db = getDb();
   return db.prepare(`
     SELECT p.*,
-           (SELECT COUNT(*) FROM project_files f WHERE f.project_id = p.id) as file_count
+           (SELECT COUNT(*) FROM project_files f WHERE f.project_id = p.id) as file_count,
+           (SELECT COUNT(*) FROM memory_topics mt WHERE mt.project_id = p.id) as note_count
     FROM projects p
     WHERE p.user_id = ?
     ORDER BY p.updated_at DESC
@@ -1712,7 +1742,10 @@ function listProjectsByUser(userId) {
 function getProjectById(projectId, userId) {
   const db = getDb();
   return db.prepare(`
-    SELECT * FROM projects WHERE id = ? AND user_id = ?
+    SELECT p.*,
+           (SELECT COUNT(*) FROM memory_topics mt WHERE mt.project_id = p.id) as note_count
+    FROM projects p
+    WHERE p.id = ? AND p.user_id = ?
   `).get(projectId, userId);
 }
 
@@ -1778,8 +1811,13 @@ function updateProject(projectId, userId, data) {
  */
 function deleteProject(projectId, userId) {
   const db = getDb();
-  const result = db.prepare('DELETE FROM projects WHERE id = ? AND user_id = ?').run(projectId, userId);
-  return result.changes > 0;
+  const tx = db.transaction(() => {
+    db.prepare(
+      'DELETE FROM memory_revisions WHERE user_id = ? AND topic_id IN (SELECT id FROM memory_topics WHERE user_id = ? AND project_id = ?)'
+    ).run(userId, userId, projectId);
+    return db.prepare('DELETE FROM projects WHERE id = ? AND user_id = ?').run(projectId, userId);
+  });
+  return tx().changes > 0;
 }
 
 // =============================================================================
@@ -3386,4 +3424,7 @@ module.exports = {
   getScratchpadModelRevisionsFromTurn,
   getScratchpadSnapshotBeforeTurn,
   deleteScratchpadRevisionsFromTurn,
+
+  // Memory Library & Revisions (MEM-02, MEMORY_SYSTEM_DESIGN.md)
+  ...memoryDal,
 };

@@ -274,6 +274,7 @@ function formatPersona(persona) {
     expressions: persona.expressions,
     modelConfig: persona.modelConfig,
     isStarter: Boolean(persona.is_starter),
+    memoryCount: Number(persona.memory_count || 0),
     createdAt: persona.created_at,
     updatedAt: persona.updated_at,
   };

@@ -1,0 +1,2481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solier — MEM-02 Memory Library &amp; Container Notes Prototypes</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500..600&family=Noto+Sans+JP:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../../../styles/tokens.css">
+<style>
+/* Inline fallback tokens when opened directly via file:// */
+:root {
+    --bg-primary: #f4ede0;
+    --bg-secondary: #fbf7ee;
+    --bg-tertiary: #e8decb;
+    --text-primary: #33281b;
+    --text-secondary: #685843;
+    --text-muted: #7d6c55;
+    --accent: #9c4a2f;
+    --accent-hover: #863d25;
+    --accent-subtle: rgba(156, 74, 47, 0.13);
+    --accent-light: #863d25;
+    --on-accent: #ffffff;
+    --border-color: #d9ccb3;
+    --error: #c93b3b;
+    --success: #247a3f;
+    --warning: #9a5b00;
+    --info: #1d6fc2;
+    --diff-add: #1f7a38;
+    --diff-del: #c4362e;
+    --surface-tint: rgba(45, 34, 20, 0.045);
+    --surface-tint-strong: rgba(45, 34, 20, 0.085);
+    --font-main: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', 'Noto Sans JP', sans-serif;
+    --font-mono: 'JetBrains Mono', Consolas, monospace;
+    --font-brand: 'Newsreader', Georgia, serif;
+    --text-xs: 0.75rem;
+    --text-sm: 0.875rem;
+    --text-base: 1rem;
+    --text-lg: 1.125rem;
+    --text-xl: 1.375rem;
+    --sidebar-width: 220px;
+    --section-max-width: 720px;
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 18px;
+    --radius-full: 9999px;
+    --shadow-xs: 0 1px 2px rgba(45, 34, 20, 0.06);
+    --shadow-sm: 0 1px 3px rgba(45, 34, 20, 0.08);
+    --shadow: 0 4px 10px rgba(45, 34, 20, 0.12);
+    --shadow-lg: 0 8px 32px rgba(45, 34, 20, 0.18);
+    --shadow-btn: 0 1px 2px rgba(45, 34, 20, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    --shadow-btn-secondary: 0 1px 2px rgba(45, 34, 20, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    --code-bg: #ebe2d0;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: var(--font-main);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+}
+
+button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+}
+
+/* ===== Prototype Switcher Bar ===== */
+.proto-bar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+    padding: 10px 16px;
+    box-shadow: var(--shadow-xs);
+}
+
+.proto-bar-inner {
+    max-width: 1180px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.proto-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+}
+
+.proto-brand-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.proto-tag {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 2px 9px;
+    border-radius: var(--radius-full);
+    background: var(--accent-subtle);
+    color: var(--accent);
+}
+
+.proto-title {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+}
+
+.proto-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.proto-seg {
+    display: inline-flex;
+    align-items: center;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-full);
+    padding: 2px;
+    gap: 2px;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.proto-seg button {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    padding: 4px 11px;
+    border-radius: var(--radius-full);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.proto-seg button:hover {
+    color: var(--text-primary);
+}
+
+.proto-seg button.active {
+    background: var(--bg-secondary);
+    color: var(--accent);
+    font-weight: 600;
+    box-shadow: var(--shadow-xs);
+}
+
+.proto-select {
+    padding: 4px 10px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+    font-size: var(--text-xs);
+}
+
+.proto-note {
+    font-size: 12px;
+    color: var(--text-secondary);
+    background: var(--surface-tint);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 6px 11px;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.proto-note strong {
+    color: var(--text-primary);
+}
+
+/* ===== App Shell Frame ===== */
+.shell-frame {
+    display: flex;
+    min-height: calc(100vh - 94px);
+    width: 100%;
+}
+
+.rail {
+    width: var(--sidebar-width);
+    flex-shrink: 0;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    padding: 14px 10px;
+    gap: 10px;
+}
+
+.rail-brand {
+    font-family: var(--font-brand);
+    font-size: 1.4rem;
+    font-style: italic;
+    font-weight: 500;
+    padding: 2px 8px 6px;
+}
+
+.rail-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 10px;
+    border-radius: var(--radius-md);
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+}
+
+.rail-item:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.rail-item.active {
+    background: var(--accent-subtle);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.main-canvas {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.view-scroll {
+    flex: 1;
+    padding: 24px 24px 88px;
+    width: 100%;
+}
+
+.page-column {
+    max-width: var(--section-max-width);
+    margin: 0 auto;
+    width: 100%;
+}
+
+.page-column.wide-workbench {
+    max-width: 940px;
+}
+
+/* ===== Shared Solier Chrome (Persona Editor & Container Header) ===== */
+.crumb-btn {
+    border: none;
+    background: none;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    padding: 2px 0;
+    cursor: pointer;
+    margin-bottom: 6px;
+}
+
+.crumb-btn:hover { color: var(--accent); }
+
+.view-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.view-title {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.persona-ava-mini {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--accent-subtle);
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 13px;
+    border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border-color));
+}
+
+.lock-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.lock-pill-btn.is-locked {
+    background: var(--accent-subtle);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border-color));
+    color: var(--accent);
+}
+
+/* Tab bar (modern-web-guidance: single row, horizontal scroll on narrow screens, underline shape) */
+.solier-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    border-bottom: 1px solid var(--border-color);
+    margin-bottom: 18px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.solier-tabs::-webkit-scrollbar { display: none; }
+
+.solier-tab {
+    position: relative;
+    flex: none;
+    border: none;
+    background: none;
+    padding: 9px 13px 10px;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--text-secondary);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 0.15s;
+}
+
+.solier-tab:hover {
+    color: var(--text-primary);
+}
+
+.solier-tab[aria-selected="true"] {
+    color: var(--accent);
+}
+
+.solier-tab[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 8px 0;
+    border-block-end: 2.5px solid var(--accent);
+}
+
+.tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 5px;
+    padding: 1px 6px;
+    border-radius: var(--radius-full);
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-family: var(--font-mono);
+}
+
+.solier-tab[aria-selected="true"] .tab-count {
+    background: var(--accent-subtle);
+    color: var(--accent);
+}
+
+/* ===== Buttons & Inputs ===== */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 13px;
+    border-radius: var(--radius-full);
+    font-size: var(--text-xs);
+    font-weight: 550;
+    cursor: pointer;
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-btn-secondary);
+    white-space: nowrap;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.btn:hover {
+    background: var(--bg-tertiary);
+    border-color: color-mix(in srgb, var(--text-secondary) 45%, var(--border-color));
+}
+
+.btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+    box-shadow: var(--shadow-btn);
+}
+
+.btn-primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+}
+
+.btn-soft {
+    background: var(--accent-subtle);
+    border-color: color-mix(in srgb, var(--accent) 30%, var(--border-color));
+    color: var(--accent);
+    box-shadow: none;
+}
+
+.btn-soft:hover {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.btn-ghost {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--text-secondary);
+    padding: 5px 9px;
+}
+
+.btn-ghost:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.btn-danger-ghost {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--text-secondary);
+    padding: 5px 9px;
+}
+
+.btn-danger-ghost:hover {
+    background: color-mix(in srgb, var(--error) 12%, transparent);
+    color: var(--error);
+}
+
+/* ===== Memory Header & Index Footprint Strip ===== */
+.mem-intro-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 13px 16px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow-xs);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    flex-wrap: wrap;
+}
+
+.mem-intro-copy {
+    flex: 1;
+    min-width: 220px;
+}
+
+.mem-intro-title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.mem-footprint-pill {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+}
+
+.mem-intro-desc {
+    margin: 3px 0 0;
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    line-height: 1.45;
+}
+
+.mem-intro-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* ===== Filter & Search Toolbar ===== */
+.mem-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-bottom: 14px;
+}
+
+.mem-toolbar-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.mem-search-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 190px;
+}
+
+.mem-search-icon {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    pointer-events: none;
+}
+
+.mem-search-input {
+    width: 100%;
+    height: 35px;
+    padding: 0 12px 0 32px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    font-size: var(--text-sm);
+}
+
+.mem-search-input:focus {
+    outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border-color: var(--accent);
+}
+
+.mem-select {
+    height: 35px;
+    padding: 0 11px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+}
+
+.mem-filter-pills {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.pill-group {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+
+.filter-pill {
+    padding: 4px 10px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.filter-pill:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.filter-pill.active {
+    background: var(--accent-subtle);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border-color));
+    color: var(--accent);
+    font-weight: 600;
+}
+
+/* ===== Author & Scope Badges ===== */
+.badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+
+.badge-author-user {
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-color);
+}
+
+.badge-author-persona {
+    background: var(--accent-subtle);
+    color: var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.badge-tier-shared {
+    background: color-mix(in srgb, var(--info) 12%, transparent);
+    color: var(--info);
+    border: 1px solid color-mix(in srgb, var(--info) 25%, transparent);
+}
+
+.badge-tier-personal {
+    background: color-mix(in srgb, var(--warning) 13%, transparent);
+    color: var(--warning);
+    border: 1px solid color-mix(in srgb, var(--warning) 28%, transparent);
+}
+
+.slug-code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    background: var(--surface-tint);
+    padding: 1px 6px;
+    border-radius: var(--radius-xs);
+}
+
+/* =====================================================================
+   OPTION A: INDEX FOLIO (Expandable Inline Topic Cards)
+   ===================================================================== */
+.folio-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.folio-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-xs);
+    overflow: hidden;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.folio-card:hover {
+    border-color: color-mix(in srgb, var(--accent) 35%, var(--border-color));
+}
+
+.folio-card[open] {
+    border-color: color-mix(in srgb, var(--accent) 50%, var(--border-color));
+    box-shadow: var(--shadow-sm);
+}
+
+.folio-summary {
+    list-style: none;
+    padding: 12px 15px;
+    cursor: pointer;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    user-select: none;
+}
+
+.folio-summary::-webkit-details-marker { display: none; }
+
+.folio-chev {
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+    transition: transform 0.18s ease;
+}
+
+.folio-card[open] .folio-chev {
+    transform: rotate(90deg);
+    color: var(--accent);
+}
+
+.folio-head-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.folio-title-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    flex-wrap: wrap;
+}
+
+.folio-title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.folio-meta-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.folio-time {
+    font-size: 11.5px;
+    color: var(--text-muted);
+}
+
+.folio-index-line {
+    margin-top: 3px;
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    line-height: 1.45;
+}
+
+.folio-body {
+    border-top: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+    padding: 13px 16px 14px 41px;
+    background: color-mix(in srgb, var(--bg-primary) 32%, var(--bg-secondary));
+}
+
+.topic-prose {
+    font-size: var(--text-sm);
+    color: var(--text-primary);
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.folio-actions-bar {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.folio-actions-left, .folio-actions-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+/* =====================================================================
+   OPTION B: SPLIT SHELF WORKBENCH (Master List + Detail Reader/Editor)
+   ===================================================================== */
+.workbench-grid {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+}
+
+.shelf-list-pane {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    max-height: 560px;
+    overflow-y: auto;
+}
+
+.shelf-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 11px 13px;
+    border: none;
+    border-bottom: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+
+.shelf-item:last-child { border-bottom: none; }
+.shelf-item:hover { background: var(--bg-tertiary); }
+
+.shelf-item.active {
+    background: var(--accent-subtle);
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.shelf-item-title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.shelf-item-sum {
+    font-size: 12px;
+    color: var(--text-secondary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.shelf-item-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.shelf-detail-pane {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 18px 20px;
+    box-shadow: var(--shadow-xs);
+    min-height: 360px;
+}
+
+.detail-pane-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-color);
+    margin-bottom: 14px;
+}
+
+.detail-pane-title {
+    margin: 0 0 4px;
+    font-size: var(--text-lg);
+    font-weight: 650;
+}
+
+.detail-index-callout {
+    background: var(--surface-tint);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    padding: 8px 11px;
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    margin-bottom: 14px;
+}
+
+.detail-index-callout strong {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+/* =====================================================================
+   OPTION C: COMPACT LEDGER + FOCUSED <dialog> INSPECTOR
+   ===================================================================== */
+.ledger-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    box-shadow: var(--shadow-xs);
+}
+
+.ledger-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 104px 108px 72px;
+    gap: 10px;
+    padding: 8px 14px;
+    background: var(--surface-tint);
+    border-bottom: 1px solid var(--border-color);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.ledger-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 104px 108px 72px;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 14px;
+    width: 100%;
+    border: none;
+    border-bottom: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.14s;
+}
+
+.ledger-row > div {
+    min-width: 0;
+}
+
+.ledger-row .badge,
+.ledger-row .slug-code {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ledger-crumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 240px;
+    font-size: 11px;
+    color: var(--text-muted);
+    background: var(--surface-tint);
+    border: 1px solid color-mix(in srgb, var(--border-color) 80%, transparent);
+    border-radius: var(--radius-xs);
+    padding: 1px 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 1;
+}
+
+.ledger-row:last-child { border-bottom: none; }
+.ledger-row:hover { background: var(--bg-tertiary); }
+
+.ledger-main {
+    min-width: 0;
+}
+
+.ledger-title-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    min-width: 0;
+}
+
+.ledger-title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ledger-summary {
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+}
+
+.ledger-updated {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    text-align: right;
+    font-family: var(--font-mono);
+}
+
+/* =====================================================================
+   SHARED EDITOR FORM & REVISION DIFF TIMELINE
+   ===================================================================== */
+.editor-form {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+}
+
+.field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.field-label-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.field-label {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.field-hint {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.field-input, .field-textarea, .field-select {
+    width: 100%;
+    padding: 8px 11px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+    font-size: var(--text-sm);
+}
+
+.field-textarea {
+    resize: vertical;
+    min-height: 110px;
+    line-height: 1.55;
+}
+
+.form-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+/* Revision History & Rich Word-Level Diff */
+.rev-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.rev-item {
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    padding: 10px 12px;
+}
+
+.rev-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 7px;
+}
+
+.rev-meta {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    font-size: var(--text-xs);
+}
+
+.rev-op {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.rdiff-box {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.5;
+    background: var(--code-bg);
+    border-radius: var(--radius-xs);
+    padding: 7px 9px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.rdiff-del {
+    color: var(--diff-del);
+    background: color-mix(in srgb, var(--diff-del) 10%, transparent);
+    padding: 1px 4px;
+    border-radius: 3px;
+}
+
+.rdiff-add {
+    color: var(--diff-add);
+    background: color-mix(in srgb, var(--diff-add) 11%, transparent);
+    padding: 1px 4px;
+    border-radius: 3px;
+    margin-top: 2px;
+}
+
+.rdiff-ctx {
+    color: var(--text-secondary);
+    padding: 1px 4px;
+}
+
+/* Container Inline Section Mock (for Workspace Inline comparison) */
+.cp-mock-block {
+    margin-bottom: 18px;
+}
+
+.cp-mock-label {
+    display: block;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+}
+
+.cp-mock-textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    min-height: 68px;
+}
+
+.cp-collapsible-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-color);
+    margin-bottom: 12px;
+}
+
+.cp-collapsible-title {
+    font-size: var(--text-sm);
+    font-weight: 650;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.cp-placeholder-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.cp-placeholder-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+}
+
+/* Native <dialog> Inspector (modern-web-guidance: showModal(), overscroll-behavior: contain) */
+dialog.topic-dialog {
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    padding: 0;
+    width: min(620px, calc(100vw - 24px));
+    max-height: 86vh;
+    box-shadow: var(--shadow-lg);
+}
+
+dialog.topic-dialog:modal {
+    overscroll-behavior: contain;
+}
+
+dialog.topic-dialog::backdrop {
+    background: rgba(20, 15, 10, 0.44);
+    overflow: hidden;
+    overscroll-behavior: contain;
+}
+
+.dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 15px 18px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.dialog-head h2 {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 650;
+}
+
+.dialog-body {
+    padding: 16px 18px 18px;
+    overflow-y: auto;
+    max-height: calc(86vh - 64px);
+}
+
+/* Toast feedback */
+.proto-toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 100;
+    background: var(--text-primary);
+    color: var(--bg-secondary);
+    padding: 8px 14px;
+    border-radius: var(--radius-full);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    box-shadow: var(--shadow);
+}
+
+/* Responsive Phone Layout (390px) */
+@media (max-width: 780px) {
+    .rail { display: none; }
+    .view-scroll { padding: 16px 14px 84px; }
+    .workbench-grid {
+        grid-template-columns: 1fr;
+    }
+    .shelf-list-pane {
+        max-height: 220px;
+    }
+    .ledger-head {
+        display: none;
+    }
+    .ledger-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 6px 10px;
+    }
+    .ledger-col-tier {
+        grid-column: 1 / 2;
+    }
+    .ledger-updated {
+        grid-column: 2 / 3;
+        grid-row: 1 / 2;
+    }
+    .folio-body {
+        padding-left: 15px;
+    }
+}
+</style>
+</head>
+<body>
+
+<header class="proto-bar">
+    <div class="proto-bar-inner">
+        <div class="proto-row">
+            <div class="proto-brand-group">
+                <span class="proto-tag">MEM-02 Prototype</span>
+                <span class="proto-title">Persona Memories &amp; Workspace/Project Notes — Interactive Comparison</span>
+            </div>
+            <div class="proto-controls">
+                <div class="proto-seg" id="surfacePicker" role="group" aria-label="Surface">
+                    <button type="button" data-surface="persona" class="active">1. Persona → Memories tab</button>
+                    <button type="button" data-surface="ws-tab">2A. Workspace → Notes tab</button>
+                    <button type="button" data-surface="ws-inline">2B. Workspace → Inline section</button>
+                </div>
+                <select class="proto-select" id="themeSelect" aria-label="Theme">
+                    <option value="parchment">Theme: Parchment</option>
+                    <option value="alabaster">Theme: Alabaster</option>
+                    <option value="espresso">Theme: Espresso (Dark)</option>
+                    <option value="nocturne">Theme: Nocturne (Dark)</option>
+                </select>
+            </div>
+        </div>
+        <div class="proto-row">
+            <div class="proto-seg" id="layoutPicker" role="group" aria-label="Card layout option">
+                <button type="button" data-layout="folio">Option A — Index Folio (Inline cards)</button>
+                <button type="button" data-layout="workbench">Option B — Split Shelf (2-pane)</button>
+                <button type="button" data-layout="ledger" class="active">Option C — Compact Ledger + Modal (Locked)</button>
+            </div>
+            <div class="proto-note" id="layoutDescription"></div>
+        </div>
+    </div>
+</header>
+
+<div class="shell-frame">
+    <aside class="rail" aria-label="Mock navigation">
+        <div class="rail-brand">Solier</div>
+        <button type="button" class="rail-item" data-jump="chats">Chats</button>
+        <button type="button" class="rail-item" data-jump="workspaces" id="railWorkspaces">Workspaces</button>
+        <button type="button" class="rail-item active" data-jump="personas" id="railPersonas">Personas</button>
+        <button type="button" class="rail-item" data-jump="profile">Profile</button>
+        <button type="button" class="rail-item" data-jump="models">Models</button>
+        <button type="button" class="rail-item" data-jump="usage">Usage</button>
+    </aside>
+
+    <main class="main-canvas">
+        <div class="view-scroll">
+            <div class="page-column" id="pageRoot"></div>
+        </div>
+    </main>
+</div>
+
+<dialog class="topic-dialog" id="topicModal" closedby="any" aria-labelledby="topicModalTitle">
+    <div class="dialog-head">
+        <h2 id="topicModalTitle">Topic details</h2>
+        <button type="button" class="btn btn-ghost" id="topicModalClose" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body" id="topicModalBody"></div>
+</dialog>
+
+<div class="proto-toast" id="protoToast" hidden></div>
+
+<script>
+const SAMPLE_TOPICS = [
+    // Persona General memories (Soli)
+    {
+        id: 'm_01',
+        surface: 'persona',
+        tier: 'general',
+        containerLabel: null,
+        slug: 'morning-coffee-rhythm',
+        title: 'Morning coffee & quiet drafting hours',
+        summary: 'Prefers calm, concise check-ins before 10 AM with pour-over coffee; saves deep structural critiques for late afternoon.',
+        content: '- Usually starts the day with a single cup of Ethiopian pour-over around 8:30 AM.\n- Dislikes long bullet checklists first thing in the morning — prefers one clear question at a time.\n- Deep architectural or editorial sessions happen best after 4 PM PST.',
+        authorType: 'persona',
+        authorName: 'Soli',
+        updatedAtLabel: '2h ago',
+        updatedTs: 1735190000,
+        revisions: [
+            {
+                id: 'r_103',
+                op: 'update',
+                authorLabel: 'Soli',
+                when: '2h ago',
+                diffDel: '- Likes morning coffee and shorter replies.',
+                diffAdd: '+ Usually starts the day with a single cup of Ethiopian pour-over around 8:30 AM.\n+ Dislikes long bullet checklists first thing in the morning — prefers one clear question at a time.',
+                prevSummary: 'Likes morning coffee and shorter replies before noon.',
+                prevContent: '- Likes morning coffee and shorter replies.\n- Deep sessions happen best in the afternoon.'
+            },
+            {
+                id: 'r_101',
+                op: 'create',
+                authorLabel: 'Soli',
+                when: '4d ago',
+                diffDel: '',
+                diffAdd: '+ Initial memory created during chat "Sunday evening wind-down".',
+                prevSummary: 'Likes morning coffee and shorter replies before noon.',
+                prevContent: '- Likes morning coffee and shorter replies.'
+            }
+        ]
+    },
+    {
+        id: 'm_02',
+        surface: 'persona',
+        tier: 'general',
+        containerLabel: null,
+        slug: 'bilingual-korean-nuance',
+        title: '한국어 대화 톤과 호칭 (Korean conversational tone)',
+        summary: 'Prefers natural 해요체 (warm polite register) without stiff literal translations when switching to Korean.',
+        content: '- 한국어로 대화할 때는 번역투 표현을 피하고 자연스러운 해요체를 선호함.\n- 기술 용어(cache prefix, FTS5 등)는 억지로 번역하지 않고 원어 병기를 선호함.',
+        authorType: 'user',
+        authorName: 'You',
+        updatedAtLabel: 'Yesterday',
+        updatedTs: 1735110000,
+        revisions: [
+            {
+                id: 'r_102',
+                op: 'create',
+                authorLabel: 'You',
+                when: 'Yesterday',
+                diffDel: '',
+                diffAdd: '+ Added manually in Persona → Memories.',
+                prevSummary: 'Prefers natural 해요체 without stiff literal translations.',
+                prevContent: '- 한국어로 대화할 때는 번역투 표현을 피하고 자연스러운 해요체를 선호함.'
+            }
+        ]
+    },
+    {
+        id: 'm_03',
+        surface: 'persona',
+        tier: 'general',
+        containerLabel: null,
+        slug: 'ui-design-sensibility',
+        title: 'Editorial UI & compact scannability',
+        summary: 'Favors warm tactile surfaces, single-line scannable rows, and tucking secondary metrics into hover hints.',
+        content: '- Strong preference for warm paper palettes (Parchment / Espresso) over sterile white dashboards.\n- Avoid tall wrapped table rows that blow up vertical height in split-screen windows; keep primary signal up front and deeper counts on hover or click.',
+        authorType: 'persona',
+        authorName: 'Soli',
+        updatedAtLabel: '3d ago',
+        updatedTs: 1734950000,
+        revisions: [
+            {
+                id: 'r_99',
+                op: 'create',
+                authorLabel: 'Soli',
+                when: '3d ago',
+                diffDel: '',
+                diffAdd: '+ Distilled from U-08 Usage Dashboard prototype review.',
+                prevSummary: 'Favors warm tactile surfaces and compact scannable rows.',
+                prevContent: '- Strong preference for warm paper palettes (Parchment / Espresso).'
+            }
+        ]
+    },
+    {
+        id: 'm_04',
+        surface: 'persona',
+        tier: 'personal',
+        containerKind: 'workspace',
+        containerName: 'International Print & Architecture Biennial 2027',
+        containerLabel: 'Workspace · International Print & Architecture Biennial 2027',
+        slug: 'soli-editorial-pacing',
+        title: 'Watch pacing in Act II transitions',
+        summary: 'Personal reminder inside Biennial workspace: flag abrupt scene jumps gently before line-editing prose.',
+        content: '- When reviewing scenes in the Biennial workspace, check the emotional bridge at the end of Act II first.\n- Keep this as my personal reading lens rather than a team-wide rule.',
+        authorType: 'persona',
+        authorName: 'Soli',
+        updatedAtLabel: '5d ago',
+        updatedTs: 1734800000,
+        revisions: []
+    },
+
+    // Workspace Notes (Autumn Issue workspace — Shared + Personal across Personas)
+    {
+        id: 'w_01',
+        surface: 'workspace',
+        tier: 'shared',
+        containerLabel: 'Shared workspace note',
+        slug: 'house-style-sheet',
+        title: 'House style & punctuation sheet',
+        summary: 'US English, sentence-case headings, em-dashes spaced, and straight quotes in technical callouts.',
+        content: '- Headings use sentence case across every essay and sidebar.\n- Technical terms and filenames stay in `monospace`.\n- Footnotes are numbered per article rather than issue-wide.',
+        authorType: 'user',
+        authorName: 'You',
+        updatedAtLabel: '3h ago',
+        updatedTs: 1735185000,
+        revisions: [
+            {
+                id: 'rw_2',
+                op: 'update',
+                authorLabel: 'You',
+                when: '3h ago',
+                diffDel: '- Footnotes run continuously across the issue.',
+                diffAdd: '+ Footnotes are numbered per article rather than issue-wide.',
+                prevSummary: 'US English, sentence-case headings, continuous footnotes.',
+                prevContent: '- Headings use sentence case across every essay and sidebar.\n- Footnotes run continuously across the issue.'
+            }
+        ]
+    },
+    {
+        id: 'w_02',
+        surface: 'workspace',
+        tier: 'shared',
+        containerLabel: 'Shared workspace note',
+        slug: 'print-deadline-milestones',
+        title: 'Print deadline & proof freeze dates',
+        summary: ' Galley proofs lock Jan 14; final cover mechanicals due Jan 19 with 3 mm bleed.',
+        content: '- **Jan 14:** Galley text freeze (no structural rewrites after this date).\n- **Jan 17:** Color proof check on warm uncoated stock.\n- **Jan 19:** Final PDF/X-4 delivery to printer with `3 mm` bleed.',
+        authorType: 'persona',
+        authorName: 'Clara',
+        updatedAtLabel: '1d ago',
+        updatedTs: 1735100000,
+        revisions: [
+            {
+                id: 'rw_1',
+                op: 'create',
+                authorLabel: 'Clara',
+                when: '1d ago',
+                diffDel: '',
+                diffAdd: '+ Recorded production schedule agreed in "Printer quote comparison".',
+                prevSummary: 'Galley proofs lock Jan 14; cover due Jan 19.',
+                prevContent: '- Jan 14: Galley text freeze.'
+            }
+        ]
+    },
+    {
+        id: 'w_03',
+        surface: 'workspace',
+        tier: 'shared',
+        containerLabel: 'Shared workspace note',
+        slug: 'kyoto-feature-romanization',
+        title: '京都特集の表記ルール (Kyoto feature romanization)',
+        summary: 'Modified Hepburn with macrons on long vowels (Kyōto, Kamo-gawa) except in direct quoted signage.',
+        content: '- Place names follow Modified Hepburn with macrons (`Kyōto`, `Gion`, `Kamo-gawa`).\n- First mention of craft workshops includes kanji in parentheses, e.g., *Kamisoe* (嘉瑞).',
+        authorType: 'persona',
+        authorName: 'Soli',
+        updatedAtLabel: '2d ago',
+        updatedTs: 1735010000,
+        revisions: []
+    },
+    {
+        id: 'w_04',
+        surface: 'workspace',
+        tier: 'personal',
+        personaOwner: 'Soli',
+        containerLabel: 'Personal · Soli',
+        slug: 'soli-tone-anchor',
+        title: 'Essay voice check for lead letter',
+        summary: 'Keep the opening editor letter intimate and unhurried — echo the winter light motif from Issue 03.',
+        content: '- Remind the user of the "late-afternoon study" motif if the opening draft starts sounding too corporate.\n- Personal note for Soli inside Autumn Issue.',
+        authorType: 'persona',
+        authorName: 'Soli',
+        updatedAtLabel: '4d ago',
+        updatedTs: 1734880000,
+        revisions: []
+    },
+    {
+        id: 'w_05',
+        surface: 'workspace',
+        tier: 'personal',
+        personaOwner: 'Clara',
+        containerLabel: 'Personal · Clara',
+        slug: 'clara-factcheck-queue',
+        title: 'Pending archival citations to verify',
+        summary: 'Verify 1928 Mingei exhibition catalog dates before signing off on Essay 4.',
+        content: '- Double-check Yanagi Sōetsu lecture month against primary catalog scan in `Files`.\n- Personal note for Clara inside Autumn Issue.',
+        authorType: 'persona',
+        authorName: 'Clara',
+        updatedAtLabel: '5d ago',
+        updatedTs: 1734790000,
+        revisions: []
+    }
+];
+
+const state = {
+    surface: 'persona',       // 'persona' | 'ws-tab' | 'ws-inline'
+    wsSubTab: 'notes',        // 'overview' | 'notes' (when surface === 'ws-tab')
+    layout: 'ledger',         // 'folio' | 'workbench' | 'ledger' (Locked: Option C + 2A)
+    search: '',
+    tierFilter: 'all',        // persona: 'general' | 'all' | 'personal'; workspace: 'all' | 'shared' | 'personal'
+    authorFilter: 'all',      // 'all' | 'You' | 'Soli' | 'Clara'
+    sortBy: 'recent',         // 'recent' | 'title' | 'author'
+    selectedId: 'm_01',
+    inlineModeById: {},       // { [id]: 'read' | 'edit' | 'history' }
+    workbenchMode: 'read',    // 'read' | 'edit' | 'history' | 'create'
+    modalMode: 'read',        // 'read' | 'edit' | 'history' | 'create'
+    creatingInline: false,
+    wsLocked: false
+};
+
+const LAYOUT_NOTES = {
+    folio: '<strong>Option A (Recommended) — Index Folio:</strong> Matches Solier\'s 720px single-column cards. Scannable 1-line Table-of-Contents rows expand inline for full Markdown, quick Edit, or Revision Diff &amp; Restore — great on half-screen windows and phones.',
+    workbench: '<strong>Option B — Split Shelf Workbench:</strong> Classic 2-pane notes browser (left topic index, right reader/editor/history). Fast multi-topic scanning on wide monitors, though tighter in split-screen windows.',
+    ledger: '<strong>Option C — Compact Ledger + Modal:</strong> Ultra-compact single-line table (like U-08 Usage ledgers) with click-to-open <code>&lt;dialog&gt;</code> inspector for reading, editing, and revision history.'
+};
+
+function esc(s) {
+    return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function slugify(str) {
+    return String(str || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 40) || 'untitled-topic';
+}
+
+function toast(msg) {
+    const el = document.getElementById('protoToast');
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { el.hidden = true; }, 2400);
+}
+
+function activeSurfaceTopics() {
+    const isWs = state.surface.startsWith('ws');
+    return SAMPLE_TOPICS.filter((t) => isWs ? t.surface === 'workspace' : t.surface === 'persona');
+}
+
+function filteredTopics() {
+    const isWs = state.surface.startsWith('ws');
+    const q = state.search.trim().toLowerCase();
+    let list = activeSurfaceTopics().filter((t) => {
+        if (!isWs) {
+            if (state.tierFilter === 'general' && t.tier !== 'general') return false;
+            if (state.tierFilter === 'personal' && t.tier !== 'personal') return false;
+        } else {
+            if (state.tierFilter === 'shared' && t.tier !== 'shared') return false;
+            if (state.tierFilter === 'personal' && t.tier !== 'personal') return false;
+        }
+        if (state.authorFilter !== 'all' && t.authorName !== state.authorFilter) return false;
+        if (q) {
+            const hay = `${t.title} ${t.summary} ${t.content} ${t.slug} ${t.authorName}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+
+    if (state.sortBy === 'title') {
+        list.sort((a, b) => a.title.localeCompare(b.title));
+    } else if (state.sortBy === 'author') {
+        list.sort((a, b) => a.authorName.localeCompare(b.authorName) || (b.updatedTs - a.updatedTs));
+    } else {
+        list.sort((a, b) => b.updatedTs - a.updatedTs);
+    }
+    return list;
+}
+
+function estimateIndexTokens(topics) {
+    const chars = topics.reduce((sum, t) => sum + t.slug.length + t.title.length + t.summary.length + 22, 40);
+    return Math.max(12, Math.round(chars / 4));
+}
+
+function authorBadgeHTML(t) {
+    const cls = t.authorType === 'user' ? 'badge-author-user' : 'badge-author-persona';
+    const label = t.authorType === 'user' ? 'Added by you' : `Added by ${t.authorName}`;
+    return `<span class="badge ${cls}">${esc(label)}</span>`;
+}
+
+function tierBadgeHTML(t) {
+    if (t.tier === 'shared') {
+        return `<span class="badge badge-tier-shared">Shared</span>`;
+    }
+    if (t.tier === 'personal') {
+        const label = state.surface === 'persona'
+            ? (t.containerLabel || 'Workspace note')
+            : `Personal · ${t.personaOwner || t.authorName}`;
+        return `<span class="badge badge-tier-personal">${esc(label)}</span>`;
+    }
+    return '';
+}
+
+function editorFormHTML(topic, contextMode) {
+    const isWs = state.surface.startsWith('ws');
+    const isNew = !topic;
+    const titleVal = topic ? topic.title : '';
+    const sumVal = topic ? topic.summary : '';
+    const contentVal = topic ? topic.content : '';
+    const tierVal = topic ? topic.tier : (isWs ? 'shared' : 'general');
+    const ownerVal = topic?.personaOwner || 'Soli';
+
+    const scopeRow = isWs ? `
+        <div class="field-group">
+            <div class="field-label-row">
+                <label class="field-label" for="edTier">Visibility in this workspace</label>
+            </div>
+            <select class="field-select" id="edTier">
+                <option value="shared" ${tierVal === 'shared' ? 'selected' : ''}>Shared note — visible to every persona working here</option>
+                <option value="personal" ${tierVal === 'personal' ? 'selected' : ''}>Personal note for Soli — only Soli sees this lens</option>
+                <option value="personal-clara" ${tierVal === 'personal' && ownerVal === 'Clara' ? 'selected' : ''}>Personal note for Clara — only Clara sees this lens</option>
+            </select>
+        </div>` : '';
+
+    return `
+        <form class="editor-form" data-editor-form="${esc(contextMode)}" data-topic-id="${esc(topic?.id || '')}">
+            ${scopeRow}
+            <div class="field-group">
+                <div class="field-label-row">
+                    <label class="field-label" for="edTitle">Topic title</label>
+                    <span class="field-hint">Key: <code id="edSlugPreview">${esc(topic ? topic.slug : 'auto-generated')}</code></span>
+                </div>
+                <input class="field-input" id="edTitle" type="text" maxlength="100" required placeholder="e.g., Morning coffee &amp; work rhythm" value="${esc(titleVal)}">
+            </div>
+            <div class="field-group">
+                <div class="field-label-row">
+                    <label class="field-label" for="edSummary">1-line index summary</label>
+                    <span class="field-hint">Loaded in &lt;memory_index&gt; at chat start</span>
+                </div>
+                <input class="field-input" id="edSummary" type="text" maxlength="180" required placeholder="Concise cue so the persona knows when to open this card…" value="${esc(sumVal)}">
+            </div>
+            <div class="field-group">
+                <div class="field-label-row">
+                    <label class="field-label" for="edContent">Details (Markdown)</label>
+                    <span class="field-hint">Opened on demand — zero baseline token cost</span>
+                </div>
+                <textarea class="field-textarea" id="edContent" rows="5" placeholder="Write enduring facts, conventions, or context…">${esc(contentVal)}</textarea>
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn" data-cancel-edit="${esc(contextMode)}" data-topic-id="${esc(topic?.id || '')}">Cancel</button>
+                <button type="submit" class="btn btn-primary">${isNew ? (isWs ? 'Create note' : 'Create memory') : 'Save changes'}</button>
+            </div>
+        </form>
+    `;
+}
+
+function revisionsHTML(topic, contextMode) {
+    const revs = topic.revisions || [];
+    if (!revs.length) {
+        return `
+            <div class="rev-panel">
+                <p style="margin:0;font-size:var(--text-xs);color:var(--text-muted);">No earlier revisions recorded for this topic yet.</p>
+                <div><button type="button" class="btn btn-ghost" data-back-read="${esc(contextMode)}" data-topic-id="${esc(topic.id)}">‹ Back to content</button></div>
+            </div>`;
+    }
+    return `
+        <div class="rev-panel">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span style="font-size:var(--text-xs);font-weight:600;color:var(--text-secondary);">Revision history (${revs.length})</span>
+                <button type="button" class="btn btn-ghost" data-back-read="${esc(contextMode)}" data-topic-id="${esc(topic.id)}">‹ Back to content</button>
+            </div>
+            ${revs.map((r, idx) => `
+                <div class="rev-item">
+                    <div class="rev-item-head">
+                        <div class="rev-meta">
+                            <span class="rev-op">${esc(r.op)}</span>
+                            <span>by <strong>${esc(r.authorLabel)}</strong></span>
+                            <span style="color:var(--text-muted);">· ${esc(r.when)}</span>
+                        </div>
+                        ${r.op === 'update' ? `<button type="button" class="btn btn-soft" data-restore-rev="${esc(r.id)}" data-topic-id="${esc(topic.id)}">Restore previous</button>` : (idx === 0 ? `<span style="font-size:11px;color:var(--text-muted);">Initial snapshot</span>` : '')}
+                    </div>
+                    <div class="rdiff-box">
+                        ${r.diffDel ? `<div class="rdiff-del">${esc(r.diffDel)}</div>` : ''}
+                        ${r.diffAdd ? `<div class="rdiff-add">${esc(r.diffAdd)}</div>` : ''}
+                    </div>
+                </div>
+            `).join('')}
+        </div>
+    `;
+}
+
+function libraryToolbarHTML(allSurfaceTopics, visibleTopics) {
+    const isWs = state.surface.startsWith('ws');
+    const indexTok = estimateIndexTokens(allSurfaceTopics);
+    const noun = isWs ? 'note' : 'memory';
+    const addLabel = isWs ? '+ New note' : '+ New memory';
+
+    const generalCount = allSurfaceTopics.filter((t) => t.tier === 'general').length;
+    const personalCount = allSurfaceTopics.filter((t) => t.tier === 'personal').length;
+    const sharedCount = allSurfaceTopics.filter((t) => t.tier === 'shared').length;
+
+    const scopePills = isWs ? `
+        <button type="button" class="filter-pill ${state.tierFilter === 'all' ? 'active' : ''}" data-tier="all">All (${allSurfaceTopics.length})</button>
+        <button type="button" class="filter-pill ${state.tierFilter === 'shared' ? 'active' : ''}" data-tier="shared">Shared (${sharedCount})</button>
+        <button type="button" class="filter-pill ${state.tierFilter === 'personal' ? 'active' : ''}" data-tier="personal">Personal (${personalCount})</button>
+    ` : `
+        <button type="button" class="filter-pill ${state.tierFilter === 'all' ? 'active' : ''}" data-tier="all">All Soli memories (${allSurfaceTopics.length})</button>
+        <button type="button" class="filter-pill ${state.tierFilter === 'general' ? 'active' : ''}" data-tier="general">General (${generalCount})</button>
+        <button type="button" class="filter-pill ${state.tierFilter === 'personal' ? 'active' : ''}" data-tier="personal">In workspaces (${personalCount})</button>
+    `;
+
+    const authors = isWs ? ['all', 'You', 'Soli', 'Clara'] : ['all', 'You', 'Soli'];
+
+    return `
+        <div class="mem-intro-card">
+            <div class="mem-intro-copy">
+                <div class="mem-intro-title">
+                    <span>${isWs ? 'Workspace notes library' : 'Topic-indexed memory library'}</span>
+                    <span class="mem-footprint-pill" title="Only compact titles and 1-line summaries load at chat start; full cards open on demand.">~${indexTok} tok in &lt;memory_index&gt;</span>
+                </div>
+                <p class="mem-intro-desc">
+                    ${isWs
+                        ? 'Shared notes keep every persona in this workspace aligned; personal notes hold role-specific reminders for a single persona.'
+                        : 'Soli sees a compact table of contents at the start of each chat and opens full topic cards only when relevant — keeping prompts lean and cache-friendly.'}
+                </p>
+            </div>
+            <div class="mem-intro-actions">
+                <button type="button" class="btn" id="tidyPreviewBtn" title="Arrives in MEM-04: consolidates duplicates and sharpens 1-line summaries via Aux.">✦ Tidy ${isWs ? 'notes' : 'memory'}</button>
+                <button type="button" class="btn btn-primary" id="newTopicBtn">${addLabel}</button>
+            </div>
+        </div>
+
+        <div class="mem-toolbar">
+            <div class="mem-toolbar-top">
+                <div class="mem-search-wrap">
+                    <svg class="mem-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="search" class="mem-search-input" id="memSearchInput" placeholder="Search ${isWs ? 'notes' : 'memories'} (English, 한국어, 日本語)…" value="${esc(state.search)}" aria-label="Search ${noun}s">
+                </div>
+                <select class="mem-select" id="authorFilterSelect" aria-label="Filter by author">
+                    ${authors.map((a) => `<option value="${esc(a)}" ${state.authorFilter === a ? 'selected' : ''}>${a === 'all' ? 'Author: Anyone' : (a === 'You' ? 'Added by you' : `Added by ${a}`)}</option>`).join('')}
+                </select>
+                <select class="mem-select" id="sortSelect" aria-label="Sort order">
+                    <option value="recent" ${state.sortBy === 'recent' ? 'selected' : ''}>Sort: Recently updated</option>
+                    <option value="title" ${state.sortBy === 'title' ? 'selected' : ''}>Sort: Title (A–Z)</option>
+                    <option value="author" ${state.sortBy === 'author' ? 'selected' : ''}>Sort: Author</option>
+                </select>
+            </div>
+            <div class="mem-filter-pills">
+                <div class="pill-group">${scopePills}</div>
+                <span style="font-size:11.5px;color:var(--text-muted);">${visibleTopics.length} ${visibleTopics.length === 1 ? 'topic' : 'topics'}</span>
+            </div>
+        </div>
+    `;
+}
+
+function renderFolioBody(topics) {
+    const createBlock = state.creatingInline ? `
+        <div class="folio-card" style="padding:14px 16px;margin-bottom:10px;border-color:var(--accent);">
+            <div style="font-size:var(--text-sm);font-weight:650;margin-bottom:10px;">${state.surface.startsWith('ws') ? 'New workspace note' : 'New memory topic'}</div>
+            ${editorFormHTML(null, 'folio-create')}
+        </div>` : '';
+
+    if (!topics.length && !state.creatingInline) {
+        return `<p style="text-align:center;padding:28px 14px;color:var(--text-muted);font-size:var(--text-sm);background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:var(--radius-md);">No matching topics found.</p>`;
+    }
+
+    return createBlock + `<div class="folio-list">` + topics.map((t, idx) => {
+        const mode = state.inlineModeById[t.id] || 'read';
+        const isOpen = mode !== 'read' || idx === 0;
+        let innerBody = '';
+        if (mode === 'edit') {
+            innerBody = editorFormHTML(t, 'folio');
+        } else if (mode === 'history') {
+            innerBody = revisionsHTML(t, 'folio');
+        } else {
+            const revCount = (t.revisions || []).length;
+            innerBody = `
+                <div class="topic-prose">${esc(t.content)}</div>
+                <div class="folio-actions-bar">
+                    <div class="folio-actions-left">
+                        <span class="slug-code">[${esc(t.slug)}]</span>
+                        <span style="font-size:11.5px;color:var(--text-muted);">~${Math.max(10, Math.round(t.content.length / 4))} tok body</span>
+                    </div>
+                    <div class="folio-actions-right">
+                        <button type="button" class="btn btn-ghost" data-folio-mode="history" data-topic-id="${esc(t.id)}">History${revCount ? ` (${revCount})` : ''}</button>
+                        <button type="button" class="btn btn-ghost" data-folio-mode="edit" data-topic-id="${esc(t.id)}">Edit</button>
+                        <button type="button" class="btn btn-danger-ghost" data-delete-topic="${esc(t.id)}">Delete</button>
+                    </div>
+                </div>`;
+        }
+
+        return `
+            <details class="folio-card" data-card-id="${esc(t.id)}" ${isOpen ? 'open' : ''}>
+                <summary class="folio-summary">
+                    <svg class="folio-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+                    <div class="folio-head-main">
+                        <div class="folio-title-line">
+                            <span class="folio-title">${esc(t.title)}</span>
+                            <div class="folio-meta-right">
+                                ${tierBadgeHTML(t)}
+                                ${authorBadgeHTML(t)}
+                                <span class="folio-time">${esc(t.updatedAtLabel)}</span>
+                            </div>
+                        </div>
+                        <div class="folio-index-line">${esc(t.summary)}</div>
+                    </div>
+                </summary>
+                <div class="folio-body">${innerBody}</div>
+            </details>
+        `;
+    }).join('') + `</div>`;
+}
+
+function renderWorkbenchBody(topics) {
+    let active = topics.find((t) => t.id === state.selectedId) || topics[0] || null;
+    if (active) state.selectedId = active.id;
+
+    let detailHTML = '';
+    if (state.workbenchMode === 'create') {
+        detailHTML = `
+            <div class="detail-pane-head">
+                <h2 class="detail-pane-title">${state.surface.startsWith('ws') ? 'New workspace note' : 'New memory topic'}</h2>
+            </div>
+            ${editorFormHTML(null, 'workbench')}
+        `;
+    } else if (!active) {
+        detailHTML = `<p style="color:var(--text-muted);font-size:var(--text-sm);">Select a topic or create a new one.</p>`;
+    } else if (state.workbenchMode === 'edit') {
+        detailHTML = `
+            <div class="detail-pane-head">
+                <h2 class="detail-pane-title">Edit topic</h2>
+            </div>
+            ${editorFormHTML(active, 'workbench')}
+        `;
+    } else if (state.workbenchMode === 'history') {
+        detailHTML = `
+            <div class="detail-pane-head">
+                <div>
+                    <h2 class="detail-pane-title">${esc(active.title)}</h2>
+                    <span class="slug-code">[${esc(active.slug)}]</span>
+                </div>
+            </div>
+            ${revisionsHTML(active, 'workbench')}
+        `;
+    } else {
+        const revCount = (active.revisions || []).length;
+        detailHTML = `
+            <div class="detail-pane-head">
+                <div>
+                    <h2 class="detail-pane-title">${esc(active.title)}</h2>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;">
+                        <span class="slug-code">[${esc(active.slug)}]</span>
+                        ${tierBadgeHTML(active)}
+                        ${authorBadgeHTML(active)}
+                        <span style="font-size:11.5px;color:var(--text-muted);">Updated ${esc(active.updatedAtLabel)}</span>
+                    </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn" data-wb-mode="history">History${revCount ? ` (${revCount})` : ''}</button>
+                    <button type="button" class="btn" data-wb-mode="edit">Edit</button>
+                    <button type="button" class="btn btn-danger-ghost" data-delete-topic="${esc(active.id)}">Delete</button>
+                </div>
+            </div>
+            <div class="detail-index-callout">
+                <strong>Index line (&lt;memory_index&gt;):</strong> ${esc(active.summary)}
+            </div>
+            <div class="topic-prose">${esc(active.content)}</div>
+        `;
+    }
+
+    return `
+        <div class="workbench-grid">
+            <div class="shelf-list-pane" role="listbox" aria-label="Topics">
+                ${topics.length ? topics.map((t) => `
+                    <button type="button" class="shelf-item ${active && active.id === t.id && state.workbenchMode !== 'create' ? 'active' : ''}" data-pick-topic="${esc(t.id)}">
+                        <span class="shelf-item-title">${esc(t.title)}</span>
+                        <span class="shelf-item-sum">${esc(t.summary)}</span>
+                        <div class="shelf-item-meta">
+                            ${authorBadgeHTML(t)}
+                            <span class="folio-time">${esc(t.updatedAtLabel)}</span>
+                        </div>
+                    </button>
+                `).join('') : `<div style="padding:18px;font-size:var(--text-xs);color:var(--text-muted);">No matching topics.</div>`}
+            </div>
+            <div class="shelf-detail-pane">${detailHTML}</div>
+        </div>
+    `;
+}
+
+function renderLedgerBody(topics) {
+    if (!topics.length) {
+        return `<p style="text-align:center;padding:28px 14px;color:var(--text-muted);font-size:var(--text-sm);background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:var(--radius-md);">No matching topics found.</p>`;
+    }
+    return `
+        <div class="ledger-card">
+            <div class="ledger-head">
+                <span>Topic &amp; 1-line index summary</span>
+                <span>Scope</span>
+                <span>Author</span>
+                <span style="text-align:right;">Updated</span>
+            </div>
+            ${topics.map((t) => {
+                // Short fixed-vocabulary Scope pill so long Workspace/Project/Persona names never overflow the column!
+                let scopePill = `<span class="slug-code">General</span>`;
+                let inlineCrumb = '';
+                if (!state.surface.startsWith('ws')) {
+                    if (t.tier === 'personal') {
+                        const kindLabel = t.containerKind === 'project' ? 'Project' : 'Workspace';
+                        const cName = t.containerName || t.containerLabel || kindLabel;
+                        scopePill = `<span class="badge badge-tier-personal" title="${esc(cName)}">${esc(kindLabel)}</span>`;
+                        inlineCrumb = `<span class="ledger-crumb" title="${esc(cName)}">📁 ${esc(cName)}</span>`;
+                    }
+                } else if (t.tier === 'shared') {
+                    scopePill = `<span class="badge badge-tier-shared">Shared</span>`;
+                } else {
+                    const owner = t.personaOwner || t.authorName;
+                    scopePill = `<span class="badge badge-tier-personal" title="Personal note for ${esc(owner)}">Personal</span>`;
+                    inlineCrumb = `<span class="ledger-crumb" title="Personal note for ${esc(owner)}">For ${esc(owner)}</span>`;
+                }
+                const shortAuthor = t.authorType === 'user'
+                    ? `<span class="badge badge-author-user">You</span>`
+                    : `<span class="badge badge-author-persona" title="Added by ${esc(t.authorName)}">${esc(t.authorName)}</span>`;
+                return `
+                    <button type="button" class="ledger-row" data-open-modal="${esc(t.id)}" title="Click to read, edit, or inspect revision history">
+                        <div class="ledger-main">
+                            <div class="ledger-title-wrap">
+                                <span class="ledger-title">${esc(t.title)}</span>
+                                ${inlineCrumb}
+                            </div>
+                            <div class="ledger-summary">${esc(t.summary)}</div>
+                        </div>
+                        <div class="ledger-col-tier">${scopePill}</div>
+                        <div>${shortAuthor}</div>
+                        <div class="ledger-updated">${esc(t.updatedAtLabel)}</div>
+                    </button>
+                `;
+            }).join('')}
+        </div>
+    `;
+}
+
+function renderLibraryContent() {
+    const all = activeSurfaceTopics();
+    const visible = filteredTopics();
+    let listHTML = '';
+    if (state.layout === 'folio') listHTML = renderFolioBody(visible);
+    else if (state.layout === 'workbench') listHTML = renderWorkbenchBody(visible);
+    else listHTML = renderLedgerBody(visible);
+    return libraryToolbarHTML(all, visible) + listHTML;
+}
+
+function renderPage() {
+    const root = document.getElementById('pageRoot');
+    const isWorkbench = state.layout === 'workbench' && !(state.surface === 'ws-tab' && state.wsSubTab === 'overview');
+    root.classList.toggle('wide-workbench', isWorkbench);
+
+    document.getElementById('layoutDescription').innerHTML = LAYOUT_NOTES[state.layout];
+    document.getElementById('railPersonas').classList.toggle('active', state.surface === 'persona');
+    document.getElementById('railWorkspaces').classList.toggle('active', state.surface.startsWith('ws'));
+
+    if (state.surface === 'persona') {
+        const count = activeSurfaceTopics().length;
+        root.innerHTML = `
+            <button type="button" class="crumb-btn">‹ Personas</button>
+            <div class="view-title-row">
+                <h1 class="view-title"><span class="persona-ava-mini" aria-hidden="true">S</span><span>Soli</span></h1>
+            </div>
+            <div class="solier-tabs" role="tablist" aria-label="Persona editor tabs">
+                <button type="button" class="solier-tab" role="tab" aria-selected="false" data-demo-ptab="identity">Profile &amp; prompt</button>
+                <button type="button" class="solier-tab" role="tab" aria-selected="false" data-demo-ptab="avatar">Expressions</button>
+                <button type="button" class="solier-tab" role="tab" aria-selected="true" data-demo-ptab="memories">Memories<span class="tab-count">${count}</span></button>
+                <button type="button" class="solier-tab" role="tab" aria-selected="false" data-demo-ptab="defaults">Defaults &amp; capabilities</button>
+            </div>
+            ${renderLibraryContent()}
+        `;
+    } else if (state.surface === 'ws-tab') {
+        const count = activeSurfaceTopics().length;
+        const lockCls = state.wsLocked ? ' is-locked' : '';
+        const lockText = state.wsLocked ? '🔒 Locked' : '🔓 Lock';
+        const subContent = state.wsSubTab === 'overview' ? `
+            <div class="cp-mock-block">
+                <span class="cp-mock-label">Instructions</span>
+                <div class="cp-mock-textarea">Editorial workspace for the Autumn print quarterly — essays, photography notes, and production schedules.</div>
+            </div>
+            <div class="cp-mock-block">
+                <div class="cp-collapsible-head"><span class="cp-collapsible-title">▾ Files <span class="tab-count">3</span></span><button type="button" class="btn">Upload files</button></div>
+                <div class="cp-placeholder-rows">
+                    <div class="cp-placeholder-row"><span>issue-04-outline.md</span><span style="font-size:12px;color:var(--text-muted);">14 KB</span></div>
+                    <div class="cp-placeholder-row"><span>printer-specs-2026.pdf</span><span style="font-size:12px;color:var(--text-muted);">1.2 MB</span></div>
+                </div>
+            </div>
+            <div class="cp-mock-block">
+                <div class="cp-collapsible-head"><span class="cp-collapsible-title">▾ Projects <span class="tab-count">2</span></span><button type="button" class="btn">+ New project</button></div>
+                <div class="cp-placeholder-rows">
+                    <div class="cp-placeholder-row"><span><strong>Kyoto Craft Feature</strong> · 4 files</span><span>⋯</span></div>
+                    <div class="cp-placeholder-row"><span><strong>Cover &amp; Paper Stock</strong> · 2 files</span><span>⋯</span></div>
+                </div>
+            </div>
+            <div class="cp-mock-block">
+                <div class="cp-collapsible-head"><span class="cp-collapsible-title">▾ Chats here <span class="tab-count">3</span></span><button type="button" class="btn">+ New chat here</button></div>
+                <div class="cp-placeholder-rows">
+                    <div class="cp-placeholder-row"><span>Lead letter opening rhythm</span><span style="font-size:12px;color:var(--text-muted);">2h ago</span></div>
+                    <div class="cp-placeholder-row"><span>Printer quote comparison</span><span style="font-size:12px;color:var(--text-muted);">Yesterday</span></div>
+                </div>
+            </div>
+        ` : renderLibraryContent();
+
+        root.innerHTML = `
+            <button type="button" class="crumb-btn">‹ Workspaces</button>
+            <div class="view-title-row">
+                <h1 class="view-title"><span>📁 Autumn Issue</span></h1>
+                <button type="button" class="lock-pill-btn${lockCls}" id="demoLockBtn">${lockText}</button>
+            </div>
+            <div class="solier-tabs" role="tablist" aria-label="Workspace sections">
+                <button type="button" class="solier-tab" role="tab" aria-selected="${state.wsSubTab === 'overview'}" data-ws-subtab="overview">Overview</button>
+                <button type="button" class="solier-tab" role="tab" aria-selected="${state.wsSubTab === 'notes'}" data-ws-subtab="notes">Notes<span class="tab-count">${count}</span></button>
+            </div>
+            ${subContent}
+        `;
+    } else {
+        // 2B: Workspace single-page with inline collapsible Notes section
+        const count = activeSurfaceTopics().length;
+        const lockCls = state.wsLocked ? ' is-locked' : '';
+        const lockText = state.wsLocked ? '🔒 Locked' : '🔓 Lock';
+        root.innerHTML = `
+            <button type="button" class="crumb-btn">‹ Workspaces</button>
+            <div class="view-title-row">
+                <h1 class="view-title"><span>📁 Autumn Issue</span></h1>
+                <button type="button" class="lock-pill-btn${lockCls}" id="demoLockBtn">${lockText}</button>
+            </div>
+            <div class="cp-mock-block">
+                <span class="cp-mock-label">Instructions</span>
+                <div class="cp-mock-textarea">Editorial workspace for the Autumn print quarterly — essays, photography notes, and production schedules.</div>
+            </div>
+            <div class="cp-mock-block">
+                <div class="cp-collapsible-head">
+                    <span class="cp-collapsible-title">▾ Notes <span class="tab-count">${count}</span></span>
+                </div>
+                ${renderLibraryContent()}
+            </div>
+            <div class="cp-mock-block">
+                <div class="cp-collapsible-head"><span class="cp-collapsible-title">▾ Files <span class="tab-count">3</span></span><button type="button" class="btn">Upload files</button></div>
+                <div class="cp-placeholder-rows">
+                    <div class="cp-placeholder-row"><span>issue-04-outline.md</span><span style="font-size:12px;color:var(--text-muted);">14 KB</span></div>
+                </div>
+            </div>
+            <div class="cp-mock-block">
+                <div class="cp-collapsible-head"><span class="cp-collapsible-title">▾ Projects <span class="tab-count">2</span></span><button type="button" class="btn">+ New project</button></div>
+                <div class="cp-placeholder-rows">
+                    <div class="cp-placeholder-row"><span><strong>Kyoto Craft Feature</strong> · 4 files</span><span>⋯</span></div>
+                </div>
+            </div>
+        `;
+    }
+
+    wirePageInteractions();
+}
+
+function openInspectorModal(topicId, mode = 'read') {
+    const dialog = document.getElementById('topicModal');
+    const titleEl = document.getElementById('topicModalTitle');
+    const bodyEl = document.getElementById('topicModalBody');
+    state.modalMode = mode;
+
+    if (mode === 'create') {
+        titleEl.textContent = state.surface.startsWith('ws') ? 'New workspace note' : 'New memory topic';
+        bodyEl.innerHTML = editorFormHTML(null, 'modal');
+    } else {
+        const topic = SAMPLE_TOPICS.find((t) => t.id === topicId);
+        if (!topic) return;
+        state.selectedId = topicId;
+        if (mode === 'edit') {
+            titleEl.textContent = 'Edit topic';
+            bodyEl.innerHTML = editorFormHTML(topic, 'modal');
+        } else if (mode === 'history') {
+            titleEl.textContent = topic.title;
+            bodyEl.innerHTML = revisionsHTML(topic, 'modal');
+        } else {
+            const revCount = (topic.revisions || []).length;
+            titleEl.textContent = topic.title;
+            bodyEl.innerHTML = `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span class="slug-code">[${esc(topic.slug)}]</span>
+                        ${tierBadgeHTML(topic)}
+                        ${authorBadgeHTML(topic)}
+                        <span style="font-size:11.5px;color:var(--text-muted);">· ${esc(topic.updatedAtLabel)}</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                        <button type="button" class="btn" data-modal-switch="history" data-topic-id="${esc(topic.id)}">History${revCount ? ` (${revCount})` : ''}</button>
+                        <button type="button" class="btn" data-modal-switch="edit" data-topic-id="${esc(topic.id)}">Edit</button>
+                        <button type="button" class="btn btn-danger-ghost" data-delete-topic="${esc(topic.id)}">Delete</button>
+                    </div>
+                </div>
+                <div class="detail-index-callout">
+                    <strong>Index line (&lt;memory_index&gt;):</strong> ${esc(topic.summary)}
+                </div>
+                <div class="topic-prose">${esc(topic.content)}</div>
+            `;
+        }
+    }
+
+    wireModalInteractions();
+    if (!dialog.open) dialog.showModal();
+}
+
+function handleFormSave(form) {
+    const id = form.dataset.topicId;
+    const title = form.querySelector('#edTitle').value.trim();
+    const summary = form.querySelector('#edSummary').value.trim();
+    const content = form.querySelector('#edContent').value.trim();
+    const tierSel = form.querySelector('#edTier')?.value || 'general';
+    if (!title || !summary) return;
+
+    const isWs = state.surface.startsWith('ws');
+    let tier = isWs ? 'shared' : 'general';
+    let personaOwner = null;
+    if (isWs && tierSel.startsWith('personal')) {
+        tier = 'personal';
+        personaOwner = tierSel === 'personal-clara' ? 'Clara' : 'Soli';
+    }
+
+    if (id) {
+        const existing = SAMPLE_TOPICS.find((t) => t.id === id);
+        if (existing) {
+            existing.revisions = existing.revisions || [];
+            existing.revisions.unshift({
+                id: 'r_' + Date.now(),
+                op: 'update',
+                authorLabel: 'You',
+                when: 'Just now',
+                diffDel: `- ${existing.summary}`,
+                diffAdd: `+ ${summary}`,
+                prevSummary: existing.summary,
+                prevContent: existing.content
+            });
+            existing.title = title;
+            existing.slug = slugify(title);
+            existing.summary = summary;
+            existing.content = content;
+            if (isWs) {
+                existing.tier = tier;
+                existing.personaOwner = personaOwner;
+            }
+            existing.updatedAtLabel = 'Just now';
+            existing.updatedTs = Math.floor(Date.now() / 1000);
+            state.inlineModeById[id] = 'read';
+            toast('Changes saved (revision logged)');
+        }
+    } else {
+        const newId = 't_' + Date.now();
+        SAMPLE_TOPICS.unshift({
+            id: newId,
+            surface: isWs ? 'workspace' : 'persona',
+            tier,
+            personaOwner,
+            containerLabel: isWs ? (tier === 'shared' ? 'Shared workspace note' : `Personal · ${personaOwner}`) : null,
+            slug: slugify(title),
+            title,
+            summary,
+            content: content || summary,
+            authorType: 'user',
+            authorName: 'You',
+            updatedAtLabel: 'Just now',
+            updatedTs: Math.floor(Date.now() / 1000),
+            revisions: [{
+                id: 'r_' + Date.now(),
+                op: 'create',
+                authorLabel: 'You',
+                when: 'Just now',
+                diffDel: '',
+                diffAdd: `+ ${summary}`,
+                prevSummary: summary,
+                prevContent: content
+            }]
+        });
+        state.selectedId = newId;
+        state.creatingInline = false;
+        toast(isWs ? 'Note created' : 'Memory created');
+    }
+
+    state.workbenchMode = 'read';
+    if (document.getElementById('topicModal').open) {
+        if (id) openInspectorModal(id, 'read');
+        else document.getElementById('topicModal').close();
+    }
+    renderPage();
+}
+
+function handleRestore(topicId, revId) {
+    const topic = SAMPLE_TOPICS.find((t) => t.id === topicId);
+    const rev = topic?.revisions?.find((r) => r.id === revId);
+    if (!topic || !rev) return;
+    topic.revisions.unshift({
+        id: 'r_' + Date.now(),
+        op: 'restore',
+        authorLabel: 'You',
+        when: 'Just now',
+        diffDel: `- ${topic.summary}`,
+        diffAdd: `+ ${rev.prevSummary}`,
+        prevSummary: topic.summary,
+        prevContent: topic.content
+    });
+    topic.summary = rev.prevSummary || topic.summary;
+    topic.content = rev.prevContent || topic.content;
+    topic.updatedAtLabel = 'Restored just now';
+    topic.updatedTs = Math.floor(Date.now() / 1000);
+    state.inlineModeById[topicId] = 'read';
+    state.workbenchMode = 'read';
+    if (document.getElementById('topicModal').open) {
+        openInspectorModal(topicId, 'read');
+    }
+    renderPage();
+    toast('Restored previous version');
+}
+
+function handleDelete(topicId) {
+    const idx = SAMPLE_TOPICS.findIndex((t) => t.id === topicId);
+    if (idx === -1) return;
+    SAMPLE_TOPICS.splice(idx, 1);
+    document.getElementById('topicModal').close();
+    renderPage();
+    toast('Topic deleted');
+}
+
+function wireFormControls(container) {
+    container.querySelectorAll('form[data-editor-form]').forEach((form) => {
+        const titleInp = form.querySelector('#edTitle');
+        const slugEl = form.querySelector('#edSlugPreview');
+        titleInp?.addEventListener('input', () => {
+            if (slugEl) slugEl.textContent = slugify(titleInp.value);
+        });
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            handleFormSave(form);
+        });
+    });
+
+    container.querySelectorAll('[data-cancel-edit]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const mode = btn.dataset.cancelEdit;
+            const id = btn.dataset.topicId;
+            if (mode === 'folio-create') state.creatingInline = false;
+            else if (mode === 'folio' && id) state.inlineModeById[id] = 'read';
+            else if (mode === 'workbench') state.workbenchMode = 'read';
+            else if (mode === 'modal') {
+                if (id) { openInspectorModal(id, 'read'); return; }
+                document.getElementById('topicModal').close();
+                return;
+            }
+            renderPage();
+        });
+    });
+
+    container.querySelectorAll('[data-back-read]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const mode = btn.dataset.backRead;
+            const id = btn.dataset.topicId;
+            if (mode === 'folio') state.inlineModeById[id] = 'read';
+            else if (mode === 'workbench') state.workbenchMode = 'read';
+            else if (mode === 'modal') { openInspectorModal(id, 'read'); return; }
+            renderPage();
+        });
+    });
+
+    container.querySelectorAll('[data-restore-rev]').forEach((btn) => {
+        btn.addEventListener('click', () => handleRestore(btn.dataset.topicId, btn.dataset.restoreRev));
+    });
+
+    container.querySelectorAll('[data-delete-topic]').forEach((btn) => {
+        btn.addEventListener('click', () => handleDelete(btn.dataset.deleteTopic));
+    });
+}
+
+function wireModalInteractions() {
+    const body = document.getElementById('topicModalBody');
+    body.querySelectorAll('[data-modal-switch]').forEach((btn) => {
+        btn.addEventListener('click', () => openInspectorModal(btn.dataset.topicId, btn.dataset.modalSwitch));
+    });
+    wireFormControls(body);
+}
+
+function wirePageInteractions() {
+    const root = document.getElementById('pageRoot');
+
+    const searchInp = root.querySelector('#memSearchInput');
+    if (searchInp) {
+        searchInp.addEventListener('input', () => {
+            state.search = searchInp.value;
+            const pos = searchInp.selectionStart;
+            renderPage();
+            const fresh = document.getElementById('memSearchInput');
+            if (fresh) {
+                fresh.focus();
+                fresh.setSelectionRange(pos, pos);
+            }
+        });
+    }
+
+    root.querySelector('#authorFilterSelect')?.addEventListener('change', (e) => {
+        state.authorFilter = e.target.value;
+        renderPage();
+    });
+
+    root.querySelector('#sortSelect')?.addEventListener('change', (e) => {
+        state.sortBy = e.target.value;
+        renderPage();
+    });
+
+    root.querySelectorAll('[data-tier]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            state.tierFilter = btn.dataset.tier;
+            renderPage();
+        });
+    });
+
+    root.querySelectorAll('[data-ws-subtab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            state.wsSubTab = btn.dataset.wsSubtab;
+            renderPage();
+        });
+    });
+
+    root.querySelectorAll('[data-demo-ptab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            if (btn.dataset.demoPtab !== 'memories') {
+                toast(`Prototype focuses on the new Memories tab (clicked "${btn.textContent.trim()}")`);
+            }
+        });
+    });
+
+    root.querySelector('#demoLockBtn')?.addEventListener('click', () => {
+        state.wsLocked = !state.wsLocked;
+        renderPage();
+        toast(state.wsLocked ? 'Workspace locked' : 'Workspace unlocked');
+    });
+
+    root.querySelector('#tidyPreviewBtn')?.addEventListener('click', () => {
+        toast('Tidy memory consolidation pass lands in MEM-04 (kind: memory_tidy)');
+    });
+
+    root.querySelector('#newTopicBtn')?.addEventListener('click', () => {
+        if (state.layout === 'folio') {
+            state.creatingInline = true;
+            renderPage();
+            document.getElementById('edTitle')?.focus();
+        } else if (state.layout === 'workbench') {
+            state.workbenchMode = 'create';
+            renderPage();
+            document.getElementById('edTitle')?.focus();
+        } else {
+            openInspectorModal(null, 'create');
+        }
+    });
+
+    root.querySelectorAll('[data-folio-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            state.inlineModeById[btn.dataset.topicId] = btn.dataset.folioMode;
+            renderPage();
+        });
+    });
+
+    root.querySelectorAll('[data-pick-topic]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            state.selectedId = btn.dataset.pickTopic;
+            state.workbenchMode = 'read';
+            renderPage();
+        });
+    });
+
+    root.querySelectorAll('[data-wb-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            state.workbenchMode = btn.dataset.wbMode;
+            renderPage();
+        });
+    });
+
+    root.querySelectorAll('[data-open-modal]').forEach((btn) => {
+        btn.addEventListener('click', () => openInspectorModal(btn.dataset.openModal, 'read'));
+    });
+
+    wireFormControls(root);
+}
+
+// Top prototype controls
+document.getElementById('surfacePicker').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-surface]');
+    if (!btn) return;
+    state.surface = btn.dataset.surface;
+    state.tierFilter = 'all';
+    state.authorFilter = 'all';
+    state.creatingInline = false;
+    state.workbenchMode = 'read';
+    state.selectedId = state.surface.startsWith('ws') ? 'w_01' : 'm_01';
+    document.querySelectorAll('#surfacePicker button').forEach((b) => b.classList.toggle('active', b === btn));
+    renderPage();
+});
+
+document.getElementById('layoutPicker').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-layout]');
+    if (!btn) return;
+    state.layout = btn.dataset.layout;
+    state.creatingInline = false;
+    state.workbenchMode = 'read';
+    document.querySelectorAll('#layoutPicker button').forEach((b) => b.classList.toggle('active', b === btn));
+    renderPage();
+});
+
+document.getElementById('themeSelect').addEventListener('change', (e) => {
+    const val = e.target.value;
+    if (val === 'parchment') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', val);
+});
+
+document.getElementById('topicModalClose').addEventListener('click', () => {
+    document.getElementById('topicModal').close();
+});
+
+// Fallback light-dismiss for browsers without <dialog closedby="any">
+const modalEl = document.getElementById('topicModal');
+if (modalEl && !('closedBy' in HTMLDialogElement.prototype)) {
+    let downOut = false;
+    const isOut = (e) => {
+        const r = modalEl.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    modalEl.addEventListener('pointerdown', (e) => { downOut = isOut(e); });
+    modalEl.addEventListener('pointerup', (e) => { if (downOut && isOut(e)) modalEl.close(); });
+}
+
+renderPage();
+</script>
+</body>
+</html>

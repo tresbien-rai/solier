@@ -26,6 +26,7 @@ import {
 } from './chats.js';
 import { UiPrefs } from '../ui-prefs.js';
 import { FilePanel } from '../file-panel/index.js';
+import { mountMemoryLibrary } from './memory-library.js';
 import { t, tp, formatLocaleNumber, renderInlineTemplate } from '../i18n.js';
 
 const byUpdatedDesc = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
@@ -226,6 +227,7 @@ async function startNewProjectIn(workspaceId) {
         instructions: created.instructions || '',
         isLocked: Boolean(created.isLocked),
         fileCount: created.fileCount || 0,
+        noteCount: created.noteCount || 0,
         createdAt: created.createdAt,
         updatedAt: created.updatedAt,
     };
@@ -333,6 +335,7 @@ export async function startNewWorkspace() {
         isLocked: Boolean(created.isLocked),
         projectCount: created.projectCount || 0,
         fileCount: created.fileCount || 0,
+        noteCount: created.noteCount || 0,
         createdAt: created.createdAt,
         updatedAt: created.updatedAt,
     };
@@ -677,6 +680,13 @@ export function renderContainerPage(kind, id) {
         ? `<p class="cp-inherit-note cp-lock-inherit-note">${LOCK_CLOSED_SVG}<span>${escapeHtml(t('workspaces.inheritedWorkspaceLockNote', {}, 'Protected by the parent workspace lock.'))}</span></p>`
         : '';
 
+    const tabKey = `${kind}:${id}`;
+    const activeTab = state.ui.containerTabs.get(tabKey) === 'notes' ? 'notes' : 'overview';
+    const noteCount = Number(entity.noteCount || 0);
+    const tabsAria = isWs
+        ? t('workspaces.workspaceTabsAria', {}, 'Workspace sections')
+        : t('workspaces.projectTabsAria', {}, 'Project sections');
+
     elements.messagesContainer.innerHTML = `
         <div class="container-page" data-kind="${kind}" data-id="${escapeHtml(id)}">
             <div class="cp-breadcrumb">${mobileMenuButtonHTML()}${crumbs}</div>
@@ -688,47 +698,61 @@ export function renderContainerPage(kind, id) {
                     ${isLocked ? LOCK_CLOSED_SVG : LOCK_OPEN_SVG}<span>${escapeHtml(lockBtnLabel)}</span>
                 </button>
             </div>
-            ${inheritNote}
-            ${inheritedLockNote}
-
-            <label class="cp-label" for="cpInstructions">${escapeHtml(t('workspaces.instructionsLabel', {}, 'Instructions'))}</label>
-            <div class="textarea-resizable">
-                <textarea class="cp-instructions" id="cpInstructions" rows="8" placeholder="${escapeHtml(instrPlaceholder)}"></textarea>
-                <div class="textarea-resize-handle" aria-hidden="true" title="${escapeHtml(t('common.dragToResize', {}, 'Drag to resize'))}"></div>
-            </div>
             <div class="cp-save-row">
                 <span class="cp-save-status warn" id="cpSaveStatus" role="alert" hidden></span>
             </div>
+            ${inheritNote}
+            ${inheritedLockNote}
 
-            <div class="cp-section">
-                ${sectionHeadHTML({
-                    key: filesKey,
-                    label: t('workspaces.filesSection', {}, 'Files'),
-                    // The upload input has to live in the head beside its
-                    // button, not in the body: a collapsed body is `hidden`,
-                    // and clicking a hidden file input opens nothing.
-                    action: `<div class="file-upload-wrapper">
-                        <input type="file" id="cpFileInput" class="file-input-hidden" multiple>
-                        <button type="button" class="file-upload-btn" id="cpUploadBtn">${CONTAINER_UPLOAD_SVG} ${escapeHtml(t('workspaces.uploadFilesBtn', {}, 'Upload files'))}</button>
-                    </div>`,
-                })}
-                ${sectionBodyHTML(filesKey, `
-                    <div class="project-file-list" id="cpFileList"></div>
-                    <p class="empty-state small" id="cpNoFiles" hidden>${escapeHtml(t('workspaces.noFiles', {}, 'No files yet.'))}</p>
-                    <p class="help-text">${escapeHtml(t(
-                        'workspaces.uploadHelp',
-                        {},
-                        'Upload reference material — text, code, Markdown, or PDF up to 10 MB each — to include in chats here.'
-                    ))}</p>
-                    <p class="help-text" id="cpFilesToggleHint" hidden>${escapeHtml(t(
-                        'workspaces.toggleHint',
-                        {},
-                        "Unchecked files stay here but aren't loaded into chats. The assistant can still open one on request when file tools are on."
-                    ))}</p>
-                `)}
+            <div class="settings-tabs cp-tabs" id="cpTabs" role="tablist" aria-label="${escapeHtml(tabsAria)}">
+                <button type="button" class="settings-tab${activeTab === 'overview' ? ' active' : ''}" id="cpTabOverviewBtn" role="tab" data-cp-tab="overview" aria-selected="${activeTab === 'overview' ? 'true' : 'false'}" tabindex="${activeTab === 'overview' ? '0' : '-1'}">
+                    <span class="settings-tab-label">${escapeHtml(t('workspaces.tabOverview', {}, 'Overview'))}</span>
+                </button>
+                <button type="button" class="settings-tab${activeTab === 'notes' ? ' active' : ''}" id="cpTabNotesBtn" role="tab" data-cp-tab="notes" aria-selected="${activeTab === 'notes' ? 'true' : 'false'}" tabindex="${activeTab === 'notes' ? '0' : '-1'}">
+                    <span class="settings-tab-label">${escapeHtml(t('workspaces.tabNotes', {}, 'Notes'))}</span>
+                    <span class="settings-tab-count" id="cpNotesTabCount">${escapeHtml(formatLocaleNumber(noteCount))}</span>
+                </button>
             </div>
 
-            ${listsHTML}
+            <div class="cp-tab-panel" id="cpOverviewPanel" role="tabpanel" aria-labelledby="cpTabOverviewBtn"${activeTab !== 'overview' ? ' hidden' : ''}>
+                <label class="cp-label" for="cpInstructions">${escapeHtml(t('workspaces.instructionsLabel', {}, 'Instructions'))}</label>
+                <div class="textarea-resizable">
+                    <textarea class="cp-instructions" id="cpInstructions" rows="8" placeholder="${escapeHtml(instrPlaceholder)}"></textarea>
+                    <div class="textarea-resize-handle" aria-hidden="true" title="${escapeHtml(t('common.dragToResize', {}, 'Drag to resize'))}"></div>
+                </div>
+
+                <div class="cp-section">
+                    ${sectionHeadHTML({
+                        key: filesKey,
+                        label: t('workspaces.filesSection', {}, 'Files'),
+                        // The upload input has to live in the head beside its
+                        // button, not in the body: a collapsed body is `hidden`,
+                        // and clicking a hidden file input opens nothing.
+                        action: `<div class="file-upload-wrapper">
+                            <input type="file" id="cpFileInput" class="file-input-hidden" multiple>
+                            <button type="button" class="file-upload-btn" id="cpUploadBtn">${CONTAINER_UPLOAD_SVG} ${escapeHtml(t('workspaces.uploadFilesBtn', {}, 'Upload files'))}</button>
+                        </div>`,
+                    })}
+                    ${sectionBodyHTML(filesKey, `
+                        <div class="project-file-list" id="cpFileList"></div>
+                        <p class="empty-state small" id="cpNoFiles" hidden>${escapeHtml(t('workspaces.noFiles', {}, 'No files yet.'))}</p>
+                        <p class="help-text">${escapeHtml(t(
+                            'workspaces.uploadHelp',
+                            {},
+                            'Upload reference material — text, code, Markdown, or PDF up to 10 MB each — to include in chats here.'
+                        ))}</p>
+                        <p class="help-text" id="cpFilesToggleHint" hidden>${escapeHtml(t(
+                            'workspaces.toggleHint',
+                            {},
+                            "Unchecked files stay here but aren't loaded into chats. The assistant can still open one on request when file tools are on."
+                        ))}</p>
+                    `)}
+                </div>
+
+                ${listsHTML}
+            </div>
+
+            <div class="cp-tab-panel" id="cpNotesPanel" role="tabpanel" aria-labelledby="cpTabNotesBtn"${activeTab !== 'notes' ? ' hidden' : ''}></div>
         </div>
     `;
 
@@ -1083,6 +1107,70 @@ export function wireContainerPage(kind, id) {
     // work — see the note in components/collapsible.js about why this must not
     // re-render the page (the Instructions box holds unsaved text).
     wireSectionToggles(page);
+
+    const mountNotesIfNeeded = () => {
+        const notesPanel = page.querySelector('#cpNotesPanel');
+        if (!notesPanel) return;
+        mountMemoryLibrary(notesPanel, {
+            kind,
+            ...(kind === 'workspace' ? { workspaceId: id } : { projectId: id }),
+            onCountChange: (counts) => {
+                const store = kind === 'workspace' ? state.workspaces : state.projects;
+                const total = Number(counts?.all || 0);
+                if (store[id]) {
+                    store[id].noteCount = total;
+                }
+                const badge = page.querySelector('#cpNotesTabCount');
+                if (badge) badge.textContent = formatLocaleNumber(total);
+            },
+        });
+    };
+
+    const switchContainerTab = (nextTab) => {
+        const tab = nextTab === 'notes' ? 'notes' : 'overview';
+        flushContainerSave();
+        state.ui.containerTabs.set(`${kind}:${id}`, tab);
+        page.querySelectorAll('#cpTabs .settings-tab').forEach((btn) => {
+            const on = btn.dataset.cpTab === tab;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-selected', String(on));
+            btn.tabIndex = on ? 0 : -1;
+            if (on) btn.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+        });
+        const overviewPanel = page.querySelector('#cpOverviewPanel');
+        const notesPanel = page.querySelector('#cpNotesPanel');
+        if (overviewPanel) overviewPanel.hidden = tab !== 'overview';
+        if (notesPanel) notesPanel.hidden = tab !== 'notes';
+        if (tab === 'notes') {
+            mountNotesIfNeeded();
+        }
+    };
+
+    const tabsEl = page.querySelector('#cpTabs');
+    tabsEl?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.settings-tab');
+        if (btn && btn.dataset.cpTab) {
+            switchContainerTab(btn.dataset.cpTab);
+        }
+    });
+    tabsEl?.addEventListener('keydown', (e) => {
+        const tabs = [...tabsEl.querySelectorAll('.settings-tab')];
+        const idx = tabs.indexOf(e.target.closest('.settings-tab'));
+        if (idx === -1) return;
+        let next = -1;
+        if (e.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+        else if (e.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = tabs.length - 1;
+        if (next === -1) return;
+        e.preventDefault();
+        tabs[next].focus();
+        switchContainerTab(tabs[next].dataset.cpTab);
+    });
+
+    if (state.ui.containerTabs.get(`${kind}:${id}`) === 'notes') {
+        mountNotesIfNeeded();
+    }
 }
 
 /** The files API namespace for a container kind. */

@@ -453,3 +453,100 @@ CREATE TABLE IF NOT EXISTS usage_events (
 -- `initializeSchema()` runs `schema.sql` BEFORE `runMigrations()` on existing
 -- pre-034 databases whose `usage_events` table does not yet have `user_id`.
 CREATE INDEX IF NOT EXISTS idx_usage_events_conversation ON usage_events(conversation_id);
+
+-- =============================================================================
+-- Tiered Memory Library & Revisions (MEM-02, docs/design/MEMORY_SYSTEM_DESIGN.md D1)
+-- =============================================================================
+-- Three tiers in one table:
+--   1. Persona General:    persona_id set, workspace_id NULL, project_id NULL
+--   2. Container Shared:   persona_id NULL, workspace_id or project_id set
+--   3. Container Personal: persona_id set AND (workspace_id or project_id set)
+-- Includes `subject_persona_id` hook (v2 colleague memories) and subjective
+-- author attribution (`created_by_*`, `updated_by_*`). Paired with trigger-synced
+-- SQLite FTS5 `unicode61` + `trigram` virtual tables for multilingual search.
+CREATE TABLE IF NOT EXISTS memory_topics (
+    id                      TEXT PRIMARY KEY,
+    user_id                 TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    persona_id              TEXT REFERENCES personas(id) ON DELETE CASCADE,
+    workspace_id            TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
+    project_id              TEXT REFERENCES projects(id) ON DELETE CASCADE,
+    subject_persona_id      TEXT REFERENCES personas(id) ON DELETE SET NULL,
+    slug                    TEXT NOT NULL,
+    title                   TEXT NOT NULL,
+    summary                 TEXT NOT NULL DEFAULT '',
+    content                 TEXT NOT NULL DEFAULT '',
+    created_by_type         TEXT NOT NULL DEFAULT 'user', -- 'user' | 'persona'
+    created_by_persona_id   TEXT REFERENCES personas(id) ON DELETE SET NULL,
+    updated_by_type         TEXT NOT NULL DEFAULT 'user', -- 'user' | 'persona'
+    updated_by_persona_id   TEXT REFERENCES personas(id) ON DELETE SET NULL,
+    created_at              INTEGER NOT NULL,
+    updated_at              INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_memory_topics_user_updated ON memory_topics(user_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_memory_topics_persona ON memory_topics(user_id, persona_id);
+CREATE INDEX IF NOT EXISTS idx_memory_topics_workspace ON memory_topics(user_id, workspace_id);
+CREATE INDEX IF NOT EXISTS idx_memory_topics_project ON memory_topics(user_id, project_id);
+
+CREATE TABLE IF NOT EXISTS memory_revisions (
+    id                  TEXT PRIMARY KEY,
+    user_id             TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    topic_id            TEXT NOT NULL,
+    conversation_id     TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+    message_id          TEXT,
+    turn                INTEGER,
+    op                  TEXT NOT NULL,              -- 'create' | 'update' | 'delete' | 'restore' | 'tidy'
+    author_type         TEXT NOT NULL DEFAULT 'user', -- 'user' | 'persona'
+    author_persona_id   TEXT REFERENCES personas(id) ON DELETE SET NULL,
+    diff                TEXT NOT NULL DEFAULT '',
+    prev_title          TEXT,
+    prev_summary        TEXT,
+    prev_content        TEXT,
+    next_title          TEXT,
+    next_summary        TEXT,
+    next_content        TEXT,
+    scope_snapshot      TEXT DEFAULT NULL,
+    created_at          INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_memory_revisions_topic ON memory_revisions(user_id, topic_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_memory_revisions_conversation ON memory_revisions(conversation_id);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS memory_topics_fts USING fts5(
+    topic_id UNINDEXED,
+    slug,
+    title,
+    summary,
+    content,
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS memory_topics_trigram USING fts5(
+    topic_id UNINDEXED,
+    slug,
+    title,
+    summary,
+    content,
+    tokenize = 'trigram'
+);
+
+CREATE TRIGGER IF NOT EXISTS trg_memory_topics_ai AFTER INSERT ON memory_topics BEGIN
+    INSERT INTO memory_topics_fts(topic_id, slug, title, summary, content)
+    VALUES (new.id, new.slug, new.title, new.summary, new.content);
+    INSERT INTO memory_topics_trigram(topic_id, slug, title, summary, content)
+    VALUES (new.id, new.slug, new.title, new.summary, new.content);
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_memory_topics_ad AFTER DELETE ON memory_topics BEGIN
+    DELETE FROM memory_topics_fts WHERE topic_id = old.id;
+    DELETE FROM memory_topics_trigram WHERE topic_id = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_memory_topics_au AFTER UPDATE OF slug, title, summary, content ON memory_topics BEGIN
+    DELETE FROM memory_topics_fts WHERE topic_id = old.id;
+    INSERT INTO memory_topics_fts(topic_id, slug, title, summary, content)
+    VALUES (new.id, new.slug, new.title, new.summary, new.content);
+    DELETE FROM memory_topics_trigram WHERE topic_id = old.id;
+    INSERT INTO memory_topics_trigram(topic_id, slug, title, summary, content)
+    VALUES (new.id, new.slug, new.title, new.summary, new.content);
+END;

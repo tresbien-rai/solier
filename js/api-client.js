@@ -1002,6 +1002,38 @@ const API = (function () {
     },
 
     // -------------------------------------------------------------------------
+    // MEMORY LIBRARY & CONTAINER NOTES (MEM-02)
+    // -------------------------------------------------------------------------
+    memories: {
+      list(params = {}) {
+        return request('GET', `/api/memories${buildQuery(params)}`);
+      },
+      get(id) {
+        return request('GET', `/api/memories/${encodeURIComponent(id)}`);
+      },
+      create(data) {
+        return request('POST', '/api/memories', { body: data });
+      },
+      update(id, data) {
+        return request('PUT', `/api/memories/${encodeURIComponent(id)}`, { body: data });
+      },
+      delete(id) {
+        return request('DELETE', `/api/memories/${encodeURIComponent(id)}`);
+      },
+      revisions(id) {
+        return request('GET', `/api/memories/${encodeURIComponent(id)}/revisions`);
+      },
+      restore(id, revisionId, target = 'snapshot') {
+        return request('POST', `/api/memories/${encodeURIComponent(id)}/restore`, {
+          body: { revisionId, target },
+        });
+      },
+      undoRevision(revisionId) {
+        return request('POST', `/api/memories/revisions/${encodeURIComponent(revisionId)}/undo`);
+      },
+    },
+
+    // -------------------------------------------------------------------------
     // ACCOUNT USAGE LEDGER (U-06)
     // -------------------------------------------------------------------------
     usage: {
