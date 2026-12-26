@@ -221,6 +221,8 @@ export const elements = {
     chatPersonaAvatarBtn: document.getElementById('chatPersonaAvatarBtn'),
     chatTitleBtn: document.getElementById('chatTitleBtn'),
     chatTitleDisplay: document.getElementById('chatTitleDisplay'),
+    chatPrivateBadge: document.getElementById('chatPrivateBadge'),
+    chatPrivateBtn: document.getElementById('chatPrivateBtn'),
     chatPersonaBtn: document.getElementById('chatPersonaBtn'),
     headerAssistantName: document.getElementById('headerAssistantName'),
     composerKeyHint: document.getElementById('composerKeyHint'),

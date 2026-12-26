@@ -78,6 +78,7 @@ const MAX_PROFILE_KEYS = 16;
 const MAX_PROFILE_KEY = 40;
 const MAX_PROFILE_VALUE = 4000;
 const MAX_PROFILE_TOTAL = 16_000;
+const MAX_CALLING_CARD = 1200;
 const MAX_EXPRESSIONS = 48;
 const MAX_EMOJI = 8;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024; // matches the 20 MB pre-optimization avatar upload limit
@@ -346,6 +347,7 @@ function validateBundle(bundle) {
       sections: sanitizeSections(src.sections),
       traits: sanitizeTraits(src.traits),
       profile: sanitizeProfile(src.profile),
+      callingCard: str(src.callingCard, MAX_CALLING_CARD),
       expressions,
     },
     avatar,
@@ -369,4 +371,5 @@ module.exports = {
   MAX_PROFILE_KEY,
   MAX_PROFILE_VALUE,
   MAX_PROFILE_TOTAL,
+  MAX_CALLING_CARD,
 };

@@ -54,6 +54,7 @@ function formatProject(p) {
     workspaceId: p.workspace_id,
     name: p.name,
     instructions: p.instructions,
+    isLocked: Boolean(p.is_locked),
     createdAt: p.created_at,
     updatedAt: p.updated_at,
   };
@@ -199,6 +200,9 @@ router.post('/', asyncHandler(async (req, res) => {
   const instructions = req.body.instructions !== undefined
     ? validateInstructions(req.body.instructions)
     : '';
+  if (req.body.isLocked !== undefined && typeof req.body.isLocked !== 'boolean') {
+    throw AppError.validation('isLocked must be a boolean');
+  }
   const workspaceId = typeof req.body.workspaceId === 'string' ? req.body.workspaceId : null;
 
   // Drive is optional here (dev-login has none); resolve auth best-effort.
@@ -236,6 +240,7 @@ router.post('/', asyncHandler(async (req, res) => {
     name,
     instructions,
     driveFolderId,
+    isLocked: Boolean(req.body.isLocked),
   });
 
   logger.info(
@@ -267,6 +272,12 @@ router.put('/:id', asyncHandler(async (req, res) => {
   }
   if (req.body.instructions !== undefined) {
     updateData.instructions = validateInstructions(req.body.instructions);
+  }
+  if (req.body.isLocked !== undefined) {
+    if (typeof req.body.isLocked !== 'boolean') {
+      throw AppError.validation('isLocked must be a boolean');
+    }
+    updateData.isLocked = req.body.isLocked;
   }
 
   const project = dal.updateProject(req.params.id, req.user.userId, updateData);

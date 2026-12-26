@@ -23,11 +23,14 @@ import {
     personaAvatarHTML, createPersona, applyPersonaModelSettings, hydratePersonas, normalizePersonaRecord,
     personaDisplayName, personaDisplayRole, personaDisplayTagline,
 } from '../persona-helpers.js';
-import { savePersonas, autoSaveSettings } from '../settings-store.js';
+import { savePersonas, autoSaveSettings, flushSettingsSave } from '../settings-store.js';
 import {
     PERSONA_SECTIONS,
     AUTHORED_SECTION_IDS,
     PERSONA_PROFILE_FIELDS,
+    CALLING_CARD_MAX,
+    assemblePersonaPrompt,
+    buildPersonaCallingCardFallback,
     sectionText,
     sectionBody,
     profileBody,
@@ -63,6 +66,7 @@ import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
 import { confirmDialog } from '../components/dialogs.js';
 import { trackSave } from '../components/save-indicator.js';
+import { wireHintTooltips } from '../components/tooltips.js';
 
 /**
  * Switch the active persona (from the top-bar or Chats persona popover), then
@@ -101,9 +105,12 @@ export function editPersona(personaId) {
 }
 
 /**
- * Top-bar persona button popover: edit the current persona, create a new one,
- * or jump to another persona's chats. Switching does NOT reassign the current
- * conversation — see docs/design/PHASE2_UX_DESIGN.md.
+ * Top-bar / Chats-strip persona button popover:
+ * - Inside an open chat (`MEM-01` D4): the thread's host persona is locked, so
+ *   picking a persona starts a new chat with that persona (preserving the
+ *   current Workspace/Project home if inside one) instead of swapping mid-thread.
+ * - On the Chats list (`Next chat starts with`): switches the active persona
+ *   for the next chat.
  * @param {HTMLElement} anchorEl
  */
 export function showPersonaPopover(anchorEl) {
@@ -113,12 +120,21 @@ export function showPersonaPopover(anchorEl) {
     const menu = document.createElement('div');
     menu.className = 'context-menu context-menu-wide';
 
-    const activePersona = state.activePersonaId ? state.personas[state.activePersonaId] : null;
+    const v = state.ui.mainView || {};
+    const inOpenChat = v.type === 'chat' && Boolean(state.activeConversationId && state.conversations[state.activeConversationId]);
+    const openConvo = inOpenChat ? state.conversations[state.activeConversationId] : null;
+    const targetPersonaId = (openConvo && openConvo.personaId && state.personas[openConvo.personaId])
+        ? openConvo.personaId
+        : state.activePersonaId;
+    const activePersona = targetPersonaId ? state.personas[targetPersonaId] : null;
+
     let html = '';
-    html += `<button class="context-menu-item" data-action="edit">${escapeHtml(t('persona.popover.edit', {}, 'Edit persona'))}</button>`;
+    if (activePersona) {
+        html += `<button class="context-menu-item" data-action="edit">${escapeHtml(t('persona.popover.edit', {}, 'Edit persona'))}</button>`;
+    }
     html += `<button class="context-menu-item" data-action="new">${escapeHtml(t('persona.popover.new', {}, '+ New persona'))}</button>`;
-    if (state.activePersonaId) {
-        if (activePersona?.isStarter) {
+    if (activePersona) {
+        if (activePersona.isStarter) {
             html += `<button class="context-menu-item danger" data-action="reset">${escapeHtml(t('persona.popover.resetDefaults', {}, 'Reset to defaults…'))}</button>`;
         } else {
             html += `<button class="context-menu-item danger" data-action="delete">${escapeHtml(t('persona.popover.delete', {}, 'Delete persona'))}</button>`;
@@ -129,10 +145,17 @@ export function showPersonaPopover(anchorEl) {
         .sort((a, b) => personaDisplayName(a, '').localeCompare(personaDisplayName(b, ''), getLocale()));
     if (personas.length > 0) {
         html += `<div class="context-menu-separator"></div>`;
-        html += `<div class="context-menu-label">${escapeHtml(t('persona.popover.switchHeading', {}, 'Switch persona'))}</div>`;
+        const listHeading = inOpenChat
+            ? t('persona.popover.newChatWithHeading', {}, 'Start new chat with')
+            : t('persona.popover.switchHeading', {}, 'Switch persona');
+        html += `<div class="context-menu-label">${escapeHtml(listHeading)}</div>`;
         personas.forEach(p => {
-            const active = p.id === state.activePersonaId ? ' active' : '';
-            html += `<button class="context-menu-item${active}" data-persona-id="${escapeHtml(p.id)}">${escapeHtml(personaDisplayName(p, t('common.untitled', {}, 'Untitled')))}</button>`;
+            const isCurrentHost = inOpenChat ? (openConvo?.personaId === p.id) : (p.id === state.activePersonaId);
+            const activeCls = (!inOpenChat && isCurrentHost) ? ' active' : '';
+            const hostBadge = (inOpenChat && isCurrentHost)
+                ? ` <span class="context-menu-subbadge">${escapeHtml(t('persona.popover.currentHostBadge', {}, 'Current host'))}</span>`
+                : '';
+            html += `<button class="context-menu-item${activeCls}" data-persona-id="${escapeHtml(p.id)}"><span>${escapeHtml(personaDisplayName(p, t('common.untitled', {}, 'Untitled')))}</span>${hostBadge}</button>`;
         });
     }
     menu.innerHTML = html;
@@ -144,15 +167,22 @@ export function showPersonaPopover(anchorEl) {
             menu.remove();
             const action = item.dataset.action;
             if (action === 'edit') {
-                if (state.activePersonaId) editPersona(state.activePersonaId);
+                if (targetPersonaId) editPersona(targetPersonaId);
             } else if (action === 'new') {
                 startNewPersona();
             } else if (action === 'reset') {
-                if (state.activePersonaId) resetStarterPersonaPrompt(state.activePersonaId);
+                if (targetPersonaId) resetStarterPersonaPrompt(targetPersonaId);
             } else if (action === 'delete') {
-                if (state.activePersonaId) deletePersonaPrompt(state.activePersonaId);
+                if (targetPersonaId) deletePersonaPrompt(targetPersonaId);
             } else if (item.dataset.personaId) {
-                switchPersona(item.dataset.personaId);
+                if (inOpenChat) {
+                    const container = (openConvo?.projectId || openConvo?.workspaceId)
+                        ? { projectId: openConvo.projectId || null, workspaceId: openConvo.workspaceId || null }
+                        : null;
+                    chatWithPersona(item.dataset.personaId, container);
+                } else {
+                    switchPersona(item.dataset.personaId);
+                }
             }
         });
     });
@@ -168,14 +198,17 @@ async function deletePersonaPrompt(personaId) {
     const persona = state.personas[personaId];
     if (!persona || persona.isStarter) return;
 
-    // Count linked conversations
+    // Personal unfiled chats delete with the persona; shared Workspace/Project
+    // threads survive with `personaId = null` (MEM-01, MEMORY_SYSTEM_DESIGN.md D4).
     const linkedConvos = Object.values(state.conversations).filter(c => c.personaId === personaId);
+    const unfiledLinked = linkedConvos.filter(c => !c.workspaceId && !c.projectId);
+    const containerLinked = linkedConvos.filter(c => c.workspaceId || c.projectId);
 
     const displayName = personaDisplayName(persona);
-    const body = linkedConvos.length > 0
-        ? tp('persona.delete.bodyWithChats', linkedConvos.length, { name: displayName }, {
-            one: `"${displayName}", its avatar, and its expressions will be deleted. This also deletes ${linkedConvos.length} linked chat. This can't be undone.`,
-            other: `"${displayName}", its avatar, and its expressions will be deleted. This also deletes ${linkedConvos.length} linked chats. This can't be undone.`,
+    const body = unfiledLinked.length > 0
+        ? tp('persona.delete.bodyWithChats', unfiledLinked.length, { name: displayName }, {
+            one: `"${displayName}", its avatar, and its expressions will be deleted. This also deletes ${unfiledLinked.length} linked chat. This can't be undone.`,
+            other: `"${displayName}", its avatar, and its expressions will be deleted. This also deletes ${unfiledLinked.length} linked chats. This can't be undone.`,
         })
         : t('persona.delete.body', { name: displayName }, `"${displayName}", its avatar, and its expressions will be deleted. This can't be undone.`);
 
@@ -187,9 +220,8 @@ async function deletePersonaPrompt(personaId) {
     });
     if (!ok) return;
 
-    // Server-side delete cascades to linked conversations (and messages).
-    // Backend refuses to delete the user's last persona — that surfaces as
-    // a VALIDATION_ERROR, which we catch and show to the user.
+    // Server-side delete removes unfiled personal chats while detaching shared
+    // Workspace/Project threads (`persona_id = NULL`).
     try {
         await API.personas.delete(personaId);
     } catch (err) {
@@ -198,12 +230,12 @@ async function deletePersonaPrompt(personaId) {
         return;
     }
 
-    // Local cleanup mirrors the server cascade. Each cascaded chat's draft goes
-    // with it — otherwise the draft store keeps an entry (and the File objects
-    // and blob URLs it holds) keyed by an id that no longer resolves.
-    linkedConvos.forEach(convo => {
+    unfiledLinked.forEach(convo => {
         delete state.conversations[convo.id];
         forgetConversationDraft(convo.id);
+    });
+    containerLinked.forEach(convo => {
+        convo.personaId = null;
     });
     delete state.personas[personaId];
 
@@ -390,13 +422,13 @@ export function activatePersona(personaId) {
     updateUI(); // refreshes the section (Active badge) + header
 }
 
-/** Activate a persona and immediately start a new unfiled chat with it. */
-export async function chatWithPersona(personaId) {
+/** Activate a persona and immediately start a new chat with it (optionally in `container`). */
+export async function chatWithPersona(personaId, container = null) {
     if (!state.personas[personaId]) return;
     state.activePersonaId = personaId;
     applyPersonaModelSettings(getActivePersona());
     savePersonas();
-    await startNewConversation();
+    await startNewConversation(container);
 }
 
 const BUNDLE_FORMAT = 'solier.bundle';
@@ -501,6 +533,7 @@ async function exportPersona(personaId, opts = {}) {
                 sections: persona.sections || {},
                 traits: persona.traits || {},
                 profile: persona.profile || {},
+                callingCard: persona.callingCard || '',
                 avatar,
                 expressions,
             },
@@ -664,13 +697,132 @@ function countDomProfileFields(persona = getActivePersona()) {
     return n;
 }
 
+const SPARKLE_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"></path></svg>';
+
+function syncCallingCardField(persona = getActivePersona(), { fromDom = false } = {}) {
+    const input = document.getElementById('personaCallingCard');
+    const wrap = document.getElementById('personaCallingCardWrap');
+    const badge = document.getElementById('personaCallingCardBadge');
+    const countEl = document.getElementById('personaCallingCardCount');
+    const genBtn = document.getElementById('personaCallingCardGenBtn');
+    const busyLabel = document.getElementById('personaCallingCardBusyLabel');
+    if (!input || !wrap) return;
+
+    const isGenerating = Boolean(persona && state.ui.generatingCallingCardIds.has(persona.id));
+    wrap.classList.toggle('is-generating', isGenerating);
+    wrap.setAttribute('aria-busy', String(isGenerating));
+    input.dataset.generating = String(isGenerating);
+    input.readOnly = isGenerating;
+    if (genBtn) genBtn.disabled = isGenerating || !persona;
+    if (busyLabel) {
+        busyLabel.textContent = t('persona.callingCard.generatingStatus', {}, 'Generating with Aux…');
+    }
+
+    if (!isGenerating && document.activeElement !== input) {
+        input.value = persona ? (persona.callingCard || '') : '';
+    }
+
+    const snap = buildPersonaEffectiveSnapshot(persona, { fromDom });
+    const fallback = snap ? buildPersonaCallingCardFallback(snap) : '';
+    input.placeholder = fallback
+        ? t('persona.callingCard.autoPlaceholder', { summary: fallback }, `Auto-derived when blank: ${fallback}`)
+        : t(
+            'persona.callingCard.emptyPlaceholder',
+            {},
+            'Write a short summary of who this persona is, or click Generate to distill one with your Aux model.'
+        );
+
+    const currentText = input.value.trim();
+    if (countEl) {
+        countEl.textContent = `${input.value.length}/${CALLING_CARD_MAX}`;
+    }
+    if (badge) {
+        if (currentText) {
+            badge.textContent = t('persona.callingCard.badgeCustom', {}, 'Custom');
+            badge.classList.add('has-values');
+        } else if (fallback) {
+            badge.textContent = t('persona.callingCard.badgeFallback', {}, 'Auto fallback');
+            badge.classList.remove('has-values');
+        } else {
+            badge.textContent = t('profile.optionalBadge', {}, 'Optional');
+            badge.classList.remove('has-values');
+        }
+    }
+}
+
+async function handleGenerateCallingCard() {
+    const persona = getActivePersona();
+    if (!persona || state.ui.generatingCallingCardIds.has(persona.id)) return;
+
+    const aux = state.settings?.auxModel;
+    if (!aux || !aux.provider || !aux.model) {
+        showToast(
+            t('persona.callingCard.noAuxToast', {}, 'Pick an Aux model in Models before generating a calling card.'),
+            { type: 'warning' }
+        );
+        return;
+    }
+    if (!state.apiKeyStatus[aux.provider]?.hasKey) {
+        showToast(
+            t('persona.callingCard.noAuxKeyToast', {}, 'Add an API key for your Aux model in Models first.'),
+            { type: 'warning' }
+        );
+        return;
+    }
+
+    const snap = buildPersonaEffectiveSnapshot(persona, { fromDom: true });
+    const assembledPrompt = snap ? assemblePersonaPrompt(snap) : '';
+    if (!assembledPrompt && !(snap?.roleLabel || '').trim() && !(snap?.tagline || '').trim()) {
+        showToast(
+            t('persona.callingCard.emptyPersonaToast', {}, 'Add some character details, traits, or prompt text before generating a calling card.'),
+            { type: 'warning' }
+        );
+        return;
+    }
+
+    // Mark in-flight BEFORE flushing pending autosaves so any concurrent
+    // `savePersonas()` omits `callingCard` while persisting the rest of the sheet.
+    const targetId = persona.id;
+    state.ui.generatingCallingCardIds.add(targetId);
+    flushSettingsSave();
+    syncCallingCardField(getActivePersona(), { fromDom: true });
+
+    try {
+        const res = await trackSave(
+            API.personas.generateCallingCard(targetId, {
+                name: snap?.name || persona.name,
+                roleLabel: snap?.roleLabel || persona.roleLabel || '',
+                tagline: snap?.tagline || persona.tagline || '',
+                assembledPrompt,
+            }),
+            { savedLabel: t('persona.callingCard.generatedToast', {}, 'Calling card generated') }
+        );
+        if (state.personas[targetId] && res && typeof res.callingCard === 'string') {
+            state.personas[targetId].callingCard = res.callingCard;
+            state.personas[targetId].updatedAt = res.persona?.updatedAt || Date.now();
+            if (getActivePersona()?.id === targetId) {
+                const input = document.getElementById('personaCallingCard');
+                if (input) input.value = res.callingCard;
+            }
+        }
+    } catch (err) {
+        console.error('Failed to generate persona calling card:', err);
+        displayError(err, { action: t('errors.actions.generateCallingCard', {}, 'generate calling card') });
+    } finally {
+        state.ui.generatingCallingCardIds.delete(targetId);
+        syncCallingCardField(getActivePersona(), { fromDom: true });
+    }
+}
+
 /**
- * Build the nested Basic details disclosure (mounted inside `#personaBasicDetailsMount`)
- * and the five authored prompt section cards (mounted inside `#personaSectionFields`) once.
+ * Build the nested Basic details disclosure (mounted inside `#personaBasicDetailsMount`),
+ * the Calling card section below it (`#personaCallingCardMount`), and the five authored
+ * prompt section cards (mounted inside `#personaSectionFields`) once.
  */
 function buildPersonaSectionFields() {
     const host = elements.personaSectionFields;
     const detailsMount = document.getElementById('personaBasicDetailsMount');
+    const callingCardMount = document.getElementById('personaCallingCardMount');
     if (!host) return;
 
     const dragTitle = escapeHtml(t('common.dragToResize', {}, 'Drag to resize'));
@@ -735,9 +887,73 @@ function buildPersonaSectionFields() {
                 syncPersonaLocalizedPills(persona);
             }
             updatePersonaProfileMeta(countDomProfileFields(persona));
+            syncCallingCardField(persona, { fromDom: true });
             syncPersonaBottomBar(persona, { fromDom: true });
             autoSaveSettings();
         });
+    }
+
+    if (callingCardMount) {
+        const tipId = 'personaCallingCardHintTip';
+        const labelText = escapeHtml(t('persona.callingCard.title', {}, 'Calling card'));
+        const aboutAria = escapeHtml(t('persona.callingCard.aboutAria', {}, 'About calling card'));
+        const tipText = escapeHtml(t(
+            'persona.callingCard.tooltip',
+            {},
+            "How Solier and other personas internally recognize this persona when browsing the study. Never included in this persona's own prompt. Leave blank to auto-derive from Basic details and Personality at zero token cost."
+        ));
+        const subDesc = escapeHtml(t(
+            'persona.callingCard.help',
+            {},
+            "Internal colleague summary for study browsing — never sent in this persona's own prompt."
+        ));
+        const genLabel = escapeHtml(t('persona.callingCard.generateBtn', {}, 'Generate'));
+
+        callingCardMount.innerHTML = `
+            <div class="calling-card-block" id="personaCallingCardBlock">
+                <div class="calling-card-head">
+                    <div class="setting-copy">
+                        <div class="calling-card-title-row">
+                            <label class="setting-label persona-profile-title" for="personaCallingCard">${labelText}</label>
+                            <button type="button" class="calling-card-info-btn" interestfor="${tipId}" popovertarget="${tipId}" popovertargetaction="show" aria-label="${aboutAria}">?</button>
+                            <div class="hint-tooltip" id="${tipId}" popover="hint">${tipText}</div>
+                        </div>
+                        <span class="setting-desc">${subDesc}</span>
+                    </div>
+                    <div class="calling-card-controls">
+                        <span class="profile-details-badge" id="personaCallingCardBadge">${escapeHtml(t('profile.optionalBadge', {}, 'Optional'))}</span>
+                        <button type="button" class="btn btn-secondary btn-pill btn-sm calling-card-gen-btn" id="personaCallingCardGenBtn">
+                            ${SPARKLE_SVG}<span class="ui-btn-label">${genLabel}</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="calling-card-body">
+                    <div class="calling-card-field-wrap textarea-resizable" id="personaCallingCardWrap" aria-busy="false">
+                        <textarea id="personaCallingCard" class="calling-card-textarea" rows="3" maxlength="${CALLING_CARD_MAX}"></textarea>
+                        <div class="textarea-resize-handle" aria-hidden="true" title="${dragTitle}"></div>
+                        <div class="calling-card-busy-overlay" aria-hidden="true">
+                            <span class="calling-card-spinner"></span>
+                            <span id="personaCallingCardBusyLabel"></span>
+                        </div>
+                    </div>
+                    <div class="calling-card-foot">
+                        <span class="calling-card-count" id="personaCallingCardCount">0/${CALLING_CARD_MAX}</span>
+                    </div>
+                </div>
+            </div>`;
+
+        wireHintTooltips(callingCardMount);
+        const ccInput = document.getElementById('personaCallingCard');
+        ccInput?.addEventListener('input', () => {
+            const p = getActivePersona();
+            if (p && ccInput.dataset.generating !== 'true') {
+                p.callingCard = ccInput.value.trim();
+            }
+            syncCallingCardField(p, { fromDom: true });
+            autoSaveSettings();
+        });
+        document.getElementById('personaCallingCardGenBtn')
+            ?.addEventListener('click', handleGenerateCallingCard);
     }
 
     const promptTextLabel = escapeHtml(t('persona.section.promptText', {}, 'Prompt text'));
@@ -773,11 +989,17 @@ function buildPersonaSectionFields() {
 
     host.addEventListener('input', (e) => {
         if (e.target.dataset.sectionId) {
-            syncPersonaBottomBar(getActivePersona(), { fromDom: true });
+            const p = getActivePersona();
+            syncCallingCardField(p, { fromDom: true });
+            syncPersonaBottomBar(p, { fromDom: true });
             autoSaveSettings();
         }
     });
-    wireTraitEditor(host, () => syncPersonaBottomBar(getActivePersona(), { fromDom: true }));
+    wireTraitEditor(host, () => {
+        const p = getActivePersona();
+        syncCallingCardField(p, { fromDom: true });
+        syncPersonaBottomBar(p, { fromDom: true });
+    });
     setupTextareaResizers();
     sectionFieldsBuilt = true;
 }
@@ -824,6 +1046,7 @@ export function syncPersonaSectionFields(persona) {
         field.value = persona ? sectionText(persona, id) : '';
     }
     syncTraitEditors(persona);
+    syncCallingCardField(persona, { fromDom: false });
     syncPersonaEditorPreview();
 }
 
@@ -1443,7 +1666,8 @@ export function syncPersonaEditorPreview() {
         popoverId: 'personaDialogLocalePopover',
     });
 
-    // 7. Bottom bar totals, prompt preview, and section breakdown
+    // 7. Calling card status/fallback preview & Bottom bar totals
+    syncCallingCardField(persona, { fromDom: true });
     syncPersonaBottomBar(persona, { fromDom: true });
 }
 
@@ -1649,6 +1873,30 @@ export function refreshPersonaEditorLocale() {
         if (profileHelp) {
             profileHelp.textContent = t('persona.profile.help', {}, 'Optional character details sent at the top of the prompt — useful for tying the persona to its avatar and cultural lens. Empty fields are left out.');
         }
+        const ccLabel = document.querySelector('#personaCallingCardBlock label[for="personaCallingCard"]');
+        if (ccLabel) ccLabel.textContent = t('persona.callingCard.title', {}, 'Calling card');
+        const ccInfoBtn = document.querySelector('#personaCallingCardBlock .calling-card-info-btn');
+        if (ccInfoBtn) ccInfoBtn.setAttribute('aria-label', t('persona.callingCard.aboutAria', {}, 'About calling card'));
+        const ccTip = document.getElementById('personaCallingCardHintTip');
+        if (ccTip) {
+            ccTip.textContent = t(
+                'persona.callingCard.tooltip',
+                {},
+                "How Solier and other personas internally recognize this persona when browsing the study. Never included in this persona's own prompt. Leave blank to auto-derive from Basic details and Personality at zero token cost."
+            );
+        }
+        const ccHelp = document.querySelector('#personaCallingCardBlock .calling-card-head .setting-desc');
+        if (ccHelp) {
+            ccHelp.textContent = t(
+                'persona.callingCard.help',
+                {},
+                "Internal colleague summary for study browsing — never sent in this persona's own prompt."
+            );
+        }
+        const ccGenLbl = document.querySelector('#personaCallingCardGenBtn .ui-btn-label');
+        if (ccGenLbl) ccGenLbl.textContent = t('persona.callingCard.generateBtn', {}, 'Generate');
+        const ccResize = document.querySelector('#personaCallingCardWrap .textarea-resize-handle');
+        if (ccResize) ccResize.setAttribute('title', dragTitle);
         for (const field of PERSONA_PROFILE_FIELDS) {
             const wrap = document.querySelector(`[data-profile-field-wrap="${field.id}"]`);
             const input = profileFieldEl(field.id);

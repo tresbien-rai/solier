@@ -66,6 +66,7 @@ function formatWorkspace(w) {
     userId: w.user_id,
     name: w.name,
     instructions: w.instructions,
+    isLocked: Boolean(w.is_locked),
     createdAt: w.created_at,
     updatedAt: w.updated_at,
   };
@@ -101,6 +102,7 @@ function formatProject(p) {
     workspaceId: p.workspace_id,
     name: p.name,
     instructions: p.instructions,
+    isLocked: Boolean(p.is_locked),
     createdAt: p.created_at,
     updatedAt: p.updated_at,
   };
@@ -174,6 +176,9 @@ router.post('/', asyncHandler(async (req, res) => {
   const instructions = req.body.instructions !== undefined
     ? validateInstructions(req.body.instructions)
     : '';
+  if (req.body.isLocked !== undefined && typeof req.body.isLocked !== 'boolean') {
+    throw AppError.validation('isLocked must be a boolean');
+  }
 
   // Best-effort Drive folder: a workspace is a useful DB container even without
   // Drive; the folder is self-healed later (createProject / file upload).
@@ -188,7 +193,12 @@ router.post('/', asyncHandler(async (req, res) => {
     );
   }
 
-  const workspace = dal.createWorkspace(req.user.userId, { name, instructions, driveFolderId });
+  const workspace = dal.createWorkspace(req.user.userId, {
+    name,
+    instructions,
+    driveFolderId,
+    isLocked: Boolean(req.body.isLocked),
+  });
 
   logger.info({ userId: req.user.userId, workspaceId: workspace.id }, 'Workspace created');
   res.status(201).json(formatWorkspace(workspace));
@@ -216,6 +226,12 @@ router.put('/:id', asyncHandler(async (req, res) => {
   }
   if (req.body.instructions !== undefined) {
     updateData.instructions = validateInstructions(req.body.instructions);
+  }
+  if (req.body.isLocked !== undefined) {
+    if (typeof req.body.isLocked !== 'boolean') {
+      throw AppError.validation('isLocked must be a boolean');
+    }
+    updateData.isLocked = req.body.isLocked;
   }
 
   const workspace = dal.updateWorkspace(req.params.id, req.user.userId, updateData);

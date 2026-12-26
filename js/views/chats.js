@@ -57,11 +57,17 @@ export async function createConversation(title = 'New Chat', container = null) {
     // ones. The server derives workspace_id from a project. Persona is always
     // the currently-active one (P2-U3b model).
     const target = container || {};
+    const initialPrivate = Boolean(
+        target.isPrivate || state.pendingPrivateOverride || state.ui.nextChatPrivate
+    );
+    state.pendingPrivateOverride = undefined;
+    state.ui.nextChatPrivate = false;
     const created = await API.conversations.create({
         personaId: state.activePersonaId,
         projectId: target.projectId || null,
         workspaceId: target.workspaceId || null,
         title,
+        isPrivate: initialPrivate,
     });
     state.conversations[created.id] = {
         id: created.id,
@@ -75,6 +81,7 @@ export async function createConversation(title = 'New Chat', container = null) {
         scratchpadEnabled: created.scratchpadEnabled ?? null,
         presetId: created.presetId ?? null,
         pinnedAt: created.pinnedAt || null,
+        isPrivate: Boolean(created.isPrivate),
         createdAt: created.createdAt,
         updatedAt: created.updatedAt,
         lastMessageAt: null,   // nothing said in it yet
@@ -178,7 +185,7 @@ export async function loadConversationMessages(conversationId) {
 }
 
 /**
- * Persist conversation metadata for the active conversation (title, personaId).
+ * Persist conversation metadata for the active conversation (title).
  * Fire-and-forget. Per-message persistence is NOT handled here — see
  * persistMessage() for that path. Most call sites just want "I tweaked the
  * conversation; flush it" and that's what this does.
@@ -190,7 +197,6 @@ export function saveConversations() {
     if (!convo) return;
     API.conversations.update(id, {
         title: convo.title,
-        personaId: convo.personaId,
     }).catch(err => {
         console.error(`Failed to persist conversation ${id}:`, err);
     });
@@ -218,6 +224,8 @@ const EXPAND_STEP = 10;
 
 const HOME_FOLDER_SVG = '<svg class="chats-home-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V6.15C4 5.84 4.07 5.53 4.21 5.25L5.05 3.6H11.2L12.4 6H21C21.5523 6 22 6.44772 22 7V9V18C22 19.1046 21.1046 20 20 20H18"></path><path d="M17.2362 9H2.30925C1.64988 9 1.17099 9.62698 1.34449 10.2631L3.59806 18.5262C3.83537 19.3964 4.62569 20 5.52759 20H19.6908C20.3501 20 20.829 19.373 20.6555 18.7369L18.201 9.73688C18.0823 9.30182 17.6872 9 17.2362 9Z"></path></svg>';
 const HOME_CHATS_SVG = '<svg class="chats-home-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 14a2 2 0 0 1-2 2H8l-4 3.5V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"></path></svg>';
+const PRIVATE_EYE_OFF_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>';
+const SMALL_LOCK_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
 const GROUP_CHEVRON_SVG = (collapsed) => `<svg class="group-chevron${collapsed ? ' collapsed' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
 
 function escapeAttr(str) {
@@ -315,12 +323,15 @@ export function conversationRowHTML(convo, showPersonaAvatar, { indented = false
     const pinHtml = convo.pinnedAt
         ? `<span class="chat-pin-indicator" title="${escapeAttr(t('chats.pinnedTitle', {}, 'Pinned to sidebar'))}" aria-label="${escapeAttr(t('chats.pinnedAria', {}, 'Pinned'))}"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg></span>`
         : '';
+    const privateHtml = convo.isPrivate
+        ? `<span class="chat-private-indicator" title="${escapeAttr(t('chats.privateBadgeTitle', {}, 'Private chat — excluded from memory extraction and chat reference'))}" aria-label="${escapeAttr(t('chats.privateAria', {}, 'Private chat'))}">${PRIVATE_EYE_OFF_SVG}</span>`
+        : '';
     const chatOptions = t('rail.chatOptions', {}, 'Chat options');
     return `
         <div class="conversation-item${active}${indentCls}" data-conversation-id="${escapeAttr(convo.id)}">
             ${avatar}
             <div class="conversation-info" data-conversation-id="${escapeAttr(convo.id)}" role="button" tabindex="0">
-                <span class="conversation-title">${pinHtml}${escapeHtml(displayChatTitle(convo))}</span>
+                <span class="conversation-title">${pinHtml}${privateHtml}${escapeHtml(displayChatTitle(convo))}</span>
                 <span class="conversation-time">${escapeHtml(metaText)}</span>
             </div>
             <button type="button" class="conversation-menu-btn" data-conversation-id="${escapeAttr(convo.id)}" title="${escapeAttr(chatOptions)}" aria-label="${escapeAttr(chatOptions)}">⋯</button>
@@ -469,9 +480,11 @@ export function renderGroupedChatList(container, { focusSelectors = null } = {})
             ? `ws:${workspace.id}`
             : (project ? `proj:${project.id}` : '__unfiled__');
         if (!groups.has(key)) {
+            const isGroupLocked = Boolean(workspace?.isLocked || (!workspace && project?.isLocked));
             groups.set(key, {
                 key,
                 unfiled: !workspace && !project,
+                isLocked: isGroupLocked,
                 name: workspace ? (workspace.name || untitledWs) : (project ? (project.name || untitledProj) : unfiled),
                 newTarget: workspace ? `ws:${workspace.id}` : (project ? `proj:${project.id}` : '__unfiled__'),
                 direct: [],
@@ -490,6 +503,7 @@ export function renderGroupedChatList(container, { focusSelectors = null } = {})
                 g.projects.set(project.id, {
                     id: project.id,
                     name: project.name || untitledProj,
+                    isLocked: Boolean(project.isLocked || workspace.isLocked),
                     items: [],
                     latest: 0,
                 });
@@ -520,12 +534,16 @@ export function renderGroupedChatList(container, { focusSelectors = null } = {})
             const pCollapsed = !isFiltering && state.ui.collapsedChatGroups.has(pKey);
             const pRows = renderSteppedRowsHTML(p.items, pKey, { indented: true, isFiltering });
             const pNewAria = t('chats.newInGroupAria', { name: p.name }, `New chat in ${p.name}`);
+            const pLockHtml = p.isLocked
+                ? `<span class="container-lock-indicator" title="${escapeAttr(t('workspaces.lockedTitle', {}, 'Locked — outside personas must ask your permission to inspect'))}">${SMALL_LOCK_SVG}</span>`
+                : '';
             bodyHTML += `
                 <div class="chats-project-sub">
                     <div class="chats-project-head">
                         <button class="chats-project-toggle" type="button" data-toggle-group="${escapeAttr(pKey)}" aria-expanded="${pCollapsed ? 'false' : 'true'}">
                             ${GROUP_CHEVRON_SVG(pCollapsed)}
                             <span class="chats-project-name">› ${escapeHtml(p.name)}</span>
+                            ${pLockHtml}
                             <span class="chats-group-count">${escapeHtml(formatLocaleNumber(p.items.length))}</span>
                         </button>
                         <button class="chats-sub-new-btn" type="button" data-new-home="proj:${escapeAttr(p.id)}" aria-label="${escapeAttr(pNewAria)}">${escapeHtml(t('chats.newShortBtn', {}, '+ New'))}</button>
@@ -536,6 +554,9 @@ export function renderGroupedChatList(container, { focusSelectors = null } = {})
         }
 
         const gNewAria = t('chats.newInGroupAria', { name: g.name }, `New chat in ${g.name}`);
+        const gLockHtml = g.isLocked
+            ? `<span class="container-lock-indicator" title="${escapeAttr(t('workspaces.lockedTitle', {}, 'Locked — outside personas must ask your permission to inspect'))}">${SMALL_LOCK_SVG}</span>`
+            : '';
         html += `
             <section class="chats-home-group" data-home-group="${escapeAttr(g.key)}">
                 <div class="chats-home-head">
@@ -543,6 +564,7 @@ export function renderGroupedChatList(container, { focusSelectors = null } = {})
                         ${GROUP_CHEVRON_SVG(collapsed)}
                         ${icon}
                         <span class="chats-home-name">${escapeHtml(g.name)}</span>
+                        ${gLockHtml}
                         <span class="chats-group-count">${escapeHtml(formatLocaleNumber(g.total))}</span>
                     </button>
                     <button class="chats-group-new-btn" type="button" data-new-home="${escapeAttr(g.newTarget)}" aria-label="${escapeAttr(gNewAria)}">${escapeHtml(t('chats.newChatBtn', {}, '+ New chat'))}</button>
@@ -699,6 +721,58 @@ export async function togglePinConversation(conversationId) {
 }
 
 /**
+ * Toggle a conversation's `isPrivate` off-the-record state (MEM-01, D4).
+ * Optimistically updates local state + top bar/lists, rolling back on failure.
+ * @param {string} conversationId
+ */
+export async function togglePrivateConversation(conversationId) {
+    const convo = state.conversations[conversationId];
+    if (!convo) return;
+    const prevPrivate = Boolean(convo.isPrivate);
+    const nextPrivate = !prevPrivate;
+    convo.isPrivate = nextPrivate;
+    renderShell();
+    renderConversationList();
+
+    try {
+        const updated = await trackSave(
+            API.conversations.update(conversationId, { isPrivate: nextPrivate }),
+            {
+                savedLabel: nextPrivate
+                    ? t('chats.markedPrivateToast', {}, 'Marked as private')
+                    : t('chats.unmarkedPrivateToast', {}, 'Unmarked private'),
+            }
+        );
+        if (state.conversations[conversationId]) {
+            state.conversations[conversationId].isPrivate = Boolean(updated?.isPrivate ?? nextPrivate);
+        }
+        renderShell();
+        renderConversationList();
+    } catch (err) {
+        if (state.conversations[conversationId]) {
+            state.conversations[conversationId].isPrivate = prevPrivate;
+        }
+        renderShell();
+        renderConversationList();
+        console.error('Failed to update chat privacy state:', err);
+        displayError(err, { action: t('errors.actions.updateChatPrivacy', {}, 'update chat privacy') });
+    }
+}
+
+/**
+ * Toggle `Private` on whichever chat is currently in the chat view — either an
+ * already-saved conversation or a fresh unsaved chat before its first send.
+ */
+export async function toggleActiveChatPrivate() {
+    if (state.activeConversationId && state.conversations[state.activeConversationId]) {
+        await togglePrivateConversation(state.activeConversationId);
+        return;
+    }
+    state.pendingPrivateOverride = !state.pendingPrivateOverride;
+    renderShell();
+}
+
+/**
  * Show context menu for a conversation (from a `⋯` button or right-click).
  * @param {HTMLElement} anchorEl - Trigger element (or row when `opts.point` is given)
  * @param {string} conversationId
@@ -711,11 +785,13 @@ export function showConversationMenu(anchorEl, conversationId, opts = {}) {
 
     const convo = state.conversations[conversationId];
     const isPinned = Boolean(convo?.pinnedAt);
+    const isPrivate = Boolean(convo?.isPrivate);
 
     const menu = document.createElement('div');
     menu.className = 'context-menu';
     menu.innerHTML = `
         <button class="context-menu-item" data-action="pin">${escapeHtml(isPinned ? t('chats.menuUnpin', {}, 'Unpin') : t('chats.menuPin', {}, 'Pin to sidebar'))}</button>
+        <button class="context-menu-item" data-action="private">${escapeHtml(isPrivate ? t('chats.menuUnmarkPrivate', {}, 'Unmark private') : t('chats.menuMarkPrivate', {}, 'Mark as private'))}</button>
         <button class="context-menu-item" data-action="rename">${escapeHtml(t('chats.menuRename', {}, 'Rename…'))}</button>
         <button class="context-menu-item" data-action="clear">${escapeHtml(t('chats.menuClearMessages', {}, 'Clear messages'))}</button>
         <button class="context-menu-item danger" data-action="delete">${escapeHtml(t('common.delete', {}, 'Delete'))}</button>
@@ -740,6 +816,8 @@ export function showConversationMenu(anchorEl, conversationId, opts = {}) {
 
             if (action === 'pin') {
                 togglePinConversation(conversationId);
+            } else if (action === 'private') {
+                togglePrivateConversation(conversationId);
             } else if (action === 'rename') {
                 renameConversationPrompt(conversationId);
             } else if (action === 'clear') {
@@ -822,7 +900,6 @@ export async function renameConversationPrompt(conversationId) {
     // local-only and vanished on the next reload.
     API.conversations.update(conversationId, {
         title: newTitle,
-        personaId: convo.personaId,
     }).catch(err => {
         console.error(`Failed to rename conversation ${conversationId}:`, err);
         displayError(err, { action: t('errors.actions.renameChat', {}, 'rename chat') });
@@ -901,7 +978,6 @@ export async function clearConversationPrompt(conversationId) {
     // different one is open would otherwise re-PUT the wrong chat's title.
     API.conversations.update(conversationId, {
         title: stillThere.title,
-        personaId: stillThere.personaId,
     }).catch(err => {
         console.error(`Failed to persist cleared conversation ${conversationId}:`, err);
     });
@@ -978,9 +1054,13 @@ export async function deleteConversationPrompt(conversationId) {
  * @param {Object|Event|null} [container]
  */
 export async function startNewConversation(container = null) {
-    const target = (container && typeof container === 'object' && !(container instanceof Event) &&
-        (container.projectId || container.workspaceId))
-        ? { projectId: container.projectId || null, workspaceId: container.workspaceId || null }
+    const isObj = Boolean(container && typeof container === 'object' && !(container instanceof Event));
+    const target = (isObj && (container.projectId || container.workspaceId || container.isPrivate))
+        ? {
+            projectId: container.projectId || null,
+            workspaceId: container.workspaceId || null,
+            isPrivate: Boolean(container.isPrivate),
+        }
         : null;
     let createdId;
     try {
@@ -1047,7 +1127,8 @@ function showNextHomeMenu(anchorEl) {
         for (const ws of workspaces) {
             const wsActive = !!(current && current.workspaceId === ws.id && !current.projectId);
             const wsName = ws.name || untitledWs;
-            html += `<button class="context-menu-item context-menu-check-item${wsActive ? ' active' : ''}" data-home-spec="ws:${escapeAttr(ws.id)}"><span class="context-menu-check-label">${escapeHtml(wsName)}</span></button>`;
+            const wsLock = ws.isLocked ? ` <span class="container-lock-indicator">${SMALL_LOCK_SVG}</span>` : '';
+            html += `<button class="context-menu-item context-menu-check-item${wsActive ? ' active' : ''}" data-home-spec="ws:${escapeAttr(ws.id)}"><span class="context-menu-check-label">${escapeHtml(wsName)}${wsLock}</span></button>`;
 
             const wsProjects = allProjects
                 .filter(p => p.workspaceId === ws.id)
@@ -1055,7 +1136,8 @@ function showNextHomeMenu(anchorEl) {
             for (const p of wsProjects) {
                 seenProjects.add(p.id);
                 const pActive = !!(current && current.projectId === p.id);
-                html += `<button class="context-menu-item context-menu-check-item context-menu-indent${pActive ? ' active' : ''}" data-home-spec="proj:${escapeAttr(p.id)}"><span class="context-menu-check-label">› ${escapeHtml(p.name || untitledProj)}</span></button>`;
+                const pLock = (p.isLocked || ws.isLocked) ? ` <span class="container-lock-indicator">${SMALL_LOCK_SVG}</span>` : '';
+                html += `<button class="context-menu-item context-menu-check-item context-menu-indent${pActive ? ' active' : ''}" data-home-spec="proj:${escapeAttr(p.id)}"><span class="context-menu-check-label">› ${escapeHtml(p.name || untitledProj)}${pLock}</span></button>`;
             }
         }
     }
@@ -1160,6 +1242,10 @@ export function renderChatsListMain() {
                         <span class="chats-next-name" id="chatsModelName">${escapeHtml(modelName)}</span>
                         ${NEXT_CHEVRON_SVG}
                     </button>
+                    <button class="chats-next-pill private-pill${state.ui.nextChatPrivate ? ' active' : ''}" id="chatsPrivateBtn" type="button" aria-pressed="${state.ui.nextChatPrivate ? 'true' : 'false'}" title="${escapeAttr(t('chats.nextPrivateTitle', {}, 'Start next chat as private (excluded from memory and chat reference)'))}">
+                        ${PRIVATE_EYE_OFF_SVG}
+                        <span class="chats-next-name">${escapeHtml(t('chats.privateBadge', {}, 'Private'))}</span>
+                    </button>
                 </div>
             </div>
             <div class="chats-toolbar" id="chatsToolbar"${hasAnyChats ? '' : ' hidden'}>
@@ -1187,7 +1273,19 @@ export function renderChatsListMain() {
     }
 
     const nb = c.querySelector('#chatsNewBtn');
-    if (nb) nb.addEventListener('click', () => startNewConversation(resolveNextChatHome()));
+    if (nb) {
+        nb.addEventListener('click', () => {
+            startNewConversation(resolveNextChatHome());
+        });
+    }
+    const prb = c.querySelector('#chatsPrivateBtn');
+    if (prb) {
+        prb.addEventListener('click', () => {
+            state.ui.nextChatPrivate = !state.ui.nextChatPrivate;
+            prb.classList.toggle('active', state.ui.nextChatPrivate);
+            prb.setAttribute('aria-pressed', String(state.ui.nextChatPrivate));
+        });
+    }
     const hb = c.querySelector('#chatsHomeBtn');
     if (hb) hb.addEventListener('click', (e) => { e.stopPropagation(); showNextHomeMenu(hb); });
     const pb = c.querySelector('#chatsPersonaBtn');

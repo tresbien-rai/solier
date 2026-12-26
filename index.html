@@ -412,6 +412,7 @@
                         </div>
 
                         <div id="personaBasicDetailsMount"></div>
+                        <div id="personaCallingCardMount"></div>
                     </div>
                 </div>
 
@@ -904,6 +905,14 @@
                                         <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
                                     </svg>
                                 </button>
+                                <span class="chat-private-pill" id="chatPrivateBadge" hidden>
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                                        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                                        <line x1="1" y1="1" x2="23" y2="23"></line>
+                                    </svg>
+                                    <span data-i18n="chats.privateBadge">Private</span>
+                                </span>
                             </div>
                             <div class="chat-top-meta">
                                 <button class="chat-top-persona-btn" id="chatPersonaBtn" type="button" aria-haspopup="true" title="Persona options" aria-label="Persona options" data-i18n-title="chat.personaOptions" data-i18n-aria-label="chat.personaOptions">
@@ -951,6 +960,14 @@
                         </form>
                         <p class="location-privacy-note" data-i18n="location.privacyNote">Approximate city only — transient for this session and never saved to chat history.</p>
                     </div>
+                    <button class="avatar-toggle-btn chat-private-btn" id="chatPrivateBtn" type="button" aria-pressed="false" title="Mark chat as private" aria-label="Private chat" data-i18n-title="chats.privateToggleOffTitle" data-i18n-aria-label="chats.privateAria" hidden>
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                            <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                            <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"></path>
+                            <line x1="1" y1="1" x2="23" y2="23"></line>
+                        </svg>
+                    </button>
                     <button class="avatar-toggle-btn" id="avatarToggleBtn" type="button" title="Avatar options" aria-label="Avatar options" data-i18n-title="chat.avatarOptions" data-i18n-aria-label="chat.avatarOptions" aria-haspopup="true">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M13.5 3.2H6.7A3.5 3.5 0 0 0 3.2 6.7v10.6a3.5 3.5 0 0 0 3.5 3.5h10.6a3.5 3.5 0 0 0 3.5-3.5V10.5"></path>

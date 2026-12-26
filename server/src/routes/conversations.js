@@ -113,6 +113,7 @@ function formatConversation(conversation) {
     // an id = that preset, PRESET_NONE = the built-in layer, explicitly.
     presetId: conversation.preset_id || null,
     pinnedAt: conversation.pinned_at || null,
+    isPrivate: conversation.is_private === 1,
     createdAt: conversation.created_at,
     updatedAt: conversation.updated_at,
   };
@@ -260,11 +261,15 @@ function resolveContainerIds(userId, { projectId, workspaceId }) {
  * derived from the project when a project is given).
  */
 router.post('/', asyncHandler(async (req, res) => {
-  const { personaId, title, projectId, workspaceId } = req.body;
+  const { personaId, title, projectId, workspaceId, isPrivate } = req.body;
 
   // Validate personaId is provided
   if (!personaId) {
     throw AppError.validation('personaId is required');
+  }
+
+  if (isPrivate !== undefined && typeof isPrivate !== 'boolean') {
+    throw AppError.validation('isPrivate must be a boolean');
   }
 
   // Verify the persona exists and belongs to the user
@@ -280,6 +285,7 @@ router.post('/', asyncHandler(async (req, res) => {
     title: title || 'New Chat',
     projectId: container.projectId,
     workspaceId: container.workspaceId,
+    isPrivate: Boolean(isPrivate),
   });
 
   res.status(201).json(formatConversation(conversation));
@@ -293,7 +299,11 @@ router.post('/', asyncHandler(async (req, res) => {
  * derived from the project; clearing both unfiles the chat).
  */
 router.put('/:id', asyncHandler(async (req, res) => {
-  const { title, personaId, projectId, workspaceId, toolsEnabled, scratchpadEnabled, webSearchEnabled, imageGenEnabled, presetId, pinned } = req.body;
+  const { title, personaId, projectId, workspaceId, toolsEnabled, scratchpadEnabled, webSearchEnabled, imageGenEnabled, presetId, pinned, isPrivate } = req.body;
+  const existing = dal.getConversationMeta(req.params.id, req.user.userId);
+  if (!existing) {
+    throw AppError.notFound('Conversation');
+  }
   const updateData = {};
 
   // Prompt preset override (AP-04): an owned preset id, PRESET_NONE for the
@@ -353,6 +363,14 @@ router.put('/:id', asyncHandler(async (req, res) => {
     updateData.pinned = pinned;
   }
 
+  // Off-the-record Private chat toggle (MEM-01, MEMORY_SYSTEM_DESIGN.md D4).
+  if (isPrivate !== undefined) {
+    if (typeof isPrivate !== 'boolean') {
+      throw AppError.validation('isPrivate must be a boolean');
+    }
+    updateData.isPrivate = isPrivate;
+  }
+
   // Validate and collect fields to update
   if (title !== undefined) {
     if (typeof title !== 'string') {
@@ -361,13 +379,14 @@ router.put('/:id', asyncHandler(async (req, res) => {
     updateData.title = title;
   }
 
+  // MEM-01 (D4): A conversation's host persona is locked after creation.
+  // Passing the identical `personaId` is accepted as an idempotent no-op;
+  // attempting to reassign the thread to a different persona is rejected.
   if (personaId !== undefined) {
-    // Verify the persona exists and belongs to the user
-    const persona = dal.getPersonaById(personaId, req.user.userId);
-    if (!persona) {
-      throw AppError.validation('Invalid personaId: persona not found');
+    if (personaId !== existing.persona_id) {
+      throw AppError.validation("A chat's host persona is locked after creation")
+        .withI18n('errors.server.conversationPersonaLocked');
     }
-    updateData.personaId = personaId;
   }
 
   // Re-home the chat only if a container field was supplied. Both ids are set

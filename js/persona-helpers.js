@@ -134,6 +134,7 @@ export function normalizePersonaRecord(p, fallbackExpressions = null, fallbackMo
         // ahead of each section's own text (js/persona-traits.js).
         traits: (p.traits && typeof p.traits === 'object') ? p.traits : {},
         profile: (p.profile && typeof p.profile === 'object') ? p.profile : {},
+        callingCard: typeof p.callingCard === 'string' ? p.callingCard : '',
         prefill: p.prefill || '',
         avatarFilename: p.avatarFilename || '',
         avatarVersion: p.avatarFilename ? String(p.updatedAt || p.avatarFilename) : '',

@@ -328,6 +328,15 @@ const API = (function () {
         return request('POST', `/api/personas/${encodeURIComponent(id)}/reset`);
       },
       /**
+       * Explicitly generate a Persona's internal Calling card summary using the
+       * user's configured Aux model (MEM-01, logs `kind: 'persona_card'` usage).
+       * @param {string} id
+       * @param {{ name?: string, roleLabel?: string, tagline?: string, assembledPrompt?: string }} [body]
+       */
+      generateCallingCard(id, body = {}) {
+        return request('POST', `/api/personas/${encodeURIComponent(id)}/calling-card`, { body });
+      },
+      /**
        * Create a persona from a parsed `.tessera` bundle. The server validates
        * everything in it — the file came from someone else.
        * @param {Object} bundle

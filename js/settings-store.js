@@ -62,8 +62,8 @@ export function savePersonas() {
     const personas = Object.values(state.personas);
     if (personas.length === 0) return;
     trackSave(
-        Promise.all(personas.map(p =>
-            API.personas.update(p.id, {
+        Promise.all(personas.map(p => {
+            const payload = {
                 name: p.name,
                 tagline: p.tagline || '',
                 roleLabel: p.roleLabel || '',
@@ -80,11 +80,17 @@ export function savePersonas() {
                 // the avatar permanently on the next GET.
                 expressions: p.expressions,
                 modelConfig: p.modelConfig,
-            }).catch(err => {
+            };
+            // Omit `callingCard` while an Aux generation (`POST /api/personas/:id/calling-card`)
+            // is in flight so a concurrent autosave PUT can never clobber the server write.
+            if (!state.ui.generatingCallingCardIds?.has(p.id)) {
+                payload.callingCard = typeof p.callingCard === 'string' ? p.callingCard : '';
+            }
+            return API.personas.update(p.id, payload).catch(err => {
                 console.error(`Failed to persist persona ${p.id}:`, err);
                 throw err;
-            })
-        ))
+            });
+        }))
     ).catch(() => {});
 }
 
@@ -179,6 +185,14 @@ export function saveAllSettingsFromUI() {
         if (elements.systemPrompt) persona.systemPrompt = elements.systemPrompt.value;
         persona.sections = readPersonaSectionFields();
         persona.profile = readPersonaProfileFields(persona.profile);
+        const callingCardEl = document.getElementById('personaCallingCard');
+        if (
+            callingCardEl
+            && callingCardEl.dataset.generating !== 'true'
+            && !state.ui.generatingCallingCardIds?.has(persona.id)
+        ) {
+            persona.callingCard = callingCardEl.value.trim();
+        }
         persona.updatedAt = Date.now();
     }
 }

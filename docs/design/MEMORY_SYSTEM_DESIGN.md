@@ -1,6 +1,6 @@
 # Persona Memory System, Chat Reference & Study Browsing — Design & Implementation Plan
 
-> **Status (2026-12-20):** Designed, not built — tiered topic-indexed Memory Library, Persona Calling Cards, 3-mode writer & maintenance, Chat Reference, Locked containers, and `browse_solier` capability (`MEM-01`…`MEM-06`; supersedes `UP-05`/`UP-06`). Current status of everything: `docs/PROJECT.md`.
+> **Status (2026-12-25):** In progress — `MEM-01` shipped (locked chat host persona, `Private` chats, `Locked` Workspaces & Projects, and Persona Calling Cards across 10 locales); `MEM-02`…`MEM-06` next (`MEM-01`…`MEM-06`; supersedes `UP-05`/`UP-06`). Current status of everything: `docs/PROJECT.md`.
 
 Arising from: the 2026-12-20 Persona Memory System design session.
 **Relates to:** `docs/design/PROFILE_DESIGN.md` (supersedes Tier 2 `UP-05`/`UP-06`), `docs/design/USAGE_DASHBOARD_DESIGN.md` (`U-06`…`U-08`, prerequisite), `docs/design/DEFAULTS_V2_DESIGN.md` (`<capabilities>` & `DF-07` inactive disclosure), `docs/design/PROMPT_CACHING_DESIGN.md` (`PC-01`), `docs/design/SESSION_STATE_DESIGN.md` (§7 File Digests parallel), and `docs/design/SUBAGENTS_DESIGN.md` (`SA-01`…`SA-05`).
