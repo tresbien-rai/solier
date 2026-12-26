@@ -116,8 +116,11 @@ export const state = {
         chatsSearch: '',
         chatsPersonaFilter: 'all',
         // Target container for the Chats view's "New chat" action (`null` = unfiled,
-        // or `{ workspaceId }` / `{ projectId }`).
+        // or `{ workspaceId }` / `{ projectId }`), plus optional Private flag (MEM-01).
         nextChatHome: null,
+        nextChatPrivate: false,
+        // Persona IDs with an in-flight Aux calling-card generation request (MEM-01).
+        generatingCallingCardIds: new Set(),
         // Collapsed list sections on container pages, keyed `<kind>:<id>:<what>`
         // (session-only, matching the chat groups above).
         collapsedSections: new Set()
@@ -160,6 +163,8 @@ export const state = {
     // Same idea for per-chat Web Search (WS-04).
     pendingWebSearchOverride: undefined,
     pendingImageGenOverride: undefined,
+    // Off-the-record Private choice made on an unsaved chat before first send (MEM-01).
+    pendingPrivateOverride: undefined,
     // Same idea for the prompt preset (AP-04): a preset id, the 'none'
     // sentinel, or null chosen before the chat existed. undefined = no choice.
     pendingPresetId: undefined

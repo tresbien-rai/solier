@@ -413,3 +413,106 @@ export function filledSectionCount(persona) {
     const profileCount = profileBody(persona) ? 1 : 0;
     return profileCount + PERSONA_SECTIONS.filter((s) => sectionBody(persona, s.id)).length;
 }
+
+/** Maximum character length of a Persona's internal Calling card (MEM-01). */
+export const CALLING_CARD_MAX = 1200;
+
+/**
+ * Derive a zero-token-cost internal Calling card fallback from a Persona's
+ * filled Basic details (excluding visual Appearance), Role/Tagline, and picked
+ * Personality trait chips + Personality free-text (MEM-01, MEMORY_SYSTEM_DESIGN.md D5).
+ *
+ * Deliberately never includes meta-instructions (`General guidance`) or raw
+ * formatting rules, and is never injected into `<main_persona>`.
+ *
+ * @param {Object|null} persona
+ * @returns {string}
+ */
+export function buildPersonaCallingCardFallback(persona) {
+    if (!persona || typeof persona !== 'object') return '';
+
+    const parts = [];
+    const roleLabel = typeof persona.roleLabel === 'string' ? persona.roleLabel.trim() : '';
+    const tagline = typeof persona.tagline === 'string' ? persona.tagline.trim() : '';
+    const profRole = profileFieldValue(persona, 'role');
+
+    const headerBits = [];
+    if (roleLabel && (!profRole || profRole.toLowerCase() !== roleLabel.toLowerCase())) {
+        headerBits.push(roleLabel);
+    }
+    if (tagline) {
+        headerBits.push(tagline);
+    }
+    if (headerBits.length > 0) {
+        parts.push(headerBits.join(' — '));
+    }
+
+    // Filled Basic details (excluding `appearance`, which is visual portrait detail)
+    const detailDefs = [
+        ['fullName', 'Full name'],
+        ['role', 'Role'],
+        ['identity', 'Identity'],
+        ['gender', 'Gender'],
+        ['age', 'Age'],
+        ['language', 'Language & culture'],
+    ];
+    const detailBits = [];
+    for (const [id, label] of detailDefs) {
+        const val = id === 'fullName'
+            ? formatPersonaFullName(persona)
+            : profileFieldValue(persona, id);
+        if (val) detailBits.push(`${label}: ${val}`);
+    }
+    if (detailBits.length > 0) {
+        parts.push(detailBits.join(' · '));
+    }
+
+    // Picked Personality traits + Personality free-text
+    const rawPicks = Array.isArray(persona.traits?.personality) ? persona.traits.personality : [];
+    const chipLabels = [];
+    const seen = new Set();
+    for (const pick of rawPicks) {
+        if (!pick || typeof pick.id !== 'string' || seen.has(pick.id)) continue;
+        seen.add(pick.id);
+        const found = findTrait('personality', pick.id);
+        const label = found?.trait?.label || '';
+        const customText = typeof pick.text === 'string' ? pick.text.trim() : '';
+        if (customText) {
+            chipLabels.push(label ? `${label} (${customText})` : customText);
+        } else if (label) {
+            chipLabels.push(label);
+        }
+    }
+    const personalityFree = sectionText(persona, 'personality').trim();
+
+    if (chipLabels.length > 0 && personalityFree) {
+        parts.push(`Personality: ${chipLabels.join(', ')}. ${personalityFree}`);
+    } else if (chipLabels.length > 0) {
+        parts.push(`Personality: ${chipLabels.join(', ')}`);
+    } else if (personalityFree) {
+        parts.push(`Personality: ${personalityFree}`);
+    }
+
+    const joined = parts.join(' | ').trim();
+    if (joined.length <= CALLING_CARD_MAX) return joined;
+    return `${joined.slice(0, CALLING_CARD_MAX - 1).trimEnd()}…`;
+}
+
+/**
+ * Resolve a Persona's effective internal Calling card: explicit authored /
+ * Aux-generated `callingCard` when present, else the zero-cost fallback.
+ *
+ * @param {Object|null} persona
+ * @returns {{ text: string, source: 'custom'|'fallback'|'empty' }}
+ */
+export function resolvePersonaCallingCard(persona) {
+    const explicit = typeof persona?.callingCard === 'string' ? persona.callingCard.trim() : '';
+    if (explicit) {
+        return { text: explicit.slice(0, CALLING_CARD_MAX), source: 'custom' };
+    }
+    const fallback = buildPersonaCallingCardFallback(persona);
+    if (fallback) {
+        return { text: fallback, source: 'fallback' };
+    }
+    return { text: '', source: 'empty' };
+}

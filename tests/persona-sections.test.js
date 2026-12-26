@@ -31,6 +31,9 @@ import {
     filledSectionCount,
     sectionText,
     sectionBody,
+    CALLING_CARD_MAX,
+    buildPersonaCallingCardFallback,
+    resolvePersonaCallingCard,
 } from '../js/persona-sections.js';
 import {
     TRAIT_LIBRARY,
@@ -351,6 +354,80 @@ check('empty or whitespace-only profile emits nothing and ignores unknown keys',
     assert.strictEqual(profileBody({ profile: { age: '  ', futureKey: 'ignored' } }), '');
     assert.strictEqual(assemblePersonaPrompt({ profile: { age: '  ' } }), '');
     assert.strictEqual(PERSONA_PROFILE_FIELD_IDS.length, PERSONA_PROFILE_FIELDS.length);
+});
+
+console.log('\n6. persona calling cards (MEM-01)...');
+
+check('callingCard is strictly excluded from assemblePersonaPrompt (<main_persona>) and filledSectionCount', () => {
+    const persona = {
+        callingCard: 'Internal colleague summary: dry archivist who helps organize long manuscripts.',
+        profile: { role: 'Senior archivist' },
+        sections: { personality: 'Dry and unflappable.' },
+    };
+    const prompt = assemblePersonaPrompt(persona);
+    assert.ok(!prompt.includes('Internal colleague summary'), 'callingCard must never enter <main_persona>');
+    assert.ok(!prompt.includes('Calling card'), 'no Calling card heading in <main_persona>');
+    assert.strictEqual(filledSectionCount({ callingCard: 'Only a calling card' }), 0);
+});
+
+check('buildPersonaCallingCardFallback derives zero-cost summary from role/tagline, Basic details (excluding Appearance), and Personality traits + free-text', () => {
+    const persona = {
+        roleLabel: 'Companion',
+        tagline: 'Warm reader and quiet study partner',
+        localizedMeta: { ja: { fullName: 'ソリーヌ・リュミエール' } },
+        profile: {
+            fullName: 'Soline Lumière',
+            role: 'Study companion & archivist',
+            age: 'Mid-20s',
+            appearance: 'Golden eyes and linen cardigan — visual detail only',
+        },
+        traits: {
+            personality: [
+                { id: 'curious' },
+                { id: 'calm', text: 'Unruffled even under tight deadlines' },
+            ],
+            speech: [{ id: 'terse' }],
+        },
+        sections: {
+            personality: 'Remembers small recurring threads.',
+        },
+        systemPrompt: 'META RULE: Never exceed 3 paragraphs.',
+    };
+    const fallback = buildPersonaCallingCardFallback(persona);
+    assert.ok(fallback.includes('Companion — Warm reader and quiet study partner'));
+    assert.ok(fallback.includes('Full name: Soline Lumière (ソリーヌ・リュミエール)'));
+    assert.ok(fallback.includes('Role: Study companion & archivist'));
+    assert.ok(fallback.includes('Age: Mid-20s'));
+    assert.ok(!fallback.includes('linen cardigan'), 'Appearance must be omitted from calling card fallback');
+    assert.ok(!fallback.includes('META RULE'), 'General guidance meta-rules must be omitted from calling card fallback');
+    assert.ok(fallback.includes('Personality: Curious, Calm (Unruffled even under tight deadlines). Remembers small recurring threads.'));
+    assert.ok(!fallback.includes('Terse'), 'Non-personality traits are not dumped into calling card fallback');
+});
+
+check('buildPersonaCallingCardFallback deduplicates identical roleLabel and profile.role case-insensitively and caps at CALLING_CARD_MAX', () => {
+    const persona = {
+        roleLabel: 'Archivist',
+        profile: { role: 'archivist' },
+        sections: { personality: 'A'.repeat(CALLING_CARD_MAX + 300) },
+    };
+    const fallback = buildPersonaCallingCardFallback(persona);
+    assert.ok(!fallback.startsWith('Archivist |'), 'duplicate roleLabel should not repeat ahead of Role: archivist');
+    assert.ok(fallback.startsWith('Role: archivist |'));
+    assert.ok(fallback.length <= CALLING_CARD_MAX);
+});
+
+check('resolvePersonaCallingCard prefers authored callingCard over fallback and reports empty when persona is blank', () => {
+    assert.deepStrictEqual(resolvePersonaCallingCard({}), { text: '', source: 'empty' });
+    const withFallback = resolvePersonaCallingCard({ tagline: 'Quiet editor' });
+    assert.strictEqual(withFallback.source, 'fallback');
+    assert.strictEqual(withFallback.text, 'Quiet editor');
+
+    const withCustom = resolvePersonaCallingCard({
+        tagline: 'Quiet editor',
+        callingCard: '  Sharp developmental editor with a soft spot for essays.  ',
+    });
+    assert.strictEqual(withCustom.source, 'custom');
+    assert.strictEqual(withCustom.text, 'Sharp developmental editor with a soft spot for essays.');
 });
 
 console.log('\n' + '='.repeat(60));

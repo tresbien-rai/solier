@@ -114,7 +114,28 @@
 .chat-top-title-row {
     display: flex;
     align-items: center;
+    gap: 6px;
     min-width: 0;
+}
+
+.chat-private-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 7px;
+    border-radius: var(--radius-full);
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border-color));
+    background: var(--accent-subtle);
+    color: var(--accent);
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.chat-private-pill[hidden] {
+    display: none;
 }
 
 .chat-title-btn {

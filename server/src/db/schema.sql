@@ -53,6 +53,9 @@ CREATE TABLE IF NOT EXISTS personas (
     -- language, appearance, notes), JSON. Empty keys are omitted on assembly.
     -- Added to existing databases by migration 018.
     profile         TEXT DEFAULT '{}',
+    -- Optional distilled internal calling card (MEM-01, migration 036). Never
+    -- injected into `<main_persona>`; used for internal recognition (`browse_solier`).
+    calling_card    TEXT DEFAULT '',
     prefill         TEXT DEFAULT '',
     avatar_filename TEXT DEFAULT '',
     expressions     TEXT DEFAULT '{}',   -- JSON: { "happy": { "emoji": "😊", "imageKey": "..." }, ... }
@@ -83,6 +86,7 @@ CREATE TABLE IF NOT EXISTS conversations (
     image_gen_enabled INTEGER,      -- Image generation override (MM-05): NULL = inherit persona default (off), 1 = on, 0 = off (migration 023)
     preset_id       TEXT,           -- Prompt preset override (AP-01): NULL = inherit persona default, then the user default, then built-in (migration 011)
     pinned_at       INTEGER DEFAULT NULL, -- Sidebar pin timestamp (QoL Pass 2, migration 025); NULL = unpinned
+    is_private      INTEGER NOT NULL DEFAULT 0, -- Off-the-record flag (MEM-01, migration 036): excluded from Chat Reference & Aux memory extraction
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
 );
@@ -119,6 +123,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
     name            TEXT NOT NULL,
     instructions    TEXT DEFAULT '',
     drive_folder_id TEXT DEFAULT '',
+    is_locked       INTEGER NOT NULL DEFAULT 0, -- Locked container gate (MEM-01, migration 036)
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
 );
@@ -152,6 +157,7 @@ CREATE TABLE IF NOT EXISTS projects (
     name            TEXT NOT NULL,
     instructions    TEXT DEFAULT '',
     drive_folder_id TEXT DEFAULT '',
+    is_locked       INTEGER NOT NULL DEFAULT 0, -- Locked container gate (MEM-01, migration 036)
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
 );

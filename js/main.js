@@ -93,7 +93,8 @@ import {
 import {
     restoreConversationModel, loadConversationMessages,
     switchConversation, startNewConversation, renderConversation,
-    renderConversationList, conversationActivityAt, renameConversationPrompt, } from './views/chats.js';
+    renderConversationList, conversationActivityAt, renameConversationPrompt,
+    toggleActiveChatPrivate, } from './views/chats.js';
 import {
     showPersonaPopover, syncPersonaSectionFields,
     setupPersonaEditor, syncPersonaEditorPreview, syncPersonaFixedModelPicker,
@@ -677,6 +678,7 @@ function hydrateConversations(conversations) {
             // + auto-arm, true/false = forced. Drives the panel's Active toggle.
             scratchpadEnabled: c.scratchpadEnabled ?? null,
             pinnedAt: c.pinnedAt || null,
+            isPrivate: Boolean(c.isPrivate),
             createdAt: c.createdAt,
             updatedAt: c.updatedAt,
             // When something was last SAID in this chat (server-derived from
@@ -698,6 +700,7 @@ function hydrateProjects(projects) {
             workspaceId: p.workspaceId || null,
             name: p.name,
             instructions: p.instructions || '',
+            isLocked: Boolean(p.isLocked),
             fileCount: p.fileCount || 0,
             createdAt: p.createdAt,
             updatedAt: p.updatedAt,
@@ -712,6 +715,7 @@ function hydrateWorkspaces(workspaces) {
             id: w.id,
             name: w.name,
             instructions: w.instructions || '',
+            isLocked: Boolean(w.isLocked),
             projectCount: w.projectCount || 0,
             fileCount: w.fileCount || 0,
             createdAt: w.createdAt,
@@ -1811,6 +1815,11 @@ function setupEventListeners() {
         elements.chatPersonaBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             showPersonaPopover(elements.chatPersonaBtn);
+        });
+    }
+    if (elements.chatPrivateBtn) {
+        elements.chatPrivateBtn.addEventListener('click', () => {
+            toggleActiveChatPrivate();
         });
     }
 

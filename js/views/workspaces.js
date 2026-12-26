@@ -50,6 +50,79 @@ function bindRowActivate(el, handler) {
     });
 }
 
+const LOCK_CLOSED_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
+const LOCK_OPEN_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>';
+const PRIVATE_ROW_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>';
+
+function lockBadgeHTML(locked) {
+    if (!locked) return '';
+    const tip = escapeHtml(t('workspaces.lockedTitle', {}, 'Locked — outside personas must ask your permission to inspect'));
+    return `<span class="container-lock-indicator" title="${tip}" aria-label="${escapeHtml(t('workspaces.lockedBadge', {}, 'Locked'))}">${LOCK_CLOSED_SVG}</span>`;
+}
+
+/**
+ * Toggle `isLocked` on a Workspace or Project (MEM-01, MEMORY_SYSTEM_DESIGN.md D6).
+ * Flushes any pending Name/Instructions edit first so debounced text isn't lost.
+ * @param {'workspace'|'project'} kind
+ * @param {string} id
+ */
+export async function toggleContainerLock(kind, id) {
+    const isWs = kind === 'workspace';
+    const store = isWs ? state.workspaces : state.projects;
+    const entity = store[id];
+    if (!entity) return;
+
+    await flushContainerSave();
+    const current = store[id];
+    if (!current) return;
+
+    const prevLocked = Boolean(current.isLocked);
+    const nextLocked = !prevLocked;
+    current.isLocked = nextLocked;
+
+    const syncOpenPageLockBtn = () => {
+        const page = elements.messagesContainer?.querySelector('.container-page');
+        if (page && page.dataset.kind === kind && page.dataset.id === id) {
+            const btn = page.querySelector('#cpLockBtn');
+            if (btn) {
+                btn.classList.toggle('is-locked', nextLocked);
+                btn.setAttribute('aria-pressed', String(nextLocked));
+                btn.innerHTML = `${nextLocked ? LOCK_CLOSED_SVG : LOCK_OPEN_SVG}<span>${escapeHtml(nextLocked ? t('workspaces.lockedBadge', {}, 'Locked') : t('workspaces.lockBtn', {}, 'Lock'))}</span>`;
+                btn.title = nextLocked
+                    ? t('workspaces.unlockBtnTitle', {}, 'Locked — click to unlock for outside personas')
+                    : t('workspaces.lockBtnTitle', {}, 'Lock so outside personas must ask permission before inspecting');
+            }
+            if (isWs) {
+                refreshContainerProjects(id);
+            }
+        } else {
+            renderMainView();
+        }
+        renderShell();
+    };
+
+    syncOpenPageLockBtn();
+
+    try {
+        const api = isWs ? API.workspaces : API.projects;
+        const savedLabel = nextLocked
+            ? (isWs ? t('workspaces.workspaceLockedToast', {}, 'Workspace locked') : t('workspaces.projectLockedToast', {}, 'Project locked'))
+            : (isWs ? t('workspaces.workspaceUnlockedToast', {}, 'Workspace unlocked') : t('workspaces.projectUnlockedToast', {}, 'Project unlocked'));
+        const updated = await trackSave(api.update(id, { isLocked: nextLocked }), { savedLabel });
+        if (store[id]) {
+            store[id].isLocked = Boolean(updated?.isLocked ?? nextLocked);
+        }
+        syncOpenPageLockBtn();
+    } catch (err) {
+        if (store[id]) {
+            store[id].isLocked = prevLocked;
+        }
+        syncOpenPageLockBtn();
+        console.error(`Failed to toggle lock on ${kind} ${id}:`, err);
+        displayError(err, { action: t('errors.actions.saveChanges', {}, 'save changes') });
+    }
+}
+
 function workspaceRowHTML(w) {
     const pc = w.projectCount || 0;
     const fc = w.fileCount || 0;
@@ -60,7 +133,7 @@ function workspaceRowHTML(w) {
     return `
         <div class="project-item" data-workspace-id="${w.id}">
             <div class="project-info ws-info" data-workspace-id="${w.id}" role="button" tabindex="0">
-                <span class="project-name">${escapeHtml(w.name || t('rail.untitledWorkspace', {}, 'Untitled workspace'))}</span>
+                <span class="project-name">${lockBadgeHTML(w.isLocked)}${escapeHtml(w.name || t('rail.untitledWorkspace', {}, 'Untitled workspace'))}</span>
                 <span class="project-meta">${escapeHtml(meta)}</span>
             </div>
             <button type="button" class="project-menu-btn ws-menu-btn" data-workspace-id="${w.id}" title="${escapeHtml(optionsTitle)}" aria-label="${escapeHtml(optionsTitle)}">⋯</button>
@@ -72,10 +145,11 @@ function projectRowHTML(p) {
     const count = p.fileCount || 0;
     const meta = tp('workspaces.fileCount', count, {}, { one: '{count} file', other: '{count} files' });
     const optionsTitle = t('workspaces.projectOptions', {}, 'Project options');
+    const wsLocked = Boolean(p.workspaceId && state.workspaces[p.workspaceId]?.isLocked);
     return `
         <div class="project-item" data-project-id="${p.id}">
             <div class="project-info" data-project-id="${p.id}" role="button" tabindex="0">
-                <span class="project-name">${escapeHtml(p.name || t('rail.untitledProject', {}, 'Untitled project'))}</span>
+                <span class="project-name">${lockBadgeHTML(p.isLocked || wsLocked)}${escapeHtml(p.name || t('rail.untitledProject', {}, 'Untitled project'))}</span>
                 <span class="project-meta">${escapeHtml(meta)}</span>
             </div>
             <button type="button" class="project-menu-btn" data-project-id="${p.id}" title="${escapeHtml(optionsTitle)}" aria-label="${escapeHtml(optionsTitle)}">⋯</button>
@@ -92,10 +166,13 @@ function showProjectMenu(anchorEl, projectId) {
     const existingMenu = document.querySelector('.context-menu');
     if (existingMenu) existingMenu.remove();
 
+    const proj = state.projects[projectId];
+    const isLocked = Boolean(proj?.isLocked);
     const menu = document.createElement('div');
     menu.className = 'context-menu';
     menu.innerHTML = `
         <button class="context-menu-item" data-action="edit">${escapeHtml(t('common.edit', {}, 'Edit'))}</button>
+        <button class="context-menu-item" data-action="lock">${escapeHtml(isLocked ? t('workspaces.menuUnlockProject', {}, 'Unlock project') : t('workspaces.menuLockProject', {}, 'Lock project'))}</button>
         <button class="context-menu-item danger" data-action="delete">${escapeHtml(t('common.delete', {}, 'Delete'))}</button>
     `;
 
@@ -109,6 +186,8 @@ function showProjectMenu(anchorEl, projectId) {
             menu.remove();
             if (action === 'edit') {
                 editProject(projectId);
+            } else if (action === 'lock') {
+                toggleContainerLock('project', projectId);
             } else if (action === 'delete') {
                 deleteProjectPrompt(projectId);
             }
@@ -145,10 +224,14 @@ async function startNewProjectIn(workspaceId) {
         workspaceId: created.workspaceId || null,
         name: created.name,
         instructions: created.instructions || '',
+        isLocked: Boolean(created.isLocked),
         fileCount: created.fileCount || 0,
         createdAt: created.createdAt,
         updatedAt: created.updatedAt,
     };
+    if (created.workspaceId && state.workspaces[created.workspaceId]) {
+        state.workspaces[created.workspaceId].projectCount = (state.workspaces[created.workspaceId].projectCount || 0) + 1;
+    }
     openContainerPage('project', created.id);
 }
 
@@ -199,7 +282,11 @@ async function deleteProjectPrompt(projectId) {
         return;
     }
 
+    const parentWsId = project.workspaceId;
     delete state.projects[projectId];
+    if (parentWsId && state.workspaces[parentWsId]) {
+        state.workspaces[parentWsId].projectCount = Math.max(0, (state.workspaces[parentWsId].projectCount || 1) - 1);
+    }
     const key = `project:${projectId}`;
     savingCounts.delete(key);
     savingQueues.delete(key);
@@ -243,6 +330,7 @@ export async function startNewWorkspace() {
         id: created.id,
         name: created.name,
         instructions: created.instructions || '',
+        isLocked: Boolean(created.isLocked),
         projectCount: created.projectCount || 0,
         fileCount: created.fileCount || 0,
         createdAt: created.createdAt,
@@ -396,10 +484,10 @@ export function renderBreadcrumb() {
         const wsLabel = workspace
             ? (workspace.name || t('rail.untitledWorkspace', {}, 'Untitled workspace'))
             : t('workspaces.workspaceFallback', {}, 'Workspace');
-        html = `<button type="button" class="breadcrumb-seg" data-nav="workspace" title="${escapeHtml(t('workspaces.openWorkspaceTitle', {}, 'Open workspace'))}">${BREADCRUMB_FOLDER_SVG}<span>${escapeHtml(wsLabel)}</span></button>`;
+        html = `<button type="button" class="breadcrumb-seg" data-nav="workspace" title="${escapeHtml(t('workspaces.openWorkspaceTitle', {}, 'Open workspace'))}">${BREADCRUMB_FOLDER_SVG}${lockBadgeHTML(workspace?.isLocked)}<span>${escapeHtml(wsLabel)}</span></button>`;
         if (project) {
             html += `<span class="breadcrumb-sep" aria-hidden="true">›</span>`;
-            html += `<button type="button" class="breadcrumb-seg" data-nav="project" title="${escapeHtml(t('workspaces.openProjectTitle', {}, 'Open project'))}"><span>${escapeHtml(project.name || t('rail.untitledProject', {}, 'Untitled project'))}</span></button>`;
+            html += `<button type="button" class="breadcrumb-seg" data-nav="project" title="${escapeHtml(t('workspaces.openProjectTitle', {}, 'Open project'))}">${lockBadgeHTML(project.isLocked)}<span>${escapeHtml(project.name || t('rail.untitledProject', {}, 'Untitled project'))}</span></button>`;
         }
     }
     el.innerHTML = html;
@@ -455,10 +543,13 @@ export function showWorkspaceContextMenu(anchorEl, workspaceId) {
     const existing = document.querySelector('.context-menu');
     if (existing) existing.remove();
 
+    const ws = state.workspaces[workspaceId];
+    const isLocked = Boolean(ws?.isLocked);
     const menu = document.createElement('div');
     menu.className = 'context-menu';
     menu.innerHTML = `
         <button class="context-menu-item" data-action="edit">${escapeHtml(t('common.edit', {}, 'Edit'))}</button>
+        <button class="context-menu-item" data-action="lock">${escapeHtml(isLocked ? t('workspaces.menuUnlockWorkspace', {}, 'Unlock workspace') : t('workspaces.menuLockWorkspace', {}, 'Lock workspace'))}</button>
         <button class="context-menu-item danger" data-action="delete">${escapeHtml(t('common.delete', {}, 'Delete'))}</button>
     `;
 
@@ -469,6 +560,8 @@ export function showWorkspaceContextMenu(anchorEl, workspaceId) {
             menu.remove();
             if (item.dataset.action === 'edit') {
                 editWorkspace(workspaceId);
+            } else if (item.dataset.action === 'lock') {
+                toggleContainerLock('workspace', workspaceId);
             } else if (item.dataset.action === 'delete') {
                 deleteWorkspacePrompt(workspaceId);
             }
@@ -547,7 +640,7 @@ export function renderContainerPage(kind, id) {
         : t('workspaces.workspaceFallback', {}, 'Workspace');
     const crumbs = isWs
         ? `<button type="button" class="cp-crumb" data-nav="workspaces">${escapeHtml(t('workspaces.backToWorkspaces', {}, '‹ Workspaces'))}</button>`
-        : `<button type="button" class="cp-crumb" data-nav="workspace">${escapeHtml(t('workspaces.backToWorkspace', { name: wsNameForCrumb }, `‹ ${wsNameForCrumb}`))}</button>`;
+        : `<button type="button" class="cp-crumb" data-nav="workspace">${escapeHtml(t('workspaces.backToWorkspace', { name: wsNameForCrumb }, `‹ ${wsNameForCrumb}`))}${workspace?.isLocked ? ` ${lockBadgeHTML(true)}` : ''}</button>`;
 
     const instrPlaceholder = isWs
         ? t(
@@ -572,6 +665,18 @@ export function renderContainerPage(kind, id) {
         ? t('workspaces.workspaceNameLabel', {}, 'Workspace name')
         : t('workspaces.projectNameLabel', {}, 'Project name');
 
+    const isLocked = Boolean(entity.isLocked);
+    const parentWsLocked = Boolean(!isWs && workspace?.isLocked);
+    const lockBtnTitle = isLocked
+        ? t('workspaces.unlockBtnTitle', {}, 'Locked — click to unlock for outside personas')
+        : t('workspaces.lockBtnTitle', {}, 'Lock so outside personas must ask permission before inspecting');
+    const lockBtnLabel = isLocked
+        ? t('workspaces.lockedBadge', {}, 'Locked')
+        : t('workspaces.lockBtn', {}, 'Lock');
+    const inheritedLockNote = (!isWs && parentWsLocked)
+        ? `<p class="cp-inherit-note cp-lock-inherit-note">${LOCK_CLOSED_SVG}<span>${escapeHtml(t('workspaces.inheritedWorkspaceLockNote', {}, 'Protected by the parent workspace lock.'))}</span></p>`
+        : '';
+
     elements.messagesContainer.innerHTML = `
         <div class="container-page" data-kind="${kind}" data-id="${escapeHtml(id)}">
             <div class="cp-breadcrumb">${mobileMenuButtonHTML()}${crumbs}</div>
@@ -579,8 +684,12 @@ export function renderContainerPage(kind, id) {
             <div class="cp-head">
                 ${CONTAINER_FOLDER_SVG}
                 <input class="cp-name" id="cpName" type="text" maxlength="100" placeholder="${escapeHtml(namePlaceholder)}">
+                <button type="button" class="cp-lock-btn${isLocked ? ' is-locked' : ''}" id="cpLockBtn" aria-pressed="${isLocked ? 'true' : 'false'}" title="${escapeHtml(lockBtnTitle)}">
+                    ${isLocked ? LOCK_CLOSED_SVG : LOCK_OPEN_SVG}<span>${escapeHtml(lockBtnLabel)}</span>
+                </button>
             </div>
             ${inheritNote}
+            ${inheritedLockNote}
 
             <label class="cp-label" for="cpInstructions">${escapeHtml(t('workspaces.instructionsLabel', {}, 'Instructions'))}</label>
             <div class="textarea-resizable">
@@ -684,13 +793,16 @@ function containerChatsListHTML(kind, entity) {
             const title = (ch.title && ch.title !== 'New Chat')
                 ? ch.title
                 : t('chat.defaultTitle', {}, 'New Chat');
+            const privateHtml = ch.isPrivate
+                ? `<span class="chat-private-indicator" title="${escapeHtml(t('chats.privateBadgeTitle', {}, 'Private chat — excluded from memory extraction and chat reference'))}">${PRIVATE_ROW_SVG}</span>`
+                : '';
             // Same rename / clear / delete menu the home chat list has — a chat
             // filed under a workspace or project is not a lesser kind of chat.
             // The ⋯ is a SIBLING of the row button, not inside it: a button
             // nested in a button is invalid HTML and the browser drops it.
             return `<div class="cp-row-wrap">
                 <button class="cp-row" data-open-chat="${escapeHtml(ch.id)}" type="button">
-                    <span class="cp-row-name">${escapeHtml(title)}</span>
+                    <span class="cp-row-name">${privateHtml}${escapeHtml(title)}</span>
                     <span class="cp-row-meta">${escapeHtml(formatTimeAgo(conversationActivityAt(ch)))}</span>
                 </button>
                 <button class="conversation-menu-btn cp-row-menu" data-chat-menu="${escapeHtml(ch.id)}" type="button" title="${escapeHtml(chatOptions)}" aria-label="${escapeHtml(chatOptions)}">⋯</button>
@@ -731,6 +843,32 @@ function containerChatsListHTML(kind, entity) {
  * silently discarded whatever the user had typed there. (Found exactly that way
  * — the draft came back empty after a rename.)
  */
+function wireProjectRows(root, workspaceId) {
+    root.querySelectorAll('.project-info[data-project-id]').forEach(el =>
+        bindRowActivate(el, () => openContainerPage('project', el.dataset.projectId)));
+    root.querySelectorAll('.project-menu-btn[data-project-id]').forEach(btn =>
+        btn.addEventListener('click', (e) => { e.stopPropagation(); showProjectMenu(btn, btn.dataset.projectId); }));
+    root.querySelectorAll('[data-action="new-project"]').forEach(b =>
+        b.addEventListener('click', () => startNewProjectIn(workspaceId)));
+}
+
+function refreshContainerProjects(workspaceId) {
+    const ws = state.workspaces[workspaceId];
+    if (!ws) return;
+    const page = elements.messagesContainer?.querySelector('.container-page');
+    if (!page || page.dataset.kind !== 'workspace' || page.dataset.id !== workspaceId) return;
+    const section = page.querySelector(`[data-section-body="workspace:${workspaceId}:projects"]`)?.closest('.cp-section');
+    if (!section) return;
+
+    section.insertAdjacentHTML('afterend', containerProjectsListHTML(ws));
+    const fresh = section.nextElementSibling;
+    section.remove();
+    if (fresh) {
+        wireProjectRows(fresh, workspaceId);
+        wireSectionToggles(fresh);
+    }
+}
+
 function wireChatRows(root) {
     root.querySelectorAll('[data-open-chat]').forEach(b =>
         b.addEventListener('click', () => switchConversation(b.dataset.openChat)));
@@ -909,6 +1047,10 @@ export function wireContainerPage(kind, id) {
         });
     }
     if (instrEl) instrEl.addEventListener('input', onEdit);
+    const lockBtn = page.querySelector('#cpLockBtn');
+    if (lockBtn) {
+        lockBtn.addEventListener('click', () => toggleContainerLock(kind, id));
+    }
     syncContainerSaveStatus(kind, id);
 
     // Breadcrumb out of the page (into the main-area router).
@@ -930,15 +1072,10 @@ export function wireContainerPage(kind, id) {
     }
 
     // Project rows (workspace page): open on the info area, ⋯ menu for edit/delete.
-    page.querySelectorAll('.project-info[data-project-id]').forEach(el =>
-        bindRowActivate(el, () => openContainerPage('project', el.dataset.projectId)));
-    page.querySelectorAll('.project-menu-btn[data-project-id]').forEach(btn =>
-        btn.addEventListener('click', (e) => { e.stopPropagation(); showProjectMenu(btn, btn.dataset.projectId); }));
+    wireProjectRows(page, id);
 
     // Chat rows + add buttons.
     wireChatRows(page);
-    page.querySelectorAll('[data-action="new-project"]').forEach(b =>
-        b.addEventListener('click', () => startNewProjectIn(id)));
     page.querySelectorAll('[data-action="new-chat"]').forEach(b =>
         b.addEventListener('click', startNewChatInContainer));
 

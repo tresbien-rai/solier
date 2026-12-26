@@ -150,14 +150,14 @@ function getPersonaById(personaId, userId) {
  * @param {Object} data - Persona data
  * @returns {Object} The created persona record
  */
-function createPersona(userId, { name, tagline, roleLabel, localizedMeta, systemPrompt, sections, traits, profile, prefill, avatarFilename, expressions, modelConfig, isStarter = false }) {
+function createPersona(userId, { name, tagline, roleLabel, localizedMeta, systemPrompt, sections, traits, profile, callingCard, prefill, avatarFilename, expressions, modelConfig, isStarter = false }) {
   const db = getDb();
   const id = generateId();
   const timestamp = now();
 
   const stmt = db.prepare(`
-    INSERT INTO personas (id, user_id, name, tagline, role_label, localized_meta, system_prompt, sections, traits, profile, prefill, avatar_filename, expressions, model_config, is_starter, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO personas (id, user_id, name, tagline, role_label, localized_meta, system_prompt, sections, traits, profile, calling_card, prefill, avatar_filename, expressions, model_config, is_starter, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   stmt.run(
@@ -171,6 +171,7 @@ function createPersona(userId, { name, tagline, roleLabel, localizedMeta, system
     JSON.stringify(sections || {}),
     JSON.stringify(traits || {}),
     JSON.stringify(profile || {}),
+    typeof callingCard === 'string' ? callingCard : '',
     prefill || '',
     avatarFilename || '',
     JSON.stringify(expressions || {}),
@@ -231,6 +232,10 @@ function updatePersona(personaId, userId, data) {
     updates.push('profile = ?');
     values.push(JSON.stringify(data.profile || {}));
   }
+  if (data.callingCard !== undefined) {
+    updates.push('calling_card = ?');
+    values.push(typeof data.callingCard === 'string' ? data.callingCard : '');
+  }
   if (data.prefill !== undefined) {
     updates.push('prefill = ?');
     values.push(data.prefill);
@@ -287,13 +292,17 @@ function deletePersona(personaId, userId) {
     throw new Error('Cannot delete the last remaining persona');
   }
 
-  // Use a transaction to ensure atomicity
+  // Use a transaction to ensure atomicity.
+  // Personal unfiled chats delete with their persona, while shared Workspace and
+  // Project threads survive with `persona_id = NULL` (MEMORY_SYSTEM_DESIGN.md D4).
   const deleteTransaction = db.transaction(() => {
-    // First, delete all conversations linked to this persona
-    // (messages will cascade delete due to FK constraint on messages.conversation_id)
-    db.prepare('DELETE FROM conversations WHERE persona_id = ? AND user_id = ?').run(personaId, userId);
+    db.prepare(
+      'DELETE FROM conversations WHERE persona_id = ? AND user_id = ? AND workspace_id IS NULL AND project_id IS NULL'
+    ).run(personaId, userId);
+    db.prepare(
+      'UPDATE conversations SET persona_id = NULL WHERE persona_id = ? AND user_id = ?'
+    ).run(personaId, userId);
 
-    // Then delete the persona itself
     const stmt = db.prepare('DELETE FROM personas WHERE id = ? AND user_id = ?');
     return stmt.run(personaId, userId);
   });
@@ -337,6 +346,7 @@ function resetStarterPersona(personaId, userId) {
     sections: DEFAULT_STARTER_PERSONA.sections,
     traits: DEFAULT_STARTER_PERSONA.traits,
     profile: DEFAULT_STARTER_PERSONA.profile,
+    callingCard: DEFAULT_STARTER_PERSONA.callingCard || '',
     prefill: '',
     avatarFilename: DEFAULT_STARTER_PERSONA.avatarFilename,
     expressions: DEFAULT_STARTER_PERSONA.expressions,
@@ -571,17 +581,27 @@ function getConversationById(conversationId, userId) {
  * @param {Object} data - Conversation data
  * @returns {Object} The created conversation record
  */
-function createConversation(userId, { personaId, title, projectId, workspaceId }) {
+function createConversation(userId, { personaId, title, projectId, workspaceId, isPrivate = false }) {
   const db = getDb();
   const id = generateId();
   const timestamp = now();
 
   const stmt = db.prepare(`
-    INSERT INTO conversations (id, user_id, persona_id, project_id, workspace_id, title, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO conversations (id, user_id, persona_id, project_id, workspace_id, title, is_private, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  stmt.run(id, userId, personaId || null, projectId || null, workspaceId || null, title || 'New Chat', timestamp, timestamp);
+  stmt.run(
+    id,
+    userId,
+    personaId || null,
+    projectId || null,
+    workspaceId || null,
+    title || 'New Chat',
+    isPrivate ? 1 : 0,
+    timestamp,
+    timestamp
+  );
 
   return getConversationById(id, userId);
 }
@@ -656,6 +676,10 @@ function updateConversation(conversationId, userId, data) {
   } else if (data.pinnedAt !== undefined) {
     updates.push('pinned_at = ?');
     values.push(data.pinnedAt === null ? null : Number(data.pinnedAt));
+  }
+  if (data.isPrivate !== undefined) {
+    updates.push('is_private = ?');
+    values.push(data.isPrivate ? 1 : 0);
   }
 
   if (updates.length === 0) {
@@ -1496,15 +1520,15 @@ function getApiKeyProviders(userId) {
  * @param {string} [data.driveFolderId] - Drive folder id backing this workspace
  * @returns {Object} The created workspace record
  */
-function createWorkspace(userId, { name, instructions, driveFolderId }) {
+function createWorkspace(userId, { name, instructions, driveFolderId, isLocked = false }) {
   const db = getDb();
   const id = generateId();
   const timestamp = now();
 
   db.prepare(`
-    INSERT INTO workspaces (id, user_id, name, instructions, drive_folder_id, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(id, userId, name || 'New Workspace', instructions || '', driveFolderId || '', timestamp, timestamp);
+    INSERT INTO workspaces (id, user_id, name, instructions, drive_folder_id, is_locked, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, userId, name || 'New Workspace', instructions || '', driveFolderId || '', isLocked ? 1 : 0, timestamp, timestamp);
 
   return getWorkspaceById(id, userId);
 }
@@ -1567,6 +1591,10 @@ function updateWorkspace(workspaceId, userId, data) {
     updates.push('drive_folder_id = ?');
     values.push(data.driveFolderId);
   }
+  if (data.isLocked !== undefined) {
+    updates.push('is_locked = ?');
+    values.push(data.isLocked ? 1 : 0);
+  }
 
   if (updates.length === 0) {
     return existing;
@@ -1627,17 +1655,17 @@ function deleteWorkspace(workspaceId, userId) {
  * @param {string} [data.driveFolderId] - Drive folder id backing this project
  * @returns {Object} The created project record
  */
-function createProject(userId, { workspaceId, name, instructions, driveFolderId }) {
+function createProject(userId, { workspaceId, name, instructions, driveFolderId, isLocked = false }) {
   const db = getDb();
   const id = generateId();
   const timestamp = now();
 
   const stmt = db.prepare(`
-    INSERT INTO projects (id, user_id, workspace_id, name, instructions, drive_folder_id, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO projects (id, user_id, workspace_id, name, instructions, drive_folder_id, is_locked, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  stmt.run(id, userId, workspaceId || null, name || 'New Project', instructions || '', driveFolderId || '', timestamp, timestamp);
+  stmt.run(id, userId, workspaceId || null, name || 'New Project', instructions || '', driveFolderId || '', isLocked ? 1 : 0, timestamp, timestamp);
 
   return getProjectById(id, userId);
 }
@@ -1719,6 +1747,10 @@ function updateProject(projectId, userId, data) {
   if (data.driveFolderId !== undefined) {
     updates.push('drive_folder_id = ?');
     values.push(data.driveFolderId);
+  }
+  if (data.isLocked !== undefined) {
+    updates.push('is_locked = ?');
+    values.push(data.isLocked ? 1 : 0);
   }
 
   if (updates.length === 0) {

@@ -453,12 +453,32 @@ export function renderTopBar() {
     if (elements.workspaceBreadcrumb) elements.workspaceBreadcrumb.hidden = !inChat;
     // Files explorer (CF-01b): per-conversation, so only in a chat.
     if (elements.filesExplorerBtn) elements.filesExplorerBtn.hidden = !inChat;
+    if (elements.chatPrivateBtn) elements.chatPrivateBtn.hidden = !inChat;
     // View request (developer): only relevant inside a chat when devMode is on.
     if (elements.viewRequestBtn) elements.viewRequestBtn.hidden = !inChat || !UiPrefs.get('devMode');
 
-    if (!inChat) return;
+    if (!inChat) {
+        if (elements.chatPrivateBadge) elements.chatPrivateBadge.hidden = true;
+        return;
+    }
 
     const convo = state.conversations[v.id];
+    const isPrivate = convo ? Boolean(convo.isPrivate) : Boolean(state.pendingPrivateOverride);
+    if (elements.chatPrivateBadge) {
+        elements.chatPrivateBadge.hidden = !isPrivate;
+        elements.chatPrivateBadge.title = t(
+            'chats.privateBadgeTitle',
+            {},
+            'Private chat — excluded from memory extraction and chat reference'
+        );
+    }
+    if (elements.chatPrivateBtn) {
+        elements.chatPrivateBtn.classList.toggle('active', isPrivate);
+        elements.chatPrivateBtn.setAttribute('aria-pressed', String(isPrivate));
+        elements.chatPrivateBtn.title = isPrivate
+            ? t('chats.privateToggleOnTitle', {}, 'Private chat (off-the-record) — click to unmark private')
+            : t('chats.privateToggleOffTitle', {}, 'Mark chat as private (excludes from memory and chat reference)');
+    }
     const title = (convo && convo.title && convo.title !== 'New Chat')
         ? convo.title
         : t('chat.defaultTitle', {}, 'New Chat');

@@ -32,7 +32,14 @@ const {
   MAX_PROFILE_KEY: PROFILE_KEY_MAX,
   MAX_PROFILE_VALUE: PROFILE_VALUE_MAX,
   MAX_PROFILE_TOTAL: PROFILE_TOTAL_MAX,
+  MAX_CALLING_CARD: CALLING_CARD_MAX,
 } = require('../utils/personaBundle');
+const {
+  buildCallingCardRequest,
+  sanitizeCallingCardReply,
+} = require('../prompts/callingCard');
+const { getProviderModule, buildAuxModelParams } = require('../providers/registry');
+const { getDecryptedApiKey } = require('./apiKeys');
 const {
   AVATARS_DIR,
   safeDelete,
@@ -232,6 +239,17 @@ function validatePersonaProfile(profile) {
   return out;
 }
 
+function validateCallingCard(callingCard) {
+  if (typeof callingCard !== 'string') {
+    throw AppError.validation('callingCard must be a string');
+  }
+  const trimmed = callingCard.trim();
+  if (trimmed.length > CALLING_CARD_MAX) {
+    throw AppError.validation(`Calling card must be ${CALLING_CARD_MAX} characters or fewer`);
+  }
+  return trimmed;
+}
+
 /**
  * Format a persona record for API response
  * Converts snake_case DB fields to camelCase
@@ -250,6 +268,7 @@ function formatPersona(persona) {
     sections: persona.sections || {},
     traits: persona.traits || {},
     profile: persona.profile || {},
+    callingCard: persona.calling_card || '',
     prefill: persona.prefill,
     avatarFilename: persona.avatar_filename,
     expressions: persona.expressions,
@@ -320,7 +339,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
  * Creates a persona linked to the authenticated user.
  */
 router.post('/', asyncHandler(async (req, res) => {
-  const { name, tagline, roleLabel, localizedMeta, systemPrompt, sections, traits, profile, prefill, expressions, modelConfig } = req.body;
+  const { name, tagline, roleLabel, localizedMeta, systemPrompt, sections, traits, profile, callingCard, prefill, expressions, modelConfig } = req.body;
 
   if (!name || typeof name !== 'string' || name.trim() === '') {
     throw AppError.validation('Name is required').withI18n('errors.server.personaNameRequired');
@@ -332,6 +351,7 @@ router.post('/', asyncHandler(async (req, res) => {
   if (sections !== undefined) validatePersonaSections(sections);
   const cleanTraits = traits === undefined ? undefined : validatePersonaTraits(traits);
   const cleanProfile = profile === undefined ? undefined : validatePersonaProfile(profile);
+  const cleanCallingCard = callingCard === undefined ? undefined : validateCallingCard(callingCard);
   const cleanLocalizedMeta = localizedMeta === undefined ? undefined : validateLocalizedMeta(localizedMeta);
   if (prefill !== undefined && typeof prefill !== 'string') {
     throw AppError.validation('prefill must be a string');
@@ -352,6 +372,7 @@ router.post('/', asyncHandler(async (req, res) => {
     sections,
     traits: cleanTraits,
     profile: cleanProfile,
+    callingCard: cleanCallingCard,
     prefill,
     expressions,
     modelConfig,
@@ -387,6 +408,7 @@ router.post('/import', express.json({ limit: '64mb' }), asyncHandler(async (req,
     sections: incoming.sections,
     traits: incoming.traits,
     profile: incoming.profile,
+    callingCard: incoming.callingCard || '',
     prefill: '',
     expressions: incoming.expressions,
     modelConfig: {}, // shared mode; never inherit a pin or toolsEnabled
@@ -458,7 +480,7 @@ router.post('/import', express.json({ limit: '64mb' }), asyncHandler(async (req,
  * Updates persona (only if owned by user) and bumps updatedAt.
  */
 router.put('/:id', asyncHandler(async (req, res) => {
-  const { name, tagline, roleLabel, localizedMeta, systemPrompt, sections, traits, profile, prefill, avatarFilename, expressions, modelConfig } = req.body;
+  const { name, tagline, roleLabel, localizedMeta, systemPrompt, sections, traits, profile, callingCard, prefill, avatarFilename, expressions, modelConfig } = req.body;
   const updateData = {};
 
   if (name !== undefined) {
@@ -490,6 +512,9 @@ router.put('/:id', asyncHandler(async (req, res) => {
   }
   if (profile !== undefined) {
     updateData.profile = validatePersonaProfile(profile);
+  }
+  if (callingCard !== undefined) {
+    updateData.callingCard = validateCallingCard(callingCard);
   }
   if (prefill !== undefined) {
     if (typeof prefill !== 'string') {
@@ -591,6 +616,111 @@ router.post('/:id/reset', asyncHandler(async (req, res) => {
   const updated = dal.resetStarterPersona(req.params.id, req.user.userId);
   await removePersonaAvatarAssets({ userId: req.user.userId, personaId: req.params.id });
   res.json(formatPersona(updated));
+}));
+
+/**
+ * POST /api/personas/:id/calling-card
+ * Explicitly generate a concise internal Calling card summary for a Persona
+ * using the user's configured Aux model (MEM-01, MEMORY_SYSTEM_DESIGN.md D5).
+ *
+ * Accepts optional live draft overrides `{ name?, roleLabel?, tagline?, assembledPrompt? }`
+ * so clicking Generate in the editor before the 1000ms autosave tick reflects
+ * what is currently on screen, saves the generated calling card on the persona,
+ * and logs a `usage_events` row with `kind: 'persona_card'`.
+ */
+router.post('/:id/calling-card', asyncHandler(async (req, res) => {
+  const userId = req.user.userId;
+  const persona = dal.getPersonaById(req.params.id, userId);
+  if (!persona) {
+    throw AppError.notFound('Persona');
+  }
+
+  const settings = dal.getSettingsByUser(userId);
+  const aux = settings?.auxModel;
+  const providerModule = aux && aux.provider ? getProviderModule(aux.provider) : null;
+  if (!providerModule || !aux?.model) {
+    throw AppError.validation('Pick an Aux model in Models before generating a calling card.')
+      .withI18n('errors.server.callingCardNoAuxModel');
+  }
+
+  let apiKey = null;
+  try {
+    apiKey = getDecryptedApiKey(userId, aux.provider);
+  } catch {
+    apiKey = null;
+  }
+  if (!apiKey) {
+    throw AppError.validation('Add an API key for your Aux model in Models first.')
+      .withI18n('errors.server.callingCardNoAuxKey');
+  }
+
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const draftName = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : persona.name;
+  const draftRole = typeof body.roleLabel === 'string' ? body.roleLabel.trim() : (persona.role_label || '');
+  const draftTagline = typeof body.tagline === 'string' ? body.tagline.trim() : (persona.tagline || '');
+  const assembledPrompt = typeof body.assembledPrompt === 'string' ? body.assembledPrompt : '';
+
+  const promptReq = buildCallingCardRequest({
+    name: draftName,
+    roleLabel: draftRole,
+    tagline: draftTagline,
+    profile: persona.profile,
+    sections: persona.sections,
+    traits: persona.traits,
+    systemPrompt: persona.system_prompt,
+    assembledPrompt,
+  });
+  if (!promptReq) {
+    throw AppError.validation('Add some character details, traits, or prompt text before generating a calling card.')
+      .withI18n('errors.server.callingCardEmptyPersona');
+  }
+
+  let data;
+  try {
+    data = await providerModule.chatRaw(apiKey, {
+      model: aux.model,
+      messages: promptReq.messages,
+      systemPrompt: promptReq.system,
+      modelParams: buildAuxModelParams(providerModule, aux.model, { maxTokens: 1024 }),
+    });
+  } catch (err) {
+    logger.warn({ userId, personaId: persona.id, provider: aux.provider, msg: err.message }, 'calling card aux generation failed');
+    if (err instanceof AppError) throw err;
+    throw AppError.provider(err.message || 'Aux model request failed');
+  }
+
+  try {
+    const usage = providerModule.extractUsage(data);
+    if (usage) {
+      dal.addUsageEvent({
+        userId,
+        conversationId: null,
+        personaId: persona.id,
+        kind: 'persona_card',
+        turn: null,
+        round: 0,
+        provider: aux.provider,
+        model: aux.model,
+        ...usage,
+      });
+    }
+  } catch (err) {
+    logger.warn({ userId, personaId: persona.id, msg: err.message }, 'calling card usage capture failed');
+  }
+
+  const rawReply = providerModule.formatChatResult(data, aux.model).text;
+  const callingCard = sanitizeCallingCardReply(rawReply, CALLING_CARD_MAX);
+  if (!callingCard) {
+    throw AppError.provider('Aux model returned an empty calling card. Try again or check your Aux model settings.')
+      .withI18n('errors.server.callingCardEmptyReply');
+  }
+
+  const updated = dal.updatePersona(persona.id, userId, { callingCard });
+  logger.info({ userId, personaId: persona.id, provider: aux.provider, model: aux.model }, 'persona calling card generated');
+  res.json({
+    callingCard,
+    persona: formatPersona(updated || persona),
+  });
 }));
 
 module.exports = router;
