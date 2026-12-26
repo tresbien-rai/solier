@@ -702,6 +702,7 @@ function hydrateProjects(projects) {
             instructions: p.instructions || '',
             isLocked: Boolean(p.isLocked),
             fileCount: p.fileCount || 0,
+            noteCount: p.noteCount || 0,
             createdAt: p.createdAt,
             updatedAt: p.updatedAt,
         };
@@ -718,6 +719,7 @@ function hydrateWorkspaces(workspaces) {
             isLocked: Boolean(w.isLocked),
             projectCount: w.projectCount || 0,
             fileCount: w.fileCount || 0,
+            noteCount: w.noteCount || 0,
             createdAt: w.createdAt,
             updatedAt: w.updatedAt,
         };

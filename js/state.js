@@ -121,6 +121,8 @@ export const state = {
         nextChatPrivate: false,
         // Persona IDs with an in-flight Aux calling-card generation request (MEM-01).
         generatingCallingCardIds: new Set(),
+        // Active sub-tab ('overview' | 'notes') per container page (`workspace:<id>` / `project:<id>`, MEM-02).
+        containerTabs: new Map(),
         // Collapsed list sections on container pages, keyed `<kind>:<id>:<what>`
         // (session-only, matching the chat groups above).
         collapsedSections: new Set()

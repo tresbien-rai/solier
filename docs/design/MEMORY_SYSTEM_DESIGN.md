@@ -1,6 +1,6 @@
 # Persona Memory System, Chat Reference & Study Browsing — Design & Implementation Plan
 
-> **Status (2026-12-25):** In progress — `MEM-01` shipped (locked chat host persona, `Private` chats, `Locked` Workspaces & Projects, and Persona Calling Cards across 10 locales); `MEM-02`…`MEM-06` next (`MEM-01`…`MEM-06`; supersedes `UP-05`/`UP-06`). Current status of everything: `docs/PROJECT.md`.
+> **Status (2026-12-26):** In progress — `MEM-01` (locked chat hosts, `Private` chats, `Locked` containers, Calling cards) and `MEM-02` (3-tier `memory_topics` + `memory_revisions` + multilingual SQLite FTS5 `unicode61`/`trigram`/`LIKE`, `/api/memories`, Persona Editor `Memories` tab, and Workspace/Project `Notes` tab with Compact Ledger + `<dialog>` inspector across 10 locales) shipped; `MEM-03`…`MEM-06` next. Current status of everything: `docs/PROJECT.md`.
 
 Arising from: the 2026-12-20 Persona Memory System design session.
 **Relates to:** `docs/design/PROFILE_DESIGN.md` (supersedes Tier 2 `UP-05`/`UP-06`), `docs/design/USAGE_DASHBOARD_DESIGN.md` (`U-06`…`U-08`, prerequisite), `docs/design/DEFAULTS_V2_DESIGN.md` (`<capabilities>` & `DF-07` inactive disclosure), `docs/design/PROMPT_CACHING_DESIGN.md` (`PC-01`), `docs/design/SESSION_STATE_DESIGN.md` (§7 File Digests parallel), and `docs/design/SUBAGENTS_DESIGN.md` (`SA-01`…`SA-05`).
@@ -76,8 +76,10 @@ Include nullable `subject_persona_id TEXT REFERENCES personas(id) ON DELETE SET 
 - **UI Surfaces & Feedback:**
   - **In-chat tool chips:** Live `save_memory` calls render quiet inline chips (`UIP-10` pattern) with click-to-inspect diff and 1-click **Undo**.
   - **Subtle background-update indicator:** When post-chat Aux extraction or auto-tidying updates memories in the background, surface a quiet indicator badge/banner so background writes are never invisible.
-  - **Persona Editor → `Memories` tab:** Browse, search, add, edit, delete, inspect revision history/undo, and run **Tidy memory** for that Persona's memories.
-  - **Workspace / Project → `Notes` tab:** View and manage container-scoped notes (Shared + Personal), sortable and filterable by *who added them*.
+  - **Persona Editor → `Memories` tab & Workspace / Project → `Notes` tab (Locked UI — Option C + 2A):**
+    - Both surfaces use a **Compact Ledger + Focused Topic Inspector Modal** (`docs/design/prototypes/memory-library-mem02.html`).
+    - Workspaces and Projects expose a 2-tab strip (`Overview` | `Notes <count>`) directly beneath the container header so `Instructions`, `Files`, `Projects`, and `Chats` stay uncluttered while `Notes` gets full room for search, `All` / `Shared` / `Personal` filter pills, author filter (`Added by you` / `Added by <Persona>`), and sorting.
+    - **Scope-column overflow guard:** The narrow `Scope` column pill uses only short fixed-vocabulary tokens (`General`, `Workspace`, `Project`, `Shared`, `Personal`) — never arbitrary Workspace, Project, or Persona names. Container or target-persona context renders as a truncated inline crumb beside the title in the flexible main column and in full inside the inspector modal (with rich word-level diff history and 1-click version restore).
 
 ### D4. Locked Host Persona, `Private` Chats & Chat Reference Capability
 

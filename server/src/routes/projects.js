@@ -61,6 +61,9 @@ function formatProject(p) {
   if (p.file_count !== undefined) {
     formatted.fileCount = p.file_count;
   }
+  if (p.note_count !== undefined) {
+    formatted.noteCount = p.note_count;
+  }
   return formatted;
 }
 

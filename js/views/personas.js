@@ -55,6 +55,7 @@ import {
     localePopoverHTML,
 } from '../components/locale-switcher.js';
 import { wireTraitEditor, syncTraitEditors } from './persona-traits-editor.js';
+import { mountMemoryLibrary, refreshMemoryLibraryLocale } from './memory-library.js';
 import { renderConversationList, renderConversation, startNewConversation } from './chats.js';
 import { setActiveConversation, forgetConversationDraft } from '../active-conversation.js';
 import { UiPrefs } from '../ui-prefs.js';
@@ -1048,13 +1049,17 @@ export function syncPersonaSectionFields(persona) {
     syncTraitEditors(persona);
     syncCallingCardField(persona, { fromDom: false });
     syncPersonaEditorPreview();
+    if (activePersonaTab === 'memories') {
+        syncPersonaMemoriesTabContent(persona);
+    }
 }
 
-// ===== Persona editor layout: 3-tab strip, WYSIWYG Stage/Modal Card & centered bottom bar =====
+// ===== Persona editor layout: 4-tab strip, WYSIWYG Stage/Modal Card & centered bottom bar =====
 
 const PERSONA_TABS = [
     { id: 'identity', label: 'Profile & prompt', labelKey: 'persona.editor.tabIdentity' },
     { id: 'avatar', label: 'Expressions', labelKey: 'persona.editor.tabAvatar' },
+    { id: 'memories', label: 'Memories', labelKey: 'persona.editor.tabMemories' },
     { id: 'defaults', label: 'Defaults & capabilities', labelKey: 'persona.editor.tabDefaults' },
 ];
 
@@ -1369,6 +1374,7 @@ export function setupPersonaEditor() {
     const identitySection = document.getElementById('personaIdentitySection');
     const promptSection = document.getElementById('personaPromptSection');
     const expressionsSection = document.getElementById('personaExpressionsSection');
+    const memoriesSection = document.getElementById('personaMemoriesSection');
     const modelSection = document.getElementById('personaModelSection');
     const presetSection = document.getElementById('personaPresetSection');
     const capabilitiesSection = document.getElementById('personaCapabilitiesSection');
@@ -1380,10 +1386,10 @@ export function setupPersonaEditor() {
                 <div class="editor-column">
                     <div class="settings-view-crumb">${mobileMenuButtonHTML()}<button type="button" class="cp-crumb" id="personaEditBack">${escapeHtml(t('persona.editor.backToPersonas', {}, '‹ Personas'))}</button></div>
                     <h1 class="settings-view-title" id="personaEditTitle">${escapeHtml(t('persona.defaultLabel', {}, 'Persona'))}</h1>
-                    <div class="settings-tabs" id="personaEditTabs" role="tablist">
+                    <div class="settings-tabs" id="personaEditTabs" role="tablist" aria-label="${escapeHtml(t('persona.editor.tabsAria', {}, 'Persona editor sections'))}">
                         ${PERSONA_TABS.map((tab) => `
                             <button type="button" class="settings-tab" role="tab" data-tab="${tab.id}"
-                                    aria-selected="false">${escapeHtml(t(tab.labelKey, {}, tab.label))}</button>`).join('')}
+                                    aria-selected="false"><span class="settings-tab-label">${escapeHtml(t(tab.labelKey, {}, tab.label))}</span>${tab.id === 'memories' ? '<span class="settings-tab-count" id="personaMemoriesTabCount">0</span>' : ''}</button>`).join('')}
                     </div>
                     <div class="settings-modal-body" id="personaEditorBody"></div>
                 </div>
@@ -1434,6 +1440,7 @@ export function setupPersonaEditor() {
     if (identitySection) editorBody.appendChild(identitySection);
     if (promptSection) editorBody.appendChild(promptSection);
     if (expressionsSection) editorBody.appendChild(expressionsSection);
+    if (memoriesSection) editorBody.appendChild(memoriesSection);
     if (modelSection) editorBody.appendChild(modelSection);
     if (presetSection) editorBody.appendChild(presetSection);
     if (capabilitiesSection) editorBody.appendChild(capabilitiesSection);
@@ -1563,6 +1570,30 @@ export function setupPersonaEditor() {
     syncPersonaEditorPreview();
 }
 
+function syncPersonaMemoriesTabBadge(persona = getActivePersona()) {
+    const countEl = document.getElementById('personaMemoriesTabCount');
+    if (!countEl) return;
+    const count = Number(persona?.memoryCount || 0);
+    countEl.textContent = formatLocaleNumber(count);
+}
+
+function syncPersonaMemoriesTabContent(persona = getActivePersona()) {
+    const host = document.getElementById('personaMemoriesSection');
+    if (!host || !persona) return;
+    mountMemoryLibrary(host, {
+        kind: 'persona',
+        personaId: persona.id,
+        onCountChange: (counts) => {
+            if (state.personas[persona.id]) {
+                state.personas[persona.id].memoryCount = Number(counts?.all || 0);
+            }
+            if (getActivePersona()?.id === persona.id) {
+                syncPersonaMemoriesTabBadge(getActivePersona());
+            }
+        },
+    });
+}
+
 /** Switch the active tab inside `#personaEditView`. */
 export function showPersonaEditorTab(tabId) {
     const known = PERSONA_TABS.some((t) => t.id === tabId);
@@ -1573,6 +1604,9 @@ export function showPersonaEditorTab(tabId) {
         btn.classList.toggle('active', on);
         btn.setAttribute('aria-selected', String(on));
         btn.tabIndex = on ? 0 : -1;
+        if (on) {
+            btn.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+        }
     });
 
     const body = document.getElementById('personaEditorBody');
@@ -1589,6 +1623,10 @@ export function showPersonaEditorTab(tabId) {
     }
     if (elements.personaEditView) {
         elements.personaEditView.dataset.activePersonaTab = activePersonaTab;
+    }
+
+    if (activePersonaTab === 'memories') {
+        syncPersonaMemoriesTabContent(getActivePersona());
     }
 
     closePersonaFixedModelMenu();
@@ -1666,8 +1704,9 @@ export function syncPersonaEditorPreview() {
         popoverId: 'personaDialogLocalePopover',
     });
 
-    // 7. Calling card status/fallback preview & Bottom bar totals
+    // 7. Calling card status/fallback preview, Memories badge & Bottom bar totals
     syncCallingCardField(persona, { fromDom: true });
+    syncPersonaMemoriesTabBadge(persona);
     syncPersonaBottomBar(persona, { fromDom: true });
 }
 
@@ -1945,10 +1984,18 @@ export function refreshPersonaEditorLocale() {
     if (brkDrawerTitle) brkDrawerTitle.textContent = t('persona.drawer.breakdownTitle', {}, 'Prompt size breakdown');
     const cardModalLbl = document.getElementById('personaCardModalBtnLabel');
     if (cardModalLbl) cardModalLbl.textContent = t('persona.card.heading', {}, 'Persona card');
+    const tabsStrip = document.getElementById('personaEditTabs');
+    if (tabsStrip) {
+        tabsStrip.setAttribute('aria-label', t('persona.editor.tabsAria', {}, 'Persona editor sections'));
+    }
     for (const tab of PERSONA_TABS) {
         const btn = document.querySelector(`#personaEditTabs .settings-tab[data-tab="${tab.id}"]`);
-        if (btn) btn.textContent = t(tab.labelKey, {}, tab.label);
+        const lbl = btn?.querySelector('.settings-tab-label');
+        if (lbl) lbl.textContent = t(tab.labelKey, {}, tab.label);
+        else if (btn) btn.textContent = t(tab.labelKey, {}, tab.label);
     }
+    syncPersonaMemoriesTabBadge();
+    refreshMemoryLibraryLocale();
     syncPersonaSectionFields(getActivePersona());
     syncPersonaFixedModelPicker();
 }

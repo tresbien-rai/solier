@@ -76,6 +76,9 @@ function formatWorkspace(w) {
   if (w.file_count !== undefined) {
     formatted.fileCount = w.file_count;
   }
+  if (w.note_count !== undefined) {
+    formatted.noteCount = w.note_count;
+  }
   return formatted;
 }
 
@@ -108,6 +111,9 @@ function formatProject(p) {
   };
   if (p.file_count !== undefined) {
     formatted.fileCount = p.file_count;
+  }
+  if (p.note_count !== undefined) {
+    formatted.noteCount = p.note_count;
   }
   return formatted;
 }
