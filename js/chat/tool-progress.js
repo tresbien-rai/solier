@@ -23,6 +23,7 @@ const ICONS = {
     files: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>',
     scratchpad: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
     memory: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+    chats: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v4l2.5 1.5"/></svg>',
     other: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
     check: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>',
     err: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>',
@@ -166,6 +167,27 @@ export function describeToolStep(step) {
         const title = typeof s.topicTitle === 'string' ? s.topicTitle.trim() : '';
         target = title ? `"${title}"` : t('tools.progress.memoryTarget', {}, 'a memory');
         mono = false;
+    } else if (tool === 'recent_chats') {
+        category = 'chats';
+        activeVerb = t('tools.progress.checking', {}, 'Checking');
+        doneVerb = t('tools.progress.checked', {}, 'Checked');
+        target = t('tools.progress.recentChatsTarget', {}, 'recent chats');
+        mono = false;
+    } else if (tool === 'search_chats') {
+        category = 'chats';
+        activeVerb = t('tools.progress.searching', {}, 'Searching');
+        doneVerb = t('tools.progress.searched', {}, 'Searched');
+        target = query
+            ? t('tools.progress.pastChatsQueryTarget', { query }, `past chats for "${query}"`)
+            : t('tools.progress.pastChatsTarget', {}, 'past chats');
+        mono = false;
+    } else if (tool === 'read_chat') {
+        category = 'chats';
+        activeVerb = t('tools.progress.reading', {}, 'Reading');
+        doneVerb = t('tools.progress.read', {}, 'Read');
+        const chatTitle = typeof s.chatTitle === 'string' ? s.chatTitle.trim() : '';
+        target = chatTitle ? `"${chatTitle}"` : t('tools.progress.pastChatFallbackTarget', {}, 'past chat');
+        mono = false;
     }
 
     let meta = '';
@@ -213,7 +235,7 @@ export function summarizeToolRun(steps) {
         };
     }
 
-    const counts = { search: 0, fetch: 0, image: 0, files: 0, scratchpad: 0, memory: 0, other: 0 };
+    const counts = { search: 0, fetch: 0, image: 0, files: 0, scratchpad: 0, memory: 0, chats: 0, other: 0 };
     let failedCount = 0;
     for (const d of described) {
         counts[d.category] = (counts[d.category] || 0) + 1;
@@ -238,6 +260,9 @@ export function summarizeToolRun(steps) {
     }
     if (counts.memory > 0) {
         chips.push({ category: 'memory', label: tp('tools.progress.chipMemory', counts.memory, {}, { one: '{count} memory action', other: '{count} memory actions' }) });
+    }
+    if (counts.chats > 0) {
+        chips.push({ category: 'chats', label: tp('tools.progress.chipChats', counts.chats, {}, { one: '{count} chat lookup', other: '{count} chat lookups' }) });
     }
     if (counts.other > 0) {
         chips.push({ category: 'other', label: tp('tools.progress.chipOther', counts.other, {}, { one: '{count} tool', other: '{count} tools' }) });

@@ -26,6 +26,7 @@ const {
   IMAGE_GEN_TOOL_DEFINITION,
   MEMORY_READ_TOOL_DEFINITIONS,
   MEMORY_TOOL_DEFINITIONS,
+  CHAT_REFERENCE_TOOL_DEFINITIONS,
 } = require('../tools/definitions');
 const config = require('../config');
 const {
@@ -374,6 +375,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
       })
     : '';
   const webSearchEnabled = resolveWebSearchEnabled(userId, containers.conversation);
+  const chatReferenceEnabled = resolveChatReferenceEnabled(userId, containers.conversation);
   const { enabled: imageGenEnabled, imageModel } = resolveImageGenConfig(userId, containers.conversation);
   const timeAwarenessEnabled = resolveTimeAwarenessEnabled(userId, containers.conversation);
   const locationAwarenessEnabled = resolveLocationAwarenessEnabled(userId, containers.conversation);
@@ -452,6 +454,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
     memoryEnabled,
     memoryWriteEnabled,
     memoryIndex,
+    chatReferenceEnabled,
     webSearchEnabled,
     imageGenEnabled,
     timeAwarenessEnabled,
@@ -532,7 +535,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
   const { system, messages: assembled } =
     assembleProviderInput(requestContext, systemPrompt, trailingMessages, expressionNames, scratchpadEnabled, withState);
   return {
-    system, messages: assembled, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteMode, memoryWriteEnabled, webSearchEnabled, imageGenEnabled, imageModel, timeAwarenessEnabled, locationAwarenessEnabled,
+    system, messages: assembled, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteMode, memoryWriteEnabled, chatReferenceEnabled, webSearchEnabled, imageGenEnabled, imageModel, timeAwarenessEnabled, locationAwarenessEnabled,
     // AP-05: the inspector re-describes the SAME inputs rather than guessing.
     promptOptions: withState,
   };
@@ -578,6 +581,8 @@ function buildToolLoopInvocation(req, containers, chatParams, turnOrdinal = null
       turnImageGenCount: 0,
       // MEM-03 / MEM-04: whether `save_memory` writes are permitted this session.
       memoryWriteEnabled: extras.memoryWriteEnabled !== false,
+      // MEM-05: whether `recent_chats`, `search_chats`, and `read_chat` are permitted this session.
+      chatReferenceEnabled: extras.chatReferenceEnabled !== false,
     },
   };
 }
@@ -608,6 +613,25 @@ function resolveWebSearchEnabled(userId, conversation) {
   if (!conversation.persona_id) return false;
   const persona = dal.getPersonaById(conversation.persona_id, userId);
   return persona?.modelConfig?.webSearchEnabled === true;
+}
+
+/**
+ * Resolve whether Chat Reference (`recent_chats`, `search_chats`, `read_chat`) is
+ * enabled for this request (MEM-05, `docs/design/MEMORY_SYSTEM_DESIGN.md` D4).
+ * Precedence: conversation override (`chat_reference_enabled` 1/0) -> persona default
+ * (`model_config.chatReferenceEnabled`) -> false (`chat -> persona -> off`).
+ *
+ * @param {string} userId
+ * @param {Object|null} conversation - conversations row (snake_case)
+ * @returns {boolean}
+ */
+function resolveChatReferenceEnabled(userId, conversation) {
+  if (!conversation) return false;
+  if (conversation.chat_reference_enabled === 0) return false;
+  if (conversation.chat_reference_enabled === 1) return true;
+  if (!conversation.persona_id) return false;
+  const persona = dal.getPersonaById(conversation.persona_id, userId);
+  return persona?.modelConfig?.chatReferenceEnabled === true;
 }
 
 /**
@@ -900,11 +924,12 @@ function resolveScratchpadEnabled(userId, conversation) {
  * @param {boolean} scratchpadEnabled
  * @returns {Array}
  */
-function resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled = false, fetchUrlEnabled = false, memoryEnabled = false, memoryWriteEnabled = true) {
+function resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled = false, fetchUrlEnabled = false, memoryEnabled = false, memoryWriteEnabled = true, chatReferenceEnabled = false) {
   return [
     ...(toolsEnabled ? TOOL_DEFINITIONS : []),
     ...(scratchpadEnabled ? SCRATCHPAD_TOOL_DEFINITIONS : []),
     ...(memoryEnabled ? (memoryWriteEnabled ? MEMORY_TOOL_DEFINITIONS : MEMORY_READ_TOOL_DEFINITIONS) : []),
+    ...(chatReferenceEnabled ? CHAT_REFERENCE_TOOL_DEFINITIONS : []),
     ...(imageGenEnabled ? [IMAGE_GEN_TOOL_DEFINITION] : []),
     ...(fetchUrlEnabled ? [FETCH_URL_TOOL_DEFINITION] : []),
   ];
@@ -1076,6 +1101,8 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
     let data;
     roundHasText = false;
     let streamedServerToolEvents = false;
+    const activeTools = params.tools !== undefined ? params.tools : TOOL_DEFINITIONS;
+    const allowedToolNames = new Set(activeTools.map((t) => t.name));
     try {
       // `params.tools` is the resolved set (file tools and/or scratchpad tools,
       // gated independently by the caller). When native web search runs with
@@ -1085,7 +1112,7 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
         ...params,
         messages,
         prefill: undefined,
-        tools: params.tools !== undefined ? params.tools : TOOL_DEFINITIONS,
+        tools: activeTools,
       };
       data = streaming
         ? await providerModule.streamRaw(apiKey, callParams, {
@@ -1183,17 +1210,45 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
                 : {}),
             }
           : {}),
+        ...((call.name === 'recent_chats' || call.name === 'search_chats') && typeof call.input?.scope === 'string'
+          ? { chatScope: call.input.scope }
+          : {}),
+        ...(call.name === 'read_chat'
+          ? {
+              ...(typeof call.input?.chat_id === 'string' ? { chatId: call.input.chat_id } : {}),
+              ...(Number.isInteger(call.input?.start_turn) || Number.isInteger(call.input?.end_turn)
+                ? {
+                    turnRange: `${call.input?.start_turn ?? 1}–${call.input?.end_turn ?? ''}`.replace(/–$/, '+'),
+                  }
+                : {}),
+            }
+          : {}),
       };
       onToolStart(callMeta);
 
       let result;
-      try {
-        result = await executeToolCall(call, { ...toolContext, round: iteration, signal });
-      } catch (err) {
-        // Executor failures feed back to the model as an error result — a
-        // broken tool must never break the conversation.
-        logger.error({ userId: toolContext.userId, tool: call.name, msg: err.message }, 'Tool executor threw');
-        result = { content: `Tool ${call.name} failed: ${err.message}`, isError: true };
+      if (!allowedToolNames.has(call.name)) {
+        const enabledSummary = allowedToolNames.size > 0
+          ? ` Enabled tools in this session: ${[...allowedToolNames].join(', ')}.`
+          : ' No custom tools are enabled in this session.';
+        result = {
+          content: `Tool "${call.name}" is not enabled in this session.${enabledSummary}`,
+          isError: true,
+        };
+      } else {
+        try {
+          result = await executeToolCall(call, {
+            ...toolContext,
+            allowedToolNames: [...allowedToolNames],
+            round: iteration,
+            signal,
+          });
+        } catch (err) {
+          // Executor failures feed back to the model as an error result — a
+          // broken tool must never break the conversation.
+          logger.error({ userId: toolContext.userId, tool: call.name, msg: err.message }, 'Tool executor threw');
+          result = { content: `Tool ${call.name} failed: ${err.message}`, isError: true };
+        }
       }
       results.push(result);
 
@@ -1263,7 +1318,7 @@ router.post('/', asyncHandler(async (req, res) => {
   // Assemble the request (FC-03a KB relocation + FC-03b active-file injection).
   const containers = resolveRequestContainers(req);
   const assembled = await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
-  const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteEnabled, webSearchEnabled, imageGenEnabled, imageModel } = assembled;
+  const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled, webSearchEnabled, imageGenEnabled, imageModel } = assembled;
   // MM-02 / MM-04: resolve Drive-backed `drive_media` & `youtube_video` blocks
   // into provider-ready blocks (staging large Gemini video/audio via Files API).
   const mediaResolved = await resolveDriveMediaInMessages(assembled.messages, {
@@ -1276,7 +1331,7 @@ router.post('/', asyncHandler(async (req, res) => {
   const linksResolved = await resolveWebLinksInMessages(mediaResolved.messages);
   const effectiveMessages = linksResolved.messages;
   const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings, ...linksResolved.warnings].filter(Boolean).join(' ') || null;
-  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled, memoryEnabled, memoryWriteEnabled);
+  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0, model);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
@@ -1305,7 +1360,7 @@ router.post('/', asyncHandler(async (req, res) => {
       model, messages: effectiveMessages, systemPrompt: effectiveSystemPrompt, modelParams, attachments,
       tools: loopTools,
       webSearch: nativeWebSearch,
-    }, currentTurn, { imageModel, memoryWriteEnabled });
+    }, currentTurn, { imageModel, memoryWriteEnabled, chatReferenceEnabled });
     if (webSearchMode === 'gemini_bridge') {
       toolContext.apiKey = apiKey;
       toolContext.bridgeModel = model;
@@ -1432,7 +1487,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
   // Resolved before any SSE headers are sent so the warning header is valid.
   const containers = resolveRequestContainers(req);
   const assembled = await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
-  const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteEnabled, webSearchEnabled, imageGenEnabled, imageModel } = assembled;
+  const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled, webSearchEnabled, imageGenEnabled, imageModel } = assembled;
   const mediaResolved = await resolveDriveMediaInMessages(assembled.messages, {
     userId: req.user.userId,
     conversationId: containers.conversation?.id || null,
@@ -1443,7 +1498,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
   const linksResolved = await resolveWebLinksInMessages(mediaResolved.messages);
   const effectiveMessages = linksResolved.messages;
   const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings, ...linksResolved.warnings].filter(Boolean).join(' ') || null;
-  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled, memoryEnabled, memoryWriteEnabled);
+  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0, model);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
@@ -1492,7 +1547,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
         model, messages: effectiveMessages, systemPrompt: effectiveSystemPrompt, modelParams, attachments,
         tools: loopTools,
         webSearch: nativeWebSearch,
-      }, currentTurn, { imageModel, memoryWriteEnabled });
+      }, currentTurn, { imageModel, memoryWriteEnabled, chatReferenceEnabled });
       if (webSearchMode === 'gemini_bridge') {
         toolContext.apiKey = apiKey;
         toolContext.bridgeModel = model;
@@ -1665,11 +1720,11 @@ router.post('/preview', asyncHandler(async (req, res) => {
 
   const {
     system: effectiveSystemPrompt, messages: effectiveMessages, requestContext,
-    toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteMode, memoryWriteEnabled, webSearchEnabled, imageGenEnabled, timeAwarenessEnabled, locationAwarenessEnabled, promptOptions,
+    toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteMode, memoryWriteEnabled, chatReferenceEnabled, webSearchEnabled, imageGenEnabled, timeAwarenessEnabled, locationAwarenessEnabled, promptOptions,
   } = await assembleChatRequest(req, containers, {
     systemPrompt, messages, expressionNames, provider, model, presetOverride, previewOnly: true,
   });
-  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled, memoryEnabled, memoryWriteEnabled);
+  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0, model);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
@@ -1725,6 +1780,7 @@ router.post('/preview', asyncHandler(async (req, res) => {
     memoryEnabled,
     memoryWriteMode,
     memoryWriteEnabled,
+    chatReferenceEnabled,
     webSearchEnabled,
     imageGenEnabled,
     timeAwarenessEnabled,
@@ -1796,6 +1852,7 @@ module.exports = {
   _runToolLoop: runToolLoop,
   resolveScratchpadEnabled,
   resolveMemoryEnabled,
+  resolveChatReferenceEnabled,
   resolveAuxExpressionsActive,
   // AP-01: also used by the presets API (AP-02) to preview a resolution.
   resolvePromptPreset,

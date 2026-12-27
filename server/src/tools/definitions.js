@@ -358,6 +358,95 @@ const MEMORY_TOOL_DEFINITIONS = [
   SAVE_MEMORY_TOOL_DEFINITION,
 ];
 
+/**
+ * Chat Reference tools (MEM-05, docs/design/MEMORY_SYSTEM_DESIGN.md D4, D6).
+ * Advertised independently when Chat Reference is active (`chat -> persona -> off`).
+ */
+const RECENT_CHATS_TOOL_DEFINITION = {
+  name: 'recent_chats',
+  description:
+    'List recent past conversations chronologically (titles, chat IDs, dates, home Workspace/Project, host persona, and turn counts). Excludes the current chat, off-the-record Private chats, other personas\' unfiled chats, and Locked containers.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      limit: {
+        type: 'integer',
+        description: 'Maximum number of recent chats to return (1–30, default 10).',
+      },
+      scope: {
+        type: 'string',
+        description:
+          'Optional scope filter: "all" (default — your unfiled chats plus all unlocked Workspaces and Projects), "active" (current chat\'s container or unfiled), "unfiled", "workspace", "project", or an existing Workspace/Project name.',
+      },
+      after: {
+        type: 'string',
+        description:
+          'Optional ISO-8601 date or timestamp lower bound (e.g. "2026-12-01" or "2026-12-01T09:00:00Z").',
+      },
+      before: {
+        type: 'string',
+        description:
+          'Optional ISO-8601 date or timestamp upper bound (e.g. "2026-12-25" or "2026-12-25T18:00:00Z").',
+      },
+    },
+  },
+};
+
+const SEARCH_CHATS_TOOL_DEFINITION = {
+  name: 'search_chats',
+  description:
+    'Search across past conversation transcripts and chat titles by keyword or phrase. Returns matched turn snippets with `chat_id`, turn numbers, timestamps, home container, and speaker attribution so you can follow up with `read_chat` when verbatim context is needed.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      query: {
+        type: 'string',
+        description: 'Keyword or phrase to search for across past chat messages and titles.',
+      },
+      scope: {
+        type: 'string',
+        description:
+          'Optional search scope: "all" (default), "active", "unfiled", "workspace", "project", or an existing Workspace/Project name.',
+      },
+      limit: {
+        type: 'integer',
+        description: 'Maximum number of matched turn snippets to return (1–25, default 10).',
+      },
+    },
+    required: ['query'],
+  },
+};
+
+const READ_CHAT_TOOL_DEFINITION = {
+  name: 'read_chat',
+  description:
+    'Read verbatim conversational turns from a past conversation by `chat_id` (from `recent_chats` or `search_chats`). Bounded to at most 15 turns and 16 KB per call; pass `start_turn` and `end_turn` to inspect a specific exchange window.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      chat_id: {
+        type: 'string',
+        description: 'Exact `chat_id` UUID of the past conversation to read.',
+      },
+      start_turn: {
+        type: 'integer',
+        description: 'Optional 1-based starting turn number (defaults to 1, or `end_turn - 14` when only `end_turn` is given).',
+      },
+      end_turn: {
+        type: 'integer',
+        description: 'Optional 1-based ending turn number (inclusive; capped to at most 15 turns per call).',
+      },
+    },
+    required: ['chat_id'],
+  },
+};
+
+const CHAT_REFERENCE_TOOL_DEFINITIONS = [
+  RECENT_CHATS_TOOL_DEFINITION,
+  SEARCH_CHATS_TOOL_DEFINITION,
+  READ_CHAT_TOOL_DEFINITION,
+];
+
 module.exports = {
   TOOL_DEFINITIONS,
   SCRATCHPAD_TOOL_DEFINITIONS,
@@ -369,4 +458,8 @@ module.exports = {
   SAVE_MEMORY_TOOL_DEFINITION,
   MEMORY_READ_TOOL_DEFINITIONS,
   MEMORY_TOOL_DEFINITIONS,
+  RECENT_CHATS_TOOL_DEFINITION,
+  SEARCH_CHATS_TOOL_DEFINITION,
+  READ_CHAT_TOOL_DEFINITION,
+  CHAT_REFERENCE_TOOL_DEFINITIONS,
 };

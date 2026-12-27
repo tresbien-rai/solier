@@ -559,6 +559,18 @@
                             </div>
                         </div>
 
+                        <!-- Chat Reference base default (MEM-05, D4). Off by default (`chat -> persona -> off`);
+                             per-chat override lives on the composer sibling pill. -->
+                        <div class="setting-row row-inline-mobile">
+                            <div class="setting-copy">
+                                <label class="setting-label" for="personaChatRefBase" data-i18n="persona.capabilities.chatRefLabel">Enable chat reference by default</label>
+                                <span class="setting-desc" data-i18n="persona.capabilities.chatRefDesc">Lets this persona search and read past chats (its own unfiled chats plus shared workspace and project chats, excluding Private chats and Locked spaces). Off by default; you can override this per chat from the composer.</span>
+                            </div>
+                            <div class="setting-control">
+                                <input type="checkbox" role="switch" id="personaChatRefBase" class="setting-switch">
+                            </div>
+                        </div>
+
                         <!-- Web search base default (WS-04). Off by default; per-chat
                              override lives on the composer sibling pill. -->
                         <div class="setting-row row-inline-mobile">
@@ -1172,6 +1184,15 @@
                                 <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
                             </svg>
                             <span data-i18n="composer.memoryShort">Memory</span>
+                        </button>
+                        <!-- Chat Reference toggle (MEM-05, C1 sibling pill).
+                             aria-pressed + title are managed by syncChatRefToggle(). -->
+                        <button class="tools-toggle" id="chatRefToggleBtn" type="button" aria-pressed="false" title="Chat reference" aria-label="Chats (past chat reference)" data-i18n-title="composer.chatRefTitle" data-i18n-aria-label="composer.chatRefAria">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                                <path d="M12 7v4l2.5 1.5"></path>
+                            </svg>
+                            <span data-i18n="composer.chatsShort">Chats</span>
                         </button>
                         <!-- Web search toggle (WS-04, Variant C1 sibling pill).
                              aria-pressed + title are managed by syncWebSearchToggle(). -->

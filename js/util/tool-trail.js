@@ -76,6 +76,37 @@ function describe(att) {
         if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
         return entry;
     }
+    if (att.tool === 'recent_chats') {
+        if (att.chatScope && att.chatScope !== 'all') entry += ` (${clean(att.chatScope)})`;
+        if (att.meta === 'locked') {
+            entry += ' (locked)';
+        } else if (Number.isInteger(att.chatResultCount)) {
+            entry += ` (${att.chatResultCount} chat${att.chatResultCount === 1 ? '' : 's'})`;
+        }
+        if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
+        return entry;
+    }
+    if (att.tool === 'search_chats') {
+        if (att.query) entry += ` "${clean(att.query)}"`;
+        if (att.meta === 'locked') {
+            entry += ' (locked)';
+        } else if (Number.isInteger(att.chatResultCount)) {
+            entry += ` (${att.chatResultCount} match${att.chatResultCount === 1 ? '' : 'es'})`;
+        }
+        if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
+        return entry;
+    }
+    if (att.tool === 'read_chat') {
+        const chatTarget = att.chatTitle || att.chatId || att.filename;
+        if (chatTarget) entry += ` "${clean(chatTarget)}"`;
+        if (att.meta === 'locked') {
+            entry += ' (locked)';
+        } else if (att.turnRange) {
+            entry += ` (turns ${clean(att.turnRange)})`;
+        }
+        if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
+        return entry;
+    }
     const target = (att.type === 'created_file' || att.type === 'generated') ? att.fileName : att.filename;
     if (target) entry += ` ${clean(target)}`;
     if (att.destination) entry += ` → ${clean(att.destination)}`;

@@ -172,7 +172,8 @@ export function applyPersonaModelSettings(persona) {
                 entry.params.prefill = persona.prefill;
             }
         }
-        persona.modelConfig = { mode: 'fixed', provider: pin.provider, model: pin.model };
+        const { modelParams: _mp, ...rest } = pin;
+        persona.modelConfig = { ...rest, mode: 'fixed', provider: pin.provider, model: pin.model };
         persona.updatedAt = Date.now();
     }
     applyModelToLayer(pin.provider, pin.model);

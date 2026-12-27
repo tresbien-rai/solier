@@ -170,6 +170,8 @@ export const state = {
     pendingToolsOverride: undefined,
     // Per-chat Memory override before first send (MEM-03): undefined = inherit persona default.
     pendingMemoryOverride: undefined,
+    // Per-chat Chat Reference override before first send (MEM-05): undefined = inherit persona default (off).
+    pendingChatRefOverride: undefined,
     // Same idea for per-chat Web Search (WS-04).
     pendingWebSearchOverride: undefined,
     pendingImageGenOverride: undefined,

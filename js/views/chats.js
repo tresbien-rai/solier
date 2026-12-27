@@ -61,8 +61,10 @@ export async function createConversation(title = 'New Chat', container = null) {
         target.isPrivate || state.pendingPrivateOverride || state.ui.nextChatPrivate
     );
     const pendingMemory = state.pendingMemoryOverride;
+    const pendingChatRef = state.pendingChatRefOverride;
     state.pendingPrivateOverride = undefined;
     state.pendingMemoryOverride = undefined;
+    state.pendingChatRefOverride = undefined;
     state.ui.nextChatPrivate = false;
     const created = await API.conversations.create({
         personaId: state.activePersonaId,
@@ -70,6 +72,7 @@ export async function createConversation(title = 'New Chat', container = null) {
         workspaceId: target.workspaceId || null,
         title,
         isPrivate: initialPrivate,
+        ...(pendingChatRef != null ? { chatReferenceEnabled: pendingChatRef } : {}),
     });
     state.conversations[created.id] = {
         id: created.id,
@@ -79,6 +82,7 @@ export async function createConversation(title = 'New Chat', container = null) {
         workspaceId: created.workspaceId,
         toolsEnabled: created.toolsEnabled ?? null,
         memoryEnabled: created.memoryEnabled ?? null,
+        chatReferenceEnabled: created.chatReferenceEnabled ?? null,
         webSearchEnabled: created.webSearchEnabled ?? null,
         imageGenEnabled: created.imageGenEnabled ?? null,
         scratchpadEnabled: created.scratchpadEnabled ?? null,

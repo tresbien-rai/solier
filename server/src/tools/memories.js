@@ -870,6 +870,8 @@ function executeSaveMemory(input = {}, ctx = {}) {
 
 module.exports = {
   READ_MEMORIES_MAX_CHARS,
+  loadContainerAccessContext,
+  lookupSubjectiveUserName,
   executeReadMemories,
   executeSearchMemories,
   executeSaveMemory,

@@ -138,6 +138,55 @@ export function syncMemoryToggle() {
 }
 
 /**
+ * Whether this persona enables Chat Reference (`recent_chats`, `search_chats`, `read_chat`)
+ * by default (MEM-05, `MEMORY_SYSTEM_DESIGN.md` D4). Off unless explicitly `true` (`chat -> persona -> off`).
+ */
+export function personaChatRefBase(persona) {
+    return persona?.modelConfig?.chatReferenceEnabled === true;
+}
+
+/** Active chat's per-conversation Chat Reference override (`true`/`false`, or `null`/`undefined` to inherit). */
+export function getChatRefOverride() {
+    const convo = getActiveConversation();
+    return convo ? convo.chatReferenceEnabled : state.pendingChatRefOverride;
+}
+
+/** Effective Chat Reference state for the active chat (MEM-05, mirroring server `resolveChatReferenceEnabled`). */
+export function effectiveChatRefEnabled() {
+    const convo = getActiveConversation();
+    const override = convo ? convo.chatReferenceEnabled : state.pendingChatRefOverride;
+    if (override === true) return true;
+    if (override === false) return false;
+    if (convo) {
+        const hostPersona = convo.personaId ? state.personas[convo.personaId] : null;
+        return personaChatRefBase(hostPersona);
+    }
+    return personaChatRefBase(getActivePersona());
+}
+
+/** Whether the effective Chat Reference state comes from a per-chat override vs persona base. */
+export function chatRefOverrideActive() {
+    const override = getChatRefOverride();
+    return override === true || override === false;
+}
+
+/** Reflect effective Chat Reference state on the composer sibling pill (MEM-05). */
+export function syncChatRefToggle() {
+    const btn = elements.chatRefToggleBtn;
+    if (!btn) return;
+    const on = effectiveChatRefEnabled();
+    const overridden = chatRefOverrideActive();
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    const source = overridden
+        ? t('composer.sourceThisChat', {}, 'this chat')
+        : t('composer.sourcePersonaDefault', {}, 'persona default');
+    btn.title = on
+        ? t('composer.chatRefTitleOn', { source }, `Chat reference on (${source}) — click to turn off`)
+        : t('composer.chatRefTitleOff', { source }, `Chat reference off (${source}) — click to turn on`);
+}
+
+/**
  * The active chat's per-conversation file-tools override: the saved
  * conversation value, or the pending choice for a fresh unsaved chat.
  * true/false = forced, null/undefined = inherit the persona base.
@@ -398,6 +447,7 @@ export function syncChatChrome() {
     if (inChat) {
         syncToolsToggle();
         syncMemoryToggle();
+        syncChatRefToggle();
         syncWebSearchToggle();
         syncImageGenToggle();
     }

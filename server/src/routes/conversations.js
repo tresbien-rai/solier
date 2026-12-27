@@ -114,6 +114,10 @@ function formatConversation(conversation) {
     memoryEnabled: conversation.memory_enabled === null || conversation.memory_enabled === undefined
       ? null
       : conversation.memory_enabled === 1,
+    // Chat Reference capability override (MEM-05): null = inherit persona default (off), true/false = forced.
+    chatReferenceEnabled: conversation.chat_reference_enabled === null || conversation.chat_reference_enabled === undefined
+      ? null
+      : conversation.chat_reference_enabled === 1,
     // Prompt preset override (AP-04): null = inherit persona → account default,
     // an id = that preset, PRESET_NONE = the built-in layer, explicitly.
     presetId: conversation.preset_id || null,
@@ -266,7 +270,7 @@ function resolveContainerIds(userId, { projectId, workspaceId }) {
  * derived from the project when a project is given).
  */
 router.post('/', asyncHandler(async (req, res) => {
-  const { personaId, title, projectId, workspaceId, isPrivate } = req.body;
+  const { personaId, title, projectId, workspaceId, isPrivate, chatReferenceEnabled } = req.body;
 
   // Validate personaId is provided
   if (!personaId) {
@@ -275,6 +279,9 @@ router.post('/', asyncHandler(async (req, res) => {
 
   if (isPrivate !== undefined && typeof isPrivate !== 'boolean') {
     throw AppError.validation('isPrivate must be a boolean');
+  }
+  if (chatReferenceEnabled !== undefined && chatReferenceEnabled !== null && typeof chatReferenceEnabled !== 'boolean') {
+    throw AppError.validation('chatReferenceEnabled must be true, false, or null');
   }
 
   // Verify the persona exists and belongs to the user
@@ -291,6 +298,7 @@ router.post('/', asyncHandler(async (req, res) => {
     projectId: container.projectId,
     workspaceId: container.workspaceId,
     isPrivate: Boolean(isPrivate),
+    ...(chatReferenceEnabled !== undefined ? { chatReferenceEnabled } : {}),
   });
 
   res.status(201).json(formatConversation(conversation));
@@ -304,7 +312,7 @@ router.post('/', asyncHandler(async (req, res) => {
  * derived from the project; clearing both unfiles the chat).
  */
 router.put('/:id', asyncHandler(async (req, res) => {
-  const { title, personaId, projectId, workspaceId, toolsEnabled, scratchpadEnabled, webSearchEnabled, imageGenEnabled, memoryEnabled, presetId, pinned, isPrivate } = req.body;
+  const { title, personaId, projectId, workspaceId, toolsEnabled, scratchpadEnabled, webSearchEnabled, imageGenEnabled, memoryEnabled, chatReferenceEnabled, presetId, pinned, isPrivate } = req.body;
   const existing = dal.getConversationMeta(req.params.id, req.user.userId);
   if (!existing) {
     throw AppError.notFound('Conversation');
@@ -366,6 +374,14 @@ router.put('/:id', asyncHandler(async (req, res) => {
       throw AppError.validation('memoryEnabled must be true, false, or null');
     }
     updateData.memoryEnabled = memoryEnabled;
+  }
+
+  // Chat Reference capability override (MEM-05): boolean forces on/off, null inherits persona default (off).
+  if (chatReferenceEnabled !== undefined) {
+    if (chatReferenceEnabled !== null && typeof chatReferenceEnabled !== 'boolean') {
+      throw AppError.validation('chatReferenceEnabled must be true, false, or null');
+    }
+    updateData.chatReferenceEnabled = chatReferenceEnabled;
   }
 
   // Sidebar pin toggle (QoL Pass 2): boolean stamps or clears pinned_at.
