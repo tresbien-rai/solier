@@ -57,6 +57,10 @@ export const state = {
         uiLanguage: null,
         // Sparse per-(provider, model) pricing overrides (U-07): { [provider]: { [modelId]: { ... } } }
         modelPricing: {},
+        // 3-mode memory write setting (MEM-04, D3): 'hybrid' | 'main_only' | 'readonly'.
+        memoryWriteMode: 'hybrid',
+        // Optional background auto-tidy after 8 new memories accumulate (MEM-04, D3).
+        memoryAutoTidy: false,
     },
     // Prompt presets by id (from API.presets.list). The platform prompt layer's
     // override sets — see docs/design/ADVANCED_PROMPTS_PLAN.md.
@@ -118,6 +122,8 @@ export const state = {
         // Target container for the Chats view's "New chat" action (`null` = unfiled,
         // or `{ workspaceId }` / `{ projectId }`), plus optional Private flag (MEM-01).
         nextChatHome: null,
+        // Latest background memory extraction / tidy notice (`MEM-04` D3).
+        lastBackgroundMemoryUpdate: null,
         nextChatPrivate: false,
         // Persona IDs with an in-flight Aux calling-card generation request (MEM-01).
         generatingCallingCardIds: new Set(),

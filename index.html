@@ -548,6 +548,17 @@
                             </div>
                         </div>
 
+                        <!-- Per-persona 3-mode memory writer override (MEM-04, D3). -->
+                        <div class="setting-row" id="personaMemoryWriteModeRow">
+                            <div class="setting-copy">
+                                <label class="setting-label" for="personaMemoryWriteMode" data-i18n="persona.capabilities.memoryWriteModeLabel">Memory writing mode</label>
+                                <span class="setting-desc" id="personaMemoryWriteModeDesc">Uses your account default in Settings when set to Inherit.</span>
+                            </div>
+                            <div class="setting-control">
+                                <select id="personaMemoryWriteMode" class="persona-preset-select"></select>
+                            </div>
+                        </div>
+
                         <!-- Web search base default (WS-04). Off by default; per-chat
                              override lives on the composer sibling pill. -->
                         <div class="setting-row row-inline-mobile">
@@ -768,6 +779,31 @@
                             </div>
                             <div class="setting-control">
                                 <input type="checkbox" role="switch" id="auxExpressionsToggle" class="setting-switch">
+                            </div>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-copy">
+                                <span class="setting-label" data-i18n="settings.automation.memoryWriteMode">Memory writing</span>
+                                <span class="setting-desc" data-i18n="settings.automation.memoryWriteModeDesc">Choose how memories and workspace or project notes are saved. Personas can override this in Capabilities.</span>
+                                <span class="setting-status-note" id="memoryWriteModeSource"></span>
+                            </div>
+                            <div class="setting-control">
+                                <div class="segmented" id="memoryWriteModeButtons" role="group" aria-label="Memory writing" data-i18n-aria-label="settings.automation.memoryWriteMode">
+                                    <button type="button" class="active" data-memory-write-mode="hybrid" aria-pressed="true"><span class="ui-btn-label" data-i18n="settings.automation.memoryModeHybrid">Hybrid</span></button>
+                                    <button type="button" data-memory-write-mode="main_only" aria-pressed="false"><span class="ui-btn-label" data-i18n="settings.automation.memoryModeMainOnly">Main only</span></button>
+                                    <button type="button" data-memory-write-mode="readonly" aria-pressed="false"><span class="ui-btn-label" data-i18n="settings.automation.memoryModeReadOnly">Read-only</span></button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="setting-row row-inline-mobile">
+                            <div class="setting-copy">
+                                <label class="setting-label" for="memoryAutoTidyToggle" data-i18n="settings.automation.memoryAutoTidy">Auto-tidy memory</label>
+                                <span class="setting-desc" data-i18n="settings.automation.memoryAutoTidyDesc">Uses your aux model to consolidate duplicate or stale topics in the background after 8 new memories accumulate.</span>
+                            </div>
+                            <div class="setting-control">
+                                <input type="checkbox" role="switch" id="memoryAutoTidyToggle" class="setting-switch">
                             </div>
                         </div>
                     </div>
@@ -1103,6 +1139,7 @@
             <div class="input-container" id="inputContainer">
                 <div class="composer-bar-wrap">
                     <div class="youtube-detect-bar" id="youtubeDetectBar" hidden></div>
+                    <div class="memory-bg-banner" id="memoryBgBanner" role="status" aria-live="polite" hidden></div>
                 </div>
                 <div class="composer-field">
                     <div class="attachment-preview-area" id="attachmentPreviewArea" style="display: none;"></div>

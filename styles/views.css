@@ -3100,6 +3100,80 @@ textarea.mem-form-textarea {
     padding: 6px 8px;
 }
 
+/* MEM-04: Tidy memory action & inline status banner */
+.mem-intro-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.mem-tidy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.mem-library-shell.is-tidying .mem-ledger-card {
+    opacity: 0.72;
+    pointer-events: none;
+}
+
+.mem-status-banner[hidden] {
+    display: none;
+}
+
+.mem-status-banner {
+    margin-bottom: 10px;
+}
+
+.mem-status-banner-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background: var(--surface-tint);
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+}
+
+.mem-status-banner-text {
+    min-inline-size: 0;
+    flex: 1 1 auto;
+    color: var(--text-primary);
+}
+
+.mem-status-banner-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.mem-status-banner-close {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    padding: 2px 6px;
+    border-radius: var(--radius-xs);
+}
+
+.mem-status-banner-close:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.setting-row.is-disabled {
+    opacity: 0.56;
+}
+
 @container (max-width: 560px) {
     .mem-ledger-head {
         display: none;

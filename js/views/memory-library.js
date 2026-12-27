@@ -26,11 +26,13 @@ import { personaDisplayName } from '../persona-helpers.js';
 import { t, tp, formatLocaleNumber, getLocale } from '../i18n.js';
 import { displayError } from '../components/errors.js';
 import { confirmDialog, activateModalFocus, deactivateModalFocus } from '../components/dialogs.js';
+import { showToast } from '../components/toast.js';
 import { trackSave } from '../components/save-indicator.js';
 import { setupTextareaResizers } from '../components/textarea-resize.js';
 
 const SEARCH_SVG = '<svg class="mem-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>';
 const FOLDER_MINI_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>';
+const SPARKLE_TIDY_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>';
 
 const ALLOWED_MD_TAGS = new Set([
     'P', 'BR', 'STRONG', 'B', 'EM', 'I', 'DEL', 'CODE', 'PRE',
@@ -185,6 +187,8 @@ function resolveContainerLabel(topic) {
 
 /** Currently mounted library controller (so the modal and locale switcher can refresh it). */
 let activeInstance = null;
+/** Optional callback notifying `memory-bg.js` when a background notice is undone or dismissed from the library banner. */
+let bgNoticeMutatedHook = null;
 
 const dialogState = {
     el: null, // `#memoryTopicModal` `.modal-overlay`
@@ -819,11 +823,14 @@ export function mountMemoryLibrary(hostEl, context) {
         indexTokensEstimate: 0,
         hasFormerPersonaTopics: false,
         loading: false,
+        tidying: false,
+        localTidyBanner: null, // { summaryText, revisionIds, undone, dismissed }
         fetchSeq: 0,
         searchTimer: null,
         buildShell,
         reload,
         renderResults,
+        renderStatusBanner,
     };
 
     activeInstance = controller;
@@ -903,12 +910,18 @@ export function mountMemoryLibrary(hostEl, context) {
         const newBtnLabel = containerMode
             ? t('memories.newNoteBtn', {}, '+ New note')
             : t('memories.newMemoryBtn', {}, '+ New memory');
+        const tidyBtnLabel = controller.tidying
+            ? t('memories.tidyingBtn', {}, 'Tidying…')
+            : (containerMode
+                ? t('memories.tidyNotesBtn', {}, 'Tidy notes')
+                : t('memories.tidyBtn', {}, 'Tidy memory'));
+        const tidyableCount = containerMode ? (controller.counts.all || 0) : (controller.counts.general || 0);
         const searchPlaceholder = containerMode
             ? t('memories.searchNotesPlaceholder', {}, 'Search notes…')
             : t('memories.searchMemoriesPlaceholder', {}, 'Search memories…');
 
         hostEl.innerHTML = `
-            <div class="mem-library-shell">
+            <div class="mem-library-shell${controller.tidying ? ' is-tidying' : ''}">
                 <div class="mem-intro-card">
                     <div class="mem-intro-copy">
                         <div class="mem-intro-title-row">
@@ -918,11 +931,19 @@ export function mountMemoryLibrary(hostEl, context) {
                         <p class="mem-intro-desc">${escapeHtml(introDesc)}</p>
                     </div>
                     <div class="mem-intro-actions">
+                        <button type="button" class="btn btn-secondary btn-pill btn-sm mem-tidy-btn" data-mem-tidy-btn
+                                title="${escapeHtml(t('memories.tidyTooltip', {}, 'Consolidate duplicate topics, retire superseded notes, and sharpen 1-line summaries'))}"
+                                ${controller.tidying || tidyableCount === 0 ? 'disabled' : ''}>
+                            ${SPARKLE_TIDY_SVG}
+                            <span class="ui-btn-label" data-mem-tidy-label>${escapeHtml(tidyBtnLabel)}</span>
+                        </button>
                         <button type="button" class="btn btn-primary btn-pill btn-sm" data-mem-new-btn>
                             <span class="ui-btn-label">${escapeHtml(newBtnLabel)}</span>
                         </button>
                     </div>
                 </div>
+
+                <div class="mem-status-banner" data-mem-status-banner role="status" aria-live="polite" hidden></div>
 
                 <div class="mem-toolbar">
                     <div class="mem-toolbar-top">
@@ -991,6 +1012,168 @@ export function mountMemoryLibrary(hostEl, context) {
         hostEl.querySelector('[data-mem-new-btn]')?.addEventListener('click', () => {
             openTopicInspector(controller, null, 'create');
         });
+
+        hostEl.querySelector('[data-mem-tidy-btn]')?.addEventListener('click', () => {
+            handleTidyClick();
+        });
+    }
+
+    function syncTidyButtonState() {
+        const btn = hostEl.querySelector('[data-mem-tidy-btn]');
+        const lbl = hostEl.querySelector('[data-mem-tidy-label]');
+        const shell = hostEl.querySelector('.mem-library-shell');
+        if (shell) shell.classList.toggle('is-tidying', Boolean(controller.tidying));
+        if (lbl) {
+            lbl.textContent = controller.tidying
+                ? t('memories.tidyingBtn', {}, 'Tidying…')
+                : (isContainer()
+                    ? t('memories.tidyNotesBtn', {}, 'Tidy notes')
+                    : t('memories.tidyBtn', {}, 'Tidy memory'));
+        }
+        if (btn) {
+            const tidyableCount = isContainer() ? (controller.counts.all || 0) : (controller.counts.general || 0);
+            btn.disabled = Boolean(controller.tidying || tidyableCount === 0);
+        }
+    }
+
+    function matchingBgChangesForContext(bg) {
+        if (!bg || bg.dismissed || bg.undone || !Array.isArray(bg.changes) || bg.changes.length === 0) return [];
+        if (controller.context.kind === 'persona') {
+            if (bg.personaId !== controller.context.personaId) return [];
+            return bg.changes.filter((c) => c && (c.scope === 'persona' || c.scope === 'workspace_personal' || c.scope === 'project_personal'));
+        }
+        if (controller.context.kind === 'workspace') {
+            if (bg.workspaceId !== controller.context.workspaceId) return [];
+            return bg.changes.filter((c) => c && (c.scope === 'workspace' || c.scope === 'workspace_personal'));
+        }
+        if (controller.context.kind === 'project') {
+            if (bg.projectId !== controller.context.projectId) return [];
+            return bg.changes.filter((c) => c && (c.scope === 'project' || c.scope === 'project_personal'));
+        }
+        return [];
+    }
+
+    function renderStatusBanner() {
+        const bannerEl = hostEl.querySelector('[data-mem-status-banner]');
+        if (!bannerEl) return;
+
+        let activeNotice = null;
+        if (controller.localTidyBanner && !controller.localTidyBanner.dismissed && !controller.localTidyBanner.undone) {
+            activeNotice = { source: 'local', data: controller.localTidyBanner };
+        } else {
+            const bg = state.ui.lastBackgroundMemoryUpdate;
+            const matchedChanges = matchingBgChangesForContext(bg);
+            if (matchedChanges.length > 0) {
+                const summaryText = matchedChanges.length === 1
+                    ? t('memories.bgSavedGenericOne', { title: matchedChanges[0].title || '' }, `Updated in the background: ${matchedChanges[0].title || ''}`)
+                    : t('memories.bgSavedGenericMany', { count: formatLocaleNumber(matchedChanges.length) }, `Updated ${formatLocaleNumber(matchedChanges.length)} notes in the background`);
+                activeNotice = { source: 'bg', data: bg, summaryText };
+            }
+        }
+
+        if (!activeNotice) {
+            bannerEl.hidden = true;
+            bannerEl.replaceChildren();
+            return;
+        }
+
+        bannerEl.hidden = false;
+        const inner = document.createElement('div');
+        inner.className = 'mem-status-banner-inner';
+
+        const textSpan = document.createElement('span');
+        textSpan.className = 'mem-status-banner-text';
+        textSpan.textContent = activeNotice.source === 'local'
+            ? activeNotice.data.summaryText
+            : activeNotice.summaryText;
+
+        const actionsDiv = document.createElement('div');
+        actionsDiv.className = 'mem-status-banner-actions';
+
+        const revIds = Array.isArray(activeNotice.data.revisionIds) ? activeNotice.data.revisionIds.filter(Boolean) : [];
+        if (revIds.length > 0) {
+            const undoBtn = document.createElement('button');
+            undoBtn.type = 'button';
+            undoBtn.className = 'btn btn-secondary btn-pill btn-sm';
+            undoBtn.textContent = t('memory.toast.undoBtn', {}, 'Undo');
+            undoBtn.addEventListener('click', async () => {
+                undoBtn.disabled = true;
+                try {
+                    for (const revId of [...revIds].reverse()) {
+                        await API.memories.undoRevision(revId);
+                    }
+                    activeNotice.data.undone = true;
+                    renderStatusBanner();
+                    if (activeNotice.source === 'bg' && typeof bgNoticeMutatedHook === 'function') {
+                        await bgNoticeMutatedHook(activeNotice.data, 'undo');
+                    }
+                    await controller.reload();
+                    showToast(t('memory.toast.undone', {}, 'Change undone'));
+                } catch (err) {
+                    undoBtn.disabled = false;
+                    displayError(err, { action: t('errors.actions.undoMemory', {}, 'undo memory change') });
+                }
+            });
+            actionsDiv.appendChild(undoBtn);
+        }
+
+        const dismissBtn = document.createElement('button');
+        dismissBtn.type = 'button';
+        dismissBtn.className = 'mem-status-banner-close';
+        dismissBtn.setAttribute('aria-label', t('memories.bgDismissAria', {}, 'Dismiss memory update notice'));
+        dismissBtn.textContent = '×';
+        dismissBtn.addEventListener('click', () => {
+            activeNotice.data.dismissed = true;
+            renderStatusBanner();
+            if (activeNotice.source === 'bg' && typeof bgNoticeMutatedHook === 'function') {
+                bgNoticeMutatedHook(activeNotice.data, 'dismiss');
+            }
+        });
+        actionsDiv.appendChild(dismissBtn);
+
+        inner.append(textSpan, actionsDiv);
+        bannerEl.replaceChildren(inner);
+    }
+
+    async function handleTidyClick() {
+        if (controller.tidying) return;
+        controller.tidying = true;
+        syncTidyButtonState();
+
+        const payload = { kind: controller.context.kind };
+        if (controller.context.kind === 'persona') payload.personaId = controller.context.personaId;
+        else if (controller.context.kind === 'workspace') payload.workspaceId = controller.context.workspaceId;
+        else if (controller.context.kind === 'project') payload.projectId = controller.context.projectId;
+
+        try {
+            const res = await API.memories.tidy(payload);
+            controller.tidying = false;
+            syncTidyButtonState();
+
+            if (!res || res.status === 'noop' || !Array.isArray(res.changes) || res.changes.length === 0) {
+                showToast(t('memories.tidyAlreadyCleanToast', {}, 'Already tidy — no duplicate or stale topics needed changes.'));
+                return;
+            }
+
+            controller.localTidyBanner = {
+                summaryText: t(
+                    'memories.tidyResultSummary',
+                    {
+                        updated: formatLocaleNumber(res.updatedCount || 0),
+                        deleted: formatLocaleNumber(res.deletedCount || 0),
+                    },
+                    `Tidied: ${formatLocaleNumber(res.updatedCount || 0)} updated, ${formatLocaleNumber(res.deletedCount || 0)} retired`
+                ),
+                revisionIds: Array.isArray(res.revisionIds) ? res.revisionIds : [],
+                undone: false,
+                dismissed: false,
+            };
+            await controller.reload();
+        } catch (err) {
+            controller.tidying = false;
+            syncTidyButtonState();
+            displayError(err, { action: t('errors.actions.tidyMemories', {}, 'tidy memories') });
+        }
     }
 
     function renderFilterPills() {
@@ -1049,6 +1232,8 @@ export function mountMemoryLibrary(hostEl, context) {
 
     function renderResults() {
         renderFilterPills();
+        syncTidyButtonState();
+        renderStatusBanner();
         const resultsHost = hostEl.querySelector('[data-mem-results]');
         if (!resultsHost) return;
 
@@ -1212,4 +1397,16 @@ export function refreshMemoryLibraryLocale() {
     if (isTopicModalOpen()) {
         renderTopicDialog();
     }
+}
+
+/** Notify any currently mounted Memory Library to refresh after background Aux extraction / undo (`MEM-04`). */
+export function notifyMemoryLibraryBackgroundUpdate() {
+    if (activeInstance && activeInstance.hostEl && activeInstance.hostEl.isConnected) {
+        activeInstance.reload();
+    }
+}
+
+/** Register a hook invoked when a background notice is undone or dismissed inside the Memory Library. */
+export function setMemoryLibraryBgNoticeHook(fn) {
+    bgNoticeMutatedHook = typeof fn === 'function' ? fn : null;
 }

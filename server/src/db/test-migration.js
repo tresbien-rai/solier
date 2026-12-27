@@ -396,6 +396,15 @@ try {
     '038 adds memory_enabled and memory_index_snapshot to conversations',
     convCols038.includes('memory_enabled') && convCols038.includes('memory_index_snapshot')
   );
+  check('039_mem04_writer_and_tidy applied', applied.includes('039_mem04_writer_and_tidy'));
+  const settingsCols039 = db.prepare('PRAGMA table_info(settings)').all().map((c) => c.name);
+  check(
+    '039 adds memory_write_mode, memory_auto_tidy, memory_tidy_state to settings and memory_extracted_msg_id to conversations',
+    settingsCols039.includes('memory_write_mode')
+      && settingsCols039.includes('memory_auto_tidy')
+      && settingsCols039.includes('memory_tidy_state')
+      && convCols038.includes('memory_extracted_msg_id')
+  );
 
   // Production boot-order guard: `connection.js` runs `schema.sql` BEFORE
   // `runMigrations(db)`. Confirm a real pre-034 database (with full `users`,

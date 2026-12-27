@@ -809,14 +809,15 @@ function executeSaveMemory(input = {}, ctx = {}) {
       };
     }
 
-    const beforeCount = target.revisionCount || 0;
+    const prevTopRevId = dal.listMemoryRevisions(target.id, userId)[0]?.id || null;
     const updated = dal.updateMemoryTopic(target.id, userId, patch);
     if (!updated) {
       return { content: `Memory topic "${refRaw}" could not be updated.`, isError: true };
     }
     const uiScopeToken = access.shortScopeToken(updated);
-    const createdNewRev = (updated.revisionCount || 0) > beforeCount;
-    const latestRev = createdNewRev ? (dal.listMemoryRevisions(updated.id, userId)[0] || null) : null;
+    const topRev = dal.listMemoryRevisions(updated.id, userId)[0] || null;
+    const createdNewRev = Boolean(topRev?.id && topRev.id !== prevTopRevId);
+    const latestRev = createdNewRev ? topRev : null;
     const inlineDiff = latestRev?.diff && latestRev.diff.length <= INLINE_DIFF_MAX_CHARS
       ? latestRev.diff
       : undefined;

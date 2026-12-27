@@ -98,26 +98,43 @@ export function effectiveMemoryEnabled() {
     return personaMemoryBase(getActivePersona());
 }
 
+/** Effective 3-mode memory write setting for `convo` (`'hybrid' | 'main_only' | 'readonly'`, MEM-04). */
+export function effectiveMemoryWriteMode(convo = getActiveConversation()) {
+    const valid = ['hybrid', 'main_only', 'readonly'];
+    const persona = convo
+        ? (convo.personaId ? state.personas[convo.personaId] : null)
+        : getActivePersona();
+    const pMode = persona?.modelConfig?.memoryWriteMode;
+    if (typeof pMode === 'string' && valid.includes(pMode)) return pMode;
+    const sMode = state.settings?.memoryWriteMode;
+    return (typeof sMode === 'string' && valid.includes(sMode)) ? sMode : 'hybrid';
+}
+
 /** Whether the effective memory state comes from a per-chat override vs persona base. */
 export function memoryOverrideActive() {
     const override = getMemoryOverride();
     return override === true || override === false;
 }
 
-/** Reflect effective memory state on the composer sibling pill (MEM-03). */
+/** Reflect effective memory state on the composer sibling pill (MEM-03 / MEM-04). */
 export function syncMemoryToggle() {
     const btn = elements.memoryToggleBtn;
     if (!btn) return;
     const on = effectiveMemoryEnabled();
     const overridden = memoryOverrideActive();
+    const writeMode = effectiveMemoryWriteMode();
     btn.classList.toggle('on', on);
     btn.setAttribute('aria-pressed', String(on));
     const source = overridden
         ? t('composer.sourceThisChat', {}, 'this chat')
         : t('composer.sourcePersonaDefault', {}, 'persona default');
-    btn.title = on
-        ? t('composer.memoryTitleOn', { source }, `Memory on (${source}) — click to turn off`)
-        : t('composer.memoryTitleOff', { source }, `Memory off (${source}) — click to turn on`);
+    if (!on) {
+        btn.title = t('composer.memoryTitleOff', { source }, `Memory off (${source}) — click to turn on`);
+    } else if (writeMode === 'readonly') {
+        btn.title = t('composer.memoryTitleReadOnly', { source }, `Memory read-only (${source}) — click to turn off`);
+    } else {
+        btn.title = t('composer.memoryTitleOn', { source }, `Memory on (${source}) — click to turn off`);
+    }
 }
 
 /**

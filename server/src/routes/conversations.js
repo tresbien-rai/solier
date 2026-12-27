@@ -41,6 +41,7 @@ const { buildExpressionRequest, parseExpressionReply } = require('../prompts/exp
 const { logger } = require('../utils/logger');
 const { formatFileRevision } = require('../utils/format');
 const { trashConversationFiles } = require('../tools/conversationCleanup');
+const { runPostChatMemoryExtraction } = require('../utils/memoryMaintenance');
 const { fixUploadedFilename } = require('../utils/fileUploads');
 const {
   classifyMediaKind,
@@ -1432,6 +1433,18 @@ router.post('/:id/expression', asyncHandler(async (req, res) => {
 
   logger.info({ userId, conversationId: req.params.id, expression: picked || null }, 'aux expression picked');
   res.json({ expression: picked, source: picked ? 'model' : 'none', messageId: targetMsgId });
+}));
+
+/**
+ * POST /api/conversations/:id/memories/extract
+ * Post-chat / idle Aux memory distillation (`MEM-04`, MEMORY_SYSTEM_DESIGN.md D3).
+ * Skips `Private` chats, non-`hybrid` modes, disabled memory, and already-extracted
+ * watermarks; blocks outbound promotion from `Locked` containers to Persona General;
+ * and logs `usage_events` `kind: 'memory_extract'` (+ optional `memory_tidy`).
+ */
+router.post('/:id/memories/extract', asyncHandler(async (req, res) => {
+  const result = await runPostChatMemoryExtraction(req.user.userId, req.params.id);
+  res.json(result);
 }));
 
 module.exports = router;
