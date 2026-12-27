@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS conversations (
     preset_id       TEXT,           -- Prompt preset override (AP-01): NULL = inherit persona default, then the user default, then built-in (migration 011)
     pinned_at       INTEGER DEFAULT NULL, -- Sidebar pin timestamp (QoL Pass 2, migration 025); NULL = unpinned
     is_private      INTEGER NOT NULL DEFAULT 0, -- Off-the-record flag (MEM-01, migration 036): excluded from Chat Reference & Aux memory extraction
+    memory_enabled  INTEGER DEFAULT NULL, -- Per-chat Memory override (MEM-03, migration 038): NULL = inherit persona default (on), 1 = on, 0 = off
+    memory_index_snapshot TEXT DEFAULT NULL, -- Frozen `<memory_index>` captured on turn 1 for cache stability (MEM-03, migration 038)
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
 );

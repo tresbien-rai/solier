@@ -27,7 +27,7 @@ const {
   buildCapabilitiesBlock, buildInactiveCapabilitiesSection, buildProfileMessageBlock, describeProfileMessageBlock,
   composeMessageLeadingBlocks, composeMessageTailBlocks,
   ORIENTATION, CONTEXT_ACK,
-  CAPABILITY_WORKSPACE, CAPABILITY_FILE_TOOLS, CAPABILITY_SECTIONS, SCRATCHPAD_SECTION, EXPRESSION_SECTION,
+  CAPABILITY_WORKSPACE, CAPABILITY_FILE_TOOLS, CAPABILITY_MEMORY, CAPABILITY_MEMORY_READ_ONLY, CAPABILITY_SECTIONS, SCRATCHPAD_SECTION, EXPRESSION_SECTION, describeMemoryIndex,
 } = require('./tessera');
 const {
   PRESET_NONE,
@@ -79,7 +79,7 @@ function golden({
   const inactive = [];
   if (!toolsEnabled) inactive.push('File Tools');
   if (!scratchpad) inactive.push('Scratchpad');
-  inactive.push('Web Search', 'Image Generation');
+  inactive.push('Memory', 'Web Search', 'Image Generation');
   caps.push(`## Inactive in This Session\nCurrently turned off: ${inactive.join(', ')}.`);
   parts.push(
     `<capabilities>\n# Capabilities\nThis section lists what context, tools, and abilities are active or inactive in this session.\n\n${caps.join('\n\n')}\n</capabilities>`
@@ -175,26 +175,47 @@ check('disabling all mutable system blocks still keeps protected capabilities di
   preset.blocks.persona.enabled = false;
   const out = buildSystemPrompt('', [], { preset });
   assert.ok(out.startsWith('<capabilities>') && out.endsWith('</capabilities>'));
-  assert.ok(out.includes('Currently turned off: File Tools, Scratchpad, Web Search, Image Generation.'));
+  assert.ok(out.includes('Currently turned off: File Tools, Scratchpad, Memory, Web Search, Image Generation.'));
 });
 
 console.log('\n3. Protected <capabilities> sub-layer & gating (D3 / DF-02 / DF-07)...');
 
-check('capabilities reports inactive tools when nothing is active and omits inactive block when all four session tools are active', () => {
+check('capabilities reports inactive tools when nothing is active and omits inactive block when all five session tools are active', () => {
   const allOff = buildSystemPrompt(PERSONA, [], {
-    hasContainer: false, toolsEnabled: false, scratchpad: false, webSearchEnabled: false, imageGenEnabled: false,
+    hasContainer: false, toolsEnabled: false, scratchpad: false, memoryEnabled: false, webSearchEnabled: false, imageGenEnabled: false,
   });
   assert.ok(allOff.includes('<capabilities>'));
-  assert.ok(allOff.includes('## Inactive in This Session\nCurrently turned off: File Tools, Scratchpad, Web Search, Image Generation.'));
+  assert.ok(allOff.includes('## Inactive in This Session\nCurrently turned off: File Tools, Scratchpad, Memory, Web Search, Image Generation.'));
 
   const allOn = buildSystemPrompt(PERSONA, [], {
-    toolsEnabled: true, scratchpad: true, webSearchEnabled: true, imageGenEnabled: true,
+    toolsEnabled: true, scratchpad: true, memoryEnabled: true, webSearchEnabled: true, imageGenEnabled: true,
   });
-  assert.ok(!allOn.includes('## Inactive in This Session'), 'omitted when all four tools are active');
+  assert.ok(!allOn.includes('## Inactive in This Session'), 'omitted when all five tools are active');
   assert.strictEqual(
-    buildInactiveCapabilitiesSection({ toolsEnabled: true, scratchpad: true, webSearchEnabled: true, imageGenEnabled: true }),
+    buildInactiveCapabilitiesSection({ toolsEnabled: true, scratchpad: true, memoryEnabled: true, webSearchEnabled: true, imageGenEnabled: true }),
     ''
   );
+});
+
+check('memory capability sub-section switches cleanly between active, read-only, and inactive', () => {
+  const off = buildSystemPrompt(PERSONA, [], { memoryEnabled: false });
+  assert.ok(!off.includes('## Memory'));
+  assert.ok(!off.includes('read_memories'));
+
+  const rw = buildSystemPrompt(PERSONA, [], { memoryEnabled: true, memoryWriteEnabled: true });
+  assert.ok(rw.includes(CAPABILITY_MEMORY));
+  assert.ok(rw.includes('save_memory'));
+
+  const ro = buildSystemPrompt(PERSONA, [], { memoryEnabled: true, memoryWriteEnabled: false });
+  assert.ok(ro.includes(CAPABILITY_MEMORY_READ_ONLY));
+  assert.ok(ro.includes('read_memories') && ro.includes('search_memories'));
+  assert.ok(!ro.includes('save_memory'), 'save_memory omitted in Read-only mode');
+
+  assert.strictEqual(describeMemoryIndex({ memoryEnabled: false }).reason, 'memory-off');
+  assert.strictEqual(describeMemoryIndex({ memoryEnabled: true, memoryIndex: '' }).reason, 'empty');
+  const desc = describeMemoryIndex({ memoryEnabled: true, memoryIndex: '<memory_index>\n# Memory Index\n</memory_index>' });
+  assert.strictEqual(desc.included, true);
+  assert.strictEqual(desc.layer, 'message');
 });
 
 check('file tool names NEVER appear when toolsEnabled is false, even inside a workspace', () => {
@@ -687,10 +708,10 @@ check('state.position defaults to before, accepts after, and rejects invalid val
   assert.strictEqual(includedAfter.position, 'after');
 });
 
-check('CAPABILITY_SECTIONS exposes all 9 server-managed sub-sections for the workbench UI', () => {
+check('CAPABILITY_SECTIONS exposes all 10 server-managed sub-sections for the workbench UI', () => {
   assert.deepStrictEqual(
     CAPABILITY_SECTIONS.map(s => s.id),
-    ['workspace', 'file_tools', 'scratchpad', 'web_search', 'image_generation', 'time_awareness', 'location_awareness', 'expressions', 'inactive']
+    ['workspace', 'file_tools', 'scratchpad', 'memory', 'web_search', 'image_generation', 'time_awareness', 'location_awareness', 'expressions', 'inactive']
   );
   assert.ok(CAPABILITY_SECTIONS.every(s => s.title && s.condition && s.text));
 });

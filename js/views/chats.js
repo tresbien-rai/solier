@@ -60,7 +60,9 @@ export async function createConversation(title = 'New Chat', container = null) {
     const initialPrivate = Boolean(
         target.isPrivate || state.pendingPrivateOverride || state.ui.nextChatPrivate
     );
+    const pendingMemory = state.pendingMemoryOverride;
     state.pendingPrivateOverride = undefined;
+    state.pendingMemoryOverride = undefined;
     state.ui.nextChatPrivate = false;
     const created = await API.conversations.create({
         personaId: state.activePersonaId,
@@ -76,6 +78,7 @@ export async function createConversation(title = 'New Chat', container = null) {
         projectId: created.projectId,
         workspaceId: created.workspaceId,
         toolsEnabled: created.toolsEnabled ?? null,
+        memoryEnabled: created.memoryEnabled ?? null,
         webSearchEnabled: created.webSearchEnabled ?? null,
         imageGenEnabled: created.imageGenEnabled ?? null,
         scratchpadEnabled: created.scratchpadEnabled ?? null,
@@ -104,6 +107,16 @@ export async function createConversation(title = 'New Chat', container = null) {
             await API.conversations.update(created.id, { toolsEnabled: override });
         } catch (err) {
             console.error('Failed to persist pending tools override:', err);
+        }
+    }
+
+    // Same for per-chat Memory chosen before the chat existed (MEM-03).
+    if (pendingMemory != null) {
+        state.conversations[created.id].memoryEnabled = pendingMemory;
+        try {
+            await API.conversations.update(created.id, { memoryEnabled: pendingMemory });
+        } catch (err) {
+            console.error('Failed to persist pending memory override:', err);
         }
     }
 

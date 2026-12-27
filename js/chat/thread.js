@@ -37,6 +37,9 @@ import { stripExpressionTag, stripPrefillText, splitLeadingExpressionTag } from 
 import { createInlineAvatarEl, syncAvatarDisplayState, syncScrollExpression } from '../avatar.js';
 import { buildToolRunDisclosure } from './tool-progress.js';
 import { buildSourcesDisclosure } from './sources.js';
+import { buildRichDiff } from '../util/diff.js';
+import { showToast } from '../components/toast.js';
+import { displayError } from '../components/errors.js';
 import { t, renderInlineTemplate } from '../i18n.js';
 
 /**
@@ -686,10 +689,22 @@ export function toolEventToAttachment(ev) {
     const dest = typeof ev.destination === 'string' ? { destination: ev.destination } : {};
     const pageUrl = ev.pageUrl || (ev.tool === 'fetch_url' ? ev.url : '');
     const extras = {
+        ...(typeof ev.callId === 'string' && ev.callId ? { callId: ev.callId } : {}),
         ...(typeof ev.query === 'string' && ev.query ? { query: ev.query } : {}),
         ...(typeof pageUrl === 'string' && pageUrl ? { pageUrl } : {}),
         ...(typeof ev.meta === 'string' && ev.meta ? { meta: ev.meta } : {}),
         ...(Number.isInteger(ev.resultCount) ? { resultCount: ev.resultCount } : {}),
+        ...(typeof ev.memoryTarget === 'string' && ev.memoryTarget ? { memoryTarget: ev.memoryTarget } : {}),
+        ...(Number.isInteger(ev.memoryCount) ? { memoryCount: ev.memoryCount } : {}),
+        ...(Number.isInteger(ev.memoryResultCount) ? { memoryResultCount: ev.memoryResultCount } : {}),
+        ...(typeof ev.memoryAction === 'string' && ev.memoryAction ? { memoryAction: ev.memoryAction } : {}),
+        ...(typeof ev.memoryScope === 'string' && ev.memoryScope ? { memoryScope: ev.memoryScope } : {}),
+        ...(typeof ev.topicId === 'string' && ev.topicId ? { topicId: ev.topicId } : {}),
+        ...(typeof ev.topicSlug === 'string' && ev.topicSlug ? { topicSlug: ev.topicSlug } : {}),
+        ...(typeof ev.topicTitle === 'string' && ev.topicTitle ? { topicTitle: ev.topicTitle } : {}),
+        ...(typeof ev.revisionId === 'string' && ev.revisionId ? { revisionId: ev.revisionId } : {}),
+        ...(typeof ev.diff === 'string' && ev.diff ? { diff: ev.diff } : {}),
+        ...(ev.undone === true ? { undone: true } : {}),
         ...(ev.status === 'running' ? { status: 'running' } : {}),
     };
 
@@ -844,14 +859,274 @@ export function buildToolChip(att) {
     return chip;
 }
 
+/**
+ * True when an attachment is a completed `save_memory` write that renders its
+ * own inline Inspect Diff / Undo chip card (`MEM-03` D3).
+ */
+export function isMemoryWriteCardAttachment(att) {
+    return Boolean(
+        att
+        && att.type === 'tool_event'
+        && att.tool === 'save_memory'
+        && att.status !== 'running'
+        && att.ok !== false
+        && att.revisionId
+    );
+}
+
+/**
+ * Refresh in-memory `memoryCount` / `noteCount` badges on personas, workspaces,
+ * and projects after a chat-side `save_memory` or 1-click Undo completes.
+ */
+export function refreshMemoryOwnerCounts() {
+    Promise.all([
+        API.personas.list().catch(() => null),
+        API.workspaces.list().catch(() => null),
+        API.projects.list().catch(() => null),
+    ]).then(([personas, workspaces, projects]) => {
+        if (Array.isArray(personas)) {
+            for (const p of personas) {
+                if (state.personas[p.id] && Number.isFinite(p.memoryCount)) {
+                    state.personas[p.id].memoryCount = p.memoryCount;
+                }
+            }
+        }
+        if (Array.isArray(workspaces)) {
+            for (const w of workspaces) {
+                if (state.workspaces[w.id] && Number.isFinite(w.noteCount)) {
+                    state.workspaces[w.id].noteCount = w.noteCount;
+                }
+            }
+        }
+        if (Array.isArray(projects)) {
+            for (const pr of projects) {
+                if (state.projects[pr.id] && Number.isFinite(pr.noteCount)) {
+                    state.projects[pr.id].noteCount = pr.noteCount;
+                }
+            }
+        }
+    });
+}
+
+function memoryScopePillLabel(scopeToken) {
+    if (scopeToken === 'workspace') return t('memories.scopeWorkspace', {}, 'Workspace');
+    if (scopeToken === 'project') return t('memories.scopeProject', {}, 'Project');
+    if (scopeToken === 'personal') return t('memories.scopePersonal', {}, 'Personal');
+    return t('memories.scopeGeneral', {}, 'General');
+}
+
+/**
+ * Build a quiet inline card for a completed `save_memory` tool write with
+ * non-modal word-level diff toggle (`buildRichDiff`) and 1-click Undo (`MEM-03`).
+ */
+export function buildMemoryWriteCard(att) {
+    const card = document.createElement('div');
+    card.className = 'memory-save-card' + (att.undone ? ' is-undone' : '');
+    if (att.revisionId) card.dataset.revId = att.revisionId;
+
+    const row = document.createElement('div');
+    row.className = 'memory-save-row';
+
+    const iconSpan = document.createElement('span');
+    iconSpan.className = 'memory-save-icon';
+    iconSpan.setAttribute('aria-hidden', 'true');
+    iconSpan.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>';
+    row.appendChild(iconSpan);
+
+    const action = typeof att.memoryAction === 'string' ? att.memoryAction.toLowerCase() : 'create';
+    const actionEl = document.createElement('span');
+    actionEl.className = 'memory-save-verb';
+    actionEl.textContent = action === 'delete'
+        ? t('tools.memory.cardRemoved', {}, 'Removed memory')
+        : (action === 'update'
+            ? t('tools.memory.cardUpdated', {}, 'Updated memory')
+            : t('tools.memory.cardSaved', {}, 'Saved memory'));
+    row.appendChild(actionEl);
+
+    const titleText = (att.topicTitle || att.topicSlug || '').trim();
+    if (titleText) {
+        const sep = document.createElement('span');
+        sep.className = 'memory-save-sep';
+        sep.setAttribute('aria-hidden', 'true');
+        sep.textContent = '·';
+        row.appendChild(sep);
+
+        const titleEl = document.createElement('span');
+        titleEl.className = 'memory-save-title';
+        titleEl.textContent = titleText;
+        titleEl.title = titleText;
+        row.appendChild(titleEl);
+    }
+
+    const scopeEl = document.createElement('span');
+    const safeScope = ['persona', 'workspace', 'project', 'personal'].includes(att.memoryScope)
+        ? att.memoryScope
+        : 'persona';
+    scopeEl.className = `memory-save-scope is-${safeScope}`;
+    scopeEl.textContent = memoryScopePillLabel(att.memoryScope);
+    row.appendChild(scopeEl);
+
+    const actionsEl = document.createElement('div');
+    actionsEl.className = 'memory-save-actions';
+
+    const diffPanel = document.createElement('div');
+    diffPanel.className = 'memory-save-diff';
+    diffPanel.hidden = true;
+
+    let diffRendered = false;
+    let diffLoading = false;
+
+    const diffBtn = document.createElement('button');
+    diffBtn.type = 'button';
+    diffBtn.className = 'memory-save-btn';
+    diffBtn.setAttribute('aria-expanded', 'false');
+    diffBtn.textContent = t('tools.memory.inspectDiff', {}, 'Diff');
+    diffBtn.addEventListener('click', async () => {
+        const nextOpen = diffPanel.hidden;
+        diffPanel.hidden = !nextOpen;
+        diffBtn.setAttribute('aria-expanded', String(nextOpen));
+        diffBtn.classList.toggle('is-open', nextOpen);
+        if (!nextOpen || diffRendered || diffLoading) return;
+
+        if (typeof att.diff === 'string' && att.diff) {
+            diffPanel.replaceChildren(buildRichDiff(att.diff));
+            diffRendered = true;
+            return;
+        }
+        if (!att.revisionId) {
+            diffPanel.replaceChildren(buildRichDiff(''));
+            diffRendered = true;
+            return;
+        }
+        diffLoading = true;
+        const loadingNote = document.createElement('p');
+        loadingNote.className = 'memory-save-diff-note';
+        loadingNote.textContent = t('common.loading', {}, 'Loading…');
+        diffPanel.replaceChildren(loadingNote);
+        try {
+            const res = await API.memories.getRevision(att.revisionId);
+            const fetchedDiff = res?.revision?.diff || '';
+            att.diff = fetchedDiff;
+            diffPanel.replaceChildren(buildRichDiff(fetchedDiff));
+            diffRendered = true;
+        } catch (err) {
+            const errNote = document.createElement('p');
+            errNote.className = 'memory-save-diff-note is-error';
+            errNote.textContent = t('tools.memory.diffLoadError', {}, "Couldn't load revision diff.");
+            diffPanel.replaceChildren(errNote);
+        } finally {
+            diffLoading = false;
+        }
+    });
+    actionsEl.appendChild(diffBtn);
+
+    const appendUndoneBadge = () => {
+        const badge = document.createElement('span');
+        badge.className = 'memory-save-undone';
+        badge.textContent = t('tools.memory.undoneBadge', {}, 'Undone');
+        actionsEl.appendChild(badge);
+    };
+
+    if (att.undone) {
+        appendUndoneBadge();
+    } else if (att.revisionId) {
+        const undoBtn = document.createElement('button');
+        undoBtn.type = 'button';
+        undoBtn.className = 'memory-save-btn memory-save-undo-btn';
+        undoBtn.textContent = t('memory.toast.undoBtn', {}, 'Undo');
+        undoBtn.addEventListener('click', async () => {
+            undoBtn.disabled = true;
+            try {
+                await API.memories.undoRevision(att.revisionId);
+                att.undone = true;
+                // Keep streaming state aligned if clicked while the turn is still in flight.
+                for (const sev of (state.streamingToolEvents || [])) {
+                    if (sev && sev.revisionId === att.revisionId) sev.undone = true;
+                }
+                // Persist `undone: true` on the saved assistant message so reloads reflect it
+                // (while `<tool_trail>` ignores `undone` to keep prompt caching intact).
+                // Scan conversations by `revisionId` rather than relying on `card.closest(...)`
+                // so a concurrent stream finalization / thread repaint cannot lose the flag.
+                const candidateConvos = [
+                    getActiveConversation(),
+                    ...Object.values(state.conversations || {}),
+                ].filter(Boolean);
+                const seenConvoIds = new Set();
+                for (const convo of candidateConvos) {
+                    if (!convo.id || seenConvoIds.has(convo.id)) continue;
+                    seenConvoIds.add(convo.id);
+                    const msgs = Array.isArray(convo.messages) ? convo.messages : [];
+                    let foundMsg = null;
+                    for (let i = msgs.length - 1; i >= 0; i--) {
+                        const m = msgs[i];
+                        if (!Array.isArray(m?.attachments)) continue;
+                        let matched = false;
+                        for (const savedAtt of m.attachments) {
+                            if (savedAtt && savedAtt.revisionId === att.revisionId) {
+                                savedAtt.undone = true;
+                                matched = true;
+                            }
+                        }
+                        if (matched) {
+                            foundMsg = m;
+                            break;
+                        }
+                    }
+                    if (foundMsg) {
+                        if (foundMsg.id) {
+                            API.messages.update(convo.id, foundMsg.id, {
+                                content: foundMsg.content,
+                                attachments: foundMsg.attachments,
+                            }).catch((err) => {
+                                console.warn('Could not persist memory undo flag on message:', err);
+                            });
+                        }
+                        break;
+                    }
+                }
+                refreshMemoryOwnerCounts();
+                const markCardUndone = (cardNode) => {
+                    if (!cardNode || cardNode.classList.contains('is-undone')) return;
+                    cardNode.classList.add('is-undone');
+                    const btn = cardNode.querySelector('.memory-save-undo-btn');
+                    if (btn) btn.remove();
+                    const act = cardNode.querySelector('.memory-save-actions');
+                    if (act && !act.querySelector('.memory-save-undone')) {
+                        const badge = document.createElement('span');
+                        badge.className = 'memory-save-undone';
+                        badge.textContent = t('tools.memory.undoneBadge', {}, 'Undone');
+                        act.appendChild(badge);
+                    }
+                };
+                markCardUndone(card);
+                if (elements.messagesContainer) {
+                    for (const liveCard of elements.messagesContainer.querySelectorAll('.memory-save-card')) {
+                        if (liveCard.dataset.revId === att.revisionId) markCardUndone(liveCard);
+                    }
+                }
+                showToast(t('memory.toast.undone', {}, 'Change undone'));
+            } catch (err) {
+                undoBtn.disabled = false;
+                displayError(err, { action: t('errors.actions.undoMemory', {}, 'undo memory change') });
+            }
+        });
+        actionsEl.appendChild(undoBtn);
+    }
+
+    row.appendChild(actionsEl);
+    card.append(row, diffPanel);
+    return card;
+}
+
 export function renderMessageAttachments(attachments, containerDiv, { openToolRuns = false } = {}) {
     if (!attachments || attachments.length === 0) return;
 
     // Group tool steps (`tool_event` + `created_file`) into one quiet A+C
-    // disclosure (UIP-10), while keeping clickable created-file cards visible
-    // directly beneath the disclosure so files are never hidden when collapsed.
+    // disclosure (UIP-10), while keeping clickable created-file cards and
+    // actionable `save_memory` Diff/Undo cards visible directly beneath it.
     const toolSteps = [];
     const createdFiles = [];
+    const memoryWriteCards = [];
     const others = [];
     for (const att of attachments) {
         if (!att) continue;
@@ -863,14 +1138,22 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
             others.push(att);
         } else if (att.type === 'tool_event') {
             toolSteps.push(att);
+            if (isMemoryWriteCardAttachment(att)) {
+                memoryWriteCards.push(att);
+            }
         } else {
             others.push(att);
         }
     }
 
-    if (toolSteps.length > 0) {
+    const allStepsHaveDedicatedMemoryCards = toolSteps.length > 0
+        && toolSteps.every(isMemoryWriteCardAttachment);
+    if (toolSteps.length > 0 && (openToolRuns || !allStepsHaveDedicatedMemoryCards)) {
         const shouldOpen = openToolRuns || toolSteps.some(s => s.status === 'running');
         containerDiv.appendChild(buildToolRunDisclosure(toolSteps, { open: shouldOpen }));
+    }
+    for (const att of memoryWriteCards) {
+        containerDiv.appendChild(buildMemoryWriteCard(att));
     }
     for (const att of createdFiles) {
         containerDiv.appendChild(buildCreatedFileCard(att));

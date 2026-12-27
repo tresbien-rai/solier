@@ -1023,6 +1023,9 @@ const API = (function () {
       revisions(id) {
         return request('GET', `/api/memories/${encodeURIComponent(id)}/revisions`);
       },
+      getRevision(revisionId) {
+        return request('GET', `/api/memories/revisions/${encodeURIComponent(revisionId)}`);
+      },
       restore(id, revisionId, target = 'snapshot') {
         return request('POST', `/api/memories/${encodeURIComponent(id)}/restore`, {
           body: { revisionId, target },

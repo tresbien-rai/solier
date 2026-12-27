@@ -79,10 +79,11 @@ import {
     } from './chat/composer.js';
 import {
     effectiveToolsEnabled, syncToolsToggle,
+    effectiveMemoryEnabled, syncMemoryToggle,
     effectiveWebSearchEnabled, syncWebSearchToggle,
     effectiveImageGenEnabled, syncImageGenToggle,
     personaLocationAwarenessEnabled, syncLocationIndicator,
-    syncPersonaEditTitle, personaToolsBase, personaScratchpadBase, personaWebSearchBase, personaImageGenBase,
+    syncPersonaEditTitle, personaToolsBase, personaScratchpadBase, personaMemoryBase, personaWebSearchBase, personaImageGenBase,
 } from './router.js';
 import {
     requestDeviceLocation, setManualLocation, pauseLocation,
@@ -185,6 +186,41 @@ function setPersonaScratchpadBase(on) {
     filePanel.syncScratchpadRowToggle();
 }
 
+/**
+ * Composer Memory pill click (MEM-03): flip effective state and pin as per-chat override.
+ */
+async function toggleChatMemory() {
+    const next = !effectiveMemoryEnabled();
+    const convo = getActiveConversation();
+    if (convo) {
+        convo.memoryEnabled = next;
+        syncMemoryToggle();
+        try {
+            await API.conversations.update(convo.id, { memoryEnabled: next });
+        } catch (err) {
+            console.error('Failed to save memory override:', err);
+        }
+    } else {
+        state.pendingMemoryOverride = next;
+        syncMemoryToggle();
+    }
+}
+
+/**
+ * Persona editor checkbox: enable/disable Memory by default (MEM-03).
+ * Memory defaults ON when unset, so only `false` is stored.
+ */
+function setPersonaMemoryBase(on) {
+    const persona = getActivePersona();
+    if (!persona) return;
+    persona.modelConfig = { ...persona.modelConfig };
+    if (on) delete persona.modelConfig.memoryEnabled;
+    else persona.modelConfig.memoryEnabled = false;
+    persona.updatedAt = Date.now();
+    savePersonas();
+    syncMemoryToggle();
+}
+
 /** Reflect the active persona's base setting into the editor checkbox. */
 function syncPersonaToolsBaseControl() {
     if (elements.personaToolsBase) {
@@ -192,6 +228,9 @@ function syncPersonaToolsBaseControl() {
     }
     if (elements.personaScratchpadBase) {
         elements.personaScratchpadBase.checked = personaScratchpadBase(getActivePersona());
+    }
+    if (elements.personaMemoryBase) {
+        elements.personaMemoryBase.checked = personaMemoryBase(getActivePersona());
     }
     if (elements.personaWebSearchBase) {
         elements.personaWebSearchBase.checked = personaWebSearchBase(getActivePersona());
@@ -669,6 +708,8 @@ function hydrateConversations(conversations) {
             // Track A per-chat file-tools override: null = inherit persona base,
             // true/false = forced. Preserved so the composer toggle reflects it.
             toolsEnabled: c.toolsEnabled ?? null,
+            // Memory per-chat override (MEM-03): null = inherit persona base (on).
+            memoryEnabled: c.memoryEnabled ?? null,
             // Web search per-chat override (WS-04): null = inherit persona base.
             webSearchEnabled: c.webSearchEnabled ?? null,
             // Image generation per-chat override (MM-05): null = inherit persona base.
@@ -1021,6 +1062,7 @@ async function updateUI() {
     // (effective state depends on both persona base and per-chat override).
     syncPersonaToolsBaseControl();
     syncToolsToggle();
+    syncMemoryToggle();
     syncWebSearchToggle();
     syncImageGenToggle();
     syncLocationIndicator();
@@ -2231,6 +2273,9 @@ function setupEventListeners() {
     if (elements.toolsToggleBtn) {
         elements.toolsToggleBtn.addEventListener('click', toggleChatTools);
     }
+    if (elements.memoryToggleBtn) {
+        elements.memoryToggleBtn.addEventListener('click', toggleChatMemory);
+    }
     if (elements.webSearchToggleBtn) {
         elements.webSearchToggleBtn.addEventListener('click', toggleChatWebSearch);
     }
@@ -2242,6 +2287,9 @@ function setupEventListeners() {
     }
     if (elements.personaScratchpadBase) {
         elements.personaScratchpadBase.addEventListener('change', () => setPersonaScratchpadBase(elements.personaScratchpadBase.checked));
+    }
+    if (elements.personaMemoryBase) {
+        elements.personaMemoryBase.addEventListener('change', () => setPersonaMemoryBase(elements.personaMemoryBase.checked));
     }
     if (elements.personaWebSearchBase) {
         elements.personaWebSearchBase.addEventListener('change', () => setPersonaWebSearchBase(elements.personaWebSearchBase.checked));

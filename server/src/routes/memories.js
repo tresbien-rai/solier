@@ -166,6 +166,18 @@ router.get('/', asyncHandler(async (req, res) => {
 }));
 
 /**
+ * GET /api/memories/revisions/:revisionId
+ * Fetch a single memory revision (diff + snapshots) by ID, user-scoped (MEM-03 inline chat diff inspection).
+ */
+router.get('/revisions/:revisionId', asyncHandler(async (req, res) => {
+  const revision = dal.getMemoryRevisionById(req.params.revisionId, req.user.userId);
+  if (!revision) {
+    throw AppError.notFound('Memory revision');
+  }
+  res.json({ revision });
+}));
+
+/**
  * POST /api/memories/revisions/:revisionId/undo
  * (Declared ahead of `/:id` routes for explicit clarity.)
  */

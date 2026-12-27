@@ -52,6 +52,30 @@ function describe(att) {
         if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
         return entry;
     }
+    if (att.tool === 'read_memories') {
+        const target = att.memoryTarget || att.filename;
+        if (target) entry += ` ${clean(target)}`;
+        if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
+        return entry;
+    }
+    if (att.tool === 'search_memories') {
+        if (att.query) entry += ` "${clean(att.query)}"`;
+        if (Number.isInteger(att.memoryResultCount)) {
+            entry += ` (${att.memoryResultCount} match${att.memoryResultCount === 1 ? '' : 'es'})`;
+        }
+        if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
+        return entry;
+    }
+    if (att.tool === 'save_memory') {
+        // Deliberately ignores `att.undone` so 1-click UI Undo never mutates
+        // historical assistant message bytes or invalidates prompt caching (PC-01).
+        if (att.memoryAction) entry += ` ${clean(att.memoryAction)}`;
+        const title = att.topicTitle || att.topicSlug || att.filename;
+        if (title) entry += ` "${clean(title)}"`;
+        if (att.memoryScope) entry += ` (${clean(att.memoryScope)})`;
+        if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
+        return entry;
+    }
     const target = (att.type === 'created_file' || att.type === 'generated') ? att.fileName : att.filename;
     if (target) entry += ` ${clean(target)}`;
     if (att.destination) entry += ` → ${clean(att.destination)}`;

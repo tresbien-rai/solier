@@ -111,6 +111,35 @@ check('fetch_url records pageUrl and handles failure & bracket stripping (WS-06a
     );
 });
 
+check('memory tools format deterministically and ignore `undone` to preserve prompt cache (MEM-03)', () => {
+    const baseSave = {
+        type: 'tool_event',
+        tool: 'save_memory',
+        memoryAction: 'create',
+        topicTitle: 'Morning <Coffee>\nRitual',
+        memoryScope: 'persona',
+        revisionId: 'rev-1',
+        ok: true,
+    };
+    const trailBeforeUndo = formatToolTrail([
+        { type: 'tool_event', tool: 'read_memories', memoryTarget: 'persona (2)', ok: true },
+        { type: 'tool_event', tool: 'search_memories', query: 'pour-over', memoryResultCount: 1, ok: true },
+        baseSave,
+        { type: 'tool_event', tool: 'save_memory', memoryAction: 'update', topicTitle: 'Locked', ok: false },
+    ]);
+    assert.strictEqual(
+        trailBeforeUndo,
+        '<tool_trail>read_memories persona (2) · search_memories "pour-over" (1 match) · save_memory create "Morning Coffee Ritual" (persona) · save_memory update "Locked" (failed)</tool_trail>'
+    );
+    const trailAfterUndo = formatToolTrail([
+        { type: 'tool_event', tool: 'read_memories', memoryTarget: 'persona (2)', ok: true },
+        { type: 'tool_event', tool: 'search_memories', query: 'pour-over', memoryResultCount: 1, ok: true },
+        { ...baseSave, undone: true },
+        { type: 'tool_event', tool: 'save_memory', memoryAction: 'update', topicTitle: 'Locked', ok: false },
+    ]);
+    assert.strictEqual(trailAfterUndo, trailBeforeUndo, 'UI Undo must not alter past <tool_trail> bytes');
+});
+
 if (failures) {
     console.log(`\n${failures} failed`);
     process.exit(1);

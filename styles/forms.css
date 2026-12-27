@@ -128,7 +128,7 @@
     white-space: nowrap;
 }
 
-@container composer (max-width: 500px) {
+@container composer (max-width: 560px) {
     .composer-controls {
         gap: 6px;
     }
@@ -144,7 +144,7 @@
 
 @container composer (max-width: 440px) {
     .composer-controls .model-badge {
-        max-width: 120px;
+        max-width: 104px;
     }
 }
 

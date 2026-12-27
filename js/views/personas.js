@@ -78,6 +78,7 @@ export async function switchPersona(personaId) {
     if (!state.personas[personaId]) return;
 
     state.activePersonaId = personaId;
+    state.pendingMemoryOverride = undefined;
     applyPersonaModelSettings(getActivePersona()); // fixed mode loads its settings
 
     if (state.activeProjectId) {

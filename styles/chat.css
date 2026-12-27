@@ -2024,6 +2024,157 @@
     color: var(--error);
 }
 
+/* ===== Inline Memory Write Chip Card (MEM-03) =====
+   Quiet single-row card with fixed-vocabulary scope pill, non-modal word-level
+   Diff disclosure, and 1-click Undo (`modern-web-guidance` content-first & single-line-overflow). */
+.memory-save-card {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    margin: 3px 0;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--bg-secondary);
+    overflow: hidden;
+    transition: border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.memory-save-card.is-undone {
+    opacity: 0.72;
+}
+
+.memory-save-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px 6px 10px;
+    font-size: var(--text-xs);
+    line-height: 1.35;
+    min-width: 0;
+}
+
+.memory-save-icon {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    color: var(--accent);
+}
+
+.memory-save-card.is-undone .memory-save-icon {
+    color: var(--text-muted);
+}
+
+.memory-save-verb {
+    flex-shrink: 0;
+    font-weight: 600;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.memory-save-sep {
+    flex-shrink: 0;
+    color: var(--text-muted);
+}
+
+.memory-save-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    font-weight: 500;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.memory-save-card.is-undone .memory-save-title {
+    text-decoration: line-through;
+    color: var(--text-muted);
+}
+
+.memory-save-scope {
+    flex-shrink: 0;
+    padding: 1px 7px;
+    border-radius: var(--radius-full);
+    font-size: 11px;
+    font-weight: 500;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-color);
+    white-space: nowrap;
+}
+
+.memory-save-actions {
+    margin-left: auto;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.memory-save-btn {
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.35;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.memory-save-btn:hover:not(:disabled),
+.memory-save-btn.is-open {
+    color: var(--accent);
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+}
+
+.memory-save-btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.memory-save-undone {
+    padding: 2px 7px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.memory-save-diff {
+    border-top: 1px solid var(--border-color);
+    padding: 8px 10px;
+    background: var(--bg-primary);
+    max-height: 220px;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.memory-save-diff[hidden] {
+    display: none;
+}
+
+.memory-save-diff-note {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.memory-save-diff-note.is-error {
+    color: var(--error);
+}
+
+@media (max-width: 480px) {
+    .memory-save-scope {
+        display: none;
+    }
+}
+
 /* ===== Web Search Sources — Variant S2 (WS-04) =====
    Quiet divider-separated inline <details> beneath assistant replies.
    Follows modern-web-guidance `accordion` rules: custom rotated marker right

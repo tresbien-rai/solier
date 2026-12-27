@@ -29,6 +29,7 @@ const { executeWriteScratchpad, executeEditScratchpad } = require('./scratchpad'
 const { executeWebSearchBridge } = require('./webSearchBridge');
 const { executeFetchUrl } = require('./fetchUrl');
 const { executeGenerateImage } = require('./generateImage');
+const { executeReadMemories, executeSearchMemories, executeSaveMemory } = require('./memories');
 
 /**
  * Executor dispatch table. Each entry runs one tool's real work and returns a
@@ -45,6 +46,9 @@ const EXECUTORS = {
   web_search: (input, ctx) => executeWebSearchBridge(input, ctx),
   fetch_url: (input, ctx) => executeFetchUrl(input, ctx),
   generate_image: (input, ctx) => executeGenerateImage(input, ctx),
+  read_memories: (input, ctx) => executeReadMemories(input, ctx),
+  search_memories: (input, ctx) => executeSearchMemories(input, ctx),
+  save_memory: (input, ctx) => executeSaveMemory(input, ctx),
 };
 
 /**
