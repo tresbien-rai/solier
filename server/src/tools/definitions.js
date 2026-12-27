@@ -259,10 +259,114 @@ const IMAGE_GEN_TOOL_DEFINITION = {
   },
 };
 
+/**
+ * Memory Library tools (MEM-03, docs/design/MEMORY_SYSTEM_DESIGN.md D1–D3, D6).
+ * Advertised when Memory is active for this session (`READ` + `SEARCH` in
+ * Read-only mode; `READ` + `SEARCH` + `SAVE` when writes are enabled).
+ */
+const READ_MEMORIES_TOOL_DEFINITION = {
+  name: 'read_memories',
+  description:
+    'Read the full content of one or more memory topic cards from the Memory Library. Pass either `ids` (an array of topic keys from `<memory_index>` or UUIDs from `search_memories` — open multiple topics in one batch call) or `scope` ("persona", "workspace", or "project") to open an entire active scope up to a 16 KB per-call budget.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      ids: {
+        type: 'array',
+        items: { type: 'string' },
+        description:
+          'One or more topic keys (e.g. ["morning-coffee", "workspace:house-style"]) or topic UUIDs to read in a single batch call.',
+      },
+      scope: {
+        type: 'string',
+        enum: ['persona', 'workspace', 'project'],
+        description:
+          'Optional whole-scope read when `ids` is omitted: "persona" (your General memory), "workspace" (active Workspace notes), or "project" (active Project notes).',
+      },
+    },
+  },
+};
+
+const SEARCH_MEMORIES_TOOL_DEFINITION = {
+  name: 'search_memories',
+  description:
+    'Search across memory topics and container notes by keyword or phrase. Defaults to active scopes ("active"); pass `scope: "all"` (or a Workspace/Project name) to search across other unlocked Workspaces and Projects.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      query: {
+        type: 'string',
+        description: 'Keyword or phrase to search for across topic titles, summaries, and markdown contents.',
+      },
+      scope: {
+        type: 'string',
+        description:
+          'Optional search scope: "active" (default — your General memory plus active Workspace/Project), "persona", "workspace", "project", "all" (all unlocked containers plus your General memory), or an existing Workspace/Project name.',
+      },
+    },
+    required: ['query'],
+  },
+};
+
+const SAVE_MEMORY_TOOL_DEFINITION = {
+  name: 'save_memory',
+  description:
+    'Create, update, or delete a durable memory topic card. Use "persona" for enduring user preferences, habits, and personal rapport; use "workspace" or "project" for shared decisions, conventions, and ongoing work inside the active container (or "workspace_personal" / "project_personal" for a private personal note inside that container). Prefer updating an existing topic in place over creating duplicates. `<memory_index>` stays frozen for the rest of this chat while your changes take effect immediately in the library.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      action: {
+        type: 'string',
+        enum: ['create', 'update', 'delete'],
+        description: 'Operation to perform: "create" a new topic, "update" an existing topic in place, or "delete" an obsolete topic.',
+      },
+      id: {
+        type: 'string',
+        description: 'Required for "update" and "delete": the topic key from `<memory_index>` (e.g. "morning-coffee") or exact topic UUID.',
+      },
+      scope: {
+        type: 'string',
+        enum: ['persona', 'workspace', 'project', 'workspace_personal', 'project_personal'],
+        description:
+          'Destination tier for "create" (defaults to "persona" when a persona is active), or disambiguator / visibility toggle for "update" & "delete".',
+      },
+      title: {
+        type: 'string',
+        description: 'Concise topic title (required for "create", optional for "update").',
+      },
+      summary: {
+        type: 'string',
+        description: 'Compact 1-line summary shown in future `<memory_index>` tables of contents.',
+      },
+      content: {
+        type: 'string',
+        description: 'Distilled markdown body holding current truth for this topic.',
+      },
+    },
+    required: ['action'],
+  },
+};
+
+const MEMORY_READ_TOOL_DEFINITIONS = [
+  READ_MEMORIES_TOOL_DEFINITION,
+  SEARCH_MEMORIES_TOOL_DEFINITION,
+];
+
+const MEMORY_TOOL_DEFINITIONS = [
+  READ_MEMORIES_TOOL_DEFINITION,
+  SEARCH_MEMORIES_TOOL_DEFINITION,
+  SAVE_MEMORY_TOOL_DEFINITION,
+];
+
 module.exports = {
   TOOL_DEFINITIONS,
   SCRATCHPAD_TOOL_DEFINITIONS,
   WEB_SEARCH_TOOL_DEFINITION,
   FETCH_URL_TOOL_DEFINITION,
   IMAGE_GEN_TOOL_DEFINITION,
+  READ_MEMORIES_TOOL_DEFINITION,
+  SEARCH_MEMORIES_TOOL_DEFINITION,
+  SAVE_MEMORY_TOOL_DEFINITION,
+  MEMORY_READ_TOOL_DEFINITIONS,
+  MEMORY_TOOL_DEFINITIONS,
 };

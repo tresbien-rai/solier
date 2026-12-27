@@ -109,6 +109,10 @@ function formatConversation(conversation) {
     imageGenEnabled: conversation.image_gen_enabled === null || conversation.image_gen_enabled === undefined
       ? null
       : conversation.image_gen_enabled === 1,
+    // Memory capability override (MEM-03): null = inherit persona default (on), true/false = forced.
+    memoryEnabled: conversation.memory_enabled === null || conversation.memory_enabled === undefined
+      ? null
+      : conversation.memory_enabled === 1,
     // Prompt preset override (AP-04): null = inherit persona → account default,
     // an id = that preset, PRESET_NONE = the built-in layer, explicitly.
     presetId: conversation.preset_id || null,
@@ -299,7 +303,7 @@ router.post('/', asyncHandler(async (req, res) => {
  * derived from the project; clearing both unfiles the chat).
  */
 router.put('/:id', asyncHandler(async (req, res) => {
-  const { title, personaId, projectId, workspaceId, toolsEnabled, scratchpadEnabled, webSearchEnabled, imageGenEnabled, presetId, pinned, isPrivate } = req.body;
+  const { title, personaId, projectId, workspaceId, toolsEnabled, scratchpadEnabled, webSearchEnabled, imageGenEnabled, memoryEnabled, presetId, pinned, isPrivate } = req.body;
   const existing = dal.getConversationMeta(req.params.id, req.user.userId);
   if (!existing) {
     throw AppError.notFound('Conversation');
@@ -353,6 +357,14 @@ router.put('/:id', asyncHandler(async (req, res) => {
       throw AppError.validation('imageGenEnabled must be true, false, or null');
     }
     updateData.imageGenEnabled = imageGenEnabled;
+  }
+
+  // Memory capability override (MEM-03): boolean forces on/off, null inherits persona default (on).
+  if (memoryEnabled !== undefined) {
+    if (memoryEnabled !== null && typeof memoryEnabled !== 'boolean') {
+      throw AppError.validation('memoryEnabled must be true, false, or null');
+    }
+    updateData.memoryEnabled = memoryEnabled;
   }
 
   // Sidebar pin toggle (QoL Pass 2): boolean stamps or clears pinned_at.
@@ -538,11 +550,11 @@ router.put('/:id/messages/:messageId', asyncHandler(async (req, res) => {
     throw AppError.notFound('Message');
   }
 
-  // Validate content
-  if (content === undefined) {
-    throw AppError.validation('Content is required for message update');
+  // Validate content and/or attachments (allow attachments-only partial updates such as inline memory undo)
+  if (content === undefined && attachments === undefined) {
+    throw AppError.validation('Content or attachments is required for message update');
   }
-  if (typeof content !== 'string') {
+  if (content !== undefined && typeof content !== 'string') {
     throw AppError.validation('Content must be a string');
   }
   if (attachments !== undefined && !Array.isArray(attachments)) {

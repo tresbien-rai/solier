@@ -250,9 +250,9 @@ function renderMessages(messages) {
       );
     });
 
-    // Bare chat (unfiled, tools off, scratchpad off, 0 chat files): no <current_context>
+    // Bare chat (unfiled, tools off, scratchpad off, memory off, 0 chat files): no <current_context>
     const bareConvo = dal.createConversation(userId, { personaId: persona.id, title: 'bare' });
-    dal.updateConversation(bareConvo.id, userId, { scratchpadEnabled: false, toolsEnabled: false });
+    dal.updateConversation(bareConvo.id, userId, { scratchpadEnabled: false, toolsEnabled: false, memoryEnabled: false });
     const bareReq = reqFor(userId, { conversationId: bareConvo.id, messages: turn1 });
     const bareRes = await assembleChatRequest(bareReq, resolveRequestContainers(bareReq), {
       systemPrompt: 'You are Vela, a terse navigator.',
@@ -392,6 +392,78 @@ function renderMessages(messages) {
         renderMessages(cRes1.messages).slice(0, -1),
         'leading prefix with Message-layer persona & custom cached block stays byte-identical'
       );
+    });
+
+    // --- Guarantee 5: Frozen <memory_index> stays byte-identical across mid-chat save_memory writes (MEM-03) ---
+    console.log('\nFrozen `<memory_index>` across mid-chat memory writes (MEM-03)...');
+    dal.createMemoryTopic(userId, {
+      personaId: persona.id,
+      title: 'Navigation Style',
+      summary: 'Prefers bearing-first readouts',
+      content: 'Report bearings in three digits before distance.',
+      authorType: 'user',
+    });
+    const memConvo = dal.createConversation(userId, { personaId: persona.id, title: 'memory freeze' });
+    const mPreviewReq = reqFor(userId, { conversationId: memConvo.id, messages: turn1 });
+    await assembleChatRequest(mPreviewReq, resolveRequestContainers(mPreviewReq), {
+      systemPrompt: 'You are Vela, a terse navigator.',
+      messages: turn1,
+      expressionNames: [],
+      model: 'claude-opus-5',
+      previewOnly: true,
+    });
+    check('previewOnly: true does NOT freeze `conversations.memory_index_snapshot` prematurely', () => {
+      assert.strictEqual(dal.getConversationMeta(memConvo.id, userId).memory_index_snapshot, null);
+    });
+
+    const mReq1 = reqFor(userId, { conversationId: memConvo.id, messages: turn1 });
+    const mRes1 = await assembleChatRequest(mReq1, resolveRequestContainers(mReq1), {
+      systemPrompt: 'You are Vela, a terse navigator.',
+      messages: turn1,
+      expressionNames: [],
+      model: 'claude-opus-5',
+    });
+    // Mid-conversation memory mutation (as if `save_memory` created a new topic and edited an existing one)
+    dal.createMemoryTopic(userId, {
+      personaId: persona.id,
+      title: 'Starboard Watch',
+      summary: 'Takes the 0400 watch',
+      content: 'Relieves the helm at 0400.',
+      authorType: 'persona',
+      authorPersonaId: persona.id,
+    });
+    const mReq2 = reqFor(userId, { conversationId: memConvo.id, messages: turn2 });
+    const mRes2 = await assembleChatRequest(mReq2, resolveRequestContainers(mReq2), {
+      systemPrompt: 'You are Vela, a terse navigator.',
+      messages: turn2,
+      expressionNames: [],
+      model: 'claude-opus-5',
+    });
+    check('mid-chat memory writes leave `system` and the leading `<memory_index>` prefix 100% byte-identical', () => {
+      assert.ok(String(mRes1.messages[0].content).includes('<memory_index>'), 'memory_index in leading cached turn');
+      assert.ok(String(mRes1.messages[0].content).includes('[navigation-style] Navigation Style'), 'initial topic present');
+      assert.strictEqual(mRes1.system, mRes2.system, 'system unchanged');
+      const before = renderMessages(mRes1.messages);
+      const after = renderMessages(mRes2.messages);
+      assert.deepStrictEqual(
+        after.slice(0, before.length - 1),
+        before.slice(0, before.length - 1),
+        'frozen <memory_index> kept the entire cached prefix byte-identical'
+      );
+      assert.ok(!String(mRes2.messages[0].content).includes('Starboard Watch'), 'new topic did not mutate frozen snapshot');
+    });
+
+    const freshConvo = dal.createConversation(userId, { personaId: persona.id, title: 'next chat' });
+    const fReq = reqFor(userId, { conversationId: freshConvo.id, messages: turn1 });
+    const fRes = await assembleChatRequest(fReq, resolveRequestContainers(fReq), {
+      systemPrompt: 'You are Vela, a terse navigator.',
+      messages: turn1,
+      expressionNames: [],
+      model: 'claude-opus-5',
+    });
+    check('the next new conversation snapshots the newly saved memory immediately', () => {
+      assert.ok(String(fRes.messages[0].content).includes('[starboard-watch] Starboard Watch'));
+      assert.ok(String(fRes.messages[0].content).includes('(added by you)'));
     });
 
   } catch (err) {

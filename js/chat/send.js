@@ -40,7 +40,8 @@ import { t, tp } from '../i18n.js';
 import {
     appendMessage, persistMessage, showTypingIndicator, hideTypingIndicator,
     toolEventToAttachment, truncateMessagesFrom, createModelTagButton,
-    renderMessageAttachments, buildCreatedFileCard, displayOffsetFor,
+    renderMessageAttachments, buildCreatedFileCard, buildMemoryWriteCard,
+    isMemoryWriteCardAttachment, refreshMemoryOwnerCounts, displayOffsetFor,
     streamingBubble, paintStreamingBubble,
     renderStreamingContent, threadIsVisible, renderChatThread, streamingDisplayText,
     renderMessageBody,
@@ -362,9 +363,12 @@ function syncLiveToolCluster(rawOffset, createdFileAtt = null) {
     if (clusterSteps.length === 0) return;
 
     let area = bubble.querySelector(`.message-attachments.inline[data-live-offset="${clusterKey}"]`);
+    const allMemoryCards = clusterSteps.every(isMemoryWriteCardAttachment);
     if (area) {
         const details = area.querySelector(':scope > details.tool-run');
-        if (details) {
+        if (allMemoryCards) {
+            if (details) details.remove();
+        } else if (details) {
             if (clusterSteps.length > 1 && !details.dataset.userToggled && !details.open) {
                 details.open = true;
             }
@@ -376,7 +380,9 @@ function syncLiveToolCluster(rawOffset, createdFileAtt = null) {
         area = document.createElement('div');
         area.className = 'message-attachments inline';
         area.dataset.liveOffset = clusterKey;
-        area.appendChild(buildToolRunDisclosure(clusterSteps, { open: clusterSteps.length > 1 }));
+        if (!allMemoryCards) {
+            area.appendChild(buildToolRunDisclosure(clusterSteps, { open: clusterSteps.length > 1 }));
+        }
 
         const segments = bubble.querySelectorAll('.message-content');
         const lastSeg = segments[segments.length - 1];
@@ -388,6 +394,16 @@ function syncLiveToolCluster(rawOffset, createdFileAtt = null) {
             const contentDiv = document.createElement('div');
             contentDiv.className = 'message-content';
             bubble.appendChild(contentDiv);
+        }
+    }
+
+    // Mount any newly completed `save_memory` cards in place without duplicating
+    // cards already rendered from an earlier round in the same cluster (MEM-03).
+    for (const step of clusterSteps) {
+        if (!isMemoryWriteCardAttachment(step)) continue;
+        const existingCard = area.querySelector(`:scope > .memory-save-card[data-rev-id="${CSS.escape(step.revisionId)}"]`);
+        if (!existingCard) {
+            area.appendChild(buildMemoryWriteCard(step));
         }
     }
 
@@ -425,6 +441,7 @@ export function renderLiveToolActivity(payload, convoId) {
     // Scratchpad writes carry a `scratchpad` marker (no url → a plain step):
     // refresh the pad if it's open so the user sees the model's edit live.
     if (payload && payload.scratchpad) FilePanel.refreshScratchpadFromActivity(convoId);
+    if (payload && payload.tool === 'save_memory' && payload.ok !== false) refreshMemoryOwnerCounts();
 }
 
 // ===== API Communication =====
@@ -776,6 +793,7 @@ export async function callAPI(userMessage, attachments = []) {
     if (lastCreated) FilePanel.notifyActivity(lastCreated, convoId);
     // If the model wrote to the scratchpad, refresh it if it's open (SP-03a).
     if ((res.toolEvents || []).some(ev => ev && ev.scratchpad)) FilePanel.refreshScratchpadFromActivity(convoId);
+    if ((res.toolEvents || []).some(ev => ev && ev.tool === 'save_memory' && ev.ok !== false)) refreshMemoryOwnerCounts();
     const generatedAttachments = res.generatedImages
         ? await storeGeneratedImages(res.generatedImages, convoId)
         : [];
@@ -1244,11 +1262,32 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
         targetConvo.lastMessageAt = Date.now();
         renderRail();
         try {
+            const undoneBefore = (msg.attachments || []).filter((a) => a && a.undone).length;
             const saved = await persistMessage(targetConvo.id, msg);
             if (saved) {
                 if (saved.id) msg.id = saved.id;
                 if (saved.createdAt) msg.createdAt = saved.createdAt;
                 if (saved.timezone !== undefined) msg.timezone = saved.timezone;
+            }
+            // Sync any `undone` flag clicked on a live `.memory-save-card` while
+            // image persistence or `persistMessage` was in flight (`MEM-03` H1).
+            for (const sev of (state.streamingToolEvents || [])) {
+                if (sev && sev.undone && sev.revisionId && Array.isArray(msg.attachments)) {
+                    for (const savedAtt of msg.attachments) {
+                        if (savedAtt && savedAtt.revisionId === sev.revisionId) {
+                            savedAtt.undone = true;
+                        }
+                    }
+                }
+            }
+            const undoneAfter = (msg.attachments || []).filter((a) => a && a.undone).length;
+            if (msg.id && undoneAfter > undoneBefore) {
+                API.messages.update(targetConvo.id, msg.id, {
+                    content: msg.content,
+                    attachments: msg.attachments,
+                }).catch((err) => {
+                    console.warn('Could not flush in-flight memory undo flag:', err);
+                });
             }
         } catch (err) {
             console.error('Failed to persist assistant message:', err);

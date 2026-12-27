@@ -629,8 +629,8 @@ function createConversation(userId, { personaId, title, projectId, workspaceId, 
 function updateConversation(conversationId, userId, data) {
   const db = getDb();
 
-  // Verify ownership
-  const existing = db.prepare('SELECT id FROM conversations WHERE id = ? AND user_id = ?').get(conversationId, userId);
+  // Verify ownership (include current container IDs so container changes can invalidate stale memory snapshots)
+  const existing = db.prepare('SELECT id, workspace_id, project_id FROM conversations WHERE id = ? AND user_id = ?').get(conversationId, userId);
   if (!existing) return undefined;
 
   const timestamp = now();
@@ -675,6 +675,22 @@ function updateConversation(conversationId, userId, data) {
     // Tri-state image generation override (MM-05): true/false → 1/0, null = inherit persona default (off).
     updates.push('image_gen_enabled = ?');
     values.push(data.imageGenEnabled === null ? null : (data.imageGenEnabled ? 1 : 0));
+  }
+  if (data.memoryEnabled !== undefined) {
+    // Tri-state Memory override (MEM-03): true/false → 1/0, null = inherit persona default (on).
+    updates.push('memory_enabled = ?');
+    values.push(data.memoryEnabled === null ? null : (data.memoryEnabled ? 1 : 0));
+  }
+  const wsChanged = data.workspaceId !== undefined && (data.workspaceId || null) !== (existing.workspace_id || null);
+  const projChanged = data.projectId !== undefined && (data.projectId || null) !== (existing.project_id || null);
+  if (data.memoryIndexSnapshot !== undefined) {
+    updates.push('memory_index_snapshot = ?');
+    values.push(data.memoryIndexSnapshot === null ? null : String(data.memoryIndexSnapshot));
+  } else if (wsChanged || projChanged) {
+    // Re-homing a conversation swaps its active container context; clear any cached
+    // `<memory_index>` snapshot so future turns reflect the new home and never retain
+    // notes from a previous container.
+    updates.push('memory_index_snapshot = NULL');
   }
   if (data.presetId !== undefined) {
     // Prompt preset override (AP-01): an id, or null to clear back to inheriting
@@ -726,6 +742,24 @@ function deleteConversation(conversationId, userId) {
   const result = stmt.run(conversationId, userId);
 
   return result.changes > 0;
+}
+
+/**
+ * Freeze a conversation's `<memory_index>` snapshot on its first memory-enabled turn
+ * without bumping `updated_at` or overwriting an already-captured snapshot (`PC-01` / `MEM-03`).
+ * @param {string} conversationId
+ * @param {string} userId
+ * @param {string} snapshotText
+ * @returns {string|null} The stored snapshot (existing or newly written)
+ */
+function setConversationMemoryIndexSnapshot(conversationId, userId, snapshotText) {
+  const db = getDb();
+  if (!conversationId || !userId || typeof snapshotText !== 'string' || !snapshotText) return null;
+  db.prepare(
+    'UPDATE conversations SET memory_index_snapshot = ? WHERE id = ? AND user_id = ? AND memory_index_snapshot IS NULL'
+  ).run(snapshotText, conversationId, userId);
+  const row = db.prepare('SELECT memory_index_snapshot FROM conversations WHERE id = ? AND user_id = ?').get(conversationId, userId);
+  return row?.memory_index_snapshot || null;
 }
 
 /**
@@ -882,6 +916,10 @@ function deleteMessage(messageId) {
 
   if (result.changes > 0) {
     touchConversation(existing.conversation_id);
+    const remaining = db.prepare('SELECT COUNT(*) AS c FROM messages WHERE conversation_id = ?').get(existing.conversation_id)?.c || 0;
+    if (remaining === 0) {
+      db.prepare('UPDATE conversations SET memory_index_snapshot = NULL WHERE id = ?').run(existing.conversation_id);
+    }
   }
 
   return result.changes > 0;
@@ -3300,6 +3338,7 @@ module.exports = {
   createConversation,
   updateConversation,
   deleteConversation,
+  setConversationMemoryIndexSnapshot,
 
   // Messages
   getMessagesByConversation,

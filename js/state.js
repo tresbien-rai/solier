@@ -162,6 +162,8 @@ export const state = {
     // (the composer toggle flipped before the first send). createConversation
     // applies and clears it. undefined = no pending choice; true/false = forced.
     pendingToolsOverride: undefined,
+    // Per-chat Memory override before first send (MEM-03): undefined = inherit persona default.
+    pendingMemoryOverride: undefined,
     // Same idea for per-chat Web Search (WS-04).
     pendingWebSearchOverride: undefined,
     pendingImageGenOverride: undefined,

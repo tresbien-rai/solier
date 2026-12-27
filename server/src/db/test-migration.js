@@ -390,6 +390,12 @@ try {
       && Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'memory_topics_fts'").get())
       && Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'memory_topics_trigram'").get())
   );
+  check('038_memory_index_and_toggle applied', applied.includes('038_memory_index_and_toggle'));
+  const convCols038 = db.prepare('PRAGMA table_info(conversations)').all().map((c) => c.name);
+  check(
+    '038 adds memory_enabled and memory_index_snapshot to conversations',
+    convCols038.includes('memory_enabled') && convCols038.includes('memory_index_snapshot')
+  );
 
   // Production boot-order guard: `connection.js` runs `schema.sql` BEFORE
   // `runMigrations(db)`. Confirm a real pre-034 database (with full `users`,

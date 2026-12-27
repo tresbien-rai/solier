@@ -68,6 +68,59 @@ export function personaScratchpadBase(persona) {
 }
 
 /**
+ * Whether this persona enables the Memory Library by default (MEM-03).
+ * On unless explicitly set to `false`, mirroring server `resolveMemoryEnabled`.
+ */
+export function personaMemoryBase(persona) {
+    return persona?.modelConfig?.memoryEnabled !== false;
+}
+
+/** Active chat's per-conversation memory override (`true`/`false`, or `null`/`undefined` to inherit). */
+export function getMemoryOverride() {
+    const convo = getActiveConversation();
+    return convo ? convo.memoryEnabled : state.pendingMemoryOverride;
+}
+
+/** Effective memory state for the active chat (MEM-03, mirroring server `resolveMemoryEnabled`). */
+export function effectiveMemoryEnabled() {
+    const convo = getActiveConversation();
+    const override = convo ? convo.memoryEnabled : state.pendingMemoryOverride;
+    if (override === true) return true;
+    if (override === false) return false;
+    if (convo) {
+        if (convo.personaId && state.personas[convo.personaId]) {
+            return personaMemoryBase(state.personas[convo.personaId]);
+        }
+        if (!convo.personaId) {
+            return Boolean(convo.workspaceId || convo.projectId);
+        }
+    }
+    return personaMemoryBase(getActivePersona());
+}
+
+/** Whether the effective memory state comes from a per-chat override vs persona base. */
+export function memoryOverrideActive() {
+    const override = getMemoryOverride();
+    return override === true || override === false;
+}
+
+/** Reflect effective memory state on the composer sibling pill (MEM-03). */
+export function syncMemoryToggle() {
+    const btn = elements.memoryToggleBtn;
+    if (!btn) return;
+    const on = effectiveMemoryEnabled();
+    const overridden = memoryOverrideActive();
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    const source = overridden
+        ? t('composer.sourceThisChat', {}, 'this chat')
+        : t('composer.sourcePersonaDefault', {}, 'persona default');
+    btn.title = on
+        ? t('composer.memoryTitleOn', { source }, `Memory on (${source}) — click to turn off`)
+        : t('composer.memoryTitleOff', { source }, `Memory off (${source}) — click to turn on`);
+}
+
+/**
  * The active chat's per-conversation file-tools override: the saved
  * conversation value, or the pending choice for a fresh unsaved chat.
  * true/false = forced, null/undefined = inherit the persona base.
@@ -324,9 +377,10 @@ export function syncChatChrome() {
         }
     }
     syncAvatarDisplayState();
-    // Reflect this chat's effective file-tools & web-search state on the composer toggles.
+    // Reflect this chat's effective capability toggles on the composer pills.
     if (inChat) {
         syncToolsToggle();
+        syncMemoryToggle();
         syncWebSearchToggle();
         syncImageGenToggle();
     }

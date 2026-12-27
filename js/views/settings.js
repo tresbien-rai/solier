@@ -457,6 +457,12 @@ const BLOCK_INFO = {
         lockedTitleKey: 'settings.presets.block.stateLockedTitle',
         lockedTitle: "Generated from live session state and omitted on bare chats — can't be edited or turned off",
     },
+    memory_index: {
+        labelKey: 'settings.presets.block.memoryIndexLabel',
+        label: 'Memory index',
+        descKey: 'settings.presets.block.memoryIndexDesc',
+        description: 'Frozen <memory_index> table of contents listing your persona general memories, active workspace or project notes, and any locked containers. Snapshotted once at chat start to preserve prompt caching.',
+    },
 };
 
 function getBlockInfo(id) {
@@ -489,6 +495,21 @@ const INFO_CARDS = {
         description: 'Active Workspace and Project instructions plus reference files. Included in the leading context turn right alongside Your profile so they stay 100% inside the cached prefix.',
         noteKey: 'settings.presets.block.kbNote',
         note: 'Managed on each Workspace and Project page; omitted on unfiled chats.',
+    },
+    memory_index: {
+        id: 'memory_index',
+        labelKey: 'settings.presets.block.memoryIndexLabel',
+        label: 'Memory index',
+        roleKey: 'settings.presets.roleUser',
+        roleTag: 'User',
+        roleClass: 'role-user',
+        cacheKey: 'settings.presets.cacheCached',
+        cacheTag: 'Cached',
+        cacheClass: 'cache-cached',
+        descKey: 'settings.presets.block.memoryIndexDesc',
+        description: 'Frozen <memory_index> table of contents listing your persona general memories, active workspace or project notes, and any locked containers. Snapshotted once at chat start to preserve prompt caching.',
+        noteKey: 'settings.presets.block.memoryIndexNote',
+        note: 'Managed in each Persona Memories tab and Workspace/Project Notes tab; omitted when Memory is turned off.',
     },
     history: {
         id: 'history',
@@ -656,10 +677,13 @@ const CAPABILITY_SECTION_KEYS = {
     workspace:          { titleKey: 'settings.presets.cap.workspaceTitle',  condKey: 'settings.presets.cap.workspaceCond' },
     file_tools:         { titleKey: 'settings.presets.cap.fileToolsTitle',  condKey: 'settings.presets.cap.fileToolsCond' },
     scratchpad:         { titleKey: 'settings.presets.cap.scratchpadTitle', condKey: 'settings.presets.cap.scratchpadCond' },
+    memory:             { titleKey: 'settings.presets.cap.memoryTitle',     condKey: 'settings.presets.cap.memoryCond' },
     web_search:         { titleKey: 'settings.presets.cap.webSearchTitle',  condKey: 'settings.presets.cap.webSearchCond' },
+    image_generation:   { titleKey: 'settings.presets.cap.imageGenTitle',   condKey: 'settings.presets.cap.imageGenCond' },
     time_awareness:     { titleKey: 'settings.presets.cap.timeTitle',       condKey: 'settings.presets.cap.timeCond' },
     location_awareness: { titleKey: 'settings.presets.cap.locationTitle',   condKey: 'settings.presets.cap.locationCond' },
     expressions:        { titleKey: 'settings.presets.cap.expressionsTitle',condKey: 'settings.presets.cap.expressionsCond' },
+    inactive:           { titleKey: 'settings.presets.cap.inactiveTitle',   condKey: 'settings.presets.cap.inactiveCond' },
 };
 
 export function renderPresetEditor() {
@@ -767,6 +791,7 @@ export function renderPresetEditor() {
                     crossLayer: true,
                 })).join('')}
                 ${infoCardHTML(INFO_CARDS.workspace_kb)}
+                ${infoCardHTML(INFO_CARDS.memory_index)}
                 ${blockCardHTML('context_ack', blocks.blocks.context_ack, { layer: 'message', draggable: false })}
                 ${infoCardHTML(INFO_CARDS.history)}
             </div>
@@ -1839,6 +1864,7 @@ const EXCLUSION_REASONS = {
     'no-persona-prompt': { reasonKey: 'settings.inspector.exclusion.noPersonaPrompt', text: 'the persona has no prompt text' },
     'no-profile': { reasonKey: 'settings.inspector.exclusion.noProfile', text: "you haven't written a profile yet" },
     'profile-off': { reasonKey: 'settings.inspector.exclusion.profileOff', text: 'this persona is set not to see your profile' },
+    'memory-off': { reasonKey: 'settings.inspector.exclusion.memoryOff', text: 'memory is turned off for this chat' },
     'bare-chat': { reasonKey: 'settings.inspector.exclusion.bareChat', text: 'omitted on bare chats (no workspace, tools, scratchpad, or chat files)' },
     'no-session-state': { reasonKey: 'settings.inspector.exclusion.noSessionState', text: 'no session state was resolved for this request' },
     'no-context': { reasonKey: 'settings.inspector.exclusion.noContext', text: 'this chat has no leading context blocks' },

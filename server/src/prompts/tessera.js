@@ -105,6 +105,16 @@ Associated commands: {\`write_scratchpad\`, \`edit_scratchpad\`}
 
 This is a live, shared space that sits beside the chat where both you and the user can freely make edits. It is best used for building upon and refining evolving work: drafts, plans, outlines, notes — updating it in place rather than appending a log (matching \`<current_content>\` verbatim for \`edit_scratchpad\`). Any changes made, with diff, are immediately visible to the user alongside any chat messages you send, so keep the chat itself brief rather than re-stating what went into the scratchpad.`;
 
+const CAPABILITY_MEMORY = `## Memory
+Associated commands: {\`read_memories\`, \`search_memories\`, \`save_memory\`}
+
+\`<memory_index>\` lists a compact table of contents of your General memories and any active Workspace or Project notes, frozen at the start of this chat. Open full topic cards in a batch with \`read_memories\`, search across active or unlocked containers with \`search_memories\` (if a container is marked \`[locked]\`, ask the user before accessing it), and record or refine durable facts with \`save_memory\` (updating existing topics in place rather than creating duplicates; the user sees an inline undoable chip).`;
+
+const CAPABILITY_MEMORY_READ_ONLY = `## Memory
+Associated commands: {\`read_memories\`, \`search_memories\`}
+
+\`<memory_index>\` lists a compact table of contents of your General memories and any active Workspace or Project notes, frozen at the start of this chat (Memory is currently in Read-only mode, so writing new memories is paused). Open full topic cards in a batch with \`read_memories\` or search across active or unlocked containers with \`search_memories\` (if a container is marked \`[locked]\`, ask the user before accessing it).`;
+
 const CAPABILITY_WEB_SEARCH = `## Web Search
 Associated command: \`fetch_url\`
 
@@ -179,6 +189,12 @@ const CAPABILITY_SECTIONS = [
     text: SCRATCHPAD_SECTION,
   },
   {
+    id: 'memory',
+    title: 'Memory',
+    condition: 'Active when Memory is enabled for this chat',
+    text: CAPABILITY_MEMORY,
+  },
+  {
     id: 'web_search',
     title: 'Web Search',
     condition: 'Active when Web Search is turned on for this chat',
@@ -231,6 +247,7 @@ function buildInactiveCapabilitiesSection(options = {}) {
   const inactive = [];
   if (!options.toolsEnabled) inactive.push('File Tools');
   if (!options.scratchpad) inactive.push('Scratchpad');
+  if (!options.memoryEnabled) inactive.push('Memory');
   if (!options.webSearchEnabled) inactive.push('Web Search');
   if (!options.imageGenEnabled) inactive.push('Image Generation');
   if (inactive.length === 0) return '';
@@ -248,6 +265,9 @@ function buildCapabilitiesBlock(expressionNames, options = {}, macros = null) {
   if (options.hasContainer) sections.push(CAPABILITY_WORKSPACE);
   if (options.toolsEnabled) sections.push(CAPABILITY_FILE_TOOLS);
   if (options.scratchpad) sections.push(SCRATCHPAD_SECTION);
+  if (options.memoryEnabled) {
+    sections.push(options.memoryWriteEnabled === false ? CAPABILITY_MEMORY_READ_ONLY : CAPABILITY_MEMORY);
+  }
   if (options.webSearchEnabled) sections.push(CAPABILITY_WEB_SEARCH);
   if (options.imageGenEnabled) sections.push(CAPABILITY_IMAGE_GENERATION);
   if (options.timeAwarenessEnabled) sections.push(CAPABILITY_TIME_AWARENESS);
@@ -640,6 +660,21 @@ function describeSessionState(options = {}) {
   return { id, layer: 'message', position, included: true, source: 'generated', chars: text.length, text };
 }
 
+/**
+ * Provenance entry for the frozen `<memory_index>` block in the Message layer (MEM-03 / AP-05).
+ */
+function describeMemoryIndex(options = {}) {
+  const id = 'memory_index';
+  if (!options.memoryEnabled) {
+    return { id, layer: 'message', included: false, reason: 'memory-off', chars: 0 };
+  }
+  const text = typeof options.memoryIndex === 'string' ? options.memoryIndex.trim() : '';
+  if (!text) {
+    return { id, layer: 'message', included: false, reason: 'empty', chars: 0 };
+  }
+  return { id, layer: 'message', included: true, source: 'generated', chars: text.length, text };
+}
+
 module.exports = {
   buildSystemPrompt,
   composeSystemPrompt,
@@ -652,6 +687,7 @@ module.exports = {
   isProfileInSystemLayer,
   buildContextAck,
   describeContextAck,
+  describeMemoryIndex,
   sessionStateBlock,
   resolveStatePosition,
   describeSessionState,
@@ -659,6 +695,8 @@ module.exports = {
   ORIENTATION,
   CAPABILITY_WORKSPACE,
   CAPABILITY_FILE_TOOLS,
+  CAPABILITY_MEMORY,
+  CAPABILITY_MEMORY_READ_ONLY,
   CAPABILITY_WEB_SEARCH,
   CAPABILITY_TIME_AWARENESS,
   CAPABILITY_LOCATION_AWARENESS,
