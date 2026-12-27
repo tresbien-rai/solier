@@ -187,6 +187,55 @@ export function syncChatRefToggle() {
 }
 
 /**
+ * Whether this persona enables Study Browsing (`browse_solier`) by default (MEM-06, D6).
+ * Off unless explicitly `true` (`chat -> persona -> off`).
+ */
+export function personaBrowseSolierBase(persona) {
+    return persona?.modelConfig?.browseSolierEnabled === true;
+}
+
+/** Active chat's per-conversation Study Browsing override (`true`/`false`, or `null`/`undefined` to inherit). */
+export function getBrowseSolierOverride() {
+    const convo = getActiveConversation();
+    return convo ? convo.browseSolierEnabled : state.pendingBrowseSolierOverride;
+}
+
+/** Effective Study Browsing state for the active chat (MEM-06, mirroring server `resolveBrowseSolierEnabled`). */
+export function effectiveBrowseSolierEnabled() {
+    const convo = getActiveConversation();
+    const override = convo ? convo.browseSolierEnabled : state.pendingBrowseSolierOverride;
+    if (override === true) return true;
+    if (override === false) return false;
+    if (convo) {
+        const hostPersona = convo.personaId ? state.personas[convo.personaId] : null;
+        return personaBrowseSolierBase(hostPersona);
+    }
+    return personaBrowseSolierBase(getActivePersona());
+}
+
+/** Whether the effective Study Browsing state comes from a per-chat override vs persona base. */
+export function browseSolierOverrideActive() {
+    const override = getBrowseSolierOverride();
+    return override === true || override === false;
+}
+
+/** Reflect effective Study Browsing state on the composer sibling pill (MEM-06). */
+export function syncBrowseSolierToggle() {
+    const btn = elements.browseSolierToggleBtn;
+    if (!btn) return;
+    const on = effectiveBrowseSolierEnabled();
+    const overridden = browseSolierOverrideActive();
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    const source = overridden
+        ? t('composer.sourceThisChat', {}, 'this chat')
+        : t('composer.sourcePersonaDefault', {}, 'persona default');
+    btn.title = on
+        ? t('composer.studyTitleOn', { source }, `Study browsing on (${source}) — click to turn off`)
+        : t('composer.studyTitleOff', { source }, `Study browsing off (${source}) — click to turn on`);
+}
+
+/**
  * The active chat's per-conversation file-tools override: the saved
  * conversation value, or the pending choice for a fresh unsaved chat.
  * true/false = forced, null/undefined = inherit the persona base.
@@ -448,6 +497,7 @@ export function syncChatChrome() {
         syncToolsToggle();
         syncMemoryToggle();
         syncChatRefToggle();
+        syncBrowseSolierToggle();
         syncWebSearchToggle();
         syncImageGenToggle();
     }

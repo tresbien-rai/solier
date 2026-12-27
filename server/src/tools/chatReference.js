@@ -268,6 +268,7 @@ function resolveChatReferenceScope(rawScopeInput, { access, activePersonaId }) {
       return {
         scopeLabel: targetedWs.name,
         lockedNotice: `[Locked container]\nWorkspace "${cleanInline(targetedWs.name)}" is locked — ask the user before accessing its chats.`,
+        lockedPrompt: access.buildLockedContainerPrompt('workspace', targetedWs.id),
       };
     }
     return {
@@ -316,6 +317,7 @@ function resolveChatReferenceScope(rawScopeInput, { access, activePersonaId }) {
       return {
         scopeLabel: targetedProj.name,
         lockedNotice: `[Locked container]\nProject "${cleanInline(targetedProj.name)}" is locked — ask the user before accessing its chats.`,
+        lockedPrompt: access.buildLockedContainerPrompt('project', targetedProj.id),
       };
     }
     return {
@@ -369,7 +371,12 @@ function executeRecentChats(input = {}, ctx = {}) {
   if (resolved.lockedNotice) {
     return {
       content: resolved.lockedNotice,
-      display: { chatScope: resolved.scopeLabel, chatResultCount: 0, meta: 'locked' },
+      display: {
+        chatScope: resolved.scopeLabel,
+        chatResultCount: 0,
+        meta: 'locked',
+        ...(resolved.lockedPrompt ? { lockedPrompt: resolved.lockedPrompt } : {}),
+      },
     };
   }
   if (resolved.emptyNotice) {
@@ -449,7 +456,13 @@ function executeSearchChats(input = {}, ctx = {}) {
   if (resolved.lockedNotice) {
     return {
       content: resolved.lockedNotice,
-      display: { query, chatScope: resolved.scopeLabel, chatResultCount: 0, meta: 'locked' },
+      display: {
+        query,
+        chatScope: resolved.scopeLabel,
+        chatResultCount: 0,
+        meta: 'locked',
+        ...(resolved.lockedPrompt ? { lockedPrompt: resolved.lockedPrompt } : {}),
+      },
     };
   }
   if (resolved.emptyNotice) {
@@ -577,16 +590,24 @@ function executeReadChat(input = {}, ctx = {}) {
     if (parentWs && access.isWorkspaceLockedForSession(parentWs.id)) {
       return {
         content: `[Locked container]\nThis chat belongs to locked Workspace "${cleanInline(parentWs.name)}" — ask the user before accessing it.`,
-        display: { chatId, turnRange: '', meta: 'locked' },
+        display: {
+          chatId,
+          turnRange: '',
+          meta: 'locked',
+          lockedPrompt: access.buildLockedContainerPrompt('workspace', parentWs.id),
+        },
       };
     }
     const proj = chat.projectId ? access.projById.get(chat.projectId) : null;
     const lockedLabel = proj
       ? `Project "${cleanInline(proj.name)}"`
       : `Workspace "${cleanInline(parentWs?.name || 'Locked workspace')}"`;
+    const lockedPrompt = proj
+      ? access.buildLockedContainerPrompt('project', proj.id)
+      : access.buildLockedContainerPrompt('workspace', parentWs?.id || chat.workspaceId);
     return {
       content: `[Locked container]\nThis chat belongs to locked ${lockedLabel} — ask the user before accessing it.`,
-      display: { chatId, turnRange: '', meta: 'locked' },
+      display: { chatId, turnRange: '', meta: 'locked', lockedPrompt },
     };
   }
 

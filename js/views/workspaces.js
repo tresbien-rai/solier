@@ -27,6 +27,7 @@ import {
 import { UiPrefs } from '../ui-prefs.js';
 import { FilePanel } from '../file-panel/index.js';
 import { mountMemoryLibrary } from './memory-library.js';
+import { syncVisibleLockedAccessCards } from '../chat/thread.js';
 import { t, tp, formatLocaleNumber, renderInlineTemplate } from '../i18n.js';
 
 const byUpdatedDesc = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
@@ -113,6 +114,14 @@ export async function toggleContainerLock(kind, id) {
         if (store[id]) {
             store[id].isLocked = Boolean(updated?.isLocked ?? nextLocked);
         }
+        // Mirror server-side grant revocation across all local conversations (`MEM-06` M2).
+        for (const c of Object.values(state.conversations || {})) {
+            const bucket = isWs ? c?.lockedContainerGrants?.workspaces : c?.lockedContainerGrants?.projects;
+            if (bucket && Object.prototype.hasOwnProperty.call(bucket, id)) {
+                delete bucket[id];
+            }
+        }
+        syncVisibleLockedAccessCards();
         syncOpenPageLockBtn();
     } catch (err) {
         if (store[id]) {

@@ -118,6 +118,12 @@ function formatConversation(conversation) {
     chatReferenceEnabled: conversation.chat_reference_enabled === null || conversation.chat_reference_enabled === undefined
       ? null
       : conversation.chat_reference_enabled === 1,
+    // Study Browsing capability override (MEM-06): null = inherit persona default (off), true/false = forced.
+    browseSolierEnabled: conversation.browse_solier_enabled === null || conversation.browse_solier_enabled === undefined
+      ? null
+      : conversation.browse_solier_enabled === 1,
+    // Ephemeral Locked-container grants for this conversation (`MEM-06` D6).
+    lockedContainerGrants: dal.parseLockedContainerGrants(conversation.locked_container_grants),
     // Prompt preset override (AP-04): null = inherit persona → account default,
     // an id = that preset, PRESET_NONE = the built-in layer, explicitly.
     presetId: conversation.preset_id || null,
@@ -270,7 +276,7 @@ function resolveContainerIds(userId, { projectId, workspaceId }) {
  * derived from the project when a project is given).
  */
 router.post('/', asyncHandler(async (req, res) => {
-  const { personaId, title, projectId, workspaceId, isPrivate, chatReferenceEnabled } = req.body;
+  const { personaId, title, projectId, workspaceId, isPrivate, chatReferenceEnabled, browseSolierEnabled } = req.body;
 
   // Validate personaId is provided
   if (!personaId) {
@@ -282,6 +288,9 @@ router.post('/', asyncHandler(async (req, res) => {
   }
   if (chatReferenceEnabled !== undefined && chatReferenceEnabled !== null && typeof chatReferenceEnabled !== 'boolean') {
     throw AppError.validation('chatReferenceEnabled must be true, false, or null');
+  }
+  if (browseSolierEnabled !== undefined && browseSolierEnabled !== null && typeof browseSolierEnabled !== 'boolean') {
+    throw AppError.validation('browseSolierEnabled must be true, false, or null');
   }
 
   // Verify the persona exists and belongs to the user
@@ -299,6 +308,7 @@ router.post('/', asyncHandler(async (req, res) => {
     workspaceId: container.workspaceId,
     isPrivate: Boolean(isPrivate),
     ...(chatReferenceEnabled !== undefined ? { chatReferenceEnabled } : {}),
+    ...(browseSolierEnabled !== undefined ? { browseSolierEnabled } : {}),
   });
 
   res.status(201).json(formatConversation(conversation));
@@ -312,7 +322,7 @@ router.post('/', asyncHandler(async (req, res) => {
  * derived from the project; clearing both unfiles the chat).
  */
 router.put('/:id', asyncHandler(async (req, res) => {
-  const { title, personaId, projectId, workspaceId, toolsEnabled, scratchpadEnabled, webSearchEnabled, imageGenEnabled, memoryEnabled, chatReferenceEnabled, presetId, pinned, isPrivate } = req.body;
+  const { title, personaId, projectId, workspaceId, toolsEnabled, scratchpadEnabled, webSearchEnabled, imageGenEnabled, memoryEnabled, chatReferenceEnabled, browseSolierEnabled, resetContainerGrants, presetId, pinned, isPrivate } = req.body;
   const existing = dal.getConversationMeta(req.params.id, req.user.userId);
   if (!existing) {
     throw AppError.notFound('Conversation');
@@ -384,6 +394,24 @@ router.put('/:id', asyncHandler(async (req, res) => {
     updateData.chatReferenceEnabled = chatReferenceEnabled;
   }
 
+  // Study Browsing capability override (MEM-06): boolean forces on/off, null inherits persona default (off).
+  if (browseSolierEnabled !== undefined) {
+    if (browseSolierEnabled !== null && typeof browseSolierEnabled !== 'boolean') {
+      throw AppError.validation('browseSolierEnabled must be true, false, or null');
+    }
+    updateData.browseSolierEnabled = browseSolierEnabled;
+  }
+
+  // Clear temporary Locked-container grants & taint history when clearing a chat's messages (`MEM-06` M3).
+  if (resetContainerGrants !== undefined) {
+    if (typeof resetContainerGrants !== 'boolean') {
+      throw AppError.validation('resetContainerGrants must be a boolean');
+    }
+    if (resetContainerGrants) {
+      updateData.resetContainerGrants = true;
+    }
+  }
+
   // Sidebar pin toggle (QoL Pass 2): boolean stamps or clears pinned_at.
   if (pinned !== undefined) {
     if (typeof pinned !== 'boolean') {
@@ -436,6 +464,58 @@ router.put('/:id', asyncHandler(async (req, res) => {
   }
 
   res.json(formatConversation(conversation));
+}));
+
+/**
+ * POST /api/conversations/:id/container-grant
+ * Grant (`'once' | 'chat'`) or revoke (`'deny'`) temporary session access to a Locked
+ * Workspace or Project for this conversation (`MEM-06`, MEMORY_SYSTEM_DESIGN.md D6).
+ * Never mutates `workspaces.is_locked` or `projects.is_locked`.
+ */
+router.post('/:id/container-grant', asyncHandler(async (req, res) => {
+  const userId = req.user.userId;
+  const conversation = dal.getConversationMeta(req.params.id, userId);
+  if (!conversation) {
+    throw AppError.notFound('Conversation');
+  }
+
+  const { containerType, containerId, grant } = req.body || {};
+  if (containerType !== 'workspace' && containerType !== 'project') {
+    throw AppError.validation('containerType must be "workspace" or "project"');
+  }
+  if (typeof containerId !== 'string' || !containerId.trim()) {
+    throw AppError.validation('containerId is required');
+  }
+  if (grant !== 'once' && grant !== 'chat' && grant !== 'deny') {
+    throw AppError.validation('grant must be "once", "chat", or "deny"');
+  }
+
+  const cleanId = containerId.trim();
+  if (containerType === 'workspace') {
+    const ws = dal.getWorkspaceById(cleanId, userId);
+    if (!ws) throw AppError.notFound('Workspace');
+    if ((grant === 'once' || grant === 'chat') && ws.is_locked !== 1) {
+      throw AppError.validation('Workspace is not locked');
+    }
+  } else {
+    const proj = dal.getProjectById(cleanId, userId);
+    if (!proj) throw AppError.notFound('Project');
+    const parentWs = proj.workspace_id ? dal.getWorkspaceById(proj.workspace_id, userId) : null;
+    if ((grant === 'once' || grant === 'chat') && proj.is_locked !== 1 && parentWs?.is_locked !== 1) {
+      throw AppError.validation('Project is not locked');
+    }
+  }
+
+  const updatedGrants = dal.setConversationContainerGrant(conversation.id, userId, {
+    containerType,
+    containerId: cleanId,
+    grant,
+  });
+
+  res.json({
+    conversationId: conversation.id,
+    lockedContainerGrants: updatedGrants,
+  });
 }));
 
 /**

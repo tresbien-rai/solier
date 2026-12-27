@@ -108,7 +108,7 @@ This is a live, shared space that sits beside the chat where both you and the us
 const CAPABILITY_MEMORY = `## Memory
 Associated commands: {\`read_memories\`, \`search_memories\`, \`save_memory\`}
 
-\`<memory_index>\` lists a compact table of contents of your General memories and any active Workspace or Project notes, frozen at the start of this chat. Open full topic cards in a batch with \`read_memories\`, search across active or unlocked containers with \`search_memories\` (if a container is marked \`[locked]\`, ask the user before accessing it), and record or refine durable facts with \`save_memory\` (updating existing topics in place rather than creating duplicates; the user sees an inline undoable chip).`;
+\`<memory_index>\` lists a compact table of contents of your General memories and any active Workspace or Project notes, frozen at the start of this chat. Open full topic cards in a batch with \`read_memories\`, search across active or unlocked containers with \`search_memories\` (if a container is marked \`[locked]\`, ask the user before accessing it), and record or refine durable facts with \`save_memory\` (updating existing topics in place rather than creating duplicates; the user sees an inline undoable chip). Never copy or promote details from a \`[locked]\` or temporarily unlocked space into your General memories or another container's notes.`;
 
 const CAPABILITY_MEMORY_READ_ONLY = `## Memory
 Associated commands: {\`read_memories\`, \`search_memories\`}
@@ -119,6 +119,11 @@ const CAPABILITY_CHAT_REFERENCE = `## Chat Reference
 Associated commands: {\`recent_chats\`, \`search_chats\`, \`read_chat\`}
 
 You can look up and read past conversations when the user refers to an earlier discussion or asks what was decided before. Use \`recent_chats\` to browse recent threads chronologically, \`search_chats\` to search past messages by keyword or topic, and \`read_chat\` to read a specific turn window verbatim. Your unfiled chats are private to you, shared Workspace and Project chats show which persona hosted them, off-the-record Private chats are never shown, and if a container is marked \`[locked]\`, ask the user before accessing it.`;
+
+const CAPABILITY_STUDY_BROWSING = `## Study Browsing
+Associated command: {\`browse_solier\`}
+
+You can browse Solier's virtual study shelves (\`/\`, \`/workspaces\`, \`/workspaces/<name>\`, \`/projects/<name>\`, \`/unfiled\`, and \`/personas\`) to see what Workspaces, Projects, files, shared notes, and past threads exist — and who else is in the study via each persona's Calling Card. If a Workspace or Project is marked \`[locked]\`, ask the user for permission before inspecting inside it; Solier will offer them an in-chat unlock prompt.`;
 
 const CAPABILITY_WEB_SEARCH = `## Web Search
 Associated command: \`fetch_url\`
@@ -206,6 +211,12 @@ const CAPABILITY_SECTIONS = [
     text: CAPABILITY_CHAT_REFERENCE,
   },
   {
+    id: 'study_browsing',
+    title: 'Study Browsing',
+    condition: 'Active when Study Browsing is turned on for this chat',
+    text: CAPABILITY_STUDY_BROWSING,
+  },
+  {
     id: 'web_search',
     title: 'Web Search',
     condition: 'Active when Web Search is turned on for this chat',
@@ -260,6 +271,7 @@ function buildInactiveCapabilitiesSection(options = {}) {
   if (!options.scratchpad) inactive.push('Scratchpad');
   if (!options.memoryEnabled) inactive.push('Memory');
   if (!options.chatReferenceEnabled) inactive.push('Chat Reference');
+  if (!options.browseSolierEnabled) inactive.push('Study Browsing');
   if (!options.webSearchEnabled) inactive.push('Web Search');
   if (!options.imageGenEnabled) inactive.push('Image Generation');
   if (inactive.length === 0) return '';
@@ -281,6 +293,7 @@ function buildCapabilitiesBlock(expressionNames, options = {}, macros = null) {
     sections.push(options.memoryWriteEnabled === false ? CAPABILITY_MEMORY_READ_ONLY : CAPABILITY_MEMORY);
   }
   if (options.chatReferenceEnabled) sections.push(CAPABILITY_CHAT_REFERENCE);
+  if (options.browseSolierEnabled) sections.push(CAPABILITY_STUDY_BROWSING);
   if (options.webSearchEnabled) sections.push(CAPABILITY_WEB_SEARCH);
   if (options.imageGenEnabled) sections.push(CAPABILITY_IMAGE_GENERATION);
   if (options.timeAwarenessEnabled) sections.push(CAPABILITY_TIME_AWARENESS);
@@ -711,6 +724,7 @@ module.exports = {
   CAPABILITY_MEMORY,
   CAPABILITY_MEMORY_READ_ONLY,
   CAPABILITY_CHAT_REFERENCE,
+  CAPABILITY_STUDY_BROWSING,
   CAPABILITY_WEB_SEARCH,
   CAPABILITY_TIME_AWARENESS,
   CAPABILITY_LOCATION_AWARENESS,

@@ -595,17 +595,20 @@ function getConversationById(conversationId, userId) {
  * @param {Object} data - Conversation data
  * @returns {Object} The created conversation record
  */
-function createConversation(userId, { personaId, title, projectId, workspaceId, isPrivate = false, chatReferenceEnabled = undefined }) {
+function createConversation(userId, { personaId, title, projectId, workspaceId, isPrivate = false, chatReferenceEnabled = undefined, browseSolierEnabled = undefined }) {
   const db = getDb();
   const id = generateId();
   const timestamp = now();
   const chatRefVal = chatReferenceEnabled === undefined || chatReferenceEnabled === null
     ? null
     : (chatReferenceEnabled ? 1 : 0);
+  const browseVal = browseSolierEnabled === undefined || browseSolierEnabled === null
+    ? null
+    : (browseSolierEnabled ? 1 : 0);
 
   const stmt = db.prepare(`
-    INSERT INTO conversations (id, user_id, persona_id, project_id, workspace_id, title, is_private, chat_reference_enabled, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO conversations (id, user_id, persona_id, project_id, workspace_id, title, is_private, chat_reference_enabled, browse_solier_enabled, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   stmt.run(
@@ -617,6 +620,7 @@ function createConversation(userId, { personaId, title, projectId, workspaceId, 
     title || 'New Chat',
     isPrivate ? 1 : 0,
     chatRefVal,
+    browseVal,
     timestamp,
     timestamp
   );
@@ -691,6 +695,11 @@ function updateConversation(conversationId, userId, data) {
     updates.push('chat_reference_enabled = ?');
     values.push(data.chatReferenceEnabled === null ? null : (data.chatReferenceEnabled ? 1 : 0));
   }
+  if (data.browseSolierEnabled !== undefined) {
+    // Tri-state Study Browsing override (MEM-06): true/false → 1/0, null = inherit persona default (off).
+    updates.push('browse_solier_enabled = ?');
+    values.push(data.browseSolierEnabled === null ? null : (data.browseSolierEnabled ? 1 : 0));
+  }
   const wsChanged = data.workspaceId !== undefined && (data.workspaceId || null) !== (existing.workspace_id || null);
   const projChanged = data.projectId !== undefined && (data.projectId || null) !== (existing.project_id || null);
   if (data.memoryIndexSnapshot !== undefined) {
@@ -719,6 +728,9 @@ function updateConversation(conversationId, userId, data) {
   if (data.isPrivate !== undefined) {
     updates.push('is_private = ?');
     values.push(data.isPrivate ? 1 : 0);
+  }
+  if (data.resetContainerGrants === true || data.lockedContainerGrants === null) {
+    updates.push("locked_container_grants = '{}'");
   }
 
   if (updates.length === 0) {
@@ -787,6 +799,147 @@ function setConversationMemoryExtractedMsgId(conversationId, userId, messageId) 
     'UPDATE conversations SET memory_extracted_msg_id = ? WHERE id = ? AND user_id = ?'
   ).run(messageId || null, conversationId, userId);
   return res.changes > 0;
+}
+
+/**
+ * Normalize a `conversations.locked_container_grants` JSON string or object (`MEM-06` D6).
+ * @param {unknown} raw
+ * @returns {{ workspaces: Record<string, 'once'|'chat'>, projects: Record<string, 'once'|'chat'>, everGranted: boolean }}
+ */
+function parseLockedContainerGrants(raw) {
+  const empty = { workspaces: {}, projects: {}, everGranted: false };
+  if (!raw) return empty;
+  let obj = raw;
+  if (typeof raw === 'string') {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return empty;
+    }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return empty;
+  const workspaces = {};
+  const projects = {};
+  if (obj.workspaces && typeof obj.workspaces === 'object' && !Array.isArray(obj.workspaces)) {
+    for (const [k, v] of Object.entries(obj.workspaces)) {
+      if (k && (v === 'once' || v === 'chat')) workspaces[k] = v;
+    }
+  }
+  if (obj.projects && typeof obj.projects === 'object' && !Array.isArray(obj.projects)) {
+    for (const [k, v] of Object.entries(obj.projects)) {
+      if (k && (v === 'once' || v === 'chat')) projects[k] = v;
+    }
+  }
+  const everGranted = Boolean(
+    obj.everGranted === true
+    || Object.keys(workspaces).length > 0
+    || Object.keys(projects).length > 0
+  );
+  return { workspaces, projects, everGranted };
+}
+
+/**
+ * Read normalized temporary Locked-container grants for `conversationId` (`MEM-06` D6).
+ */
+function getConversationContainerGrants(conversationId, userId) {
+  const db = getDb();
+  if (!conversationId || !userId) return parseLockedContainerGrants(null);
+  const row = db.prepare(
+    'SELECT locked_container_grants FROM conversations WHERE id = ? AND user_id = ?'
+  ).get(conversationId, userId);
+  return parseLockedContainerGrants(row?.locked_container_grants);
+}
+
+/**
+ * Grant (`'once' | 'chat'`) or revoke (`'deny'`) temporary session access to a Locked
+ * Workspace or Project for `conversationId` without touching `workspaces.is_locked`,
+ * `projects.is_locked`, or `conversations.updated_at` (`MEM-06` D6).
+ */
+function setConversationContainerGrant(conversationId, userId, { containerType, containerId, grant }) {
+  const db = getDb();
+  const tx = db.transaction(() => {
+    const row = db.prepare(
+      'SELECT locked_container_grants FROM conversations WHERE id = ? AND user_id = ?'
+    ).get(conversationId, userId);
+    if (!row) return null;
+    const next = parseLockedContainerGrants(row.locked_container_grants);
+    const bucket = containerType === 'project' ? next.projects : next.workspaces;
+    if (grant === 'once' || grant === 'chat') {
+      bucket[containerId] = grant;
+      next.everGranted = true;
+    } else {
+      delete bucket[containerId];
+    }
+    db.prepare(
+      'UPDATE conversations SET locked_container_grants = ? WHERE id = ? AND user_id = ?'
+    ).run(JSON.stringify(next), conversationId, userId);
+    return next;
+  });
+  return tx();
+}
+
+/**
+ * Consume single-turn (`'once'`) container grants after a chat turn completes,
+ * preserving `'chat'` grants and `everGranted: true` (`MEM-06` D6).
+ */
+function consumeOnceContainerGrants(conversationId, userId, snapshotAtTurnStart = null) {
+  const db = getDb();
+  if (!conversationId || !userId) return null;
+  const tx = db.transaction(() => {
+    const row = db.prepare(
+      'SELECT locked_container_grants FROM conversations WHERE id = ? AND user_id = ?'
+    ).get(conversationId, userId);
+    if (!row) return null;
+    const current = parseLockedContainerGrants(row.locked_container_grants);
+    const snap = snapshotAtTurnStart ? parseLockedContainerGrants(snapshotAtTurnStart) : null;
+    let changed = false;
+
+    for (const [wsId, mode] of Object.entries(current.workspaces)) {
+      if (mode === 'once' && (!snap || snap.workspaces[wsId] === 'once')) {
+        delete current.workspaces[wsId];
+        changed = true;
+      }
+    }
+    for (const [projId, mode] of Object.entries(current.projects)) {
+      if (mode === 'once' && (!snap || snap.projects[projId] === 'once')) {
+        delete current.projects[projId];
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      db.prepare(
+        'UPDATE conversations SET locked_container_grants = ? WHERE id = ? AND user_id = ?'
+      ).run(JSON.stringify(current), conversationId, userId);
+    }
+    return current;
+  });
+  return tx();
+}
+
+/**
+ * Strip temporary session grants (`'once'` / `'chat'`) for `containerId` across all
+ * conversations owned by `userId` whenever that Workspace or Project's global lock
+ * state is toggled, while preserving `everGranted` taint history (`MEM-06` M2).
+ */
+function revokeContainerGrantAcrossUserConversations(userId, containerType, containerId) {
+  if (!userId || !containerId) return;
+  const db = getDb();
+  const rows = db.prepare(
+    "SELECT id, locked_container_grants FROM conversations WHERE user_id = ? AND locked_container_grants IS NOT NULL AND locked_container_grants != '{}'"
+  ).all(userId);
+  if (!rows.length) return;
+  const updateStmt = db.prepare(
+    'UPDATE conversations SET locked_container_grants = ? WHERE id = ? AND user_id = ?'
+  );
+  for (const row of rows) {
+    const grants = parseLockedContainerGrants(row.locked_container_grants);
+    const bucket = containerType === 'project' ? grants.projects : grants.workspaces;
+    if (Object.prototype.hasOwnProperty.call(bucket, containerId)) {
+      delete bucket[containerId];
+      updateStmt.run(JSON.stringify(grants), row.id, userId);
+    }
+  }
 }
 
 /**
@@ -1779,6 +1932,10 @@ function updateWorkspace(workspaceId, userId, data) {
     UPDATE workspaces SET ${updates.join(', ')} WHERE id = ? AND user_id = ?
   `).run(...values);
 
+  if (data.isLocked !== undefined) {
+    revokeContainerGrantAcrossUserConversations(userId, 'workspace', workspaceId);
+  }
+
   return getWorkspaceById(workspaceId, userId);
 }
 
@@ -1951,6 +2108,10 @@ function updateProject(projectId, userId, data) {
   db.prepare(`
     UPDATE projects SET ${updates.join(', ')} WHERE id = ? AND user_id = ?
   `).run(...values);
+
+  if (data.isLocked !== undefined) {
+    revokeContainerGrantAcrossUserConversations(userId, 'project', projectId);
+  }
 
   return getProjectById(projectId, userId);
 }
@@ -3586,6 +3747,12 @@ module.exports = {
   getScratchpadModelRevisionsFromTurn,
   getScratchpadSnapshotBeforeTurn,
   deleteScratchpadRevisionsFromTurn,
+
+  // Session Locked-container grants (MEM-06, MEMORY_SYSTEM_DESIGN.md D6)
+  parseLockedContainerGrants,
+  getConversationContainerGrants,
+  setConversationContainerGrant,
+  consumeOnceContainerGrants,
 
   // Memory Library & Revisions (MEM-02, MEMORY_SYSTEM_DESIGN.md)
   ...memoryDal,

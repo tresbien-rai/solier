@@ -27,6 +27,7 @@ const {
   MEMORY_READ_TOOL_DEFINITIONS,
   MEMORY_TOOL_DEFINITIONS,
   CHAT_REFERENCE_TOOL_DEFINITIONS,
+  BROWSE_SOLIER_TOOL_DEFINITION,
 } = require('../tools/definitions');
 const config = require('../config');
 const {
@@ -376,6 +377,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
     : '';
   const webSearchEnabled = resolveWebSearchEnabled(userId, containers.conversation);
   const chatReferenceEnabled = resolveChatReferenceEnabled(userId, containers.conversation);
+  const browseSolierEnabled = resolveBrowseSolierEnabled(userId, containers.conversation);
   const { enabled: imageGenEnabled, imageModel } = resolveImageGenConfig(userId, containers.conversation);
   const timeAwarenessEnabled = resolveTimeAwarenessEnabled(userId, containers.conversation);
   const locationAwarenessEnabled = resolveLocationAwarenessEnabled(userId, containers.conversation);
@@ -455,6 +457,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
     memoryWriteEnabled,
     memoryIndex,
     chatReferenceEnabled,
+    browseSolierEnabled,
     webSearchEnabled,
     imageGenEnabled,
     timeAwarenessEnabled,
@@ -535,7 +538,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
   const { system, messages: assembled } =
     assembleProviderInput(requestContext, systemPrompt, trailingMessages, expressionNames, scratchpadEnabled, withState);
   return {
-    system, messages: assembled, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteMode, memoryWriteEnabled, chatReferenceEnabled, webSearchEnabled, imageGenEnabled, imageModel, timeAwarenessEnabled, locationAwarenessEnabled,
+    system, messages: assembled, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteMode, memoryWriteEnabled, chatReferenceEnabled, browseSolierEnabled, webSearchEnabled, imageGenEnabled, imageModel, timeAwarenessEnabled, locationAwarenessEnabled,
     // AP-05: the inspector re-describes the SAME inputs rather than guessing.
     promptOptions: withState,
   };
@@ -583,6 +586,9 @@ function buildToolLoopInvocation(req, containers, chatParams, turnOrdinal = null
       memoryWriteEnabled: extras.memoryWriteEnabled !== false,
       // MEM-05: whether `recent_chats`, `search_chats`, and `read_chat` are permitted this session.
       chatReferenceEnabled: extras.chatReferenceEnabled !== false,
+      // MEM-06: whether `browse_solier` is permitted this session, plus frozen turn-start grants.
+      browseSolierEnabled: extras.browseSolierEnabled !== false,
+      ...(extras.containerGrants !== undefined ? { containerGrants: extras.containerGrants } : {}),
     },
   };
 }
@@ -632,6 +638,27 @@ function resolveChatReferenceEnabled(userId, conversation) {
   if (!conversation.persona_id) return false;
   const persona = dal.getPersonaById(conversation.persona_id, userId);
   return persona?.modelConfig?.chatReferenceEnabled === true;
+}
+
+/**
+ * Resolve whether Study Browsing (`browse_solier`) is enabled for this request (`MEM-06` D6).
+ * Precedence: conversation override (`browse_solier_enabled` 1/0) -> persona default
+ * (`model_config.browseSolierEnabled`) -> false (`chat -> persona -> off`).
+ */
+function resolveBrowseSolierEnabled(userId, conversation) {
+  if (!conversation) return false;
+  if (conversation.browse_solier_enabled === 0) return false;
+  if (conversation.browse_solier_enabled === 1) return true;
+  if (!conversation.persona_id) return false;
+  const persona = dal.getPersonaById(conversation.persona_id, userId);
+  return persona?.modelConfig?.browseSolierEnabled === true;
+}
+
+function hasAnyOnceGrant(grants) {
+  if (!grants || typeof grants !== 'object') return false;
+  const wsVals = Object.values(grants.workspaces || {});
+  const projVals = Object.values(grants.projects || {});
+  return wsVals.includes('once') || projVals.includes('once');
 }
 
 /**
@@ -924,12 +951,13 @@ function resolveScratchpadEnabled(userId, conversation) {
  * @param {boolean} scratchpadEnabled
  * @returns {Array}
  */
-function resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled = false, fetchUrlEnabled = false, memoryEnabled = false, memoryWriteEnabled = true, chatReferenceEnabled = false) {
+function resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled = false, fetchUrlEnabled = false, memoryEnabled = false, memoryWriteEnabled = true, chatReferenceEnabled = false, browseSolierEnabled = false) {
   return [
     ...(toolsEnabled ? TOOL_DEFINITIONS : []),
     ...(scratchpadEnabled ? SCRATCHPAD_TOOL_DEFINITIONS : []),
     ...(memoryEnabled ? (memoryWriteEnabled ? MEMORY_TOOL_DEFINITIONS : MEMORY_READ_TOOL_DEFINITIONS) : []),
     ...(chatReferenceEnabled ? CHAT_REFERENCE_TOOL_DEFINITIONS : []),
+    ...(browseSolierEnabled ? [BROWSE_SOLIER_TOOL_DEFINITION] : []),
     ...(imageGenEnabled ? [IMAGE_GEN_TOOL_DEFINITION] : []),
     ...(fetchUrlEnabled ? [FETCH_URL_TOOL_DEFINITION] : []),
   ];
@@ -1097,7 +1125,8 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
     onDelta(payload);
   };
 
-  for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration++) {
+  try {
+    for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration++) {
     let data;
     roundHasText = false;
     let streamedServerToolEvents = false;
@@ -1223,6 +1252,13 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
                 : {}),
             }
           : {}),
+        ...(call.name === 'browse_solier'
+          ? {
+              browsePath: typeof call.input?.path === 'string' && call.input.path.trim()
+                ? call.input.path.trim()
+                : '/',
+            }
+          : {}),
       };
       onToolStart(callMeta);
 
@@ -1268,9 +1304,25 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
     messages.push(providerModule.buildToolResultMessage(extraction.calls, results));
   }
 
-  throw AppError.provider(
-    `The model kept calling tools without finishing (limit: ${MAX_TOOL_ITERATIONS} rounds). Try rephrasing the request.`
-  ).withI18n('errors.server.toolLoopLimit', { limit: MAX_TOOL_ITERATIONS });
+    throw AppError.provider(
+      `The model kept calling tools without finishing (limit: ${MAX_TOOL_ITERATIONS} rounds). Try rephrasing the request.`
+    ).withI18n('errors.server.toolLoopLimit', { limit: MAX_TOOL_ITERATIONS });
+  } finally {
+    // M4: If at least one tool ran during this turn, consume single-turn (`'once'`)
+    // container grants even if the user clicked Stop mid-reply on a subsequent round.
+    if (
+      toolEvents.length > 0
+      && toolContext?.conversationId
+      && toolContext?.userId
+      && hasAnyOnceGrant(toolContext.containerGrants)
+    ) {
+      try {
+        dal.consumeOnceContainerGrants(toolContext.conversationId, toolContext.userId, toolContext.containerGrants);
+      } catch (err) {
+        logger.warn({ reason: err.message }, 'consumeOnceContainerGrants failed in runToolLoop');
+      }
+    }
+  }
 }
 
 /**
@@ -1318,7 +1370,10 @@ router.post('/', asyncHandler(async (req, res) => {
   // Assemble the request (FC-03a KB relocation + FC-03b active-file injection).
   const containers = resolveRequestContainers(req);
   const assembled = await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
-  const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled, webSearchEnabled, imageGenEnabled, imageModel } = assembled;
+  const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled, browseSolierEnabled, webSearchEnabled, imageGenEnabled, imageModel } = assembled;
+  const turnContainerGrants = containers.conversation?.id
+    ? dal.parseLockedContainerGrants(containers.conversation.locked_container_grants)
+    : dal.parseLockedContainerGrants(null);
   // MM-02 / MM-04: resolve Drive-backed `drive_media` & `youtube_video` blocks
   // into provider-ready blocks (staging large Gemini video/audio via Files API).
   const mediaResolved = await resolveDriveMediaInMessages(assembled.messages, {
@@ -1331,7 +1386,7 @@ router.post('/', asyncHandler(async (req, res) => {
   const linksResolved = await resolveWebLinksInMessages(mediaResolved.messages);
   const effectiveMessages = linksResolved.messages;
   const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings, ...linksResolved.warnings].filter(Boolean).join(' ') || null;
-  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled);
+  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled, browseSolierEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0, model);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
@@ -1360,7 +1415,7 @@ router.post('/', asyncHandler(async (req, res) => {
       model, messages: effectiveMessages, systemPrompt: effectiveSystemPrompt, modelParams, attachments,
       tools: loopTools,
       webSearch: nativeWebSearch,
-    }, currentTurn, { imageModel, memoryWriteEnabled, chatReferenceEnabled });
+    }, currentTurn, { imageModel, memoryWriteEnabled, chatReferenceEnabled, browseSolierEnabled, containerGrants: turnContainerGrants });
     if (webSearchMode === 'gemini_bridge') {
       toolContext.apiKey = apiKey;
       toolContext.bridgeModel = model;
@@ -1458,6 +1513,13 @@ router.post('/', asyncHandler(async (req, res) => {
     res.setHeader('X-Project-Context-Warning', encodeURIComponent(combinedWarning));
   }
 
+  if (containers.conversation?.id && hasAnyOnceGrant(turnContainerGrants)) {
+    dal.consumeOnceContainerGrants(containers.conversation.id, req.user.userId, turnContainerGrants);
+  }
+  if (containers.conversation?.id && result.meta) {
+    result.meta.lockedContainerGrants = dal.getConversationContainerGrants(containers.conversation.id, req.user.userId);
+  }
+
   res.json(result);
 }));
 
@@ -1487,7 +1549,10 @@ router.post('/stream', asyncHandler(async (req, res) => {
   // Resolved before any SSE headers are sent so the warning header is valid.
   const containers = resolveRequestContainers(req);
   const assembled = await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
-  const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled, webSearchEnabled, imageGenEnabled, imageModel } = assembled;
+  const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled, browseSolierEnabled, webSearchEnabled, imageGenEnabled, imageModel } = assembled;
+  const turnContainerGrants = containers.conversation?.id
+    ? dal.parseLockedContainerGrants(containers.conversation.locked_container_grants)
+    : dal.parseLockedContainerGrants(null);
   const mediaResolved = await resolveDriveMediaInMessages(assembled.messages, {
     userId: req.user.userId,
     conversationId: containers.conversation?.id || null,
@@ -1498,7 +1563,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
   const linksResolved = await resolveWebLinksInMessages(mediaResolved.messages);
   const effectiveMessages = linksResolved.messages;
   const combinedWarning = [requestContext?.warning, ...mediaResolved.warnings, ...linksResolved.warnings].filter(Boolean).join(' ') || null;
-  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled);
+  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled, browseSolierEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0, model);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
@@ -1547,7 +1612,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
         model, messages: effectiveMessages, systemPrompt: effectiveSystemPrompt, modelParams, attachments,
         tools: loopTools,
         webSearch: nativeWebSearch,
-      }, currentTurn, { imageModel, memoryWriteEnabled, chatReferenceEnabled });
+      }, currentTurn, { imageModel, memoryWriteEnabled, chatReferenceEnabled, browseSolierEnabled, containerGrants: turnContainerGrants });
       if (webSearchMode === 'gemini_bridge') {
         toolContext.apiKey = apiKey;
         toolContext.bridgeModel = model;
@@ -1577,12 +1642,18 @@ router.post('/stream', asyncHandler(async (req, res) => {
         if (sources) {
           writeEvent('sources', { type: 'sources', ...sources });
         }
+        if (containers.conversation?.id && hasAnyOnceGrant(turnContainerGrants)) {
+          dal.consumeOnceContainerGrants(containers.conversation.id, req.user.userId, turnContainerGrants);
+        }
         const responseMeta = {
           provider,
           model,
           latencyMs: Date.now() - turnStartedAt,
           ...(usage ? { usage } : {}),
           ...(toolEvents?.length ? { toolCount: toolEvents.length } : {}),
+          ...(containers.conversation?.id
+            ? { lockedContainerGrants: dal.getConversationContainerGrants(containers.conversation.id, req.user.userId) }
+            : {}),
         };
         writeEvent('done', { type: 'tool_loop_done', toolEvents, ...(sources ? { sources } : {}), meta: responseMeta });
       }
@@ -1633,6 +1704,13 @@ router.post('/stream', asyncHandler(async (req, res) => {
     // out of step with the loop, which flags the same case. The signal is the
     // authority: an abort swallowed inside the provider returns normally.
     const stopped = threw || abortController.signal.aborted;
+    if (!stopped && containers.conversation?.id && hasAnyOnceGrant(turnContainerGrants)) {
+      try {
+        dal.consumeOnceContainerGrants(containers.conversation.id, req.user.userId, turnContainerGrants);
+      } catch (err) {
+        logger.warn({ reason: err.message }, 'consumeOnceContainerGrants failed on passthrough stream');
+      }
+    }
     if (passthroughUsage) {
       try {
         dal.addUsageEvent({
@@ -1720,11 +1798,11 @@ router.post('/preview', asyncHandler(async (req, res) => {
 
   const {
     system: effectiveSystemPrompt, messages: effectiveMessages, requestContext,
-    toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteMode, memoryWriteEnabled, chatReferenceEnabled, webSearchEnabled, imageGenEnabled, timeAwarenessEnabled, locationAwarenessEnabled, promptOptions,
+    toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteMode, memoryWriteEnabled, chatReferenceEnabled, browseSolierEnabled, webSearchEnabled, imageGenEnabled, timeAwarenessEnabled, locationAwarenessEnabled, promptOptions,
   } = await assembleChatRequest(req, containers, {
     systemPrompt, messages, expressionNames, provider, model, presetOverride, previewOnly: true,
   });
-  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled);
+  const advertisedTools = resolveAdvertisedTools(toolsEnabled, scratchpadEnabled, imageGenEnabled, webSearchEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled, browseSolierEnabled);
   const webSearchMode = resolveWebSearchMode(provider, webSearchEnabled, advertisedTools.length > 0, model);
   const loopTools = resolveLoopTools(advertisedTools, webSearchMode);
   const nativeWebSearch = webSearchMode === 'anthropic_native' || webSearchMode === 'openai_native' || webSearchMode === 'gemini_native';
@@ -1781,6 +1859,7 @@ router.post('/preview', asyncHandler(async (req, res) => {
     memoryWriteMode,
     memoryWriteEnabled,
     chatReferenceEnabled,
+    browseSolierEnabled,
     webSearchEnabled,
     imageGenEnabled,
     timeAwarenessEnabled,
@@ -1853,6 +1932,7 @@ module.exports = {
   resolveScratchpadEnabled,
   resolveMemoryEnabled,
   resolveChatReferenceEnabled,
+  resolveBrowseSolierEnabled,
   resolveAuxExpressionsActive,
   // AP-01: also used by the presets API (AP-02) to preview a resolution.
   resolvePromptPreset,

@@ -72,6 +72,7 @@ export function setActiveConversation(nextId, { outgoing = 'stash' } = {}) {
         if (leaving === null) {
             state.pendingMemoryOverride = undefined;
             state.pendingChatRefOverride = undefined;
+            state.pendingBrowseSolierOverride = undefined;
         }
         updateStatusBar();
     }

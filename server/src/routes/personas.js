@@ -381,6 +381,13 @@ router.post('/', asyncHandler(async (req, res) => {
     ) {
       throw AppError.validation('modelConfig.chatReferenceEnabled must be a boolean');
     }
+    if (
+      modelConfig.browseSolierEnabled !== undefined
+      && modelConfig.browseSolierEnabled !== null
+      && typeof modelConfig.browseSolierEnabled !== 'boolean'
+    ) {
+      throw AppError.validation('modelConfig.browseSolierEnabled must be a boolean');
+    }
   }
 
   const persona = dal.createPersona(req.user.userId, {
@@ -574,6 +581,13 @@ router.put('/:id', asyncHandler(async (req, res) => {
       && typeof modelConfig.chatReferenceEnabled !== 'boolean'
     ) {
       throw AppError.validation('modelConfig.chatReferenceEnabled must be a boolean');
+    }
+    if (
+      modelConfig.browseSolierEnabled !== undefined
+      && modelConfig.browseSolierEnabled !== null
+      && typeof modelConfig.browseSolierEnabled !== 'boolean'
+    ) {
+      throw AppError.validation('modelConfig.browseSolierEnabled must be a boolean');
     }
     updateData.modelConfig = modelConfig;
   }

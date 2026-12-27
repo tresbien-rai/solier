@@ -58,13 +58,28 @@ function loadContainerAccessContext(userId, ctx) {
 
   const activeWsId = ctx.workspace?.id || null;
   const activeProjId = ctx.project?.id || null;
+  const activeWsObj = ctx.workspace || (activeWsId ? wsById.get(activeWsId) : null);
+  const activeProjObj = ctx.project || (activeProjId ? projById.get(activeProjId) : null);
+  const isActiveHomeLocked = Boolean(
+    (activeWsObj && activeWsObj.is_locked === 1)
+    || (activeProjObj && activeProjObj.is_locked === 1)
+  );
+
+  const rawGrants = ctx.containerGrants !== undefined
+    ? dal.parseLockedContainerGrants(ctx.containerGrants)
+    : (ctx.conversationId ? dal.getConversationContainerGrants(ctx.conversationId, userId) : dal.parseLockedContainerGrants(null));
+  const grantedWorkspaceIds = new Set(Object.keys(rawGrants.workspaces));
+  const grantedProjectIds = new Set(Object.keys(rawGrants.projects));
+  const everGranted = Boolean(rawGrants.everGranted);
 
   function isWorkspaceLockedForSession(wsId) {
     if (!wsId) return false;
     if (activeWsId && wsId === activeWsId) return false; // Active home container is open here
     const ws = wsById.get(wsId);
     if (!ws) return true;
-    return ws.is_locked === 1;
+    if (ws.is_locked !== 1) return false;
+    if (grantedWorkspaceIds.has(wsId)) return false;
+    return true;
   }
 
   function isProjectLockedForSession(projId) {
@@ -72,9 +87,43 @@ function loadContainerAccessContext(userId, ctx) {
     if (activeProjId && projId === activeProjId) return false; // Active home project is open here
     const proj = projById.get(projId);
     if (!proj) return true;
-    if (proj.is_locked === 1) return true;
     if (proj.workspace_id && isWorkspaceLockedForSession(proj.workspace_id)) return true;
+    if (proj.is_locked === 1 && !grantedProjectIds.has(projId)) return true;
     return false;
+  }
+
+  /**
+   * Build the structured `lockedPrompt` metadata surfaced by the client as an
+   * in-chat permission card (`Allow once` / `Allow for this chat` / `Keep locked`,
+   * `MEM-06` D6). Enforces anti-leak: if a project's parent Workspace is externally
+   * locked, reports the parent Workspace rather than leaking child project names/IDs.
+   */
+  function buildLockedContainerPrompt(containerType, containerId) {
+    if (containerType === 'project') {
+      const proj = projById.get(containerId);
+      const parentWs = proj?.workspace_id ? wsById.get(proj.workspace_id) : null;
+      if (parentWs && isWorkspaceLockedForSession(parentWs.id)) {
+        return {
+          containerType: 'workspace',
+          containerId: parentWs.id,
+          containerName: cleanInline(parentWs.name || 'Workspace'),
+        };
+      }
+      if (proj) {
+        return {
+          containerType: 'project',
+          containerId: proj.id,
+          containerName: cleanInline(proj.name || 'Project'),
+          ...(parentWs ? { parentWorkspaceName: cleanInline(parentWs.name || '') } : {}),
+        };
+      }
+    }
+    const ws = wsById.get(containerId);
+    return {
+      containerType: 'workspace',
+      containerId: ws ? ws.id : String(containerId || ''),
+      containerName: cleanInline(ws?.name || 'Workspace'),
+    };
   }
 
   function isTopicLockedForSession(topic) {
@@ -124,8 +173,13 @@ function loadContainerAccessContext(userId, ctx) {
     projById,
     activeWsId,
     activeProjId,
+    isActiveHomeLocked,
+    everGranted,
+    grantedWorkspaceIds,
+    grantedProjectIds,
     isWorkspaceLockedForSession,
     isProjectLockedForSession,
+    buildLockedContainerPrompt,
     isTopicLockedForSession,
     isTopicVisibleToPersona,
     describeTopicScope,
@@ -194,6 +248,69 @@ function validateMemoryWriteFields({ title, summary, content }) {
   return null;
 }
 
+function resolveNamedMemoryContainer(access, rawInput) {
+  const raw = typeof rawInput === 'string' ? rawInput.trim() : '';
+  if (!raw) return { targetedWorkspace: null, targetedProject: null };
+  let kindHint = null;
+  let ref = raw;
+  const colonIdx = raw.indexOf(':');
+  if (colonIdx > 0) {
+    const prefix = raw.slice(0, colonIdx).trim().toLowerCase();
+    if (prefix === 'workspace' || prefix === 'project') {
+      kindHint = prefix;
+      ref = raw.slice(colonIdx + 1).trim();
+    }
+  }
+  if (!ref) return { targetedWorkspace: null, targetedProject: null };
+  const refLower = ref.toLowerCase();
+
+  const isHiddenInsideExternallyLockedWs = (proj) => Boolean(
+    proj
+    && proj.workspace_id
+    && access.isWorkspaceLockedForSession(proj.workspace_id)
+  );
+
+  let targetedWorkspace = null;
+  let targetedProject = null;
+
+  if (kindHint !== 'project') {
+    const wsNameMatches = access.workspaces
+      .filter((w) => (w.name || '').trim().toLowerCase() === refLower)
+      .sort((a, b) => {
+        const aRank = a.id === access.activeWsId ? 0 : (access.isWorkspaceLockedForSession(a.id) ? 2 : 1);
+        const bRank = b.id === access.activeWsId ? 0 : (access.isWorkspaceLockedForSession(b.id) ? 2 : 1);
+        return aRank - bRank;
+      });
+    targetedWorkspace = access.wsById.get(ref) || wsNameMatches[0] || null;
+  }
+
+  if (!targetedWorkspace && kindHint !== 'workspace') {
+    const normQual = refLower.replace(/\s*\/\s*/g, ' / ');
+    const byProjId = access.projById.get(ref);
+    if (byProjId && !isHiddenInsideExternallyLockedWs(byProjId)) {
+      targetedProject = byProjId;
+    } else {
+      const projNameMatches = access.projects
+        .filter((p) => {
+          if (isHiddenInsideExternallyLockedWs(p)) return false;
+          if ((p.name || '').trim().toLowerCase() === refLower) return true;
+          const ws = p.workspace_id ? access.wsById.get(p.workspace_id) : null;
+          if (!ws) return false;
+          const qual = `${(ws.name || '').trim().toLowerCase()} / ${(p.name || '').trim().toLowerCase()}`;
+          return qual === normQual;
+        })
+        .sort((a, b) => {
+          const aRank = a.id === access.activeProjId ? 0 : (access.isProjectLockedForSession(a.id) ? 2 : 1);
+          const bRank = b.id === access.activeProjId ? 0 : (access.isProjectLockedForSession(b.id) ? 2 : 1);
+          return aRank - bRank;
+        });
+      targetedProject = projNameMatches[0] || null;
+    }
+  }
+
+  return { targetedWorkspace, targetedProject };
+}
+
 /**
  * Execute `read_memories({ ids?, scope? })`.
  */
@@ -218,12 +335,18 @@ function executeReadMemories(input = {}, ctx = {}) {
   let matchedTopics = [];
   const notFoundRefs = [];
   const lockedNotices = [];
+  const lockedPrompts = [];
 
   if (rawIds.length > 0) {
     // Load all topics owned by `userId` once so slug/UUID resolution + lock checks are O(N) in-memory.
+    // Exact 128-bit UUIDs (e.g. re-reading a topic ID seen during an expired `'once'` grant, matching
+    // `read_chat({ chat_id })`) surface a masked `[Locked container]` prompt, whereas human-readable
+    // slug lookups match ONLY session-unlocked topics so guessed slugs never act as an existence oracle
+    // and colliding slugs never emit `[Locked container]` (`MEM-03` & `MEM-06` M1).
     const allUserTopics = dal.listMemoryTopics(userId, { sort: 'recent' });
     const seenTopicIds = new Set();
     const visibleCandidates = allUserTopics.filter((t) => access.isTopicVisibleToPersona(t, activePersonaId));
+    const unlockedCandidates = visibleCandidates.filter((t) => !access.isTopicLockedForSession(t));
     const droppedIdCount = Math.max(0, rawIds.length - 50);
 
     for (const refStr of rawIds.slice(0, 50)) {
@@ -235,12 +358,10 @@ function executeReadMemories(input = {}, ctx = {}) {
 
       const keyLower = parsed.key.toLowerCase();
 
-      // Prefer exact ID match, else slug match (respecting optional `persona:` / `workspace:` /
-      // `workspace_personal:` / `project:` / `project_personal:` prefix and prioritizing active
-      // home scopes before external unlocked containers).
+      // Prefer exact ID match, else slug match against session-unlocked topics only.
       let matches = visibleCandidates.filter((t) => t.id === parsed.key);
       if (matches.length === 0) {
-        matches = visibleCandidates.filter((t) => t.slug.toLowerCase() === keyLower);
+        matches = unlockedCandidates.filter((t) => t.slug.toLowerCase() === keyLower);
         if (parsed.prefix === 'persona') {
           matches = matches.filter((t) => !t.workspaceId && !t.projectId);
         } else if (parsed.prefix === 'workspace_personal') {
@@ -293,10 +414,11 @@ function executeReadMemories(input = {}, ctx = {}) {
 
       for (const topic of matches) {
         if (access.isTopicLockedForSession(topic)) {
-          const lockedName = topic.projectId
-            ? (access.projById.get(topic.projectId)?.name || 'Locked project')
-            : (access.wsById.get(topic.workspaceId)?.name || 'Locked workspace');
-          lockedNotices.push(`"${lockedName}" is locked — ask the user before accessing its notes.`);
+          const prompt = topic.projectId
+            ? access.buildLockedContainerPrompt('project', topic.projectId)
+            : access.buildLockedContainerPrompt('workspace', topic.workspaceId);
+          lockedPrompts.push(prompt);
+          lockedNotices.push(`"${prompt.containerName}" is locked — ask the user before accessing its notes.`);
           continue;
         }
         if (!seenTopicIds.has(topic.id)) {
@@ -328,10 +450,32 @@ function executeReadMemories(input = {}, ctx = {}) {
       matchedTopics = dal.listMemoryTopics(userId, { projectId: access.activeProjId, tier: 'all', sort: 'recent' })
         .filter((t) => access.isTopicVisibleToPersona(t, activePersonaId));
     } else {
-      return {
-        content: `Invalid scope "${input.scope}". Use "persona", "workspace", or "project" (or pass specific \`ids\`).`,
-        isError: true,
-      };
+      const { targetedWorkspace, targetedProject } = resolveNamedMemoryContainer(access, input.scope);
+      if (!targetedWorkspace && !targetedProject) {
+        return {
+          content: `Invalid scope "${input.scope}". Use "persona", "workspace", or "project" (or pass specific \`ids\`).`,
+          isError: true,
+        };
+      }
+      if (targetedWorkspace) {
+        if (access.isWorkspaceLockedForSession(targetedWorkspace.id)) {
+          const prompt = access.buildLockedContainerPrompt('workspace', targetedWorkspace.id);
+          lockedPrompts.push(prompt);
+          lockedNotices.push(`"${prompt.containerName}" is locked — ask the user before accessing its notes.`);
+        } else {
+          matchedTopics = dal.listMemoryTopics(userId, { workspaceId: targetedWorkspace.id, tier: 'all', sort: 'recent' })
+            .filter((t) => access.isTopicVisibleToPersona(t, activePersonaId));
+        }
+      } else if (targetedProject) {
+        if (access.isProjectLockedForSession(targetedProject.id)) {
+          const prompt = access.buildLockedContainerPrompt('project', targetedProject.id);
+          lockedPrompts.push(prompt);
+          lockedNotices.push(`"${prompt.containerName}" is locked — ask the user before accessing its notes.`);
+        } else {
+          matchedTopics = dal.listMemoryTopics(userId, { projectId: targetedProject.id, tier: 'all', sort: 'recent' })
+            .filter((t) => access.isTopicVisibleToPersona(t, activePersonaId));
+        }
+      }
     }
   }
 
@@ -393,6 +537,8 @@ function executeReadMemories(input = {}, ctx = {}) {
       memoryTarget: targetLabel,
       memoryCount: readCount,
       ...(overflowTopics.length > 0 ? { meta: `${readCount}/${matchedTopics.length} shown` } : {}),
+      ...(readCount === 0 && lockedPrompts.length > 0 ? { meta: 'locked' } : {}),
+      ...(lockedPrompts.length > 0 ? { lockedPrompt: lockedPrompts[0] } : {}),
     },
   };
 }
@@ -419,36 +565,9 @@ function executeSearchMemories(input = {}, ctx = {}) {
   let targetedWorkspace = null;
   let targetedProject = null;
   if (!['active', 'all', 'persona', 'general', 'workspace', 'project'].includes(scopeLower)) {
-    const wsNameMatches = access.workspaces
-      .filter((w) => (w.name || '').trim().toLowerCase() === scopeLower)
-      .sort((a, b) => {
-        const aRank = a.id === access.activeWsId ? 0 : (access.isWorkspaceLockedForSession(a.id) ? 2 : 1);
-        const bRank = b.id === access.activeWsId ? 0 : (access.isWorkspaceLockedForSession(b.id) ? 2 : 1);
-        return aRank - bRank;
-      });
-    targetedWorkspace = access.wsById.get(rawScope) || wsNameMatches[0] || null;
-    if (!targetedWorkspace) {
-      // Never expose child project names inside an externally locked Workspace (mirrors `<memory_index>`).
-      const isHiddenInsideExternallyLockedWs = (proj) => Boolean(
-        proj
-        && proj.workspace_id
-        && access.wsById.get(proj.workspace_id)?.is_locked === 1
-        && (!access.activeWsId || access.activeWsId !== proj.workspace_id)
-      );
-      const byProjId = access.projById.get(rawScope);
-      if (byProjId && !isHiddenInsideExternallyLockedWs(byProjId)) {
-        targetedProject = byProjId;
-      } else {
-        const projNameMatches = access.projects
-          .filter((p) => !isHiddenInsideExternallyLockedWs(p) && (p.name || '').trim().toLowerCase() === scopeLower)
-          .sort((a, b) => {
-            const aRank = a.id === access.activeProjId ? 0 : (access.isProjectLockedForSession(a.id) ? 2 : 1);
-            const bRank = b.id === access.activeProjId ? 0 : (access.isProjectLockedForSession(b.id) ? 2 : 1);
-            return aRank - bRank;
-          });
-        targetedProject = projNameMatches[0] || null;
-      }
-    }
+    const resolvedNamed = resolveNamedMemoryContainer(access, rawScope);
+    targetedWorkspace = resolvedNamed.targetedWorkspace;
+    targetedProject = resolvedNamed.targetedProject;
     if (!targetedWorkspace && !targetedProject) {
       return {
         content: `Unknown memory search scope "${rawScope}". Use "active", "all", "persona", "workspace", "project", or an existing workspace/project name.`,
@@ -467,6 +586,7 @@ function executeSearchMemories(input = {}, ctx = {}) {
           query,
           memoryResultCount: 0,
           meta: 'locked',
+          lockedPrompt: access.buildLockedContainerPrompt('workspace', targetedWorkspace.id),
         },
       };
     }
@@ -482,6 +602,7 @@ function executeSearchMemories(input = {}, ctx = {}) {
           query,
           memoryResultCount: 0,
           meta: 'locked',
+          lockedPrompt: access.buildLockedContainerPrompt('project', targetedProject.id),
         },
       };
     }
@@ -582,6 +703,16 @@ function executeSaveMemory(input = {}, ctx = {}) {
   const access = loadContainerAccessContext(userId, ctx);
   const rawScope = typeof input.scope === 'string' ? input.scope.trim().toLowerCase() : '';
 
+  // Outbound anti-bleed (`MEM-06` D6 / H1): once a locked container has been temporarily
+  // unlocked in this chat (`everGranted === true`), pause `create` and `update` so details
+  // read from the unlocked space cannot bleed into Persona General or another container's notes.
+  if ((action === 'create' || action === 'update') && access.everGranted) {
+    return {
+      content: 'Saving or updating memories is paused in this chat because a locked container was temporarily unlocked during this session, preventing confidential details from bleeding across scopes.',
+      isError: true,
+    };
+  }
+
   if (action === 'create') {
     const title = typeof input.title === 'string' ? input.title.trim() : '';
     if (!title) {
@@ -594,13 +725,22 @@ function executeSaveMemory(input = {}, ctx = {}) {
       return { content: lenErr, isError: true };
     }
 
-    const effectiveScope = rawScope || (activePersonaId ? 'persona' : (access.activeProjId ? 'project' : 'workspace'));
+    const defaultCreateScope = access.isActiveHomeLocked
+      ? (access.activeProjId ? 'project' : 'workspace')
+      : (activePersonaId ? 'persona' : (access.activeProjId ? 'project' : 'workspace'));
+    const effectiveScope = rawScope || defaultCreateScope;
     let targetPersonaId = null;
     let targetWorkspaceId = null;
     let targetProjectId = null;
     let uiScopeToken = 'persona';
 
     if (effectiveScope === 'persona' || effectiveScope === 'general') {
+      if (access.isActiveHomeLocked) {
+        return {
+          content: 'Persona General memories cannot be created from inside a Locked Workspace or Project (to prevent confidential details from bleeding outside this container). Save to "workspace" or "project" instead.',
+          isError: true,
+        };
+      }
       if (!activePersonaId) {
         return { content: 'Cannot create a Persona General memory without an active persona.', isError: true };
       }
@@ -762,6 +902,12 @@ function executeSaveMemory(input = {}, ctx = {}) {
   }
 
   if (action === 'update') {
+    if (access.isActiveHomeLocked && !target.workspaceId && !target.projectId) {
+      return {
+        content: 'Persona General memories cannot be updated from inside a Locked Workspace or Project (to prevent confidential details from bleeding outside this container).',
+        isError: true,
+      };
+    }
     const patch = {
       authorType: 'persona',
       authorPersonaId: activePersonaId,

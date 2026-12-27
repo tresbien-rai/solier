@@ -55,12 +55,15 @@ function describe(att) {
     if (att.tool === 'read_memories') {
         const target = att.memoryTarget || att.filename;
         if (target) entry += ` ${clean(target)}`;
+        if (att.meta === 'locked') entry += ' (locked)';
         if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
         return entry;
     }
     if (att.tool === 'search_memories') {
         if (att.query) entry += ` "${clean(att.query)}"`;
-        if (Number.isInteger(att.memoryResultCount)) {
+        if (att.meta === 'locked') {
+            entry += ' (locked)';
+        } else if (Number.isInteger(att.memoryResultCount)) {
             entry += ` (${att.memoryResultCount} match${att.memoryResultCount === 1 ? '' : 'es'})`;
         }
         if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
@@ -104,6 +107,16 @@ function describe(att) {
         } else if (att.turnRange) {
             entry += ` (turns ${clean(att.turnRange)})`;
         }
+        if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
+        return entry;
+    }
+    if (att.tool === 'browse_solier') {
+        // Deliberately ignores `att.grantResolution` and `att.lockedPrompt` so
+        // clicking Allow once / Allow for this chat / Keep locked never mutates
+        // historical `<tool_trail>` bytes or invalidates prompt caching (PC-01).
+        const browseTarget = att.browsePath || att.filename;
+        if (browseTarget) entry += ` "${clean(browseTarget)}"`;
+        if (att.meta === 'locked') entry += ' (locked)';
         if (att.type === 'tool_event' && att.ok === false) entry += ' (failed)';
         return entry;
     }

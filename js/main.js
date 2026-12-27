@@ -84,10 +84,11 @@ import {
     effectiveToolsEnabled, syncToolsToggle,
     effectiveMemoryEnabled, syncMemoryToggle,
     effectiveChatRefEnabled, syncChatRefToggle,
+    effectiveBrowseSolierEnabled, syncBrowseSolierToggle,
     effectiveWebSearchEnabled, syncWebSearchToggle,
     effectiveImageGenEnabled, syncImageGenToggle,
     personaLocationAwarenessEnabled, syncLocationIndicator,
-    syncPersonaEditTitle, personaToolsBase, personaScratchpadBase, personaMemoryBase, personaChatRefBase, personaWebSearchBase, personaImageGenBase,
+    syncPersonaEditTitle, personaToolsBase, personaScratchpadBase, personaMemoryBase, personaChatRefBase, personaBrowseSolierBase, personaWebSearchBase, personaImageGenBase,
 } from './router.js';
 import {
     requestDeviceLocation, setManualLocation, pauseLocation,
@@ -285,6 +286,41 @@ function setPersonaChatRefBase(on) {
     syncChatRefToggle();
 }
 
+/**
+ * Composer Study Browsing pill click (MEM-06): flip effective state and pin as per-chat override.
+ */
+async function toggleChatBrowseSolier() {
+    const next = !effectiveBrowseSolierEnabled();
+    const convo = getActiveConversation();
+    if (convo) {
+        convo.browseSolierEnabled = next;
+        syncBrowseSolierToggle();
+        try {
+            await API.conversations.update(convo.id, { browseSolierEnabled: next });
+        } catch (err) {
+            console.error('Failed to save study-browsing override:', err);
+        }
+    } else {
+        state.pendingBrowseSolierOverride = next;
+        syncBrowseSolierToggle();
+    }
+}
+
+/**
+ * Persona editor checkbox: enable/disable Study Browsing by default (MEM-06).
+ * Off by default (`chat -> persona -> off`), so only `true` is stored.
+ */
+function setPersonaBrowseSolierBase(on) {
+    const persona = getActivePersona();
+    if (!persona) return;
+    persona.modelConfig = { ...persona.modelConfig };
+    if (on) persona.modelConfig.browseSolierEnabled = true;
+    else delete persona.modelConfig.browseSolierEnabled;
+    persona.updatedAt = Date.now();
+    savePersonas();
+    syncBrowseSolierToggle();
+}
+
 /** Reflect the active persona's base setting into the editor checkbox. */
 function syncPersonaToolsBaseControl() {
     if (elements.personaToolsBase) {
@@ -299,6 +335,9 @@ function syncPersonaToolsBaseControl() {
     syncPersonaMemoryWriteModeControl();
     if (elements.personaChatRefBase) {
         elements.personaChatRefBase.checked = personaChatRefBase(getActivePersona());
+    }
+    if (elements.personaBrowseSolierBase) {
+        elements.personaBrowseSolierBase.checked = personaBrowseSolierBase(getActivePersona());
     }
     if (elements.personaWebSearchBase) {
         elements.personaWebSearchBase.checked = personaWebSearchBase(getActivePersona());
@@ -785,6 +824,10 @@ function hydrateConversations(conversations) {
             memoryEnabled: c.memoryEnabled ?? null,
             // Chat Reference per-chat override (MEM-05): null = inherit persona base (off).
             chatReferenceEnabled: c.chatReferenceEnabled ?? null,
+            // Study Browsing per-chat override (MEM-06): null = inherit persona base (off).
+            browseSolierEnabled: c.browseSolierEnabled ?? null,
+            // Ephemeral Locked-container grants for this chat (MEM-06 D6).
+            lockedContainerGrants: c.lockedContainerGrants || { workspaces: {}, projects: {}, everGranted: false },
             // Web search per-chat override (WS-04): null = inherit persona base.
             webSearchEnabled: c.webSearchEnabled ?? null,
             // Image generation per-chat override (MM-05): null = inherit persona base.
@@ -1293,6 +1336,7 @@ async function updateUI() {
     syncToolsToggle();
     syncMemoryToggle();
     syncChatRefToggle();
+    syncBrowseSolierToggle();
     syncWebSearchToggle();
     syncImageGenToggle();
     syncLocationIndicator();
@@ -2527,6 +2571,9 @@ function setupEventListeners() {
     if (elements.chatRefToggleBtn) {
         elements.chatRefToggleBtn.addEventListener('click', toggleChatReference);
     }
+    if (elements.browseSolierToggleBtn) {
+        elements.browseSolierToggleBtn.addEventListener('click', toggleChatBrowseSolier);
+    }
     if (elements.webSearchToggleBtn) {
         elements.webSearchToggleBtn.addEventListener('click', toggleChatWebSearch);
     }
@@ -2547,6 +2594,9 @@ function setupEventListeners() {
     }
     if (elements.personaChatRefBase) {
         elements.personaChatRefBase.addEventListener('change', () => setPersonaChatRefBase(elements.personaChatRefBase.checked));
+    }
+    if (elements.personaBrowseSolierBase) {
+        elements.personaBrowseSolierBase.addEventListener('change', () => setPersonaBrowseSolierBase(elements.personaBrowseSolierBase.checked));
     }
     if (elements.personaWebSearchBase) {
         elements.personaWebSearchBase.addEventListener('change', () => setPersonaWebSearchBase(elements.personaWebSearchBase.checked));

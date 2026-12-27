@@ -91,6 +91,8 @@ CREATE TABLE IF NOT EXISTS conversations (
     memory_index_snapshot TEXT DEFAULT NULL, -- Frozen `<memory_index>` captured on turn 1 for cache stability (MEM-03, migration 038)
     memory_extracted_msg_id TEXT DEFAULT NULL, -- Latest message ID processed by post-chat Aux `memory_extract` (MEM-04, migration 039)
     chat_reference_enabled INTEGER DEFAULT NULL, -- Per-chat Chat Reference override (MEM-05, migration 040): NULL = inherit persona default (off), 1 = on, 0 = off
+    browse_solier_enabled INTEGER DEFAULT NULL, -- Per-chat Study Browsing override (MEM-06, migration 041): NULL = inherit persona default (off), 1 = on, 0 = off
+    locked_container_grants TEXT NOT NULL DEFAULT '{}', -- Ephemeral per-chat / single-turn Locked container grants + Aux anti-bleed taint (MEM-06, migration 041)
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
 );

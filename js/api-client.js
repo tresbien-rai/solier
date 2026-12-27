@@ -402,6 +402,15 @@ const API = (function () {
         return request('POST', `/api/conversations/${encodeURIComponent(id)}/memories/extract`);
       },
       /**
+       * Grant (`'once' | 'chat'`) or revoke (`'deny'`) temporary session access to a
+       * Locked Workspace or Project for this conversation only (`MEM-06` D6).
+       * @param {string} id
+       * @param {{ containerType: 'workspace' | 'project', containerId: string, grant: 'once' | 'chat' | 'deny' }} data
+       */
+      setContainerGrant(id, data) {
+        return request('POST', `/api/conversations/${encodeURIComponent(id)}/container-grant`, { body: data });
+      },
+      /**
        * Roll back model-authored file changes at/after a turn (FC-06a), before
        * re-rolling that turn. Returns { reverted, deleted, warnings }.
        */
@@ -898,10 +907,11 @@ const API = (function () {
 
         try {
           await consumeSseStream(response, onEvent);
+          return { aborted: false };
         } catch (err) {
           if (err && err.name === 'AbortError') {
             // Caller (or a newer stream) aborted us — silent.
-            return;
+            return { aborted: true };
           }
           throw err;
         } finally {

@@ -311,7 +311,7 @@ const SEARCH_MEMORIES_TOOL_DEFINITION = {
 const SAVE_MEMORY_TOOL_DEFINITION = {
   name: 'save_memory',
   description:
-    'Create, update, or delete a durable memory topic card. Use "persona" for enduring user preferences, habits, and personal rapport; use "workspace" or "project" for shared decisions, conventions, and ongoing work inside the active container (or "workspace_personal" / "project_personal" for a private personal note inside that container). Prefer updating an existing topic in place over creating duplicates. `<memory_index>` stays frozen for the rest of this chat while your changes take effect immediately in the library.',
+    'Create, update, or delete a durable memory topic card. Use "persona" for enduring user preferences, habits, and personal rapport; use "workspace" or "project" for shared decisions, conventions, and ongoing work inside the active container (or "workspace_personal" / "project_personal" for a private personal note inside that container). Prefer updating an existing topic in place over creating duplicates. Never copy or promote details from a locked or temporarily unlocked container into Persona General or another container\'s notes. `<memory_index>` stays frozen for the rest of this chat while your changes take effect immediately in the library.',
   input_schema: {
     type: 'object',
     properties: {
@@ -447,6 +447,26 @@ const CHAT_REFERENCE_TOOL_DEFINITIONS = [
   READ_CHAT_TOOL_DEFINITION,
 ];
 
+/**
+ * Study Browsing tool (`browse_solier`, MEM-06, docs/design/MEMORY_SYSTEM_DESIGN.md D6).
+ * Advertised independently when Study Browsing is active for this session (`chat -> persona -> off`).
+ */
+const BROWSE_SOLIER_TOOL_DEFINITION = {
+  name: 'browse_solier',
+  description:
+    'Browse Solier\'s virtual study shelves for structural awareness of Workspaces, Projects, files, shared notes, non-private chat lists, and the Persona Roster ("who else is in the room" via Calling Cards). Pass `path` such as "/" (study overview), "/workspaces", "/workspaces/<id_or_name>", "/projects/<id_or_name>", "/unfiled", or "/personas" (or "/personas/<id_or_name>"). Locked containers are marked `[locked]` — ask the user for temporary permission before inspecting inside them.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      path: {
+        type: 'string',
+        description:
+          'Virtual shelf path to browse (defaults to "/"). Examples: "/", "/workspaces", "/workspaces/Travel Planning", "/projects/Kyoto Trip", "/unfiled", "/personas", "/personas/Clara".',
+      },
+    },
+  },
+};
+
 module.exports = {
   TOOL_DEFINITIONS,
   SCRATCHPAD_TOOL_DEFINITIONS,
@@ -462,4 +482,5 @@ module.exports = {
   SEARCH_CHATS_TOOL_DEFINITION,
   READ_CHAT_TOOL_DEFINITION,
   CHAT_REFERENCE_TOOL_DEFINITIONS,
+  BROWSE_SOLIER_TOOL_DEFINITION,
 };
