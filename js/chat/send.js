@@ -62,6 +62,7 @@ import {
 } from './composer.js';
 import { updateStatusBar } from '../status-bar.js';
 import { loadUsage } from '../views/usage-panel.js';
+import { schedulePostChatMemoryExtraction, deferOrCancelPostChatExtraction } from './memory-bg.js';
 
 // Monotonic token so a slow aux-model expression response from a previous turn
 // can never overwrite `generating` or a newer turn's expression.
@@ -184,6 +185,9 @@ function runPostReplyHousekeeping(targetConvoId) {
         : getActiveConversation();
     if (targetConvo && targetConvo.title === 'New Chat' && state.settings.autoTitle !== false) {
         maybeAutoTitle(targetConvo.id);
+    }
+    if (targetConvo?.id) {
+        schedulePostChatMemoryExtraction(targetConvo.id);
     }
 }
 
@@ -782,6 +786,7 @@ export async function callAPI(userMessage, attachments = []) {
     // Pinned before the await: if the user switches chats while the request
     // is in flight, the file panel must not react in the wrong conversation.
     const convoId = state.activeConversationId;
+    if (convoId) deferOrCancelPostChatExtraction(convoId, { cancelOnly: true });
     const res = await API.chat.send(params);
     if (res.contextWarning) showProjectContextWarning(res.contextWarning);
     // Track A: a tools-on non-streaming turn returns the tool-event list; turn
@@ -852,6 +857,7 @@ export async function callAPIStreaming(userMessage, attachments = []) {
     // Pinned for the file panel: tool events arriving after the user switches
     // chats mid-stream must not open the panel in the wrong conversation.
     const convoId = state.activeConversationId;
+    if (convoId) deferOrCancelPostChatExtraction(convoId, { cancelOnly: true });
 
     await API.chat.stream(params, (ev) => {
         // Synthetic event from the client (not provider SSE): project-context

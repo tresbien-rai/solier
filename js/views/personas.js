@@ -94,8 +94,9 @@ export async function switchPersona(personaId) {
 /**
  * Edit a persona - switch to it and open settings tab
  * @param {string} personaId
+ * @param {'identity'|'avatar'|'memories'|'defaults'} [tabId]
  */
-export function editPersona(personaId) {
+export function editPersona(personaId, tabId = 'identity') {
     if (!state.personas[personaId]) return;
 
     state.activePersonaId = personaId;
@@ -103,7 +104,7 @@ export function editPersona(personaId) {
     savePersonas();
     updateUI();
     navigate({ type: 'persona-edit' });
-    showPersonaEditorTab('identity');
+    showPersonaEditorTab(tabId);
 }
 
 /**

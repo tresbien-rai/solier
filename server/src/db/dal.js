@@ -763,6 +763,23 @@ function setConversationMemoryIndexSnapshot(conversationId, userId, snapshotText
 }
 
 /**
+ * Update a conversation's post-chat Aux memory extraction watermark (`memory_extracted_msg_id`)
+ * without touching `updated_at` so background extraction never re-orders the chat sidebar (`MEM-04`).
+ * @param {string} conversationId
+ * @param {string} userId
+ * @param {string|null} messageId
+ * @returns {boolean}
+ */
+function setConversationMemoryExtractedMsgId(conversationId, userId, messageId) {
+  const db = getDb();
+  if (!conversationId || !userId) return false;
+  const res = db.prepare(
+    'UPDATE conversations SET memory_extracted_msg_id = ? WHERE id = ? AND user_id = ?'
+  ).run(messageId || null, conversationId, userId);
+  return res.changes > 0;
+}
+
+/**
  * Touch a conversation's updated_at timestamp
  * @param {string} conversationId - The conversation's UUID
  */
@@ -909,7 +926,7 @@ function updateMessageMeta(conversationId, messageId, userId, patch) {
 function deleteMessage(messageId) {
   const db = getDb();
 
-  const existing = db.prepare('SELECT conversation_id FROM messages WHERE id = ?').get(messageId);
+  const existing = db.prepare('SELECT id, rowid AS msg_rowid, conversation_id, created_at FROM messages WHERE id = ?').get(messageId);
   if (!existing) return false;
 
   const result = db.prepare('DELETE FROM messages WHERE id = ?').run(messageId);
@@ -918,7 +935,23 @@ function deleteMessage(messageId) {
     touchConversation(existing.conversation_id);
     const remaining = db.prepare('SELECT COUNT(*) AS c FROM messages WHERE conversation_id = ?').get(existing.conversation_id)?.c || 0;
     if (remaining === 0) {
-      db.prepare('UPDATE conversations SET memory_index_snapshot = NULL WHERE id = ?').run(existing.conversation_id);
+      db.prepare('UPDATE conversations SET memory_index_snapshot = NULL, memory_extracted_msg_id = NULL WHERE id = ?').run(existing.conversation_id);
+    } else {
+      // If the deleted message was the post-chat extraction watermark (e.g. re-roll or last-turn delete),
+      // step the watermark back to the latest preceding assistant message so earlier turns aren't re-extracted.
+      const convoRow = db.prepare('SELECT memory_extracted_msg_id FROM conversations WHERE id = ?').get(existing.conversation_id);
+      if (convoRow && convoRow.memory_extracted_msg_id === messageId) {
+        const prevAssistant = db.prepare(`
+          SELECT id FROM messages
+          WHERE conversation_id = ?
+            AND role = 'assistant'
+            AND (created_at < ? OR (created_at = ? AND rowid < ?))
+          ORDER BY created_at DESC, rowid DESC
+          LIMIT 1
+        `).get(existing.conversation_id, existing.created_at, existing.created_at, existing.msg_rowid);
+        db.prepare('UPDATE conversations SET memory_extracted_msg_id = ? WHERE id = ?')
+          .run(prevAssistant ? prevAssistant.id : null, existing.conversation_id);
+      }
     }
   }
 
@@ -960,6 +993,7 @@ function parseMessageJson(message) {
 
 const VALID_AVATAR_MODES = ['stage', 'inline', 'floating', 'off'];
 const VALID_COMPACT_AVATAR_SIZES = ['small', 'medium', 'large'];
+const VALID_MEMORY_WRITE_MODES = ['hybrid', 'main_only', 'readonly'];
 
 function normalizeAvatarMode(mode, showAvatarFallback) {
   if (typeof mode === 'string' && VALID_AVATAR_MODES.includes(mode)) return mode;
@@ -968,6 +1002,10 @@ function normalizeAvatarMode(mode, showAvatarFallback) {
 
 function normalizeCompactAvatarSize(size, fallback) {
   return typeof size === 'string' && VALID_COMPACT_AVATAR_SIZES.includes(size) ? size : fallback;
+}
+
+function normalizeMemoryWriteMode(mode, fallback = 'hybrid') {
+  return typeof mode === 'string' && VALID_MEMORY_WRITE_MODES.includes(mode) ? mode : fallback;
 }
 
 /**
@@ -1005,6 +1043,8 @@ function getSettingsByUser(userId) {
     auxExpressions: false,
     uiLanguage: null,
     modelPricing: {},
+    memoryWriteMode: 'hybrid',
+    memoryAutoTidy: false,
   };
 }
 
@@ -1107,6 +1147,14 @@ function upsertSettings(userId, data) {
       updates.push('model_pricing = ?');
       values.push(JSON.stringify(data.modelPricing || {}));
     }
+    if (data.memoryWriteMode !== undefined) {
+      updates.push('memory_write_mode = ?');
+      values.push(normalizeMemoryWriteMode(data.memoryWriteMode, 'hybrid'));
+    }
+    if (data.memoryAutoTidy !== undefined) {
+      updates.push('memory_auto_tidy = ?');
+      values.push(data.memoryAutoTidy ? 1 : 0);
+    }
 
     if (updates.length > 0) {
       updates.push('updated_at = ?');
@@ -1125,8 +1173,8 @@ function upsertSettings(userId, data) {
     const initialStageSize = normalizeCompactAvatarSize(data.stageAvatarSize, 'medium');
     const initialScrollSync = data.avatarScrollSync === false ? 0 : 1;
     db.prepare(`
-      INSERT INTO settings (id, user_id, avatar_size, avatar_position, show_avatar, avatar_mode, inline_avatar_size, stage_avatar_size, avatar_scroll_sync, custom_models, current_model_config, active_file_turns, active_media_turns, catalog_providers, default_preset_id, aux_model, auto_title, aux_expressions, image_model, ui_language, model_pricing, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO settings (id, user_id, avatar_size, avatar_position, show_avatar, avatar_mode, inline_avatar_size, stage_avatar_size, avatar_scroll_sync, custom_models, current_model_config, active_file_turns, active_media_turns, catalog_providers, default_preset_id, aux_model, auto_title, aux_expressions, image_model, ui_language, model_pricing, memory_write_mode, memory_auto_tidy, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       userId,
@@ -1149,6 +1197,8 @@ function upsertSettings(userId, data) {
       data.imageModel == null ? null : JSON.stringify(data.imageModel),
       data.uiLanguage || null,
       JSON.stringify(data.modelPricing || {}),
+      normalizeMemoryWriteMode(data.memoryWriteMode, 'hybrid'),
+      data.memoryAutoTidy === true ? 1 : 0,
       timestamp,
       timestamp
     );
@@ -1357,9 +1407,64 @@ function parseSettingsJson(settings) {
     auxExpressions: Boolean(settings.aux_expressions),
     uiLanguage: settings.ui_language == null ? null : settings.ui_language,
     modelPricing: parseModelPricing(settings.model_pricing),
+    memoryWriteMode: normalizeMemoryWriteMode(settings.memory_write_mode, 'hybrid'),
+    memoryAutoTidy: Boolean(settings.memory_auto_tidy),
     createdAt: settings.created_at,
     updatedAt: settings.updated_at,
   };
+}
+
+/**
+ * Read the last auto-tidy check timestamp (ms) for a scope key (`persona:<id>`, `workspace:<id>`, `project:<id>`).
+ * @param {string} userId
+ * @param {string} scopeKey
+ * @returns {number}
+ */
+function getMemoryTidyCursor(userId, scopeKey) {
+  if (!userId || !scopeKey) return 0;
+  const db = getDb();
+  const row = db.prepare('SELECT memory_tidy_state FROM settings WHERE user_id = ?').get(userId);
+  if (!row || typeof row.memory_tidy_state !== 'string' || !row.memory_tidy_state) return 0;
+  try {
+    const parsed = JSON.parse(row.memory_tidy_state);
+    const ts = Number(parsed?.[scopeKey]);
+    return Number.isFinite(ts) && ts > 0 ? ts : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Record the last auto-tidy check timestamp (ms) for a scope key, bounding map size to 200 entries.
+ * @param {string} userId
+ * @param {string} scopeKey
+ * @param {number} [timestampMs]
+ */
+function setMemoryTidyCursor(userId, scopeKey, timestampMs = now()) {
+  if (!userId || !scopeKey) return;
+  const db = getDb();
+  const existing = db.prepare('SELECT id, memory_tidy_state FROM settings WHERE user_id = ?').get(userId);
+  let stateMap = {};
+  if (existing && typeof existing.memory_tidy_state === 'string' && existing.memory_tidy_state) {
+    try {
+      const parsed = JSON.parse(existing.memory_tidy_state);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) stateMap = parsed;
+    } catch {
+      stateMap = {};
+    }
+  }
+  stateMap[scopeKey] = Number(timestampMs) || now();
+  const entries = Object.entries(stateMap)
+    .filter(([, v]) => Number.isFinite(Number(v)))
+    .sort((a, b) => Number(b[1]) - Number(a[1]))
+    .slice(0, 200);
+  const serialized = JSON.stringify(Object.fromEntries(entries));
+  if (existing) {
+    db.prepare('UPDATE settings SET memory_tidy_state = ? WHERE user_id = ?').run(serialized, userId);
+  } else {
+    upsertSettings(userId, {});
+    db.prepare('UPDATE settings SET memory_tidy_state = ? WHERE user_id = ?').run(serialized, userId);
+  }
 }
 
 // =============================================================================
@@ -3339,6 +3444,7 @@ module.exports = {
   updateConversation,
   deleteConversation,
   setConversationMemoryIndexSnapshot,
+  setConversationMemoryExtractedMsgId,
 
   // Messages
   getMessagesByConversation,
@@ -3348,8 +3454,12 @@ module.exports = {
   deleteMessage,
 
   // Settings
+  VALID_MEMORY_WRITE_MODES,
+  normalizeMemoryWriteMode,
   getSettingsByUser,
   upsertSettings,
+  getMemoryTidyCursor,
+  setMemoryTidyCursor,
 
   // User profile (UP-01)
   getUserProfile,

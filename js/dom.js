@@ -123,6 +123,12 @@ export const elements = {
     autoTitleSource: document.getElementById('autoTitleSource'),
     auxExpressionsToggle: document.getElementById('auxExpressionsToggle'),
     auxExpressionsSource: document.getElementById('auxExpressionsSource'),
+    memoryWriteModeButtons: document.getElementById('memoryWriteModeButtons'),
+    memoryWriteModeSource: document.getElementById('memoryWriteModeSource'),
+    memoryAutoTidyToggle: document.getElementById('memoryAutoTidyToggle'),
+    personaMemoryWriteModeRow: document.getElementById('personaMemoryWriteModeRow'),
+    personaMemoryWriteMode: document.getElementById('personaMemoryWriteMode'),
+    personaMemoryWriteModeDesc: document.getElementById('personaMemoryWriteModeDesc'),
 
     // Expression settings
     expressionList: document.getElementById('expressionList'),
@@ -261,6 +267,7 @@ export const elements = {
     promptInspector: document.getElementById('promptInspector'),
     refreshInspectorBtn: document.getElementById('refreshInspectorBtn'),
     personaPresetSelect: document.getElementById('personaPresetSelect'),
+    memoryBgBanner: document.getElementById('memoryBgBanner'),
 
     // Error display system (P0-17)
     toastContainer: document.getElementById('toastContainer'),

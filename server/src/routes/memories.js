@@ -17,6 +17,7 @@ const dal = require('../db/dal');
 const { authenticate } = require('../middleware/authenticate');
 const { asyncHandler } = require('../middleware/errorHandler');
 const AppError = require('../utils/AppError');
+const { runMemoryTidy } = require('../utils/memoryMaintenance');
 
 const router = express.Router();
 router.use(authenticate);
@@ -191,6 +192,23 @@ router.post('/revisions/:revisionId/undo', asyncHandler(async (req, res) => {
     throw AppError.validation('Cannot undo this revision because its parent persona or container was deleted')
       .withI18n('errors.server.memoryUndoUnavailable');
   }
+  res.json(result);
+}));
+
+/**
+ * POST /api/memories/tidy
+ * Consolidate duplicate/stale topics and sharpen 1-line `<memory_index>` summaries
+ * for a Persona's General memories or a Workspace / Project's notes (`MEM-04` D3).
+ * Body: { kind: 'persona' | 'workspace' | 'project', personaId?, workspaceId?, projectId? }
+ */
+router.post('/tidy', asyncHandler(async (req, res) => {
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const result = await runMemoryTidy(req.user.userId, {
+    kind: body.kind,
+    personaId: typeof body.personaId === 'string' ? body.personaId.trim() : undefined,
+    workspaceId: typeof body.workspaceId === 'string' ? body.workspaceId.trim() : undefined,
+    projectId: typeof body.projectId === 'string' ? body.projectId.trim() : undefined,
+  });
   res.json(result);
 }));
 

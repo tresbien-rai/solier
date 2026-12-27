@@ -360,8 +360,20 @@ router.post('/', asyncHandler(async (req, res) => {
   if (expressions !== undefined && (typeof expressions !== 'object' || Array.isArray(expressions) || expressions === null)) {
     throw AppError.validation('expressions must be an object');
   }
-  if (modelConfig !== undefined && (typeof modelConfig !== 'object' || Array.isArray(modelConfig) || modelConfig === null)) {
-    throw AppError.validation('modelConfig must be an object');
+  if (modelConfig !== undefined) {
+    if (typeof modelConfig !== 'object' || Array.isArray(modelConfig) || modelConfig === null) {
+      throw AppError.validation('modelConfig must be an object');
+    }
+    if (
+      modelConfig.memoryWriteMode !== undefined
+      && modelConfig.memoryWriteMode !== null
+      && modelConfig.memoryWriteMode !== ''
+      && (typeof modelConfig.memoryWriteMode !== 'string' || !dal.VALID_MEMORY_WRITE_MODES.includes(modelConfig.memoryWriteMode))
+    ) {
+      throw AppError.validation(
+        `Invalid modelConfig.memoryWriteMode: ${modelConfig.memoryWriteMode}. Must be one of: ${dal.VALID_MEMORY_WRITE_MODES.join(', ')}.`
+      );
+    }
   }
 
   const persona = dal.createPersona(req.user.userId, {
@@ -538,6 +550,16 @@ router.put('/:id', asyncHandler(async (req, res) => {
   if (modelConfig !== undefined) {
     if (typeof modelConfig !== 'object' || Array.isArray(modelConfig) || modelConfig === null) {
       throw AppError.validation('modelConfig must be an object');
+    }
+    if (
+      modelConfig.memoryWriteMode !== undefined
+      && modelConfig.memoryWriteMode !== null
+      && modelConfig.memoryWriteMode !== ''
+      && (typeof modelConfig.memoryWriteMode !== 'string' || !dal.VALID_MEMORY_WRITE_MODES.includes(modelConfig.memoryWriteMode))
+    ) {
+      throw AppError.validation(
+        `Invalid modelConfig.memoryWriteMode: ${modelConfig.memoryWriteMode}. Must be one of: ${dal.VALID_MEMORY_WRITE_MODES.join(', ')}.`
+      );
     }
     updateData.modelConfig = modelConfig;
   }

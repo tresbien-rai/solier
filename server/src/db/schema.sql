@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS conversations (
     is_private      INTEGER NOT NULL DEFAULT 0, -- Off-the-record flag (MEM-01, migration 036): excluded from Chat Reference & Aux memory extraction
     memory_enabled  INTEGER DEFAULT NULL, -- Per-chat Memory override (MEM-03, migration 038): NULL = inherit persona default (on), 1 = on, 0 = off
     memory_index_snapshot TEXT DEFAULT NULL, -- Frozen `<memory_index>` captured on turn 1 for cache stability (MEM-03, migration 038)
+    memory_extracted_msg_id TEXT DEFAULT NULL, -- Latest message ID processed by post-chat Aux `memory_extract` (MEM-04, migration 039)
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
 );
@@ -351,6 +352,9 @@ CREATE TABLE IF NOT EXISTS settings (
     image_model     TEXT DEFAULT NULL,   -- JSON {provider, model}: dedicated Image model for generate_image (MM-05, migration 023)
     ui_language     TEXT DEFAULT NULL,   -- UI display language BCP-47 tag (I18N-02, migration 028); NULL = auto-detect
     model_pricing   TEXT DEFAULT '{}',   -- JSON sparse per-(provider, model) rate card overrides (U-07, migration 035)
+    memory_write_mode TEXT DEFAULT 'hybrid', -- 'hybrid' | 'main_only' | 'readonly' account default (MEM-04, migration 039)
+    memory_auto_tidy INTEGER DEFAULT 0,  -- optional background auto-tidy after N new topics accumulate (MEM-04, migration 039)
+    memory_tidy_state TEXT DEFAULT '{}', -- JSON per-scope auto-tidy cursor timestamps (MEM-04, migration 039)
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
 );

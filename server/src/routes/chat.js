@@ -34,6 +34,7 @@ const {
   composeMessageLeadingBlocks, composeMessageTailBlocks,
 } = require('../prompts/tessera');
 const { resolveFrozenMemoryIndex } = require('../prompts/memoryIndex');
+const { resolveMemoryEnabled, resolveMemoryWriteMode } = require('../utils/memoryMaintenance');
 const { buildSessionState, hasSessionContext } = require('../prompts/sessionState');
 const { renderProfile, resolveUserName, hasProfileData } = require('../prompts/profile');
 const { PRESET_NONE } = require('../prompts/presets');
@@ -345,8 +346,9 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
   const conversationId = containers.conversation?.id || null;
   let activeFileTurns = 2;
   let activeMediaTurns = 2;
+  let userSettings = null;
   try {
-    const userSettings = dal.getSettingsByUser(userId);
+    userSettings = dal.getSettingsByUser(userId);
     activeFileTurns = userSettings.activeFileTurns;
     if (userSettings.activeMediaTurns !== undefined) activeMediaTurns = userSettings.activeMediaTurns;
   } catch (err) {
@@ -355,7 +357,12 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
 
   const scratchpadEnabled = resolveScratchpadEnabled(userId, containers.conversation);
   const memoryEnabled = resolveMemoryEnabled(userId, containers.conversation);
-  const memoryWriteEnabled = memoryEnabled;
+  const memoryWriteMode = resolveMemoryWriteMode({
+    userId,
+    conversation: containers.conversation || null,
+    settings: userSettings,
+  });
+  const memoryWriteEnabled = memoryEnabled && memoryWriteMode !== 'readonly';
   const memoryIndex = memoryEnabled
     ? resolveFrozenMemoryIndex({
         userId,
@@ -525,7 +532,7 @@ async function assembleChatRequest(req, containers, { systemPrompt, messages, ex
   const { system, messages: assembled } =
     assembleProviderInput(requestContext, systemPrompt, trailingMessages, expressionNames, scratchpadEnabled, withState);
   return {
-    system, messages: assembled, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteEnabled, webSearchEnabled, imageGenEnabled, imageModel, timeAwarenessEnabled, locationAwarenessEnabled,
+    system, messages: assembled, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteMode, memoryWriteEnabled, webSearchEnabled, imageGenEnabled, imageModel, timeAwarenessEnabled, locationAwarenessEnabled,
     // AP-05: the inspector re-describes the SAME inputs rather than guessing.
     promptOptions: withState,
   };
@@ -885,18 +892,6 @@ function resolveScratchpadEnabled(userId, conversation) {
  * @param {Object|null} conversation - conversations row (snake_case)
  * @returns {boolean}
  */
-function resolveMemoryEnabled(userId, conversation) {
-  if (!conversation) return false;
-  if (conversation.memory_enabled === 0) return false;
-  if (conversation.memory_enabled === 1) return true;
-  if (conversation.persona_id) {
-    const persona = dal.getPersonaById(conversation.persona_id, userId);
-    const base = persona?.modelConfig?.memoryEnabled;
-    if (base === true || base === false) return base;
-  }
-  return Boolean(conversation.persona_id || conversation.workspace_id || conversation.project_id);
-}
-
 /**
  * The tool set advertised to the model for this request: file tools when the
  * file-tools toggle is on, scratchpad tools when the scratchpad is active — each
@@ -1670,7 +1665,7 @@ router.post('/preview', asyncHandler(async (req, res) => {
 
   const {
     system: effectiveSystemPrompt, messages: effectiveMessages, requestContext,
-    toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteEnabled, webSearchEnabled, imageGenEnabled, timeAwarenessEnabled, locationAwarenessEnabled, promptOptions,
+    toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteMode, memoryWriteEnabled, webSearchEnabled, imageGenEnabled, timeAwarenessEnabled, locationAwarenessEnabled, promptOptions,
   } = await assembleChatRequest(req, containers, {
     systemPrompt, messages, expressionNames, provider, model, presetOverride, previewOnly: true,
   });
@@ -1728,6 +1723,8 @@ router.post('/preview', asyncHandler(async (req, res) => {
     toolsEnabled,
     scratchpadEnabled,
     memoryEnabled,
+    memoryWriteMode,
+    memoryWriteEnabled,
     webSearchEnabled,
     imageGenEnabled,
     timeAwarenessEnabled,

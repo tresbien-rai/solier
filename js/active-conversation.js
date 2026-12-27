@@ -31,6 +31,7 @@ import { state } from './state.js';
 import { stashDraft, restoreDraft, clearDraft } from './chat/composer.js';
 import { clearUsage } from './views/usage-panel.js';
 import { updateStatusBar } from './status-bar.js';
+import { flushPendingMemoryExtractions } from './chat/memory-bg.js';
 
 /**
  * Point the app at a different conversation, moving the composer with it.
@@ -53,6 +54,7 @@ export function setActiveConversation(nextId, { outgoing = 'stash' } = {}) {
     // to the chat you were already on from another section — so it must not be
     // rejected. There is just no draft to move.
     if (changed) {
+        if (leaving) flushPendingMemoryExtractions({ onlyConvoId: leaving });
         if (outgoing === 'stash') stashDraft(leaving);
         else if (outgoing === 'discard') clearDraft(leaving);
 

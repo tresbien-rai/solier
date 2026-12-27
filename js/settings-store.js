@@ -354,6 +354,8 @@ export function persistSettings() {
         auxExpressions: Boolean(state.settings.auxExpressions), // aux-picked avatar pose
         uiLanguage: state.settings.uiLanguage ?? null,     // display language (I18N-02)
         modelPricing: state.settings.modelPricing || {},   // sparse per-model rate overrides (U-07)
+        memoryWriteMode: state.settings.memoryWriteMode || 'hybrid', // 3-mode memory writer (MEM-04)
+        memoryAutoTidy: Boolean(state.settings.memoryAutoTidy),      // background auto-tidy (MEM-04)
     };
     trackSave(
         API.settings.update(settingsPayload).catch(err => {

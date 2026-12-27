@@ -395,6 +395,13 @@ const API = (function () {
         return request('POST', `/api/conversations/${encodeURIComponent(id)}/expression`, { body: data });
       },
       /**
+       * Run post-chat / idle Aux memory extraction (`MEM-04`, `kind: 'memory_extract'`).
+       * Non-fatal: returns `{ status: 'ok' | 'skipped' | 'error', changes, revisionIds, autoTidy? }`.
+       */
+      extractMemories(id) {
+        return request('POST', `/api/conversations/${encodeURIComponent(id)}/memories/extract`);
+      },
+      /**
        * Roll back model-authored file changes at/after a turn (FC-06a), before
        * re-rolling that turn. Returns { reverted, deleted, warnings }.
        */
@@ -1033,6 +1040,13 @@ const API = (function () {
       },
       undoRevision(revisionId) {
         return request('POST', `/api/memories/revisions/${encodeURIComponent(revisionId)}/undo`);
+      },
+      /**
+       * Consolidate duplicate/stale topics and sharpen 1-line summaries (`MEM-04`, `kind: 'memory_tidy'`).
+       * @param {{ kind: 'persona'|'workspace'|'project', personaId?: string, workspaceId?: string, projectId?: string }} payload
+       */
+      tidy(payload) {
+        return request('POST', '/api/memories/tidy', { body: payload });
       },
     },
 

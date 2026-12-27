@@ -73,6 +73,9 @@ import { loadUsage, showUsagePanel } from './views/usage-panel.js';
 import {
     sendMessage, stopGeneration, buildChatRequest, applyDevMode,
 } from './chat/send.js';
+import {
+    initMemoryBackground, renderComposerMemoryBgBanner, deferOrCancelPostChatExtraction,
+} from './chat/memory-bg.js';
 import { setupMessageActions } from './chat/message-actions.js';
 import {
     autoResizeTextarea, renderAttachmentPreviews, syncYouTubeDetectBar, autoAttachPastedYouTubeUrls, autoAttachPastedUrls,
@@ -218,7 +221,32 @@ function setPersonaMemoryBase(on) {
     else persona.modelConfig.memoryEnabled = false;
     persona.updatedAt = Date.now();
     savePersonas();
+    syncPersonaMemoryWriteModeControl();
     syncMemoryToggle();
+}
+
+function setPersonaMemoryWriteMode(rawMode) {
+    const persona = getActivePersona();
+    if (!persona) return;
+    persona.modelConfig = { ...persona.modelConfig };
+    if (['hybrid', 'main_only', 'readonly'].includes(rawMode)) {
+        persona.modelConfig.memoryWriteMode = rawMode;
+    } else {
+        delete persona.modelConfig.memoryWriteMode;
+    }
+    persona.updatedAt = Date.now();
+    savePersonas();
+    syncPersonaMemoryWriteModeControl();
+    syncMemoryToggle();
+}
+
+function setAccountMemoryWriteMode(mode) {
+    if (!['hybrid', 'main_only', 'readonly'].includes(mode)) return;
+    state.settings.memoryWriteMode = mode;
+    syncMemoryWriteModeControls();
+    syncPersonaMemoryWriteModeControl();
+    syncMemoryToggle();
+    autoSaveSettings();
 }
 
 /** Reflect the active persona's base setting into the editor checkbox. */
@@ -232,6 +260,7 @@ function syncPersonaToolsBaseControl() {
     if (elements.personaMemoryBase) {
         elements.personaMemoryBase.checked = personaMemoryBase(getActivePersona());
     }
+    syncPersonaMemoryWriteModeControl();
     if (elements.personaWebSearchBase) {
         elements.personaWebSearchBase.checked = personaWebSearchBase(getActivePersona());
     }
@@ -593,6 +622,7 @@ async function init() {
     // Wire UI after state is populated so listeners read coherent state.
     setupEventListeners();
     applyDevMode(); // reflect the device-local developer-mode pref
+    initMemoryBackground({ onOpenPersonaMemories: (id) => editPersona(id, 'memories') });
     await updateUI();
     createSidebarOverlay();
 
@@ -685,6 +715,10 @@ function hydrateSettings(settings) {
         settings.modelPricing && typeof settings.modelPricing === 'object' && !Array.isArray(settings.modelPricing)
             ? settings.modelPricing
             : {};
+    state.settings.memoryWriteMode = ['hybrid', 'main_only', 'readonly'].includes(settings.memoryWriteMode)
+        ? settings.memoryWriteMode
+        : 'hybrid';
+    state.settings.memoryAutoTidy = Boolean(settings.memoryAutoTidy);
     // The active model layer (WR-12). NULL sentinel = not yet seeded (first
     // load after the de-sync upgrade) — init() seeds it from the active
     // persona once personas are hydrated.
@@ -948,6 +982,156 @@ function syncAuxExpressionsSource() {
     );
 }
 
+function memoryWriteModeShortLabel(mode) {
+    if (mode === 'main_only') return t('settings.automation.memoryModeMainOnly', {}, 'Main only');
+    if (mode === 'readonly') return t('settings.automation.memoryModeReadOnly', {}, 'Read-only');
+    return t('settings.automation.memoryModeHybrid', {}, 'Hybrid');
+}
+
+function syncMemoryWriteModeControls() {
+    const mode = ['hybrid', 'main_only', 'readonly'].includes(state.settings.memoryWriteMode)
+        ? state.settings.memoryWriteMode
+        : 'hybrid';
+    if (elements.memoryWriteModeButtons) {
+        elements.memoryWriteModeButtons.querySelectorAll('[data-memory-write-mode]').forEach((btn) => {
+            const active = btn.dataset.memoryWriteMode === mode;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', String(active));
+        });
+    }
+    if (elements.memoryAutoTidyToggle) {
+        elements.memoryAutoTidyToggle.checked = Boolean(state.settings.memoryAutoTidy);
+    }
+
+    const el = elements.memoryWriteModeSource;
+    if (!el) return;
+    const makeStrong = (txt) => {
+        const s = document.createElement('strong');
+        s.textContent = txt;
+        return s;
+    };
+
+    if (mode === 'readonly') {
+        renderInlineTemplate(
+            el,
+            t('settings.automation.memorySourceReadOnly', {}, '{paused} — existing memories remain searchable and readable.'),
+            { paused: () => makeStrong(t('settings.automation.memoryPausedBold', {}, 'Paused')) }
+        );
+        return;
+    }
+    if (mode === 'main_only') {
+        renderInlineTemplate(
+            el,
+            t('settings.automation.memorySourceMainOnly', {}, '{main} (background extraction off)'),
+            { main: () => makeStrong(t('settings.automation.usingMainModel', {}, 'Using main model')) }
+        );
+        return;
+    }
+
+    const aux = state.settings.auxModel;
+    if (!aux || !aux.provider || !aux.model) {
+        renderInlineTemplate(
+            el,
+            t('settings.automation.memorySourceHybridNoAux', {}, '{main} · pick an aux model in {models} to enable background extraction.'),
+            {
+                main: () => makeStrong(t('settings.automation.usingMainModel', {}, 'Using main model')),
+                models: () => makeStrong(t('nav.models', {}, 'Models')),
+            }
+        );
+        return;
+    }
+    const known = (state.settings.customModels[aux.provider] || []).find((m) => m.id === aux.model);
+    const label = known ? known.name : aux.model;
+    if (!state.apiKeyStatus[aux.provider]?.hasKey) {
+        renderInlineTemplate(
+            el,
+            t('settings.automation.memorySourceHybridNoKey', {}, '{main} · add an API key for {model} to enable background extraction.'),
+            {
+                main: () => makeStrong(t('settings.automation.usingMainModel', {}, 'Using main model')),
+                model: label,
+            }
+        );
+        return;
+    }
+    renderInlineTemplate(
+        el,
+        t('settings.automation.memorySourceHybridAux', {}, '{main} + {aux} ({model})'),
+        {
+            main: () => makeStrong(t('settings.automation.usingMainModel', {}, 'Using main model')),
+            aux: () => makeStrong(t('settings.automation.usingAuxModel', {}, 'Using aux model')),
+            model: label,
+        }
+    );
+}
+
+function syncPersonaMemoryWriteModeControl() {
+    const sel = elements.personaMemoryWriteMode;
+    const descEl = elements.personaMemoryWriteModeDesc;
+    const row = elements.personaMemoryWriteModeRow;
+    if (!sel) return;
+
+    const persona = getActivePersona();
+    const memoryOn = personaMemoryBase(persona);
+    const rawOverride = persona?.modelConfig?.memoryWriteMode;
+    const selected = ['hybrid', 'main_only', 'readonly'].includes(rawOverride) ? rawOverride : '';
+    const accountDefault = ['hybrid', 'main_only', 'readonly'].includes(state.settings.memoryWriteMode)
+        ? state.settings.memoryWriteMode
+        : 'hybrid';
+    const accountLabel = memoryWriteModeShortLabel(accountDefault);
+
+    const opts = [
+        {
+            value: '',
+            label: t('persona.capabilities.memoryModeInheritOption', { mode: accountLabel }, `Inherit (${accountLabel})`),
+        },
+        {
+            value: 'hybrid',
+            label: t('persona.capabilities.memoryModeHybridOption', {}, 'Hybrid (main + aux)'),
+        },
+        {
+            value: 'main_only',
+            label: t('persona.capabilities.memoryModeMainOnlyOption', {}, 'Main model only'),
+        },
+        {
+            value: 'readonly',
+            label: t('persona.capabilities.memoryModeReadOnlyOption', {}, 'Read-only (paused)'),
+        },
+    ];
+    sel.innerHTML = opts.map((o) =>
+        `<option value="${escapeHtml(o.value)}"${o.value === selected ? ' selected' : ''}>${escapeHtml(o.label)}</option>`
+    ).join('');
+    sel.disabled = !memoryOn;
+    if (row) row.classList.toggle('is-disabled', !memoryOn);
+
+    if (descEl) {
+        if (selected === 'hybrid') {
+            descEl.textContent = t(
+                'persona.capabilities.memoryWriteModeHybridDesc',
+                {},
+                'Main model saves explicit requests mid-chat; aux model distills enduring facts after chat idle.'
+            );
+        } else if (selected === 'main_only') {
+            descEl.textContent = t(
+                'persona.capabilities.memoryWriteModeMainOnlyDesc',
+                {},
+                "Only this persona's main chat model saves memories; background extraction is off."
+            );
+        } else if (selected === 'readonly') {
+            descEl.textContent = t(
+                'persona.capabilities.memoryWriteModeReadOnlyDesc',
+                {},
+                'Existing memories load and remain searchable, while saving or deleting memories is paused.'
+            );
+        } else {
+            descEl.textContent = t(
+                'persona.capabilities.memoryWriteModeInheritDesc',
+                { mode: accountLabel },
+                `Uses your account default in Settings (${accountLabel}) when set to Inherit.`
+            );
+        }
+    }
+}
+
 function syncActiveFileTurnsStepper(raw) {
     const input = elements.activeFileTurns;
     if (!input) return 1;
@@ -994,6 +1178,8 @@ function updateSettingsUI() {
     // UI — so this belongs here as well as in updateUI().
     syncAutoTitleSource();
     syncAuxExpressionsSource();
+    syncMemoryWriteModeControls();
+    syncPersonaMemoryWriteModeControl();
 
     const persona = getActivePersona();
 
@@ -1042,6 +1228,8 @@ async function updateUI() {
     syncAutoTitleSource();
     if (elements.auxExpressionsToggle) elements.auxExpressionsToggle.checked = Boolean(state.settings.auxExpressions);
     syncAuxExpressionsSource();
+    syncMemoryWriteModeControls();
+    renderComposerMemoryBgBanner();
 
     // Model params are shown/edited in the per-model detail view (Slice 5), not
     // a static section here — nothing to load into on a general updateUI.
@@ -2066,6 +2254,9 @@ function setupEventListeners() {
         syncActiveMediaTurnsStepper(state.settings.activeMediaTurns);
         syncAutoTitleSource();
         syncAuxExpressionsSource();
+        syncMemoryWriteModeControls();
+        syncPersonaMemoryWriteModeControl();
+        renderComposerMemoryBgBanner();
         refreshSettingsLocale();
         refreshPersonaEditorLocale();
         renderExpressionList();
@@ -2189,6 +2380,21 @@ function setupEventListeners() {
         });
     }
 
+    if (elements.memoryWriteModeButtons) {
+        elements.memoryWriteModeButtons.querySelectorAll('[data-memory-write-mode]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                setAccountMemoryWriteMode(btn.dataset.memoryWriteMode);
+            });
+        });
+    }
+
+    if (elements.memoryAutoTidyToggle) {
+        elements.memoryAutoTidyToggle.addEventListener('change', () => {
+            state.settings.memoryAutoTidy = elements.memoryAutoTidyToggle.checked;
+            autoSaveSettings();
+        });
+    }
+
     if (elements.viewRequestBtn) {
         elements.viewRequestBtn.addEventListener('click', previewCurrentRequest);
     }
@@ -2290,6 +2496,9 @@ function setupEventListeners() {
     }
     if (elements.personaMemoryBase) {
         elements.personaMemoryBase.addEventListener('change', () => setPersonaMemoryBase(elements.personaMemoryBase.checked));
+    }
+    if (elements.personaMemoryWriteMode) {
+        elements.personaMemoryWriteMode.addEventListener('change', () => setPersonaMemoryWriteMode(elements.personaMemoryWriteMode.value));
     }
     if (elements.personaWebSearchBase) {
         elements.personaWebSearchBase.addEventListener('change', () => setPersonaWebSearchBase(elements.personaWebSearchBase.checked));
@@ -2492,6 +2701,7 @@ function setupEventListeners() {
         updateSendButtonState();
         autoResizeTextarea(elements.messageInput);
         syncYouTubeDetectBar();
+        if (state.activeConversationId) deferOrCancelPostChatExtraction(state.activeConversationId);
     });
 
     // Auto-convert pasted YouTube links (on video-capable models) and general

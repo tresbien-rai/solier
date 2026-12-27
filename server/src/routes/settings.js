@@ -131,7 +131,7 @@ function normalizeUiLanguageInput(v) {
 }
 
 router.put('/', asyncHandler(async (req, res) => {
-  const { avatarSize, avatarPosition, showAvatar, avatarMode, inlineAvatarSize, stageAvatarSize, avatarScrollSync, customModels, currentModelConfig, activeFileTurns, activeMediaTurns, catalogProviders, defaultPresetId, auxModel, imageModel, autoTitle, auxExpressions, uiLanguage, modelPricing } = req.body;
+  const { avatarSize, avatarPosition, showAvatar, avatarMode, inlineAvatarSize, stageAvatarSize, avatarScrollSync, customModels, currentModelConfig, activeFileTurns, activeMediaTurns, catalogProviders, defaultPresetId, auxModel, imageModel, autoTitle, auxExpressions, uiLanguage, modelPricing, memoryWriteMode, memoryAutoTidy } = req.body;
 
   // Validate avatarSize if provided (preset name or numeric px string)
   if (avatarSize !== undefined && !isValidAvatarSize(avatarSize)) {
@@ -247,6 +247,19 @@ router.put('/', asyncHandler(async (req, res) => {
     normalizedModelPricing = check.value;
   }
 
+  if (
+    memoryWriteMode !== undefined
+    && (typeof memoryWriteMode !== 'string' || !dal.VALID_MEMORY_WRITE_MODES.includes(memoryWriteMode))
+  ) {
+    throw AppError.validation(
+      `Invalid memoryWriteMode: ${memoryWriteMode}. Must be one of: ${dal.VALID_MEMORY_WRITE_MODES.join(', ')}.`
+    );
+  }
+
+  if (memoryAutoTidy !== undefined && typeof memoryAutoTidy !== 'boolean') {
+    throw AppError.validation('memoryAutoTidy must be a boolean');
+  }
+
   // Build update data (only include fields that were provided)
   const updateData = {};
   if (avatarSize !== undefined) updateData.avatarSize = avatarSize;
@@ -268,6 +281,8 @@ router.put('/', asyncHandler(async (req, res) => {
   if (auxExpressions !== undefined) updateData.auxExpressions = auxExpressions;
   if (uiLanguage !== undefined) updateData.uiLanguage = normalizedUiLanguage;
   if (modelPricing !== undefined) updateData.modelPricing = normalizedModelPricing;
+  if (memoryWriteMode !== undefined) updateData.memoryWriteMode = memoryWriteMode;
+  if (memoryAutoTidy !== undefined) updateData.memoryAutoTidy = memoryAutoTidy;
 
   // Upsert settings
   const settings = dal.upsertSettings(req.user.userId, updateData);
