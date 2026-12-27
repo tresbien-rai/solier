@@ -83,10 +83,11 @@ import {
 import {
     effectiveToolsEnabled, syncToolsToggle,
     effectiveMemoryEnabled, syncMemoryToggle,
+    effectiveChatRefEnabled, syncChatRefToggle,
     effectiveWebSearchEnabled, syncWebSearchToggle,
     effectiveImageGenEnabled, syncImageGenToggle,
     personaLocationAwarenessEnabled, syncLocationIndicator,
-    syncPersonaEditTitle, personaToolsBase, personaScratchpadBase, personaMemoryBase, personaWebSearchBase, personaImageGenBase,
+    syncPersonaEditTitle, personaToolsBase, personaScratchpadBase, personaMemoryBase, personaChatRefBase, personaWebSearchBase, personaImageGenBase,
 } from './router.js';
 import {
     requestDeviceLocation, setManualLocation, pauseLocation,
@@ -249,6 +250,41 @@ function setAccountMemoryWriteMode(mode) {
     autoSaveSettings();
 }
 
+/**
+ * Composer Chat Reference pill click (MEM-05): flip effective state and pin as per-chat override.
+ */
+async function toggleChatReference() {
+    const next = !effectiveChatRefEnabled();
+    const convo = getActiveConversation();
+    if (convo) {
+        convo.chatReferenceEnabled = next;
+        syncChatRefToggle();
+        try {
+            await API.conversations.update(convo.id, { chatReferenceEnabled: next });
+        } catch (err) {
+            console.error('Failed to save chat-reference override:', err);
+        }
+    } else {
+        state.pendingChatRefOverride = next;
+        syncChatRefToggle();
+    }
+}
+
+/**
+ * Persona editor checkbox: enable/disable Chat Reference by default (MEM-05).
+ * Off by default (`chat -> persona -> off`), so only `true` is stored.
+ */
+function setPersonaChatRefBase(on) {
+    const persona = getActivePersona();
+    if (!persona) return;
+    persona.modelConfig = { ...persona.modelConfig };
+    if (on) persona.modelConfig.chatReferenceEnabled = true;
+    else delete persona.modelConfig.chatReferenceEnabled;
+    persona.updatedAt = Date.now();
+    savePersonas();
+    syncChatRefToggle();
+}
+
 /** Reflect the active persona's base setting into the editor checkbox. */
 function syncPersonaToolsBaseControl() {
     if (elements.personaToolsBase) {
@@ -261,6 +297,9 @@ function syncPersonaToolsBaseControl() {
         elements.personaMemoryBase.checked = personaMemoryBase(getActivePersona());
     }
     syncPersonaMemoryWriteModeControl();
+    if (elements.personaChatRefBase) {
+        elements.personaChatRefBase.checked = personaChatRefBase(getActivePersona());
+    }
     if (elements.personaWebSearchBase) {
         elements.personaWebSearchBase.checked = personaWebSearchBase(getActivePersona());
     }
@@ -744,6 +783,8 @@ function hydrateConversations(conversations) {
             toolsEnabled: c.toolsEnabled ?? null,
             // Memory per-chat override (MEM-03): null = inherit persona base (on).
             memoryEnabled: c.memoryEnabled ?? null,
+            // Chat Reference per-chat override (MEM-05): null = inherit persona base (off).
+            chatReferenceEnabled: c.chatReferenceEnabled ?? null,
             // Web search per-chat override (WS-04): null = inherit persona base.
             webSearchEnabled: c.webSearchEnabled ?? null,
             // Image generation per-chat override (MM-05): null = inherit persona base.
@@ -1251,6 +1292,7 @@ async function updateUI() {
     syncPersonaToolsBaseControl();
     syncToolsToggle();
     syncMemoryToggle();
+    syncChatRefToggle();
     syncWebSearchToggle();
     syncImageGenToggle();
     syncLocationIndicator();
@@ -2482,6 +2524,9 @@ function setupEventListeners() {
     if (elements.memoryToggleBtn) {
         elements.memoryToggleBtn.addEventListener('click', toggleChatMemory);
     }
+    if (elements.chatRefToggleBtn) {
+        elements.chatRefToggleBtn.addEventListener('click', toggleChatReference);
+    }
     if (elements.webSearchToggleBtn) {
         elements.webSearchToggleBtn.addEventListener('click', toggleChatWebSearch);
     }
@@ -2499,6 +2544,9 @@ function setupEventListeners() {
     }
     if (elements.personaMemoryWriteMode) {
         elements.personaMemoryWriteMode.addEventListener('change', () => setPersonaMemoryWriteMode(elements.personaMemoryWriteMode.value));
+    }
+    if (elements.personaChatRefBase) {
+        elements.personaChatRefBase.addEventListener('change', () => setPersonaChatRefBase(elements.personaChatRefBase.checked));
     }
     if (elements.personaWebSearchBase) {
         elements.personaWebSearchBase.addEventListener('change', () => setPersonaWebSearchBase(elements.personaWebSearchBase.checked));

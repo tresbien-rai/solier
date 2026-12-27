@@ -69,7 +69,10 @@ export function setActiveConversation(nextId, { outgoing = 'stash' } = {}) {
         // Clear any unsaved-chat Private / Memory toggles if navigating away from an unsaved chat
         // (`createConversation` already consumed them before arriving here).
         state.pendingPrivateOverride = undefined;
-        if (leaving === null) state.pendingMemoryOverride = undefined;
+        if (leaving === null) {
+            state.pendingMemoryOverride = undefined;
+            state.pendingChatRefOverride = undefined;
+        }
         updateStatusBar();
     }
 

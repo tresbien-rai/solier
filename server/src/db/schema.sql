@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS conversations (
     memory_enabled  INTEGER DEFAULT NULL, -- Per-chat Memory override (MEM-03, migration 038): NULL = inherit persona default (on), 1 = on, 0 = off
     memory_index_snapshot TEXT DEFAULT NULL, -- Frozen `<memory_index>` captured on turn 1 for cache stability (MEM-03, migration 038)
     memory_extracted_msg_id TEXT DEFAULT NULL, -- Latest message ID processed by post-chat Aux `memory_extract` (MEM-04, migration 039)
+    chat_reference_enabled INTEGER DEFAULT NULL, -- Per-chat Chat Reference override (MEM-05, migration 040): NULL = inherit persona default (off), 1 = on, 0 = off
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL
 );
@@ -555,4 +556,45 @@ CREATE TRIGGER IF NOT EXISTS trg_memory_topics_au AFTER UPDATE OF slug, title, s
     DELETE FROM memory_topics_trigram WHERE topic_id = old.id;
     INSERT INTO memory_topics_trigram(topic_id, slug, title, summary, content)
     VALUES (new.id, new.slug, new.title, new.summary, new.content);
+END;
+
+-- Chat Reference multilingual FTS5 indexes over `messages` (MEM-05, migration 040)
+CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+    message_id UNINDEXED,
+    conversation_id UNINDEXED,
+    content,
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS messages_trigram USING fts5(
+    message_id UNINDEXED,
+    conversation_id UNINDEXED,
+    content,
+    tokenize = 'trigram'
+);
+
+CREATE TRIGGER IF NOT EXISTS trg_messages_ai AFTER INSERT ON messages BEGIN
+    INSERT INTO messages_fts(message_id, conversation_id, content)
+    VALUES (new.id, new.conversation_id, COALESCE(new.content, ''));
+    INSERT INTO messages_trigram(message_id, conversation_id, content)
+    VALUES (new.id, new.conversation_id, COALESCE(new.content, ''));
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_messages_ad AFTER DELETE ON messages BEGIN
+    DELETE FROM messages_fts WHERE message_id = old.id;
+    DELETE FROM messages_trigram WHERE message_id = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_messages_au AFTER UPDATE OF content ON messages BEGIN
+    DELETE FROM messages_fts WHERE message_id = old.id;
+    INSERT INTO messages_fts(message_id, conversation_id, content)
+    VALUES (new.id, new.conversation_id, COALESCE(new.content, ''));
+    DELETE FROM messages_trigram WHERE message_id = old.id;
+    INSERT INTO messages_trigram(message_id, conversation_id, content)
+    VALUES (new.id, new.conversation_id, COALESCE(new.content, ''));
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_conversations_messages_fts_ad AFTER DELETE ON conversations BEGIN
+    DELETE FROM messages_fts WHERE conversation_id = old.id;
+    DELETE FROM messages_trigram WHERE conversation_id = old.id;
 END;

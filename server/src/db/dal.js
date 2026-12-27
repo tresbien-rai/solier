@@ -17,6 +17,7 @@ const { sanitizeWebSources } = require('../utils/webSources');
 const { normalizeTimeZone } = require('../utils/timeAwareness');
 const { logger } = require('../utils/logger');
 const memoryDal = require('./memoryDal');
+const chatRefDal = require('./chatRefDal');
 
 // =============================================================================
 // USERS
@@ -594,14 +595,17 @@ function getConversationById(conversationId, userId) {
  * @param {Object} data - Conversation data
  * @returns {Object} The created conversation record
  */
-function createConversation(userId, { personaId, title, projectId, workspaceId, isPrivate = false }) {
+function createConversation(userId, { personaId, title, projectId, workspaceId, isPrivate = false, chatReferenceEnabled = undefined }) {
   const db = getDb();
   const id = generateId();
   const timestamp = now();
+  const chatRefVal = chatReferenceEnabled === undefined || chatReferenceEnabled === null
+    ? null
+    : (chatReferenceEnabled ? 1 : 0);
 
   const stmt = db.prepare(`
-    INSERT INTO conversations (id, user_id, persona_id, project_id, workspace_id, title, is_private, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO conversations (id, user_id, persona_id, project_id, workspace_id, title, is_private, chat_reference_enabled, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   stmt.run(
@@ -612,6 +616,7 @@ function createConversation(userId, { personaId, title, projectId, workspaceId, 
     workspaceId || null,
     title || 'New Chat',
     isPrivate ? 1 : 0,
+    chatRefVal,
     timestamp,
     timestamp
   );
@@ -680,6 +685,11 @@ function updateConversation(conversationId, userId, data) {
     // Tri-state Memory override (MEM-03): true/false → 1/0, null = inherit persona default (on).
     updates.push('memory_enabled = ?');
     values.push(data.memoryEnabled === null ? null : (data.memoryEnabled ? 1 : 0));
+  }
+  if (data.chatReferenceEnabled !== undefined) {
+    // Tri-state Chat Reference override (MEM-05): true/false → 1/0, null = inherit persona default (off).
+    updates.push('chat_reference_enabled = ?');
+    values.push(data.chatReferenceEnabled === null ? null : (data.chatReferenceEnabled ? 1 : 0));
   }
   const wsChanged = data.workspaceId !== undefined && (data.workspaceId || null) !== (existing.workspace_id || null);
   const projChanged = data.projectId !== undefined && (data.projectId || null) !== (existing.project_id || null);
@@ -1958,6 +1968,9 @@ function deleteProject(projectId, userId) {
     db.prepare(
       'DELETE FROM memory_revisions WHERE user_id = ? AND topic_id IN (SELECT id FROM memory_topics WHERE user_id = ? AND project_id = ?)'
     ).run(userId, userId, projectId);
+    db.prepare(
+      'UPDATE conversations SET project_id = NULL WHERE user_id = ? AND project_id = ?'
+    ).run(userId, projectId);
     return db.prepare('DELETE FROM projects WHERE id = ? AND user_id = ?').run(projectId, userId);
   });
   return tx().changes > 0;
@@ -3576,4 +3589,7 @@ module.exports = {
 
   // Memory Library & Revisions (MEM-02, MEMORY_SYSTEM_DESIGN.md)
   ...memoryDal,
+
+  // Chat Reference FTS5 & Turn Reader (MEM-05, MEMORY_SYSTEM_DESIGN.md)
+  ...chatRefDal,
 };

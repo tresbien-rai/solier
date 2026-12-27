@@ -27,7 +27,7 @@ const {
   buildCapabilitiesBlock, buildInactiveCapabilitiesSection, buildProfileMessageBlock, describeProfileMessageBlock,
   composeMessageLeadingBlocks, composeMessageTailBlocks,
   ORIENTATION, CONTEXT_ACK,
-  CAPABILITY_WORKSPACE, CAPABILITY_FILE_TOOLS, CAPABILITY_MEMORY, CAPABILITY_MEMORY_READ_ONLY, CAPABILITY_SECTIONS, SCRATCHPAD_SECTION, EXPRESSION_SECTION, describeMemoryIndex,
+  CAPABILITY_WORKSPACE, CAPABILITY_FILE_TOOLS, CAPABILITY_MEMORY, CAPABILITY_MEMORY_READ_ONLY, CAPABILITY_CHAT_REFERENCE, CAPABILITY_SECTIONS, SCRATCHPAD_SECTION, EXPRESSION_SECTION, describeMemoryIndex,
 } = require('./tessera');
 const {
   PRESET_NONE,
@@ -79,7 +79,7 @@ function golden({
   const inactive = [];
   if (!toolsEnabled) inactive.push('File Tools');
   if (!scratchpad) inactive.push('Scratchpad');
-  inactive.push('Memory', 'Web Search', 'Image Generation');
+  inactive.push('Memory', 'Chat Reference', 'Web Search', 'Image Generation');
   caps.push(`## Inactive in This Session\nCurrently turned off: ${inactive.join(', ')}.`);
   parts.push(
     `<capabilities>\n# Capabilities\nThis section lists what context, tools, and abilities are active or inactive in this session.\n\n${caps.join('\n\n')}\n</capabilities>`
@@ -175,26 +175,36 @@ check('disabling all mutable system blocks still keeps protected capabilities di
   preset.blocks.persona.enabled = false;
   const out = buildSystemPrompt('', [], { preset });
   assert.ok(out.startsWith('<capabilities>') && out.endsWith('</capabilities>'));
-  assert.ok(out.includes('Currently turned off: File Tools, Scratchpad, Memory, Web Search, Image Generation.'));
+  assert.ok(out.includes('Currently turned off: File Tools, Scratchpad, Memory, Chat Reference, Web Search, Image Generation.'));
 });
 
 console.log('\n3. Protected <capabilities> sub-layer & gating (D3 / DF-02 / DF-07)...');
 
-check('capabilities reports inactive tools when nothing is active and omits inactive block when all five session tools are active', () => {
+check('capabilities reports inactive tools when nothing is active and omits inactive block when all six session tools are active', () => {
   const allOff = buildSystemPrompt(PERSONA, [], {
-    hasContainer: false, toolsEnabled: false, scratchpad: false, memoryEnabled: false, webSearchEnabled: false, imageGenEnabled: false,
+    hasContainer: false, toolsEnabled: false, scratchpad: false, memoryEnabled: false, chatReferenceEnabled: false, webSearchEnabled: false, imageGenEnabled: false,
   });
   assert.ok(allOff.includes('<capabilities>'));
-  assert.ok(allOff.includes('## Inactive in This Session\nCurrently turned off: File Tools, Scratchpad, Memory, Web Search, Image Generation.'));
+  assert.ok(allOff.includes('## Inactive in This Session\nCurrently turned off: File Tools, Scratchpad, Memory, Chat Reference, Web Search, Image Generation.'));
 
   const allOn = buildSystemPrompt(PERSONA, [], {
-    toolsEnabled: true, scratchpad: true, memoryEnabled: true, webSearchEnabled: true, imageGenEnabled: true,
+    toolsEnabled: true, scratchpad: true, memoryEnabled: true, chatReferenceEnabled: true, webSearchEnabled: true, imageGenEnabled: true,
   });
-  assert.ok(!allOn.includes('## Inactive in This Session'), 'omitted when all five tools are active');
+  assert.ok(!allOn.includes('## Inactive in This Session'), 'omitted when all six tools are active');
   assert.strictEqual(
-    buildInactiveCapabilitiesSection({ toolsEnabled: true, scratchpad: true, memoryEnabled: true, webSearchEnabled: true, imageGenEnabled: true }),
+    buildInactiveCapabilitiesSection({ toolsEnabled: true, scratchpad: true, memoryEnabled: true, chatReferenceEnabled: true, webSearchEnabled: true, imageGenEnabled: true }),
     ''
   );
+});
+
+check('chat reference capability sub-section switches cleanly between active and inactive', () => {
+  const off = buildSystemPrompt(PERSONA, [], { chatReferenceEnabled: false });
+  assert.ok(!off.includes('## Chat Reference'));
+  assert.ok(!off.includes('search_chats'));
+
+  const on = buildSystemPrompt(PERSONA, [], { chatReferenceEnabled: true });
+  assert.ok(on.includes(CAPABILITY_CHAT_REFERENCE));
+  assert.ok(on.includes('recent_chats') && on.includes('search_chats') && on.includes('read_chat'));
 });
 
 check('memory capability sub-section switches cleanly between active, read-only, and inactive', () => {
@@ -708,10 +718,10 @@ check('state.position defaults to before, accepts after, and rejects invalid val
   assert.strictEqual(includedAfter.position, 'after');
 });
 
-check('CAPABILITY_SECTIONS exposes all 10 server-managed sub-sections for the workbench UI', () => {
+check('CAPABILITY_SECTIONS exposes all 11 server-managed sub-sections for the workbench UI', () => {
   assert.deepStrictEqual(
     CAPABILITY_SECTIONS.map(s => s.id),
-    ['workspace', 'file_tools', 'scratchpad', 'memory', 'web_search', 'image_generation', 'time_awareness', 'location_awareness', 'expressions', 'inactive']
+    ['workspace', 'file_tools', 'scratchpad', 'memory', 'chat_reference', 'web_search', 'image_generation', 'time_awareness', 'location_awareness', 'expressions', 'inactive']
   );
   assert.ok(CAPABILITY_SECTIONS.every(s => s.title && s.condition && s.text));
 });

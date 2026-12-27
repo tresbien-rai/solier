@@ -678,6 +678,7 @@ const CAPABILITY_SECTION_KEYS = {
     file_tools:         { titleKey: 'settings.presets.cap.fileToolsTitle',  condKey: 'settings.presets.cap.fileToolsCond' },
     scratchpad:         { titleKey: 'settings.presets.cap.scratchpadTitle', condKey: 'settings.presets.cap.scratchpadCond' },
     memory:             { titleKey: 'settings.presets.cap.memoryTitle',     condKey: 'settings.presets.cap.memoryCond' },
+    chat_reference:     { titleKey: 'settings.presets.cap.chatRefTitle',    condKey: 'settings.presets.cap.chatRefCond' },
     web_search:         { titleKey: 'settings.presets.cap.webSearchTitle',  condKey: 'settings.presets.cap.webSearchCond' },
     image_generation:   { titleKey: 'settings.presets.cap.imageGenTitle',   condKey: 'settings.presets.cap.imageGenCond' },
     time_awareness:     { titleKey: 'settings.presets.cap.timeTitle',       condKey: 'settings.presets.cap.timeCond' },

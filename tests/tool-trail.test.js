@@ -140,6 +140,23 @@ check('memory tools format deterministically and ignore `undone` to preserve pro
     assert.strictEqual(trailAfterUndo, trailBeforeUndo, 'UI Undo must not alter past <tool_trail> bytes');
 });
 
+check('chat reference tools record recent_chats, search_chats, read_chat, and locked outcomes cleanly (MEM-05)', () => {
+    const trail = formatToolTrail([
+        { type: 'tool_event', tool: 'recent_chats', chatScope: 'all', chatResultCount: 3, ok: true },
+        { type: 'tool_event', tool: 'recent_chats', chatScope: 'unfiled', chatResultCount: 1, ok: true },
+        { type: 'tool_event', tool: 'recent_chats', chatScope: 'Confidential R&D', chatResultCount: 0, meta: 'locked', ok: true },
+        { type: 'tool_event', tool: 'search_chats', query: 'Kyoto <bamboo>\ntrip', chatResultCount: 2, ok: true },
+        { type: 'tool_event', tool: 'search_chats', query: 'battery', chatResultCount: 0, meta: 'locked', ok: true },
+        { type: 'tool_event', tool: 'read_chat', chatTitle: 'Kyoto Itinerary', turnRange: '2–5', ok: true },
+        { type: 'tool_event', tool: 'read_chat', chatId: 'locked-chat-id', turnRange: '', meta: 'locked', ok: true },
+        { type: 'tool_event', tool: 'read_chat', chatId: 'missing-id', ok: false },
+    ]);
+    assert.strictEqual(
+        trail,
+        '<tool_trail>recent_chats (3 chats) · recent_chats (unfiled) (1 chat) · recent_chats (Confidential R&D) (locked) · search_chats "Kyoto bamboo trip" (2 matches) · search_chats "battery" (locked) · read_chat "Kyoto Itinerary" (turns 2–5) · read_chat "locked-chat-id" (locked) · read_chat "missing-id" (failed)</tool_trail>'
+    );
+});
+
 if (failures) {
     console.log(`\n${failures} failed`);
     process.exit(1);

@@ -115,6 +115,11 @@ Associated commands: {\`read_memories\`, \`search_memories\`}
 
 \`<memory_index>\` lists a compact table of contents of your General memories and any active Workspace or Project notes, frozen at the start of this chat (Memory is currently in Read-only mode, so writing new memories is paused). Open full topic cards in a batch with \`read_memories\` or search across active or unlocked containers with \`search_memories\` (if a container is marked \`[locked]\`, ask the user before accessing it).`;
 
+const CAPABILITY_CHAT_REFERENCE = `## Chat Reference
+Associated commands: {\`recent_chats\`, \`search_chats\`, \`read_chat\`}
+
+You can look up and read past conversations when the user refers to an earlier discussion or asks what was decided before. Use \`recent_chats\` to browse recent threads chronologically, \`search_chats\` to search past messages by keyword or topic, and \`read_chat\` to read a specific turn window verbatim. Your unfiled chats are private to you, shared Workspace and Project chats show which persona hosted them, off-the-record Private chats are never shown, and if a container is marked \`[locked]\`, ask the user before accessing it.`;
+
 const CAPABILITY_WEB_SEARCH = `## Web Search
 Associated command: \`fetch_url\`
 
@@ -195,6 +200,12 @@ const CAPABILITY_SECTIONS = [
     text: CAPABILITY_MEMORY,
   },
   {
+    id: 'chat_reference',
+    title: 'Chat Reference',
+    condition: 'Active when Chat Reference is turned on for this chat',
+    text: CAPABILITY_CHAT_REFERENCE,
+  },
+  {
     id: 'web_search',
     title: 'Web Search',
     condition: 'Active when Web Search is turned on for this chat',
@@ -248,6 +259,7 @@ function buildInactiveCapabilitiesSection(options = {}) {
   if (!options.toolsEnabled) inactive.push('File Tools');
   if (!options.scratchpad) inactive.push('Scratchpad');
   if (!options.memoryEnabled) inactive.push('Memory');
+  if (!options.chatReferenceEnabled) inactive.push('Chat Reference');
   if (!options.webSearchEnabled) inactive.push('Web Search');
   if (!options.imageGenEnabled) inactive.push('Image Generation');
   if (inactive.length === 0) return '';
@@ -268,6 +280,7 @@ function buildCapabilitiesBlock(expressionNames, options = {}, macros = null) {
   if (options.memoryEnabled) {
     sections.push(options.memoryWriteEnabled === false ? CAPABILITY_MEMORY_READ_ONLY : CAPABILITY_MEMORY);
   }
+  if (options.chatReferenceEnabled) sections.push(CAPABILITY_CHAT_REFERENCE);
   if (options.webSearchEnabled) sections.push(CAPABILITY_WEB_SEARCH);
   if (options.imageGenEnabled) sections.push(CAPABILITY_IMAGE_GENERATION);
   if (options.timeAwarenessEnabled) sections.push(CAPABILITY_TIME_AWARENESS);
@@ -697,6 +710,7 @@ module.exports = {
   CAPABILITY_FILE_TOOLS,
   CAPABILITY_MEMORY,
   CAPABILITY_MEMORY_READ_ONLY,
+  CAPABILITY_CHAT_REFERENCE,
   CAPABILITY_WEB_SEARCH,
   CAPABILITY_TIME_AWARENESS,
   CAPABILITY_LOCATION_AWARENESS,

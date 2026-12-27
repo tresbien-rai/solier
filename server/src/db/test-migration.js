@@ -126,6 +126,14 @@ try {
     .run(legacyPersona, userA, 'Legacy', 'You are helpful.', t, t);
   db.prepare('UPDATE conversations SET persona_id = ? WHERE id = ?').run(legacyPersona, cP1);
 
+  const legacyMsgEn = uuid();
+  const legacyMsgCjk = uuid();
+  const insLegacyMsg = db.prepare(
+    'INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)'
+  );
+  insLegacyMsg.run(legacyMsgEn, cP1, 'user', 'Legacy pre-040 message about Shinkansen reservations', t);
+  insLegacyMsg.run(legacyMsgCjk, cP1, 'assistant', '교토 대나무숲 일정과 嵐山の竹林 안내입니다.', t + 1);
+
   const legacyUsageChat = uuid();
   const legacyUsageAux = uuid();
   const legacyUsageOrphan = uuid();
@@ -404,6 +412,22 @@ try {
       && settingsCols039.includes('memory_auto_tidy')
       && settingsCols039.includes('memory_tidy_state')
       && convCols038.includes('memory_extracted_msg_id')
+  );
+  check('040_mem05_chat_reference applied', applied.includes('040_mem05_chat_reference'));
+  const convCols040 = db.prepare('PRAGMA table_info(conversations)').all().map((c) => c.name);
+  const ftsBackfilledEn = db.prepare(
+    'SELECT message_id FROM messages_fts WHERE messages_fts MATCH ?'
+  ).all('"Shinkansen"*');
+  const triBackfilledCjk = db.prepare(
+    'SELECT message_id FROM messages_trigram WHERE messages_trigram MATCH ?'
+  ).all('"대나무숲"');
+  check(
+    '040 adds chat_reference_enabled to conversations, creates messages_fts + messages_trigram, and backfills pre-existing messages',
+    convCols040.includes('chat_reference_enabled')
+      && Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'messages_fts'").get())
+      && Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'messages_trigram'").get())
+      && ftsBackfilledEn.some((r) => r.message_id === legacyMsgEn)
+      && triBackfilledCjk.some((r) => r.message_id === legacyMsgCjk)
   );
 
   // Production boot-order guard: `connection.js` runs `schema.sql` BEFORE

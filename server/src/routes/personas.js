@@ -374,6 +374,13 @@ router.post('/', asyncHandler(async (req, res) => {
         `Invalid modelConfig.memoryWriteMode: ${modelConfig.memoryWriteMode}. Must be one of: ${dal.VALID_MEMORY_WRITE_MODES.join(', ')}.`
       );
     }
+    if (
+      modelConfig.chatReferenceEnabled !== undefined
+      && modelConfig.chatReferenceEnabled !== null
+      && typeof modelConfig.chatReferenceEnabled !== 'boolean'
+    ) {
+      throw AppError.validation('modelConfig.chatReferenceEnabled must be a boolean');
+    }
   }
 
   const persona = dal.createPersona(req.user.userId, {
@@ -560,6 +567,13 @@ router.put('/:id', asyncHandler(async (req, res) => {
       throw AppError.validation(
         `Invalid modelConfig.memoryWriteMode: ${modelConfig.memoryWriteMode}. Must be one of: ${dal.VALID_MEMORY_WRITE_MODES.join(', ')}.`
       );
+    }
+    if (
+      modelConfig.chatReferenceEnabled !== undefined
+      && modelConfig.chatReferenceEnabled !== null
+      && typeof modelConfig.chatReferenceEnabled !== 'boolean'
+    ) {
+      throw AppError.validation('modelConfig.chatReferenceEnabled must be a boolean');
     }
     updateData.modelConfig = modelConfig;
   }

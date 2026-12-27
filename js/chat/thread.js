@@ -705,6 +705,11 @@ export function toolEventToAttachment(ev) {
         ...(typeof ev.revisionId === 'string' && ev.revisionId ? { revisionId: ev.revisionId } : {}),
         ...(typeof ev.diff === 'string' && ev.diff ? { diff: ev.diff } : {}),
         ...(ev.undone === true ? { undone: true } : {}),
+        ...(typeof ev.chatId === 'string' && ev.chatId ? { chatId: ev.chatId } : {}),
+        ...(typeof ev.chatTitle === 'string' && ev.chatTitle ? { chatTitle: ev.chatTitle } : {}),
+        ...(typeof ev.chatScope === 'string' && ev.chatScope ? { chatScope: ev.chatScope } : {}),
+        ...(Number.isInteger(ev.chatResultCount) ? { chatResultCount: ev.chatResultCount } : {}),
+        ...(typeof ev.turnRange === 'string' && ev.turnRange ? { turnRange: ev.turnRange } : {}),
         ...(ev.status === 'running' ? { status: 'running' } : {}),
     };
 
@@ -845,6 +850,12 @@ export function buildToolChip(att) {
         chip.textContent = t('tools.chipUpdatedScratchpad', {}, 'Updated scratchpad');
     } else if (att.tool === 'edit_scratchpad') {
         chip.textContent = t('tools.chipEditedScratchpad', {}, 'Edited scratchpad');
+    } else if (att.tool === 'recent_chats') {
+        chip.textContent = t('tools.chipCheckedRecentChats', {}, 'Checked recent chats');
+    } else if (att.tool === 'search_chats') {
+        chip.textContent = t('tools.chipSearchedPastChats', {}, 'Searched past chats');
+    } else if (att.tool === 'read_chat') {
+        chip.textContent = t('tools.chipReadPastChat', {}, 'Read past chat');
     } else {
         chip.textContent = att.tool || t('tools.chipUsed', {}, 'Tool used');
     }

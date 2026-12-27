@@ -30,6 +30,7 @@ const { executeWebSearchBridge } = require('./webSearchBridge');
 const { executeFetchUrl } = require('./fetchUrl');
 const { executeGenerateImage } = require('./generateImage');
 const { executeReadMemories, executeSearchMemories, executeSaveMemory } = require('./memories');
+const { executeRecentChats, executeSearchChats, executeReadChat } = require('./chatReference');
 
 /**
  * Executor dispatch table. Each entry runs one tool's real work and returns a
@@ -49,6 +50,9 @@ const EXECUTORS = {
   read_memories: (input, ctx) => executeReadMemories(input, ctx),
   search_memories: (input, ctx) => executeSearchMemories(input, ctx),
   save_memory: (input, ctx) => executeSaveMemory(input, ctx),
+  recent_chats: (input, ctx) => executeRecentChats(input, ctx),
+  search_chats: (input, ctx) => executeSearchChats(input, ctx),
+  read_chat: (input, ctx) => executeReadChat(input, ctx),
 };
 
 /**
@@ -60,9 +64,21 @@ const EXECUTORS = {
 async function executeToolCall(call, ctx) {
   const executor = EXECUTORS[call.name];
   if (!executor) {
-    // A tool name the model hallucinated — tell it rather than crash the turn.
+    // A tool name the model hallucinated — tell it rather than crash the turn,
+    // without advertising disabled capabilities.
+    const availableTools = Array.isArray(ctx?.allowedToolNames) && ctx.allowedToolNames.length > 0
+      ? ctx.allowedToolNames
+      : Object.keys(EXECUTORS).filter((name) => {
+          if (ctx?.chatReferenceEnabled === false && (name === 'recent_chats' || name === 'search_chats' || name === 'read_chat')) {
+            return false;
+          }
+          if (ctx?.memoryWriteEnabled === false && name === 'save_memory') {
+            return false;
+          }
+          return true;
+        });
     return {
-      content: `Unknown tool "${call.name}". Available tools: ${Object.keys(EXECUTORS).join(', ')}.`,
+      content: `Unknown tool "${call.name}". Available tools: ${availableTools.join(', ')}.`,
       isError: true,
     };
   }
