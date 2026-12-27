@@ -429,6 +429,14 @@ try {
       && ftsBackfilledEn.some((r) => r.message_id === legacyMsgEn)
       && triBackfilledCjk.some((r) => r.message_id === legacyMsgCjk)
   );
+  check('041_mem06_study_browsing applied', applied.includes('041_mem06_study_browsing'));
+  const convCols041 = db.prepare('PRAGMA table_info(conversations)').all().map((c) => c.name);
+  check(
+    '041 adds browse_solier_enabled and locked_container_grants to conversations',
+    convCols041.includes('browse_solier_enabled')
+      && convCols041.includes('locked_container_grants')
+      && db.prepare('SELECT locked_container_grants FROM conversations WHERE id = ?').get(cP1).locked_container_grants === '{}'
+  );
 
   // Production boot-order guard: `connection.js` runs `schema.sql` BEFORE
   // `runMigrations(db)`. Confirm a real pre-034 database (with full `users`,

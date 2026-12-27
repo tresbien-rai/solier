@@ -269,7 +269,7 @@ export function paintStreamingBubble() {
     renderMessageBody(messageDiv, display, (state.streamingToolEvents || []).map(ev => toolEventToAttachment({
         ...ev,
         textOffset: Number.isInteger(ev.rawOffset) ? displayOffsetFor(ev.rawOffset) : undefined,
-    })), { isStreaming: true });
+    })), { isStreaming: true, conversationId: state.streamingConversationId });
     rowDiv.appendChild(messageDiv);
     elements.messagesContainer.appendChild(rowDiv);
 
@@ -372,10 +372,11 @@ export function renderChatThread() {
  * @param {Array} attachments
  * @returns {HTMLElement} the LAST `.message-content` — what a live stream writes into
  */
-export function renderMessageBody(messageDiv, displayText, attachments, { isStreaming = false } = {}) {
+export function renderMessageBody(messageDiv, displayText, attachments, { isStreaming = false, conversationId = null } = {}) {
     const list = Array.isArray(attachments) ? attachments : [];
     const text = displayText || '';
     const at = (a) => Math.max(0, Math.min(text.length, a.textOffset));
+    const seenLockKeys = new Set();
 
     const inline = list
         .filter(a => Number.isInteger(a.textOffset))
@@ -385,7 +386,7 @@ export function renderMessageBody(messageDiv, displayText, attachments, { isStre
     if (above.length > 0) {
         const attachDiv = document.createElement('div');
         attachDiv.className = 'message-attachments';
-        renderMessageAttachments(above, attachDiv, { openToolRuns: isStreaming });
+        renderMessageAttachments(above, attachDiv, { openToolRuns: isStreaming, seenLockKeys, conversationId });
         messageDiv.appendChild(attachDiv);
     }
 
@@ -416,7 +417,7 @@ export function renderMessageBody(messageDiv, displayText, attachments, { isStre
         const attachDiv = document.createElement('div');
         attachDiv.className = 'message-attachments inline';
         if (isStreaming) attachDiv.dataset.liveOffset = String(offset);
-        renderMessageAttachments(group, attachDiv, { openToolRuns: isStreaming });
+        renderMessageAttachments(group, attachDiv, { openToolRuns: isStreaming, seenLockKeys, conversationId });
         messageDiv.appendChild(attachDiv);
     }
 
@@ -514,7 +515,7 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
 
     // For assistant messages, strip expression tags before display
     const displayContent = role === 'assistant' ? stripExpressionTag(content) : content;
-    renderMessageBody(messageDiv, displayContent, attachments);
+    renderMessageBody(messageDiv, displayContent, attachments, { conversationId: state.activeConversationId });
 
     // Collapsible web search sources beneath assistant reply (WS-04, Variant S2).
     if (role === 'assistant' && sources) {
@@ -600,11 +601,23 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
             // after send) see an undefined id and silently fail to delete
             // server-side, leaving zombie messages on reload.
             try {
+                const undoneBefore = (msg.attachments || []).filter((a) => a && a.undone).length;
+                const grantResBefore = (msg.attachments || []).map((a) => a?.grantResolution || '').join(',');
                 const saved = await persistMessage(activeConvo.id, msg);
                 if (saved) {
                     if (saved.id) msg.id = saved.id;
                     if (saved.createdAt) msg.createdAt = saved.createdAt;
                     if (saved.timezone !== undefined) msg.timezone = saved.timezone;
+                }
+                const undoneAfter = (msg.attachments || []).filter((a) => a && a.undone).length;
+                const grantResAfter = (msg.attachments || []).map((a) => a?.grantResolution || '').join(',');
+                if (msg.id && (undoneAfter > undoneBefore || grantResAfter !== grantResBefore)) {
+                    API.messages.update(activeConvo.id, msg.id, {
+                        content: msg.content,
+                        attachments: msg.attachments,
+                    }).catch((err) => {
+                        console.warn('Could not flush in-flight attachment state flag:', err);
+                    });
                 }
             } catch (err) {
                 console.error('Failed to persist message:', err);
@@ -679,6 +692,29 @@ export async function truncateMessagesFrom(convo, fromIndex) {
  * @param {Object} ev - { tool, filename?, ok, + create_file display fields }
  * @returns {Object} attachment entry (type 'created_file' or 'tool_event')
  */
+export function sanitizeLockedPrompt(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const containerType = raw.containerType === 'workspace' || raw.containerType === 'project'
+        ? raw.containerType
+        : null;
+    const containerId = typeof raw.containerId === 'string' ? raw.containerId.trim() : '';
+    const containerName = typeof raw.containerName === 'string' ? raw.containerName.trim() : '';
+    if (!containerType || !containerId || !containerName) return null;
+    const parentWorkspaceName = typeof raw.parentWorkspaceName === 'string' && raw.parentWorkspaceName.trim()
+        ? raw.parentWorkspaceName.trim()
+        : undefined;
+    return {
+        containerType,
+        containerId,
+        containerName,
+        ...(parentWorkspaceName ? { parentWorkspaceName } : {}),
+    };
+}
+
+export function lockedPromptKey(lp) {
+    return lp ? `${lp.containerType}:${lp.containerId}` : '';
+}
+
 export function toolEventToAttachment(ev) {
     // Where in the reply this tool ran, when the streaming path recorded it.
     // Absent on the non-streaming path (all tools finish before any text
@@ -688,6 +724,7 @@ export function toolEventToAttachment(ev) {
     // move returns a download url, so it lands in the card branch below.
     const dest = typeof ev.destination === 'string' ? { destination: ev.destination } : {};
     const pageUrl = ev.pageUrl || (ev.tool === 'fetch_url' ? ev.url : '');
+    const lockedPrompt = sanitizeLockedPrompt(ev.lockedPrompt);
     const extras = {
         ...(typeof ev.callId === 'string' && ev.callId ? { callId: ev.callId } : {}),
         ...(typeof ev.query === 'string' && ev.query ? { query: ev.query } : {}),
@@ -710,6 +747,11 @@ export function toolEventToAttachment(ev) {
         ...(typeof ev.chatScope === 'string' && ev.chatScope ? { chatScope: ev.chatScope } : {}),
         ...(Number.isInteger(ev.chatResultCount) ? { chatResultCount: ev.chatResultCount } : {}),
         ...(typeof ev.turnRange === 'string' && ev.turnRange ? { turnRange: ev.turnRange } : {}),
+        ...(typeof ev.browsePath === 'string' && ev.browsePath ? { browsePath: ev.browsePath } : {}),
+        ...(lockedPrompt ? { lockedPrompt } : {}),
+        ...(typeof ev.grantResolution === 'string' && ['once', 'chat', 'denied'].includes(ev.grantResolution)
+            ? { grantResolution: ev.grantResolution }
+            : {}),
         ...(ev.status === 'running' ? { status: 'running' } : {}),
     };
 
@@ -856,6 +898,8 @@ export function buildToolChip(att) {
         chip.textContent = t('tools.chipSearchedPastChats', {}, 'Searched past chats');
     } else if (att.tool === 'read_chat') {
         chip.textContent = t('tools.chipReadPastChat', {}, 'Read past chat');
+    } else if (att.tool === 'browse_solier') {
+        chip.textContent = t('tools.chipBrowsedStudy', {}, 'Browsed study');
     } else {
         chip.textContent = att.tool || t('tools.chipUsed', {}, 'Tool used');
     }
@@ -1129,15 +1173,266 @@ export function buildMemoryWriteCard(att) {
     return card;
 }
 
-export function renderMessageAttachments(attachments, containerDiv, { openToolRuns = false } = {}) {
+/**
+ * True when an attachment carries structured `lockedPrompt` metadata from any tool
+ * encountering an externally `Locked` Workspace or Project (`MEM-06` D6).
+ */
+export function isLockedAccessCardAttachment(att) {
+    return Boolean(
+        att
+        && att.type === 'tool_event'
+        && att.status !== 'running'
+        && sanitizeLockedPrompt(att.lockedPrompt)
+    );
+}
+
+/**
+ * Re-sync every mounted `.locked-access-card` in `#messagesContainer` after a grant
+ * click or after a single-turn `'once'` grant is consumed at turn end (`MEM-06` D6).
+ */
+export function syncVisibleLockedAccessCards(conversationId = state.activeConversationId) {
+    if (!elements.messagesContainer) return;
+    for (const node of elements.messagesContainer.querySelectorAll('.locked-access-card')) {
+        if (conversationId && node.dataset.convoId && node.dataset.convoId !== conversationId) continue;
+        if (typeof node._syncLockedCard === 'function') node._syncLockedCard();
+    }
+}
+
+/**
+ * Build an inline permission card offering temporary session (`'chat'`) or single-turn
+ * (`'once'`) access to a `Locked` Workspace or Project without mutating persistent
+ * `is_locked` or historical `<tool_trail>` bytes (`MEM-06` D6, `PC-01`).
+ */
+export function buildLockedAccessCard(att, { conversationId = null } = {}) {
+    const lp = sanitizeLockedPrompt(att?.lockedPrompt);
+    const card = document.createElement('div');
+    card.className = 'locked-access-card';
+    if (!lp) return card;
+
+    const key = lockedPromptKey(lp);
+    const pinnedConvoId = conversationId || state.activeConversationId || '';
+    card.dataset.lockKey = key;
+    if (pinnedConvoId) card.dataset.convoId = pinnedConvoId;
+
+    const head = document.createElement('div');
+    head.className = 'locked-access-head';
+
+    const iconSpan = document.createElement('span');
+    iconSpan.className = 'locked-access-icon';
+    iconSpan.setAttribute('aria-hidden', 'true');
+    iconSpan.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+    head.appendChild(iconSpan);
+
+    const copy = document.createElement('div');
+    copy.className = 'locked-access-copy';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'locked-access-title';
+    if (lp.containerType === 'project') {
+        const displayName = lp.parentWorkspaceName
+            ? `${lp.parentWorkspaceName} / ${lp.containerName}`
+            : lp.containerName;
+        titleEl.textContent = t('tools.lockedCard.projectTitle', { name: displayName }, `Project "${displayName}" is locked`);
+    } else {
+        titleEl.textContent = t('tools.lockedCard.workspaceTitle', { name: lp.containerName }, `Workspace "${lp.containerName}" is locked`);
+    }
+    copy.appendChild(titleEl);
+
+    const descEl = document.createElement('div');
+    descEl.className = 'locked-access-desc';
+    descEl.textContent = t(
+        'tools.lockedCard.desc',
+        {},
+        'Grant temporary access in this chat without unlocking it everywhere.'
+    );
+    copy.appendChild(descEl);
+    head.appendChild(copy);
+
+    const footer = document.createElement('div');
+    footer.className = 'locked-access-footer';
+
+    let saving = false;
+
+    const resolveConvo = () => {
+        const cid = card.dataset.convoId || state.activeConversationId;
+        return (cid && state.conversations[cid]) || getActiveConversation() || null;
+    };
+
+    const resolveLatestResolution = (convo) => {
+        let latest = ['once', 'chat', 'denied'].includes(att.grantResolution) ? att.grantResolution : null;
+        const msgs = Array.isArray(convo?.messages) ? convo.messages : [];
+        for (let i = msgs.length - 1; i >= 0; i--) {
+            const atts = Array.isArray(msgs[i]?.attachments) ? msgs[i].attachments : [];
+            for (let j = atts.length - 1; j >= 0; j--) {
+                const a = atts[j];
+                if (!a || !['once', 'chat', 'denied'].includes(a.grantResolution)) continue;
+                const aLp = sanitizeLockedPrompt(a.lockedPrompt);
+                if (lockedPromptKey(aLp) === key) return a.grantResolution;
+            }
+        }
+        return latest;
+    };
+
+    const applyGrant = async (nextGrant) => {
+        if (saving) return;
+        const convo = resolveConvo();
+        if (!convo?.id) return;
+        saving = true;
+        footer.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+        try {
+            const res = await API.conversations.setContainerGrant(convo.id, {
+                containerType: lp.containerType,
+                containerId: lp.containerId,
+                grant: nextGrant,
+            });
+            if (res && res.lockedContainerGrants) {
+                convo.lockedContainerGrants = res.lockedContainerGrants;
+            }
+            const nextResolution = nextGrant === 'deny' ? 'denied' : nextGrant;
+            att.grantResolution = nextResolution;
+
+            for (const sev of (state.streamingToolEvents || [])) {
+                const sevLp = sanitizeLockedPrompt(sev?.lockedPrompt);
+                if (lockedPromptKey(sevLp) === key) {
+                    sev.grantResolution = nextResolution;
+                }
+            }
+
+            const msgs = Array.isArray(convo.messages) ? convo.messages : [];
+            for (const m of msgs) {
+                if (!Array.isArray(m?.attachments)) continue;
+                let touched = false;
+                for (const savedAtt of m.attachments) {
+                    const savedLp = sanitizeLockedPrompt(savedAtt?.lockedPrompt);
+                    if (lockedPromptKey(savedLp) === key) {
+                        savedAtt.grantResolution = nextResolution;
+                        touched = true;
+                    }
+                }
+                if (touched && m.id) {
+                    API.messages.update(convo.id, m.id, {
+                        content: m.content,
+                        attachments: m.attachments,
+                    }).catch((err) => {
+                        console.warn('Could not persist locked container grant resolution on message:', err);
+                    });
+                }
+            }
+
+            saving = false;
+            syncVisibleLockedAccessCards(convo.id);
+
+            if (nextGrant === 'once') {
+                showToast(t('tools.lockedCard.toastOnce', { name: lp.containerName }, `Allowed "${lp.containerName}" for your next reply`));
+            } else if (nextGrant === 'chat') {
+                showToast(t('tools.lockedCard.toastChat', { name: lp.containerName }, `Allowed "${lp.containerName}" for this chat`));
+            } else {
+                showToast(t('tools.lockedCard.toastDenied', { name: lp.containerName }, `Kept "${lp.containerName}" locked`));
+            }
+        } catch (err) {
+            saving = false;
+            renderFooter();
+            displayError(err, { action: t('errors.actions.updateLockedGrant', {}, 'update locked container access') });
+        }
+    };
+
+    const makeBtn = (label, nextGrant, { primary = false } = {}) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'locked-access-btn' + (primary ? ' is-primary' : '');
+        btn.dataset.grantAction = nextGrant;
+        btn.textContent = label;
+        btn.disabled = saving;
+        btn.addEventListener('click', () => applyGrant(nextGrant));
+        return btn;
+    };
+
+    const makeBadge = (label, { active = false } = {}) => {
+        const badge = document.createElement('span');
+        badge.className = 'locked-access-badge' + (active ? ' is-active' : '');
+        badge.textContent = label;
+        return badge;
+    };
+
+    function renderFooter() {
+        const isGloballyUnlocked = lp.containerType === 'workspace'
+            ? Boolean(state.workspaces?.[lp.containerId] && !state.workspaces[lp.containerId].isLocked)
+            : Boolean(
+                state.projects?.[lp.containerId]
+                && !state.projects[lp.containerId].isLocked
+                && !(state.projects[lp.containerId].workspaceId && state.workspaces?.[state.projects[lp.containerId].workspaceId]?.isLocked)
+            );
+        if (isGloballyUnlocked) {
+            card.classList.toggle('is-granted', false);
+            card.classList.toggle('is-muted', true);
+            footer.replaceChildren(
+                makeBadge(t('tools.lockedCard.statusGlobalUnlocked', {}, 'Unlocked'))
+            );
+            return;
+        }
+
+        const convo = resolveConvo();
+        const grants = convo?.lockedContainerGrants;
+        const bucket = lp.containerType === 'workspace' ? grants?.workspaces : grants?.projects;
+        const liveGrant = bucket && (bucket[lp.containerId] === 'once' || bucket[lp.containerId] === 'chat')
+            ? bucket[lp.containerId]
+            : null;
+        const resolution = resolveLatestResolution(convo);
+
+        card.classList.toggle('is-granted', Boolean(liveGrant));
+        card.classList.toggle('is-muted', !liveGrant && (resolution === 'denied' || resolution === 'once'));
+        footer.replaceChildren();
+
+        if (liveGrant === 'once') {
+            footer.append(
+                makeBadge(t('tools.lockedCard.statusOnce', {}, 'Allowed for next reply'), { active: true }),
+                makeBtn(t('tools.lockedCard.allowChatBtn', {}, 'Allow for this chat'), 'chat'),
+                makeBtn(t('tools.lockedCard.revokeBtn', {}, 'Revoke'), 'deny'),
+            );
+        } else if (liveGrant === 'chat') {
+            footer.append(
+                makeBadge(t('tools.lockedCard.statusChat', {}, 'Allowed for this chat'), { active: true }),
+                makeBtn(t('tools.lockedCard.revokeBtn', {}, 'Revoke'), 'deny'),
+            );
+        } else if (resolution === 'once') {
+            footer.append(
+                makeBadge(t('tools.lockedCard.statusUsedOnce', {}, 'Used for 1 reply · locked again')),
+                makeBtn(t('tools.lockedCard.allowOnceBtn', {}, 'Allow once'), 'once', { primary: true }),
+                makeBtn(t('tools.lockedCard.allowChatBtn', {}, 'Allow for this chat'), 'chat'),
+            );
+        } else if (resolution === 'denied') {
+            footer.append(
+                makeBadge(t('tools.lockedCard.statusDenied', {}, 'Kept locked')),
+                makeBtn(t('tools.lockedCard.allowOnceBtn', {}, 'Allow once'), 'once', { primary: true }),
+                makeBtn(t('tools.lockedCard.allowChatBtn', {}, 'Allow for this chat'), 'chat'),
+            );
+        } else {
+            footer.append(
+                makeBtn(t('tools.lockedCard.allowOnceBtn', {}, 'Allow once'), 'once', { primary: true }),
+                makeBtn(t('tools.lockedCard.allowChatBtn', {}, 'Allow for this chat'), 'chat'),
+                makeBtn(t('tools.lockedCard.keepLockedBtn', {}, 'Keep locked'), 'deny'),
+            );
+        }
+    }
+
+    card._syncLockedCard = renderFooter;
+    renderFooter();
+    card.append(head, footer);
+    return card;
+}
+
+export function renderMessageAttachments(attachments, containerDiv, { openToolRuns = false, seenLockKeys = null, conversationId = null } = {}) {
     if (!attachments || attachments.length === 0) return;
 
     // Group tool steps (`tool_event` + `created_file`) into one quiet A+C
-    // disclosure (UIP-10), while keeping clickable created-file cards and
-    // actionable `save_memory` Diff/Undo cards visible directly beneath it.
+    // disclosure (UIP-10), while keeping clickable created-file cards,
+    // actionable `save_memory` Diff/Undo cards, and `Locked` container
+    // permission cards visible directly beneath it.
+    const localSeenLocks = seenLockKeys instanceof Set ? seenLockKeys : new Set();
     const toolSteps = [];
     const createdFiles = [];
     const memoryWriteCards = [];
+    const lockedAccessCards = [];
     const others = [];
     for (const att of attachments) {
         if (!att) continue;
@@ -1152,6 +1447,13 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
             if (isMemoryWriteCardAttachment(att)) {
                 memoryWriteCards.push(att);
             }
+            if (isLockedAccessCardAttachment(att)) {
+                const key = lockedPromptKey(sanitizeLockedPrompt(att.lockedPrompt));
+                if (key && !localSeenLocks.has(key)) {
+                    localSeenLocks.add(key);
+                    lockedAccessCards.push(att);
+                }
+            }
         } else {
             others.push(att);
         }
@@ -1165,6 +1467,9 @@ export function renderMessageAttachments(attachments, containerDiv, { openToolRu
     }
     for (const att of memoryWriteCards) {
         containerDiv.appendChild(buildMemoryWriteCard(att));
+    }
+    for (const att of lockedAccessCards) {
+        containerDiv.appendChild(buildLockedAccessCard(att, { conversationId }));
     }
     for (const att of createdFiles) {
         containerDiv.appendChild(buildCreatedFileCard(att));

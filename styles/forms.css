@@ -128,7 +128,7 @@
     white-space: nowrap;
 }
 
-@container composer (max-width: 640px) {
+@container composer (max-width: 780px) {
     .composer-controls {
         gap: 6px;
     }
@@ -144,19 +144,26 @@
 
 @container composer (max-width: 440px) {
     .composer-controls {
-        gap: 5px;
+        gap: 4px;
     }
 
     .tools-toggle {
-        padding: 5px 8px;
+        padding: 5px 7px;
     }
 
     .composer-controls .model-button {
-        padding: 5px 8px;
+        padding: 5px 7px;
     }
 
     .composer-controls .model-badge {
-        max-width: 100px;
+        max-width: 84px;
+    }
+}
+
+@container composer (max-width: 360px) {
+    .composer-controls {
+        flex-wrap: wrap;
+        gap: 4px;
     }
 }
 

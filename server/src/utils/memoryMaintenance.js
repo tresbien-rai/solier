@@ -82,7 +82,7 @@ function lookupUserName(userId) {
   if (profile?.preferredName && profile.preferredName.trim()) {
     return profile.preferredName.trim();
   }
-  const user = dal.getUserById(userId);
+  const user = dal.findUserById(userId);
   return (user?.display_name || '').trim();
 }
 
@@ -200,6 +200,12 @@ async function runPostChatMemoryExtraction(userId, conversationId, opts = {}) {
 
   if (inFlightExtractions.has(conversationId)) return skip('in_flight');
   if (conversation.is_private === 1) return skip('private_chat');
+  // MEM-06 (D6): if this session ever received a temporary unlock grant to an external
+  // Locked Workspace or Project, skip background Aux promotion completely so secrets
+  // read during a temporary grant can never bleed into Persona General or unlocked containers.
+  if (dal.parseLockedContainerGrants(conversation.locked_container_grants).everGranted) {
+    return skip('locked_grant_tainted');
+  }
 
   const persona = conversation.persona_id
     ? dal.getPersonaById(conversation.persona_id, userId)
@@ -306,6 +312,9 @@ async function runPostChatMemoryExtraction(userId, conversationId, opts = {}) {
     // enforce the live post-await boundaries before writing a single row!
     const freshConvo = dal.getConversationMeta(conversationId, userId);
     if (!freshConvo || freshConvo.is_private === 1) return skip('private_chat');
+    if (dal.parseLockedContainerGrants(freshConvo.locked_container_grants).everGranted) {
+      return skip('locked_grant_tainted');
+    }
     if (
       (freshConvo.persona_id || null) !== (conversation.persona_id || null)
       || (freshConvo.workspace_id || null) !== (conversation.workspace_id || null)

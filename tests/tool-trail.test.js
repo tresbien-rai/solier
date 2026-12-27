@@ -123,17 +123,21 @@ check('memory tools format deterministically and ignore `undone` to preserve pro
     };
     const trailBeforeUndo = formatToolTrail([
         { type: 'tool_event', tool: 'read_memories', memoryTarget: 'persona (2)', ok: true },
+        { type: 'tool_event', tool: 'read_memories', memoryTarget: 'workspace:Confidential R&D (0)', meta: 'locked', ok: true },
         { type: 'tool_event', tool: 'search_memories', query: 'pour-over', memoryResultCount: 1, ok: true },
+        { type: 'tool_event', tool: 'search_memories', query: 'Sulfide', memoryResultCount: 0, meta: 'locked', ok: true },
         baseSave,
         { type: 'tool_event', tool: 'save_memory', memoryAction: 'update', topicTitle: 'Locked', ok: false },
     ]);
     assert.strictEqual(
         trailBeforeUndo,
-        '<tool_trail>read_memories persona (2) · search_memories "pour-over" (1 match) · save_memory create "Morning Coffee Ritual" (persona) · save_memory update "Locked" (failed)</tool_trail>'
+        '<tool_trail>read_memories persona (2) · read_memories workspace:Confidential R&D (0) (locked) · search_memories "pour-over" (1 match) · search_memories "Sulfide" (locked) · save_memory create "Morning Coffee Ritual" (persona) · save_memory update "Locked" (failed)</tool_trail>'
     );
     const trailAfterUndo = formatToolTrail([
         { type: 'tool_event', tool: 'read_memories', memoryTarget: 'persona (2)', ok: true },
+        { type: 'tool_event', tool: 'read_memories', memoryTarget: 'workspace:Confidential R&D (0)', meta: 'locked', grantResolution: 'once', ok: true },
         { type: 'tool_event', tool: 'search_memories', query: 'pour-over', memoryResultCount: 1, ok: true },
+        { type: 'tool_event', tool: 'search_memories', query: 'Sulfide', memoryResultCount: 0, meta: 'locked', grantResolution: 'chat', ok: true },
         { ...baseSave, undone: true },
         { type: 'tool_event', tool: 'save_memory', memoryAction: 'update', topicTitle: 'Locked', ok: false },
     ]);
@@ -155,6 +159,38 @@ check('chat reference tools record recent_chats, search_chats, read_chat, and lo
         trail,
         '<tool_trail>recent_chats (3 chats) · recent_chats (unfiled) (1 chat) · recent_chats (Confidential R&D) (locked) · search_chats "Kyoto bamboo trip" (2 matches) · search_chats "battery" (locked) · read_chat "Kyoto Itinerary" (turns 2–5) · read_chat "locked-chat-id" (locked) · read_chat "missing-id" (failed)</tool_trail>'
     );
+});
+
+check('browse_solier records path/locked/failed and ignores grantResolution to preserve prompt cache (MEM-06)', () => {
+    const lockedAtt = {
+        type: 'tool_event',
+        tool: 'browse_solier',
+        browsePath: '/workspaces/Confidential <R&D>',
+        meta: 'locked',
+        lockedPrompt: {
+            containerType: 'workspace',
+            containerId: 'ws-locked-1',
+            containerName: 'Confidential <R&D>',
+        },
+        ok: true,
+    };
+    const trailBeforeGrant = formatToolTrail([
+        { type: 'tool_event', tool: 'browse_solier', browsePath: '/', ok: true },
+        { type: 'tool_event', tool: 'browse_solier', browsePath: '/personas/Clara', ok: true },
+        lockedAtt,
+        { type: 'tool_event', tool: 'browse_solier', browsePath: '/bad', ok: false },
+    ]);
+    assert.strictEqual(
+        trailBeforeGrant,
+        '<tool_trail>browse_solier "/" · browse_solier "/personas/Clara" · browse_solier "/workspaces/Confidential R&D" (locked) · browse_solier "/bad" (failed)</tool_trail>'
+    );
+    const trailAfterGrant = formatToolTrail([
+        { type: 'tool_event', tool: 'browse_solier', browsePath: '/', ok: true },
+        { type: 'tool_event', tool: 'browse_solier', browsePath: '/personas/Clara', ok: true },
+        { ...lockedAtt, grantResolution: 'chat' },
+        { type: 'tool_event', tool: 'browse_solier', browsePath: '/bad', ok: false },
+    ]);
+    assert.strictEqual(trailAfterGrant, trailBeforeGrant, 'Allow once / Allow for this chat must not mutate historical <tool_trail> bytes');
 });
 
 if (failures) {

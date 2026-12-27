@@ -41,7 +41,9 @@ import {
     appendMessage, persistMessage, showTypingIndicator, hideTypingIndicator,
     toolEventToAttachment, truncateMessagesFrom, createModelTagButton,
     renderMessageAttachments, buildCreatedFileCard, buildMemoryWriteCard,
-    isMemoryWriteCardAttachment, refreshMemoryOwnerCounts, displayOffsetFor,
+    isMemoryWriteCardAttachment, isLockedAccessCardAttachment, buildLockedAccessCard,
+    sanitizeLockedPrompt, lockedPromptKey, syncVisibleLockedAccessCards,
+    refreshMemoryOwnerCounts, displayOffsetFor,
     streamingBubble, paintStreamingBubble,
     renderStreamingContent, threadIsVisible, renderChatThread, streamingDisplayText,
     renderMessageBody,
@@ -165,6 +167,50 @@ async function applyReplyExpression(rawText, targetConvoId, { msg = null, msgInd
     }
 
     settleGeneratingExpression();
+}
+
+function snapshotTurnOnceGrants(convoId) {
+    const grants = convoId ? state.conversations[convoId]?.lockedContainerGrants : null;
+    if (!grants) return null;
+    const workspaces = {};
+    const projects = {};
+    let hasOnce = false;
+    for (const [k, v] of Object.entries(grants.workspaces || {})) {
+        if (v === 'once') {
+            workspaces[k] = 'once';
+            hasOnce = true;
+        }
+    }
+    for (const [k, v] of Object.entries(grants.projects || {})) {
+        if (v === 'once') {
+            projects[k] = 'once';
+            hasOnce = true;
+        }
+    }
+    return hasOnce ? { workspaces, projects } : null;
+}
+
+function consumeLocalOnceGrants(convoId, onceSnapshot) {
+    if (!convoId || !onceSnapshot) return;
+    const convo = state.conversations[convoId];
+    const grants = convo?.lockedContainerGrants;
+    if (!grants) return;
+    let changed = false;
+    for (const k of Object.keys(onceSnapshot.workspaces || {})) {
+        if (grants.workspaces?.[k] === 'once') {
+            delete grants.workspaces[k];
+            changed = true;
+        }
+    }
+    for (const k of Object.keys(onceSnapshot.projects || {})) {
+        if (grants.projects?.[k] === 'once') {
+            delete grants.projects[k];
+            changed = true;
+        }
+    }
+    if (changed) {
+        syncVisibleLockedAccessCards(convoId);
+    }
 }
 
 /**
@@ -408,6 +454,18 @@ function syncLiveToolCluster(rawOffset, createdFileAtt = null) {
         const existingCard = area.querySelector(`:scope > .memory-save-card[data-rev-id="${CSS.escape(step.revisionId)}"]`);
         if (!existingCard) {
             area.appendChild(buildMemoryWriteCard(step));
+        }
+    }
+
+    // Mount any newly encountered `Locked` container permission cards once per
+    // container across the bubble (`MEM-06` D6).
+    for (const step of clusterSteps) {
+        if (!isLockedAccessCardAttachment(step)) continue;
+        const key = lockedPromptKey(sanitizeLockedPrompt(step.lockedPrompt));
+        if (!key) continue;
+        const existingLockCard = bubble.querySelector(`.locked-access-card[data-lock-key="${CSS.escape(key)}"]`);
+        if (!existingLockCard) {
+            area.appendChild(buildLockedAccessCard(step, { conversationId: state.streamingConversationId }));
         }
     }
 
@@ -787,7 +845,14 @@ export async function callAPI(userMessage, attachments = []) {
     // is in flight, the file panel must not react in the wrong conversation.
     const convoId = state.activeConversationId;
     if (convoId) deferOrCancelPostChatExtraction(convoId, { cancelOnly: true });
+    const turnOnceSnapshot = snapshotTurnOnceGrants(convoId);
     const res = await API.chat.send(params);
+    if (res.meta?.lockedContainerGrants && convoId && state.conversations[convoId]) {
+        state.conversations[convoId].lockedContainerGrants = res.meta.lockedContainerGrants;
+        syncVisibleLockedAccessCards(convoId);
+    } else {
+        consumeLocalOnceGrants(convoId, turnOnceSnapshot);
+    }
     if (res.contextWarning) showProjectContextWarning(res.contextWarning);
     // Track A: a tools-on non-streaming turn returns the tool-event list; turn
     // it into chip/card attachments (same shape as the streaming path).
@@ -803,8 +868,9 @@ export async function callAPI(userMessage, attachments = []) {
         ? await storeGeneratedImages(res.generatedImages, convoId)
         : [];
     const reqMeta = state.lastRequestMeta || {};
+    const { lockedContainerGrants: _omittedGrants, ...cleanResMeta } = res.meta || {};
     const meta = {
-        ...(res.meta || {}),
+        ...cleanResMeta,
         provider: res.meta?.provider || params.provider,
         model: res.meta?.model || params.model,
         latencyMs: Number.isFinite(res.meta?.latencyMs)
@@ -858,8 +924,9 @@ export async function callAPIStreaming(userMessage, attachments = []) {
     // chats mid-stream must not open the panel in the wrong conversation.
     const convoId = state.activeConversationId;
     if (convoId) deferOrCancelPostChatExtraction(convoId, { cancelOnly: true });
+    const turnOnceSnapshot = snapshotTurnOnceGrants(convoId);
 
-    await API.chat.stream(params, (ev) => {
+    const streamOutcome = await API.chat.stream(params, (ev) => {
         // Synthetic event from the client (not provider SSE): project-context
         // budget/Drive warning surfaced from the response header.
         if (ev.event === 'project-context-warning') {
@@ -1000,6 +1067,12 @@ export async function callAPIStreaming(userMessage, attachments = []) {
     const completedToolCount = Array.isArray(state.streamingToolEvents)
         ? state.streamingToolEvents.filter(e => e && e.status !== 'running').length
         : 0;
+    if (streamServerMeta?.lockedContainerGrants && convoId && state.conversations[convoId]) {
+        state.conversations[convoId].lockedContainerGrants = streamServerMeta.lockedContainerGrants;
+        syncVisibleLockedAccessCards(convoId);
+    } else if (!streamOutcome?.aborted || completedToolCount > 0) {
+        consumeLocalOnceGrants(convoId, turnOnceSnapshot);
+    }
     const meta = {
         provider: streamServerMeta?.provider || params.provider,
         model: streamServerMeta?.model || params.model,
@@ -1211,7 +1284,7 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
         }
         bubble.querySelectorAll('.message-attachments, .message-content, .message-sources').forEach(el => el.remove());
         if (!cleanText && imageAttachments.length > 0) {
-            const contentEl = renderMessageBody(bubble, '', attachments);
+            const contentEl = renderMessageBody(bubble, '', attachments, { conversationId: targetConvoId });
             const em = document.createElement('em');
             em.textContent = tp(
                 'chat.generatedImage',
@@ -1221,7 +1294,7 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
             );
             contentEl.replaceChildren(em);
         } else {
-            renderMessageBody(bubble, cleanText, attachments);
+            renderMessageBody(bubble, cleanText, attachments, { conversationId: targetConvoId });
         }
         if (msgSources) {
             const sourcesEl = buildSourcesDisclosure(msgSources);
@@ -1269,14 +1342,15 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
         renderRail();
         try {
             const undoneBefore = (msg.attachments || []).filter((a) => a && a.undone).length;
+            const grantResBefore = (msg.attachments || []).map((a) => a?.grantResolution || '').join(',');
             const saved = await persistMessage(targetConvo.id, msg);
             if (saved) {
                 if (saved.id) msg.id = saved.id;
                 if (saved.createdAt) msg.createdAt = saved.createdAt;
                 if (saved.timezone !== undefined) msg.timezone = saved.timezone;
             }
-            // Sync any `undone` flag clicked on a live `.memory-save-card` while
-            // image persistence or `persistMessage` was in flight (`MEM-03` H1).
+            // Sync any `undone` or `grantResolution` flag clicked on a live card while
+            // image persistence or `persistMessage` was in flight (`MEM-03` H1, `MEM-06`).
             for (const sev of (state.streamingToolEvents || [])) {
                 if (sev && sev.undone && sev.revisionId && Array.isArray(msg.attachments)) {
                     for (const savedAtt of msg.attachments) {
@@ -1285,14 +1359,25 @@ export async function finalizeStreamingMessage(fullText, generatedImages = [], t
                         }
                     }
                 }
+                if (sev && sev.grantResolution && Array.isArray(msg.attachments)) {
+                    const sevKey = lockedPromptKey(sanitizeLockedPrompt(sev.lockedPrompt));
+                    if (sevKey) {
+                        for (const savedAtt of msg.attachments) {
+                            if (lockedPromptKey(sanitizeLockedPrompt(savedAtt?.lockedPrompt)) === sevKey) {
+                                savedAtt.grantResolution = sev.grantResolution;
+                            }
+                        }
+                    }
+                }
             }
             const undoneAfter = (msg.attachments || []).filter((a) => a && a.undone).length;
-            if (msg.id && undoneAfter > undoneBefore) {
+            const grantResAfter = (msg.attachments || []).map((a) => a?.grantResolution || '').join(',');
+            if (msg.id && (undoneAfter > undoneBefore || grantResAfter !== grantResBefore)) {
                 API.messages.update(targetConvo.id, msg.id, {
                     content: msg.content,
                     attachments: msg.attachments,
                 }).catch((err) => {
-                    console.warn('Could not flush in-flight memory undo flag:', err);
+                    console.warn('Could not flush in-flight attachment state flag:', err);
                 });
             }
         } catch (err) {

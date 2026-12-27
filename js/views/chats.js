@@ -62,9 +62,11 @@ export async function createConversation(title = 'New Chat', container = null) {
     );
     const pendingMemory = state.pendingMemoryOverride;
     const pendingChatRef = state.pendingChatRefOverride;
+    const pendingBrowseSolier = state.pendingBrowseSolierOverride;
     state.pendingPrivateOverride = undefined;
     state.pendingMemoryOverride = undefined;
     state.pendingChatRefOverride = undefined;
+    state.pendingBrowseSolierOverride = undefined;
     state.ui.nextChatPrivate = false;
     const created = await API.conversations.create({
         personaId: state.activePersonaId,
@@ -73,6 +75,7 @@ export async function createConversation(title = 'New Chat', container = null) {
         title,
         isPrivate: initialPrivate,
         ...(pendingChatRef != null ? { chatReferenceEnabled: pendingChatRef } : {}),
+        ...(pendingBrowseSolier != null ? { browseSolierEnabled: pendingBrowseSolier } : {}),
     });
     state.conversations[created.id] = {
         id: created.id,
@@ -83,6 +86,8 @@ export async function createConversation(title = 'New Chat', container = null) {
         toolsEnabled: created.toolsEnabled ?? null,
         memoryEnabled: created.memoryEnabled ?? null,
         chatReferenceEnabled: created.chatReferenceEnabled ?? null,
+        browseSolierEnabled: created.browseSolierEnabled ?? null,
+        lockedContainerGrants: created.lockedContainerGrants || { workspaces: {}, projects: {}, everGranted: false },
         webSearchEnabled: created.webSearchEnabled ?? null,
         imageGenEnabled: created.imageGenEnabled ?? null,
         scratchpadEnabled: created.scratchpadEnabled ?? null,
@@ -195,6 +200,12 @@ export async function loadConversationMessages(conversationId) {
     try {
         const full = await API.conversations.get(conversationId);
         convo.messages = (full && full.messages) || [];
+        if (full && full.browseSolierEnabled !== undefined) {
+            convo.browseSolierEnabled = full.browseSolierEnabled ?? null;
+        }
+        if (full && full.lockedContainerGrants) {
+            convo.lockedContainerGrants = full.lockedContainerGrants;
+        }
     } catch (err) {
         console.error(`Failed to load messages for ${conversationId}:`, err);
         convo.messages = []; // surface as empty rather than retry-storming
@@ -990,11 +1001,13 @@ export async function clearConversationPrompt(conversationId) {
     // Emptied: there is no last message any more, so the row falls back to when
     // the chat was created (which is what the server will report on reload too).
     stillThere.lastMessageAt = null;
+    stillThere.lockedContainerGrants = { workspaces: {}, projects: {}, everGranted: false };
     // Addressed directly rather than via saveConversations(), which only ever
     // flushes the ACTIVE conversation — clearing a chat from the list while a
     // different one is open would otherwise re-PUT the wrong chat's title.
     API.conversations.update(conversationId, {
         title: stillThere.title,
+        resetContainerGrants: true,
     }).catch(err => {
         console.error(`Failed to persist cleared conversation ${conversationId}:`, err);
     });

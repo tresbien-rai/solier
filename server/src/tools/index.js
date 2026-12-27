@@ -31,6 +31,7 @@ const { executeFetchUrl } = require('./fetchUrl');
 const { executeGenerateImage } = require('./generateImage');
 const { executeReadMemories, executeSearchMemories, executeSaveMemory } = require('./memories');
 const { executeRecentChats, executeSearchChats, executeReadChat } = require('./chatReference');
+const { executeBrowseSolier } = require('./browseSolier');
 
 /**
  * Executor dispatch table. Each entry runs one tool's real work and returns a
@@ -53,6 +54,7 @@ const EXECUTORS = {
   recent_chats: (input, ctx) => executeRecentChats(input, ctx),
   search_chats: (input, ctx) => executeSearchChats(input, ctx),
   read_chat: (input, ctx) => executeReadChat(input, ctx),
+  browse_solier: (input, ctx) => executeBrowseSolier(input, ctx),
 };
 
 /**
@@ -70,6 +72,9 @@ async function executeToolCall(call, ctx) {
       ? ctx.allowedToolNames
       : Object.keys(EXECUTORS).filter((name) => {
           if (ctx?.chatReferenceEnabled === false && (name === 'recent_chats' || name === 'search_chats' || name === 'read_chat')) {
+            return false;
+          }
+          if (ctx?.browseSolierEnabled === false && name === 'browse_solier') {
             return false;
           }
           if (ctx?.memoryWriteEnabled === false && name === 'save_memory') {

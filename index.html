@@ -571,6 +571,18 @@
                             </div>
                         </div>
 
+                        <!-- Study Browsing base default (MEM-06, D6). Off by default (`chat -> persona -> off`);
+                             per-chat override lives on the composer sibling pill. -->
+                        <div class="setting-row row-inline-mobile">
+                            <div class="setting-copy">
+                                <label class="setting-label" for="personaBrowseSolierBase" data-i18n="persona.capabilities.studyLabel">Enable study browsing by default</label>
+                                <span class="setting-desc" data-i18n="persona.capabilities.studyDesc">Lets this persona browse your workspaces, projects, personal unfiled chats, and the persona roster (display names, roles, and calling cards — excluding Private chats and Locked spaces unless you grant temporary access in chat). Off by default; you can override this per chat from the composer.</span>
+                            </div>
+                            <div class="setting-control">
+                                <input type="checkbox" role="switch" id="personaBrowseSolierBase" class="setting-switch">
+                            </div>
+                        </div>
+
                         <!-- Web search base default (WS-04). Off by default; per-chat
                              override lives on the composer sibling pill. -->
                         <div class="setting-row row-inline-mobile">
@@ -1193,6 +1205,15 @@
                                 <path d="M12 7v4l2.5 1.5"></path>
                             </svg>
                             <span data-i18n="composer.chatsShort">Chats</span>
+                        </button>
+                        <!-- Study Browsing toggle (MEM-06, C1 sibling pill).
+                             aria-pressed + title are managed by syncBrowseSolierToggle(). -->
+                        <button class="tools-toggle" id="browseSolierToggleBtn" type="button" aria-pressed="false" title="Study browsing" aria-label="Study (browse workspaces and personas)" data-i18n-title="composer.studyTitle" data-i18n-aria-label="composer.studyAria">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+                            </svg>
+                            <span data-i18n="composer.studyShort">Study</span>
                         </button>
                         <!-- Web search toggle (WS-04, Variant C1 sibling pill).
                              aria-pressed + title are managed by syncWebSearchToggle(). -->
