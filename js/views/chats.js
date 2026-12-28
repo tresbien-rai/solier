@@ -10,16 +10,17 @@
  * Splitting them would need another seam and buys nothing today.
  */
 
-import { state, getActivePersona } from '../state.js';
+import { state, getActivePersona, getConversationPersona, isArchivedConversation } from '../state.js';
 import { elements } from '../dom.js';
 import { API } from '../api-client.js';
 import { CONFIG } from '../config.js';
 import {
-    navigate, updateUI, renderMainView, renderShell, renderRail,
+    navigate, editPersona, updateUI, renderMainView, renderShell, renderRail,
     refreshContainerChats, mobileMenuButtonHTML, showPersonaPopover, showModelMenu,
 } from '../shell.js';
 import {
-    personaModelMode, findModelProvider, applyModelToLayer,
+    personaModelMode, getPersonaPinStatus, describeModelPillForPersona, hasAnyConfiguredChatModel,
+    findModelProvider, applyModelToLayer,
     getActiveModelConfig, hasActiveModel, getModelDisplayName,
 } from '../model-layer.js';
 import { persistSettings } from '../settings-store.js';
@@ -178,7 +179,7 @@ export async function createConversation(title = 'New Chat', container = null) {
  */
 export function restoreConversationModel(convo) {
     if (!convo || !Array.isArray(convo.messages)) return;
-    if (personaModelMode(getActivePersona()) === 'fixed') return;
+    if (personaModelMode(getConversationPersona(convo)) === 'fixed') return;
     const lastTagged = [...convo.messages].reverse()
         .find(m => m.role === 'assistant' && m.model);
     if (!lastTagged) return;
@@ -341,7 +342,7 @@ export function conversationRowHTML(convo, showPersonaAvatar, { indented = false
     const persona = state.personas[convo.personaId];
     const personaName = persona
         ? personaDisplayName(persona, t('common.untitled', {}, 'Untitled'))
-        : t('chats.noPersona', {}, 'No persona');
+        : t('chat.formerPersona', {}, 'Former persona');
     const metaText = showPersonaAvatar
         ? t('chats.rowMeta', { persona: personaName, timeAgo }, `${personaName} · ${timeAgo}`)
         : timeAgo;
@@ -688,11 +689,12 @@ export async function switchConversation(conversationId) {
     // Also switch to the persona that owns this conversation. activePersonaId
     // is session state — not persisted server-side — so no savePersonas() call
     // is needed (and including one would also re-PUT every persona, wasting
-    // bandwidth and risking cross-write clobbers).
-    if (convo.personaId && convo.personaId !== state.activePersonaId) {
+    // bandwidth and risking cross-write clobbers). Always re-apply fixed model
+    // settings even when activePersonaId matched, in case the user switched the
+    // global layer while browsing Models.
+    if (convo.personaId && state.personas[convo.personaId]) {
         state.activePersonaId = convo.personaId;
-        // A fixed-mode persona brings its own model settings along (WR-12).
-        applyPersonaModelSettings(getActivePersona());
+        applyPersonaModelSettings(state.personas[convo.personaId]);
     }
 
     // Lazy-load messages if this is the first time we're activating this
@@ -814,6 +816,7 @@ export function showConversationMenu(anchorEl, conversationId, opts = {}) {
     const convo = state.conversations[conversationId];
     const isPinned = Boolean(convo?.pinnedAt);
     const isPrivate = Boolean(convo?.isPrivate);
+    const isArchived = isArchivedConversation(convo);
 
     const menu = document.createElement('div');
     menu.className = 'context-menu';
@@ -821,7 +824,7 @@ export function showConversationMenu(anchorEl, conversationId, opts = {}) {
         <button class="context-menu-item" data-action="pin">${escapeHtml(isPinned ? t('chats.menuUnpin', {}, 'Unpin') : t('chats.menuPin', {}, 'Pin to sidebar'))}</button>
         <button class="context-menu-item" data-action="private">${escapeHtml(isPrivate ? t('chats.menuUnmarkPrivate', {}, 'Unmark private') : t('chats.menuMarkPrivate', {}, 'Mark as private'))}</button>
         <button class="context-menu-item" data-action="rename">${escapeHtml(t('chats.menuRename', {}, 'Rename…'))}</button>
-        <button class="context-menu-item" data-action="clear">${escapeHtml(t('chats.menuClearMessages', {}, 'Clear messages'))}</button>
+        ${isArchived ? '' : `<button class="context-menu-item" data-action="clear">${escapeHtml(t('chats.menuClearMessages', {}, 'Clear messages'))}</button>`}
         <button class="context-menu-item danger" data-action="delete">${escapeHtml(t('common.delete', {}, 'Delete'))}</button>
     `;
 
@@ -1063,9 +1066,15 @@ export async function deleteConversationPrompt(conversationId) {
             ? remaining.reduce((a, b) => (conversationActivityAt(b) > conversationActivityAt(a) ? b : a)).id
             : null;
         setActiveConversation(next, { outgoing: 'discard' });
+        const nextConvo = next ? state.conversations[next] : null;
+        if (nextConvo && nextConvo.personaId && state.personas[nextConvo.personaId]) {
+            state.activePersonaId = nextConvo.personaId;
+            applyPersonaModelSettings(state.personas[nextConvo.personaId]);
+        }
         // Lazy-load the newly-active conversation's messages.
         if (next) await loadConversationMessages(next);
-        restoreConversationExpression(next ? state.conversations[next] : null);
+        if (nextConvo) restoreConversationModel(nextConvo);
+        restoreConversationExpression(nextConvo);
     } else {
         // Deleted from the list while a different chat is open: the active
         // conversation does not move, but this one's draft still has to go.
@@ -1213,8 +1222,11 @@ export function renderChatsListMain() {
 
     const locale = getLocale();
     const persona = getActivePersona();
+    if (personaModelMode(persona) === 'fixed') {
+        applyPersonaModelSettings(persona);
+    }
     const personaName = personaDisplayName(persona);
-    const modelName = getModelDisplayName(getActiveModelConfig().model);
+    const modelPill = describeModelPillForPersona(persona, getModelDisplayName(getActiveModelConfig().model));
     const nextHome = resolveNextChatHome();
     const homeLabel = formatNextHomeLabel(nextHome);
 
@@ -1239,9 +1251,14 @@ export function renderChatsListMain() {
            </div>`
         : '';
 
-    const modelTitle = hasActiveModel()
-        ? t('composer.switchModel', {}, 'Switch model')
-        : t('models.pickModelTitle', {}, 'Pick a model in Models');
+    const modelBtnCls = `chats-next-pill model${modelPill.unset ? ' is-unset' : ''}${modelPill.pinned ? ' is-pinned' : ''}`;
+    const modelBtnAttrs = modelPill.pinned
+        ? 'aria-disabled="true"'
+        : 'aria-haspopup="true"';
+    const pinLockSvg = `<svg class="pin-lock-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${modelPill.pinned ? '' : ' hidden'}><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>`;
+    const modelChevSvg = modelPill.pinned
+        ? NEXT_CHEVRON_SVG.replace('class="chevron"', 'class="chevron" hidden')
+        : NEXT_CHEVRON_SVG;
     const searchPlaceholder = t('chats.searchPlaceholder', {}, 'Filter chats by title, workspace, or persona…');
     const searchAria = t('chats.searchAria', {}, 'Filter chats by title, workspace, or persona');
 
@@ -1268,9 +1285,10 @@ export function renderChatsListMain() {
                         <span class="chats-next-name">${escapeHtml(personaName)}</span>
                         ${NEXT_CHEVRON_SVG}
                     </button>
-                    <button class="chats-next-pill model${hasActiveModel() ? '' : ' is-unset'}" id="chatsModelBtn" type="button" aria-haspopup="true" title="${escapeAttr(modelTitle)}" aria-label="${escapeAttr(t('chats.modelForNextAria', {}, 'Model for next chat'))}">
-                        <span class="chats-next-name" id="chatsModelName">${escapeHtml(modelName)}</span>
-                        ${NEXT_CHEVRON_SVG}
+                    <button class="${modelBtnCls}" id="chatsModelBtn" type="button" ${modelBtnAttrs} title="${escapeAttr(modelPill.title)}" aria-label="${escapeAttr(modelPill.title)}">
+                        ${pinLockSvg}
+                        <span class="chats-next-name" id="chatsModelName">${escapeHtml(modelPill.label)}</span>
+                        ${modelChevSvg}
                     </button>
                     <button class="chats-next-pill private-pill${state.ui.nextChatPrivate ? ' active' : ''}" id="chatsPrivateBtn" type="button" aria-pressed="${state.ui.nextChatPrivate ? 'true' : 'false'}" title="${escapeAttr(t('chats.nextPrivateTitle', {}, 'Start next chat as private (excluded from memory and chat reference)'))}">
                         ${PRIVATE_EYE_OFF_SVG}
@@ -1323,6 +1341,17 @@ export function renderChatsListMain() {
     const mb = c.querySelector('#chatsModelBtn');
     if (mb) mb.addEventListener('click', (e) => {
         e.stopPropagation();
+        const nextPersona = getActivePersona();
+        const pin = getPersonaPinStatus(nextPersona);
+        if (pin.isFixed) {
+            if (pin.isValid) return; // locked to the persona's pinned model
+            if (nextPersona && hasAnyConfiguredChatModel()) {
+                editPersona(nextPersona.id, 'defaults');
+            } else {
+                navigate({ type: 'models' });
+            }
+            return;
+        }
         if (!hasActiveModel()) {
             navigate({ type: 'models' });
             return;

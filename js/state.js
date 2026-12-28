@@ -222,3 +222,41 @@ export function getActiveConversation() {
     }
     return state.conversations[state.activeConversationId] || null;
 }
+
+/**
+ * Resolve the host persona for `convo` (defaults to the active conversation).
+ * - Unsaved draft chat (`convo === null`): returns `getActivePersona()`.
+ * - Saved conversation with a live `personaId`: returns that locked host persona.
+ * - Saved conversation whose `personaId` is null or deleted: returns `null`
+ *   (read-only archived thread — never silently adopts `state.activePersonaId`).
+ * @param {Object|null} [convo]
+ * @returns {Object|null}
+ */
+export function getConversationPersona(convo = getActiveConversation()) {
+    if (!convo) return getActivePersona();
+    if (!convo.personaId) return null;
+    return state.personas[convo.personaId] || null;
+}
+
+/**
+ * True when `convo` is a persisted conversation whose host persona was deleted
+ * (`personaId === null` or missing from `state.personas`), making it a read-only archive.
+ * @param {Object|null} [convo]
+ * @returns {boolean}
+ */
+export function isArchivedConversation(convo = getActiveConversation()) {
+    return Boolean(convo && (!convo.personaId || !state.personas[convo.personaId]));
+}
+
+/**
+ * Resolve the persona that owns the current surface: inside the chat view, the
+ * open conversation's locked host (`null` if archived); everywhere else,
+ * `getActivePersona()`.
+ * @returns {Object|null}
+ */
+export function getEffectiveChatPersona() {
+    if ((state.ui.mainView || {}).type === 'chat') {
+        return getConversationPersona();
+    }
+    return getActivePersona();
+}

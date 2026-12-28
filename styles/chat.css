@@ -224,9 +224,39 @@
     white-space: nowrap;
 }
 
-.chat-top-persona-btn:hover {
+.chat-top-persona-btn:hover:not(:disabled) {
     background-color: var(--bg-tertiary);
     color: var(--text-primary);
+}
+
+.chat-top-persona-btn:disabled,
+.chat-head-ava:disabled {
+    cursor: default;
+    opacity: 0.72;
+}
+
+.chat-head-ava:disabled:hover {
+    transform: none;
+    border-color: var(--border-color);
+}
+
+.chat-archived-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.chat-archived-pill[hidden] {
+    display: none;
 }
 
 .chat-top-dot {

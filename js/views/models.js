@@ -11,24 +11,25 @@
  * js/settings-store.js.
  */
 
-import { state } from '../state.js';
+import { state, getConversationPersona } from '../state.js';
 import { elements } from '../dom.js';
 import { API } from '../api-client.js';
 import { getDefaultModelConfig } from '../config.js';
 import {
-    PROVIDERS, providerIconHtml, getActiveModelConfig, hasActiveModel, getCatalogEntry, applyModelToLayer,
+    PROVIDERS, providerIconHtml, getActiveModelConfig, hasActiveModel, hasAnyConfiguredChatModel,
+    getPersonaPinStatus, getCatalogEntry, applyModelToLayer,
     getModelParamsForEdit, getParamByPath, setParamByPath,
     paramVisible, descByPath, fmtParamValue, modelParamRules,
     getModelDisplayName, setModelIndicator, ensureActiveModelValid,
     updateSendButtonState, getParamLabel, getParamHelp, getParamUnit, getParamOptionLabel,
+    loadModelProfileIntoLayer,
 } from '../model-layer.js';
 import { t, tp, formatLocaleNumber, getLocale, renderInlineTemplate } from '../i18n.js';
 import {
     persistSettings, autoSaveSettings, saveCatalogProviders, saveProviderKey,
-    clearStoredApiKey, } from '../settings-store.js';
-import { navigate, updateUI, updateSettingsUI, mobileMenuButtonHTML, registerShell } from '../shell.js';
-import { loadModelProfileIntoLayer } from '../model-layer.js';
-import { updateFixedPersonaPin } from '../settings-store.js';
+    clearStoredApiKey,
+} from '../settings-store.js';
+import { navigate, editPersona, updateUI, updateSettingsUI, mobileMenuButtonHTML, registerShell } from '../shell.js';
 import { escapeHtml } from '../util/format.js';
 import { getModelCapabilities, isPureImageModel, isNativeImageChatModel, isImageCapableModel } from '../util/model-rules.js';
 import {
@@ -723,12 +724,12 @@ export function removeCustomModel(id, provider) {
         state.settings.imageModel = null;
     }
 
-    // Clear stale fixed-persona pins pointing at the deleted model so reloading
-    // never resurrects a removed model id into the active layer (DF-01).
+    // Clear stale fixed-persona pins pointing at the deleted model while
+    // preserving sibling capability/preset keys on `modelConfig` (DF-01).
     let clearedPin = false;
     for (const p of Object.values(state.personas || {})) {
         if (p?.modelConfig?.mode === 'fixed' && p.modelConfig.provider === provider && p.modelConfig.model === id) {
-            p.modelConfig = { mode: 'fixed', provider: null, model: null };
+            p.modelConfig = { ...p.modelConfig, mode: 'fixed', provider: null, model: null };
             p.updatedAt = Date.now();
             clearedPin = true;
         }
@@ -756,7 +757,6 @@ export function removeCustomModel(id, provider) {
             modelConfig.model = fallbackModel;
         }
         loadModelProfileIntoLayer();
-        updateFixedPersonaPin();
         persistSettings();
         setModelIndicator(getModelDisplayName(modelConfig.model));
         updateSendButtonState();
@@ -967,7 +967,6 @@ export function selectModel(modelId, provider) {
     const resolvedProvider = provider || layer.provider;
     if (!resolvedProvider || !modelId) return;
     if (!applyModelToLayer(resolvedProvider, modelId)) return;
-    updateFixedPersonaPin();
     persistSettings();
     updateUI();
 }
@@ -1461,7 +1460,6 @@ export function addCustomModel(id, name, provider) {
     // adds so setup takes one step instead of two. Never auto-activate a pure image model (MM-01).
     if (!hasActiveModel() && !isPureImageModel(provider, id)) {
         applyModelToLayer(provider, id);
-        updateFixedPersonaPin();
         persistSettings();
     } else {
         saveCustomModels();
@@ -1939,11 +1937,24 @@ export function setupModelsEvents() {
     });
 
     // The model menu opens from the composer chip (in chat) or the Chats page
-    // next-chat strip; wire the persistent composer chip here once. When no
-    // model is set yet, clicking jumps straight to Models (DF-01).
+    // next-chat strip; wire the persistent composer chip here once.
+    // - Valid fixed-persona pin: locked pill (no model switching).
+    // - Missing/unavailable fixed-persona pin: jump straight to fixing it.
+    // - Shared persona with no model set yet: jump straight to Models (DF-01).
     if (elements.composerModelButton) {
         elements.composerModelButton.addEventListener('click', (e) => {
             e.stopPropagation();
+            const chatPersona = getConversationPersona();
+            const pin = getPersonaPinStatus(chatPersona);
+            if (pin.isFixed) {
+                if (pin.isValid) return; // locked to the persona's pinned model
+                if (chatPersona && hasAnyConfiguredChatModel()) {
+                    editPersona(chatPersona.id, 'defaults');
+                } else {
+                    navigate({ type: 'models' });
+                }
+                return;
+            }
             if (!hasActiveModel()) {
                 navigate({ type: 'models' });
                 return;

@@ -138,15 +138,20 @@ export const ICON_SVG = {
 
 // Single source of truth for the per-message action buttons (was duplicated in
 // the streaming and static render paths). rerunTitle differs by role.
-export function messageActionsHTML(rerunTitle, { showInfo = false } = {}) {
+export function messageActionsHTML(rerunTitle, { showInfo = false, readOnly = false } = {}) {
     const infoLabel = escAttr(t('meta.title', {}, 'Message details'));
     const copyLabel = escAttr(t('common.copy', {}, 'Copy'));
-    const editLabel = escAttr(t('common.edit', {}, 'Edit'));
-    const deleteLabel = escAttr(t('common.delete', {}, 'Delete'));
-    const rerunLabel = escAttr(rerunTitle);
     const infoBtn = showInfo
         ? `\n        <button class="message-action-btn" data-action="info" title="${infoLabel}" aria-label="${infoLabel}" aria-expanded="false">${ICON_SVG.info}</button>`
         : '';
+    if (readOnly) {
+        return `
+        <button class="message-action-btn" data-action="copy" title="${copyLabel}" aria-label="${copyLabel}">${ICON_SVG.copy}</button>${infoBtn}
+    `;
+    }
+    const editLabel = escAttr(t('common.edit', {}, 'Edit'));
+    const deleteLabel = escAttr(t('common.delete', {}, 'Delete'));
+    const rerunLabel = escAttr(rerunTitle);
     return `
         <button class="message-action-btn" data-action="copy" title="${copyLabel}" aria-label="${copyLabel}">${ICON_SVG.copy}</button>
         <button class="message-action-btn" data-action="edit" title="${editLabel}" aria-label="${editLabel}">${ICON_SVG.edit}</button>

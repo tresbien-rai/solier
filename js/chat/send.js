@@ -17,13 +17,13 @@
  * the live bubble when the user returns.
  */
 
-import { state } from '../state.js';
+import { state, getActiveConversation, getConversationPersona, isArchivedConversation } from '../state.js';
 import { assemblePersonaPrompt } from '../persona-sections.js';
 import { elements, getChatScroller, scrollToBottom, scrollToBottomIfPinned, isPinnedToBottom } from '../dom.js';
 import { API } from '../api-client.js';
 import { CONFIG } from '../config.js';
-import { getActivePersona, getActiveConversation } from '../state.js';
-import { getActiveModelConfig, hasActiveModel, updateSendButtonState, paramSupported } from '../model-layer.js';
+import { getActiveModelConfig, hasActiveModel, getPersonaPinStatus, updateSendButtonState, paramSupported } from '../model-layer.js';
+import { personaDisplayName } from '../persona-helpers.js';
 import { createConversation, renderConversation, maybeAutoTitle } from '../views/chats.js';
 import { renderRail } from '../shell.js';
 import { UiPrefs } from '../ui-prefs.js';
@@ -121,7 +121,7 @@ async function applyReplyExpression(rawText, targetConvoId, { msg = null, msgInd
 
     if (targetConvoId && shouldUseAuxExpressions()) {
         const convo = state.conversations[targetConvoId] || getActiveConversation();
-        const persona = (convo && convo.personaId && state.personas[convo.personaId]) || getActivePersona();
+        const persona = getConversationPersona(convo);
         const expressionNames = Object.keys(persona ? persona.expressions || {} : {})
             .filter(name => name !== CONFIG.generatingExpression);
 
@@ -240,7 +240,17 @@ function runPostReplyHousekeeping(targetConvoId) {
 export async function rerunFromMessage(msgIndex) {
     const activeConvo = getActiveConversation();
     if (!activeConvo || !activeConvo.messages[msgIndex]) return;
-    if (state.isLoading) return;
+    if (state.isLoading || isArchivedConversation(activeConvo)) return;
+
+    const hostPersona = getConversationPersona(activeConvo);
+    const pin = getPersonaPinStatus(hostPersona);
+    if (pin.isFixed && !pin.isValid) {
+        showToast(
+            t('composer.fixPinnedModelBeforeSend', { persona: personaDisplayName(hostPersona) }, `Pick a valid pinned model for ${personaDisplayName(hostPersona)} before sending.`),
+            { type: 'warning' }
+        );
+        return;
+    }
 
     const modelConfig = getActiveModelConfig();
     if (!hasActiveModel(modelConfig)) {
@@ -315,6 +325,10 @@ export function retryLastUserMessage() {
 }
 
 export async function sendMessageFromText(text, attachments = []) {
+    if (isArchivedConversation()) return;
+    const hostPersona = getConversationPersona();
+    const pin = getPersonaPinStatus(hostPersona);
+    if (pin.isFixed && !pin.isValid) return;
     const modelConfig = getActiveModelConfig();
     const provider = modelConfig.provider;
     if (!hasActiveModel(modelConfig) || !state.apiKeyStatus[provider]?.hasKey || state.isLoading) return;
@@ -508,6 +522,16 @@ export function renderLiveToolActivity(payload, convoId) {
 
 // ===== API Communication =====
 export async function sendMessage() {
+    if (isArchivedConversation()) return;
+    const hostPersona = getConversationPersona();
+    const pin = getPersonaPinStatus(hostPersona);
+    if (pin.isFixed && !pin.isValid) {
+        showToast(
+            t('composer.fixPinnedModelBeforeSend', { persona: personaDisplayName(hostPersona) }, `Pick a valid pinned model for ${personaDisplayName(hostPersona)} before sending.`),
+            { type: 'warning' }
+        );
+        return;
+    }
     const userMessage = elements.messageInput.value.trim();
     const modelConfig = getActiveModelConfig();
     const provider = modelConfig.provider;
@@ -736,8 +760,8 @@ export async function sendMessage() {
  */
 export function buildChatRequest() {
     const modelConfig = getActiveModelConfig();
-    const persona = getActivePersona();
     const activeConvo = getActiveConversation();
+    const persona = getConversationPersona(activeConvo);
     const conversationMessages = activeConvo ? activeConvo.messages : [];
     // PS-01: the persona prompt is ASSEMBLED from its sections rather than read
     // from one field. Every caller that composes a request goes through this

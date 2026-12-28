@@ -14,11 +14,10 @@
  * Expressions call into here one way (`expressions.js` → `avatar.js`).
  */
 
-import { state } from './state.js';
+import { state, getEffectiveChatPersona, isArchivedConversation } from './state.js';
 import { elements, getChatScroller } from './dom.js';
 import { CONFIG } from './config.js';
 import { API } from './api-client.js';
-import { getActivePersona } from './state.js';
 import { autoSaveSettings } from './settings-store.js';
 import { personaDisplayName } from './persona-helpers.js';
 import { getLocale, t } from './i18n.js';
@@ -106,14 +105,21 @@ export function resolveUserDisplayName() {
  * Priority: expression image > default avatar + mood badge > emoji.
  */
 export function resolvePersonaPortrait(persona, expressionName = state.currentExpression) {
-    const expressions = persona ? (persona.expressions || {}) : CONFIG.defaultExpressions;
+    if (!persona) {
+        return {
+            kind: 'emoji',
+            src: null,
+            moodEmoji: '🤖',
+        };
+    }
+    const expressions = persona.expressions || {};
     const exprKey = expressionName || 'neutral';
     const currentExpr = expressions[exprKey] || expressions.neutral || CONFIG.defaultExpressions.neutral;
-    const cacheBust = persona && (persona.avatarVersion || persona.avatarFilename)
+    const cacheBust = (persona.avatarVersion || persona.avatarFilename)
         ? `?v=${encodeURIComponent(persona.avatarVersion || persona.avatarFilename)}`
         : '';
 
-    if (persona && currentExpr && currentExpr.imageKey) {
+    if (currentExpr && currentExpr.imageKey) {
         return {
             kind: 'image',
             src: `${API.avatars.getExpressionUrl(persona.id, exprKey)}${cacheBust}`,
@@ -121,7 +127,7 @@ export function resolvePersonaPortrait(persona, expressionName = state.currentEx
         };
     }
 
-    if (persona && persona.avatarFilename) {
+    if (persona.avatarFilename) {
         return {
             kind: 'avatar+badge',
             src: `${API.avatars.getUrl(persona.id)}${cacheBust}`,
@@ -464,7 +470,9 @@ function paintPortraitElements({ imgEl, emojiEl, badgeEl }, portrait) {
  * Update the desktop Sticky Gutter Stage cards (left: persona, right: user).
  */
 export function updateStageAvatars(overrideExpr = null) {
-    const persona = getActivePersona();
+    const persona = getEffectiveChatPersona();
+    const inChat = (state.ui.mainView || {}).type === 'chat';
+    const archived = inChat && isArchivedConversation();
     const exprName = overrideExpr || state.currentExpression || 'neutral';
     const portrait = resolvePersonaPortrait(persona, exprName);
 
@@ -489,7 +497,9 @@ export function updateStageAvatars(overrideExpr = null) {
         portrait
     );
     if (elements.stagePersonaName) {
-        elements.stagePersonaName.textContent = personaDisplayName(persona);
+        elements.stagePersonaName.textContent = archived
+            ? t('chat.formerPersona', {}, 'Former persona')
+            : personaDisplayName(persona);
     }
 
     const userUrl = getUserAvatarUrl();
@@ -525,7 +535,7 @@ export function createInlineAvatarEl(role, expressionName = 'neutral', { isHeade
         return box;
     }
 
-    const persona = getActivePersona();
+    const persona = getEffectiveChatPersona();
     const portrait = resolvePersonaPortrait(persona, expressionName);
     const box = document.createElement('div');
     box.className = 'inline-avatar-box';
@@ -592,7 +602,9 @@ export function syncUserProfileAvatarUI() {
 export async function updateFloatingAvatar(overrideExpr = null) {
     const avatar = elements.floatingAvatar;
     const image = elements.avatarImage;
-    const persona = getActivePersona();
+    const persona = getEffectiveChatPersona();
+    const inChat = (state.ui.mainView || {}).type === 'chat';
+    const archived = inChat && isArchivedConversation();
     const exprName = overrideExpr || state.currentExpression || 'neutral';
 
     // Size and compact state BEFORE positioning so bounds calculation sees the
@@ -617,7 +629,9 @@ export async function updateFloatingAvatar(overrideExpr = null) {
     );
 
     if (elements.floatingAvatarName) {
-        elements.floatingAvatarName.textContent = personaDisplayName(persona);
+        elements.floatingAvatarName.textContent = archived
+            ? t('chat.formerPersona', {}, 'Former persona')
+            : personaDisplayName(persona);
     }
 
     updateStageAvatars(exprName);

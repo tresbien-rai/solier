@@ -9,14 +9,13 @@
  * util/blob.js once they had a second caller.
  */
 
-import { state } from '../state.js';
+import { state, getActivePersona, getConversationPersona, isArchivedConversation } from '../state.js';
 import { elements } from '../dom.js';
 import { API } from '../api-client.js';
 import { CONFIG } from '../config.js';
 import { navigate, updateUI, mobileMenuButtonHTML, registerShell } from '../shell.js';
-import { getActivePersona } from '../state.js';
 import {
-    PROVIDERS, providerIconHtml, personaModelMode, getActiveModelConfig, getCatalogEntry,
+    PROVIDERS, providerIconHtml, personaModelMode, getPersonaPinStatus, getActiveModelConfig, getCatalogEntry,
 } from '../model-layer.js';
 import { isPureImageModel } from '../util/model-rules.js';
 import {
@@ -111,26 +110,51 @@ export function editPersona(personaId, tabId = 'identity') {
 
 /**
  * Top-bar / Chats-strip persona button popover:
- * - Inside an open chat (`MEM-01` D4): the thread's host persona is locked, so
- *   picking a persona starts a new chat with that persona (preserving the
- *   current Workspace/Project home if inside one) instead of swapping mid-thread.
+ * - Inside a chat: the thread's host persona is locked (no mid-chat persona
+ *   switching). Opens a focused quick-jump menu directly into that host
+ *   persona's editor tabs (1. Profile & prompt, 2. Memories, 3. Defaults &
+ *   capabilities). Disabled on read-only archived threads whose persona was deleted.
  * - On the Chats list (`Next chat starts with`): switches the active persona
- *   for the next chat.
+ *   for the next chat, or creates/edits/deletes personas.
  * @param {HTMLElement} anchorEl
  */
 export function showPersonaPopover(anchorEl) {
     const existing = document.querySelector('.context-menu');
     if (existing) existing.remove();
 
+    const v = state.ui.mainView || {};
+    const inChat = v.type === 'chat';
+
+    if (inChat) {
+        if (isArchivedConversation()) return;
+        const hostPersona = getConversationPersona();
+        if (!hostPersona) return;
+
+        const menu = document.createElement('div');
+        menu.className = 'context-menu context-menu-wide';
+        const hostName = personaDisplayName(hostPersona, t('common.untitled', {}, 'Untitled'));
+        menu.innerHTML = `
+            <div class="context-menu-label">${escapeHtml(hostName)}</div>
+            <button type="button" class="context-menu-item" data-edit-tab="identity">${escapeHtml(t('persona.editor.tabIdentity', {}, 'Profile & prompt'))}</button>
+            <button type="button" class="context-menu-item" data-edit-tab="memories">${escapeHtml(t('persona.editor.tabMemories', {}, 'Memories'))}</button>
+            <button type="button" class="context-menu-item" data-edit-tab="defaults">${escapeHtml(t('persona.editor.tabDefaults', {}, 'Defaults & capabilities'))}</button>
+        `;
+
+        positionPopover(menu, anchorEl, 'left');
+        menu.querySelectorAll('[data-edit-tab]').forEach(item => {
+            item.addEventListener('click', () => {
+                menu.remove();
+                editPersona(hostPersona.id, item.dataset.editTab);
+            });
+        });
+        attachPopoverOutsideClose(menu, anchorEl);
+        return;
+    }
+
     const menu = document.createElement('div');
     menu.className = 'context-menu context-menu-wide';
 
-    const v = state.ui.mainView || {};
-    const inOpenChat = v.type === 'chat' && Boolean(state.activeConversationId && state.conversations[state.activeConversationId]);
-    const openConvo = inOpenChat ? state.conversations[state.activeConversationId] : null;
-    const targetPersonaId = (openConvo && openConvo.personaId && state.personas[openConvo.personaId])
-        ? openConvo.personaId
-        : state.activePersonaId;
+    const targetPersonaId = state.activePersonaId;
     const activePersona = targetPersonaId ? state.personas[targetPersonaId] : null;
 
     let html = '';
@@ -150,17 +174,10 @@ export function showPersonaPopover(anchorEl) {
         .sort((a, b) => personaDisplayName(a, '').localeCompare(personaDisplayName(b, ''), getLocale()));
     if (personas.length > 0) {
         html += `<div class="context-menu-separator"></div>`;
-        const listHeading = inOpenChat
-            ? t('persona.popover.newChatWithHeading', {}, 'Start new chat with')
-            : t('persona.popover.switchHeading', {}, 'Switch persona');
-        html += `<div class="context-menu-label">${escapeHtml(listHeading)}</div>`;
+        html += `<div class="context-menu-label">${escapeHtml(t('persona.popover.switchHeading', {}, 'Switch persona'))}</div>`;
         personas.forEach(p => {
-            const isCurrentHost = inOpenChat ? (openConvo?.personaId === p.id) : (p.id === state.activePersonaId);
-            const activeCls = (!inOpenChat && isCurrentHost) ? ' active' : '';
-            const hostBadge = (inOpenChat && isCurrentHost)
-                ? ` <span class="context-menu-subbadge">${escapeHtml(t('persona.popover.currentHostBadge', {}, 'Current host'))}</span>`
-                : '';
-            html += `<button class="context-menu-item${activeCls}" data-persona-id="${escapeHtml(p.id)}"><span>${escapeHtml(personaDisplayName(p, t('common.untitled', {}, 'Untitled')))}</span>${hostBadge}</button>`;
+            const activeCls = p.id === state.activePersonaId ? ' active' : '';
+            html += `<button class="context-menu-item${activeCls}" data-persona-id="${escapeHtml(p.id)}"><span>${escapeHtml(personaDisplayName(p, t('common.untitled', {}, 'Untitled')))}</span></button>`;
         });
     }
     menu.innerHTML = html;
@@ -180,14 +197,7 @@ export function showPersonaPopover(anchorEl) {
             } else if (action === 'delete') {
                 if (targetPersonaId) deletePersonaPrompt(targetPersonaId);
             } else if (item.dataset.personaId) {
-                if (inOpenChat) {
-                    const container = (openConvo?.projectId || openConvo?.workspaceId)
-                        ? { projectId: openConvo.projectId || null, workspaceId: openConvo.workspaceId || null }
-                        : null;
-                    chatWithPersona(item.dataset.personaId, container);
-                } else {
-                    switchPersona(item.dataset.personaId);
-                }
+                switchPersona(item.dataset.personaId);
             }
         });
     });
@@ -1742,21 +1752,30 @@ export function syncPersonaFixedModelPicker() {
         return;
     }
 
-    const fallbackLayer = getActiveModelConfig();
-    const provider = persona?.modelConfig?.provider || fallbackLayer.provider;
-    const modelId = persona?.modelConfig?.model || fallbackLayer.model;
+    const pinStatus = getPersonaPinStatus(persona);
+    const provider = pinStatus.provider;
+    const modelId = pinStatus.model;
 
     if (elements.personaFixedProviderBadge) {
-        elements.personaFixedProviderBadge.textContent = PROVIDERS[provider]?.label || provider || t('meta.model', {}, 'Model');
+        elements.personaFixedProviderBadge.textContent = provider
+            ? (PROVIDERS[provider]?.label || provider)
+            : t('meta.model', {}, 'Model');
     }
     if (elements.personaFixedModelName) {
-        elements.personaFixedModelName.textContent = modelId
-            ? resolveModelDisplayName(provider, modelId)
-            : t('persona.model.pickModelFallback', {}, 'Pick a model');
+        if (pinStatus.isValid) {
+            elements.personaFixedModelName.textContent = pinStatus.entry.name;
+        } else if (modelId) {
+            elements.personaFixedModelName.textContent = t('models.pinnedModelUnavailable', { model: modelId }, `${modelId} (unavailable)`);
+        } else {
+            elements.personaFixedModelName.textContent = t('persona.model.pickModelFallback', {}, 'Pick a model');
+        }
+    }
+    if (elements.personaFixedModelBtn) {
+        elements.personaFixedModelBtn.classList.toggle('is-unset', !pinStatus.isValid);
     }
     if (elements.personaFixedModelNoKey) {
         const hasKey = !!(provider && state.apiKeyStatus[provider]?.hasKey);
-        elements.personaFixedModelNoKey.hidden = !provider || hasKey;
+        elements.personaFixedModelNoKey.hidden = !pinStatus.isValid || hasKey;
     }
 }
 
@@ -1770,8 +1789,8 @@ function setPersonaPinnedModel(provider, modelId) {
         model: modelId,
     };
     persona.updatedAt = Date.now();
-    // Apply immediately so the active model layer matches the chosen pin
-    // (otherwise updateFixedPersonaPin on the next keystroke would overwrite it).
+    // Apply immediately when the active surface uses this persona so the model
+    // pill reflects the newly chosen pin right away.
     applyPersonaModelSettings(persona);
     savePersonas();
     updateUI();
@@ -1791,9 +1810,8 @@ export function showPersonaFixedModelMenu(anchorEl, { showAll = false, toggle = 
     }
 
     const persona = getActivePersona();
-    const fallbackLayer = getActiveModelConfig();
-    const pinnedProvider = persona?.modelConfig?.provider || fallbackLayer.provider;
-    const pinnedModel = persona?.modelConfig?.model || fallbackLayer.model;
+    const pinnedProvider = persona?.modelConfig?.provider || null;
+    const pinnedModel = persona?.modelConfig?.model || null;
 
     const selected = state.settings.catalogProviders;
     const noFilter = showAll || !Array.isArray(selected) || selected.length === 0;
@@ -2004,4 +2022,4 @@ export function refreshPersonaEditorLocale() {
     syncPersonaFixedModelPicker();
 }
 
-registerShell({ showPersonaPopover });
+registerShell({ showPersonaPopover, editPersona });

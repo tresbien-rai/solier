@@ -16,11 +16,10 @@
  * state, this is what paints it on return.
  */
 
-import { state } from '../state.js';
+import { state, getActiveConversation, getConversationPersona, isArchivedConversation } from '../state.js';
 import { elements, scrollToBottom } from '../dom.js';
 import { API } from '../api-client.js';
 import { CONFIG } from '../config.js';
-import { getActivePersona, getActiveConversation } from '../state.js';
 import { navigate, renderRail, registerShell } from '../shell.js';
 import { getActiveModelConfig, hasActiveModel } from '../model-layer.js';
 import { saveConversations, createConversation } from '../views/chats.js';
@@ -256,9 +255,12 @@ export function paintStreamingBubble() {
     if (headerAvatar) headerSlot.appendChild(headerAvatar);
     labelDiv.appendChild(headerSlot);
 
-    const persona = getActivePersona();
+    const streamingConvo = state.streamingConversationId ? state.conversations[state.streamingConversationId] : null;
+    const persona = getConversationPersona(streamingConvo);
     const nameSpan = document.createElement('span');
-    nameSpan.textContent = personaDisplayName(persona);
+    nameSpan.textContent = isArchivedConversation(streamingConvo)
+        ? t('chat.formerPersona', {}, 'Former persona')
+        : personaDisplayName(persona);
     labelDiv.appendChild(nameSpan);
     messageDiv.appendChild(labelDiv);
 
@@ -283,10 +285,24 @@ export function renderChatThread() {
 
     const activeConvo = getActiveConversation();
     const messages = activeConvo ? activeConvo.messages : [];
-    const persona = getActivePersona();
-    const assistantName = personaDisplayName(persona);
+    const archived = isArchivedConversation(activeConvo);
+    const persona = getConversationPersona(activeConvo);
+    const assistantName = archived
+        ? t('chat.formerPersona', {}, 'Former persona')
+        : personaDisplayName(persona);
 
     if (messages.length === 0 && !threadIsVisible(state.streamingConversationId)) {
+        if (archived) {
+            const welcomeDiv = document.createElement('div');
+            welcomeDiv.className = 'welcome-message';
+            const h1 = document.createElement('h1');
+            h1.textContent = assistantName;
+            const p = document.createElement('p');
+            p.textContent = t('chat.archivedReadOnlyNotice', {}, 'This chat is read-only because its persona was deleted.');
+            welcomeDiv.append(h1, p);
+            elements.messagesContainer.replaceChildren(welcomeDiv);
+            return;
+        }
         const modelConfig = getActiveModelConfig();
         const hasModel = hasActiveModel(modelConfig);
         const hasApiKey = hasModel && !!state.apiKeyStatus[modelConfig.provider]?.hasKey;
@@ -427,7 +443,7 @@ export function renderMessageBody(messageDiv, displayText, attachments, { isStre
 }
 
 function resolveUserSpeakerLabel() {
-    const persona = getActivePersona();
+    const persona = getConversationPersona();
     const profileShared = persona?.modelConfig?.profileEnabled !== false;
     if (profileShared) {
         const localized = (state.profile?.localizedNames?.[getLocale()] || '').trim();
@@ -492,9 +508,12 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
         if (headerAvatar) headerSlot.appendChild(headerAvatar);
         labelDiv.appendChild(headerSlot);
 
-        const persona = getActivePersona();
+        const activeConvo = getActiveConversation();
+        const persona = getConversationPersona(activeConvo);
         const who = document.createElement('span');
-        who.textContent = personaDisplayName(persona);
+        who.textContent = isArchivedConversation(activeConvo)
+            ? t('chat.formerPersona', {}, 'Former persona')
+            : personaDisplayName(persona);
         labelDiv.appendChild(who);
         if (messageModel) {
             labelDiv.appendChild(createModelTagButton(messageModel));
@@ -530,7 +549,10 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
         const rerunTitle = role === 'user'
             ? t('chat.resend', {}, 'Resend')
             : t('chat.regenerate', {}, 'Regenerate');
-        actionsDiv.innerHTML = messageActionsHTML(rerunTitle, { showInfo: role === 'assistant' });
+        actionsDiv.innerHTML = messageActionsHTML(rerunTitle, {
+            showInfo: role === 'assistant',
+            readOnly: isArchivedConversation(),
+        });
         messageDiv.appendChild(actionsDiv);
     }
 

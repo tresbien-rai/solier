@@ -2253,5 +2253,15 @@
   "errors.actions.updateLockedGrant": "ロック領域のアクセス権の更新",
   "settings.presets.cap.studyTitle": "書斎ブラウジング",
   "settings.presets.cap.studyCond": "このチャットで書斎ブラウジングがオンのときに有効",
-  "tools.lockedCard.statusGlobalUnlocked": "ロック解除済み"
+  "tools.lockedCard.statusGlobalUnlocked": "ロック解除済み",
+  "models.pinnedByPersonaTitle": "{persona}で固定中 — ペルソナ設定で変更できます",
+  "models.noPinnedModelSet": "固定モデル未設定",
+  "models.pinnedModelUnavailable": "{model}（利用不可）",
+  "models.fixPinnedModelTitle": "固定モデルが利用できません — クリックして{persona}を更新",
+  "composer.fixPinnedModelBeforeSend": "送信する前に{persona}の有効な固定モデルを選択してください。",
+  "chat.formerPersona": "以前のペルソナ",
+  "chat.archivedReadOnlyBadge": "閲覧専用",
+  "chat.archivedPersonaTooltip": "閲覧専用アーカイブ — このチャットのペルソナは削除されました",
+  "chat.archivedReadOnlyNotice": "このチャットのペルソナは削除されたため、閲覧専用です。",
+  "errors.server.conversationArchivedNoPersona": "このチャットのペルソナは削除されたため、閲覧専用です。"
 }

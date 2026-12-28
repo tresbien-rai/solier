@@ -560,6 +560,10 @@ router.post('/:id/messages', asyncHandler(async (req, res) => {
   if (!conversation) {
     throw AppError.notFound('Conversation');
   }
+  if (!conversation.persona_id || !dal.getPersonaById(conversation.persona_id, req.user.userId)) {
+    throw AppError.validation('This chat is read-only because its persona was deleted.')
+      .withI18n('errors.server.conversationArchivedNoPersona');
+  }
 
   // Validate role
   if (!role || !['user', 'assistant'].includes(role)) {
@@ -640,6 +644,10 @@ router.put('/:id/messages/:messageId', asyncHandler(async (req, res) => {
   if (!conversation) {
     throw AppError.notFound('Conversation');
   }
+  if (!conversation.persona_id || !dal.getPersonaById(conversation.persona_id, req.user.userId)) {
+    throw AppError.validation('This chat is read-only because its persona was deleted.')
+      .withI18n('errors.server.conversationArchivedNoPersona');
+  }
 
   // Check if the message belongs to this conversation
   const existingMessage = conversation.messages.find(m => m.id === messageId);
@@ -678,6 +686,10 @@ router.delete('/:id/messages/:messageId', asyncHandler(async (req, res) => {
   const conversation = dal.getConversationById(conversationId, req.user.userId);
   if (!conversation) {
     throw AppError.notFound('Conversation');
+  }
+  if (!conversation.persona_id || !dal.getPersonaById(conversation.persona_id, req.user.userId)) {
+    throw AppError.validation('This chat is read-only because its persona was deleted.')
+      .withI18n('errors.server.conversationArchivedNoPersona');
   }
 
   // Check if the message belongs to this conversation

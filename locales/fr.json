@@ -2253,5 +2253,15 @@
   "errors.actions.updateLockedGrant": "mettre à jour l’accès à l’espace verrouillé",
   "settings.presets.cap.studyTitle": "Navigation de l’étude",
   "settings.presets.cap.studyCond": "Actif lorsque la navigation de l’étude est activée pour cette discussion",
-  "tools.lockedCard.statusGlobalUnlocked": "Déverrouillé"
+  "tools.lockedCard.statusGlobalUnlocked": "Déverrouillé",
+  "models.pinnedByPersonaTitle": "Épinglé par {persona} — modifier dans les réglages du persona",
+  "models.noPinnedModelSet": "Aucun modèle épinglé",
+  "models.pinnedModelUnavailable": "{model} (indisponible)",
+  "models.fixPinnedModelTitle": "Modèle épinglé indisponible — cliquez pour mettre à jour {persona}",
+  "composer.fixPinnedModelBeforeSend": "Choisissez un modèle épinglé valide pour {persona} avant d’envoyer.",
+  "chat.formerPersona": "Ancien persona",
+  "chat.archivedReadOnlyBadge": "Lecture seule",
+  "chat.archivedPersonaTooltip": "Archive en lecture seule — le persona de cette discussion a été supprimé",
+  "chat.archivedReadOnlyNotice": "Cette discussion est en lecture seule car son persona a été supprimé.",
+  "errors.server.conversationArchivedNoPersona": "Cette discussion est en lecture seule car son persona a été supprimé."
 }

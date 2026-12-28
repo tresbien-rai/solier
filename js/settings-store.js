@@ -18,8 +18,7 @@
 import { state } from './state.js';
 import { elements } from './dom.js';
 import { API } from './api-client.js';
-import { getActiveModelConfig, mirrorLayerToModelProfile, PROVIDERS } from './model-layer.js';
-import { personaModelMode, updateSendButtonState } from './model-layer.js';
+import { getActiveModelConfig, mirrorLayerToModelProfile, PROVIDERS, updateSendButtonState } from './model-layer.js';
 import { CONFIG } from './config.js';
 import { getActivePersona } from './state.js';
 import { confirmDialog } from './components/dialogs.js';
@@ -31,26 +30,6 @@ import { t } from './i18n.js';
 // rendering side: that module already imports this one, and importing it back
 // would be the dependency cycle docs/design/REFACTOR_PLAN.md rule 3 forbids.
 import { AUTHORED_SECTION_IDS, PERSONA_PROFILE_FIELD_IDS } from './persona-sections.js';
-
-/**
- * Keep the active fixed persona's pin pointing at the layer's current model.
- * A model/provider switch made while a fixed persona is active re-pins it
- * (last-used auto-save, same spirit as pre-profiles WR-12). State-only;
- * persistSettings()'s savePersonas ride-along persists it.
- */
-export function updateFixedPersonaPin() {
-    const persona = getActivePersona();
-    if (!persona || personaModelMode(persona) !== 'fixed') return;
-    const layer = getActiveModelConfig();
-    if (!layer.provider || !layer.model) return;
-    const cfg = persona.modelConfig || {};
-    // `modelParams` present = legacy full snapshot → rewrite to a slim pin while
-    // preserving sibling capability/preset keys on `modelConfig`.
-    if (cfg.provider === layer.provider && cfg.model === layer.model && !cfg.modelParams) return;
-    const { modelParams: _legacy, ...rest } = cfg;
-    persona.modelConfig = { ...rest, mode: 'fixed', provider: layer.provider, model: layer.model };
-    persona.updatedAt = Date.now();
-}
 
 /**
  * Persist all personas to the server.
@@ -171,11 +150,10 @@ export function saveAllSettingsFromUI() {
     }
 
     // Model params are edited in the per-model detail view (Slice 5), which
-    // writes them straight into the profile. This tick still mirrors the active
-    // layer to its profile (so a detail-view edit to the active model persists)
-    // and re-pins a fixed persona to the current model.
+    // writes them straight into the profile. This tick mirrors the active
+    // layer to its profile (so a detail-view edit to the active model persists).
+    // Fixed persona pins are edited explicitly in Persona Editor, never here.
     mirrorLayerToModelProfile();
-    updateFixedPersonaPin();
 
     // Persona settings (canonical name, tagline, roleLabel, and profile.fullName
     // are maintained directly in state by the 10-language switcher handlers so

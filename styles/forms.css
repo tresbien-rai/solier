@@ -121,6 +121,61 @@
     color: var(--accent);
 }
 
+.composer-controls .model-button.is-pinned,
+.chats-next-pill.model.is-pinned {
+    cursor: default;
+    border-color: transparent;
+}
+
+.composer-controls .model-button.is-pinned:hover,
+.chats-next-pill.model.is-pinned:hover {
+    border-color: transparent;
+    background: var(--accent-subtle);
+}
+
+.model-button .pin-lock-icon,
+.chats-next-pill .pin-lock-icon {
+    flex: 0 0 auto;
+    opacity: 0.78;
+}
+
+.model-button .pin-lock-icon[hidden],
+.model-button .chevron[hidden],
+.model-button:not(.is-pinned) .pin-lock-icon,
+.model-button.is-pinned .chevron,
+.chats-next-pill .pin-lock-icon[hidden],
+.chats-next-pill .chevron[hidden],
+.chats-next-pill:not(.is-pinned) .pin-lock-icon,
+.chats-next-pill.is-pinned .chevron {
+    display: none;
+}
+
+.composer-field[hidden] {
+    display: none;
+}
+
+.chat-archived-banner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 16px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    text-align: center;
+}
+
+.chat-archived-banner[hidden] {
+    display: none;
+}
+
+.chat-archived-banner svg {
+    flex-shrink: 0;
+}
+
 .composer-controls .model-badge {
     max-width: 180px;
     overflow: hidden;

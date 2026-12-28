@@ -2253,5 +2253,15 @@
   "errors.actions.updateLockedGrant": "atualizar acesso ao espaço bloqueado",
   "settings.presets.cap.studyTitle": "Navegação do estúdio",
   "settings.presets.cap.studyCond": "Ativo quando a navegação do estúdio está ativada para este chat",
-  "tools.lockedCard.statusGlobalUnlocked": "Desbloqueado"
+  "tools.lockedCard.statusGlobalUnlocked": "Desbloqueado",
+  "models.pinnedByPersonaTitle": "Fixado por {persona} — altere nas configurações da persona",
+  "models.noPinnedModelSet": "Nenhum modelo fixado",
+  "models.pinnedModelUnavailable": "{model} (indisponível)",
+  "models.fixPinnedModelTitle": "Modelo fixado indisponível — clique para atualizar {persona}",
+  "composer.fixPinnedModelBeforeSend": "Escolha um modelo fixado válido para {persona} antes de enviar.",
+  "chat.formerPersona": "Persona anterior",
+  "chat.archivedReadOnlyBadge": "Somente leitura",
+  "chat.archivedPersonaTooltip": "Arquivo somente leitura — a persona deste chat foi excluída",
+  "chat.archivedReadOnlyNotice": "Este chat é somente leitura porque sua persona foi excluída.",
+  "errors.server.conversationArchivedNoPersona": "Este chat é somente leitura porque sua persona foi excluída."
 }

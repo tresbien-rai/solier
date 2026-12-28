@@ -2253,5 +2253,15 @@
   "errors.actions.updateLockedGrant": "更新鎖定空間存取權限",
   "settings.presets.cap.studyTitle": "書房瀏覽",
   "settings.presets.cap.studyCond": "此對話開啟書房瀏覽時啟用",
-  "tools.lockedCard.statusGlobalUnlocked": "已解鎖"
+  "tools.lockedCard.statusGlobalUnlocked": "已解鎖",
+  "models.pinnedByPersonaTitle": "由 {persona} 固定 — 請在角色設定中變更",
+  "models.noPinnedModelSet": "未設定固定模型",
+  "models.pinnedModelUnavailable": "{model}（無法使用）",
+  "models.fixPinnedModelTitle": "固定模型無法使用 — 點擊更新 {persona}",
+  "composer.fixPinnedModelBeforeSend": "傳送前請先為 {persona} 選擇有效的固定模型。",
+  "chat.formerPersona": "原角色",
+  "chat.archivedReadOnlyBadge": "唯讀",
+  "chat.archivedPersonaTooltip": "唯讀封存 — 此對話的角色已被刪除",
+  "chat.archivedReadOnlyNotice": "此對話的角色已被刪除，目前為唯讀狀態。",
+  "errors.server.conversationArchivedNoPersona": "此對話的角色已被刪除，目前為唯讀狀態。"
 }

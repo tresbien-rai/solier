@@ -2253,5 +2253,15 @@
   "errors.actions.updateLockedGrant": "Zugriff auf gesperrten Bereich aktualisieren",
   "settings.presets.cap.studyTitle": "Studierzimmer-Navigation",
   "settings.presets.cap.studyCond": "Aktiv, wenn die Studierzimmer-Navigation für diesen Chat eingeschaltet ist",
-  "tools.lockedCard.statusGlobalUnlocked": "Entsperrt"
+  "tools.lockedCard.statusGlobalUnlocked": "Entsperrt",
+  "models.pinnedByPersonaTitle": "Von {persona} angeheftet — in den Persona-Einstellungen ändern",
+  "models.noPinnedModelSet": "Kein angeheftetes Modell",
+  "models.pinnedModelUnavailable": "{model} (nicht verfügbar)",
+  "models.fixPinnedModelTitle": "Angeheftetes Modell nicht verfügbar — klicken, um {persona} zu aktualisieren",
+  "composer.fixPinnedModelBeforeSend": "Wähle vor dem Senden ein gültiges angeheftetes Modell für {persona} aus.",
+  "chat.formerPersona": "Ehemalige Persona",
+  "chat.archivedReadOnlyBadge": "Schreibgeschützt",
+  "chat.archivedPersonaTooltip": "Schreibgeschütztes Archiv — die Persona dieses Chats wurde gelöscht",
+  "chat.archivedReadOnlyNotice": "Dieser Chat ist schreibgeschützt, da seine Persona gelöscht wurde.",
+  "errors.server.conversationArchivedNoPersona": "Dieser Chat ist schreibgeschützt, da seine Persona gelöscht wurde."
 }

@@ -2253,5 +2253,15 @@
   "errors.actions.updateLockedGrant": "update locked container access",
   "settings.presets.cap.studyTitle": "Study browsing",
   "settings.presets.cap.studyCond": "Active when Study browsing is turned on for this chat",
-  "tools.lockedCard.statusGlobalUnlocked": "Unlocked"
+  "tools.lockedCard.statusGlobalUnlocked": "Unlocked",
+  "models.pinnedByPersonaTitle": "Pinned by {persona} — change in Persona settings",
+  "models.noPinnedModelSet": "No pinned model",
+  "models.pinnedModelUnavailable": "{model} (unavailable)",
+  "models.fixPinnedModelTitle": "Pinned model unavailable — click to update {persona}",
+  "composer.fixPinnedModelBeforeSend": "Pick a valid pinned model for {persona} before sending.",
+  "chat.formerPersona": "Former persona",
+  "chat.archivedReadOnlyBadge": "Read-only",
+  "chat.archivedPersonaTooltip": "Read-only archive — this chat's persona was deleted",
+  "chat.archivedReadOnlyNotice": "This chat is read-only because its persona was deleted.",
+  "errors.server.conversationArchivedNoPersona": "This chat is read-only because its persona was deleted."
 }

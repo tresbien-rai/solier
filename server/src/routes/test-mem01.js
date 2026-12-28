@@ -45,7 +45,7 @@ const cookieParser = require('cookie-parser');
 const { getDb, closeDb } = require('../db/connection');
 const dal = require('../db/dal');
 const { encrypt } = require('../utils/encryption');
-const { generateToken } = require('../middleware/authenticate');
+const { authenticate, generateToken } = require('../middleware/authenticate');
 const { errorHandler } = require('../middleware/errorHandler');
 const anthropic = require('../providers/anthropic');
 const {
@@ -57,6 +57,7 @@ const {
 
 const personaRoutes = require('./personas');
 const conversationRoutes = require('./conversations');
+const { chatRouter } = require('./chat');
 const workspaceRoutes = require('./workspaces');
 const projectRoutes = require('./projects');
 const usageRoutes = require('./usage');
@@ -112,6 +113,7 @@ function httpJson(port, method, reqPath, { token, body } = {}) {
   app.use(express.json());
   app.use('/api/personas', personaRoutes);
   app.use('/api/conversations', conversationRoutes);
+  app.use('/api/chat', authenticate, chatRouter);
   app.use('/api/workspaces', workspaceRoutes);
   app.use('/api/projects', projectRoutes);
   app.use('/api/usage', usageRoutes);
@@ -374,6 +376,13 @@ function httpJson(port, method, reqPath, { token, body } = {}) {
       assert.equal(wsChatRes.status, 201);
       assert.equal(projChatRes.status, 201);
 
+      const wsMsgSeed = await httpJson(port, 'POST', `/api/conversations/${wsChatRes.body.id}/messages`, {
+        token,
+        body: { role: 'user', content: 'Hello before deletion' },
+      });
+      assert.equal(wsMsgSeed.status, 201);
+      const seededMsgId = wsMsgSeed.body.id;
+
       const delRes = await httpJson(port, 'DELETE', `/api/personas/${tempPersonaId}`, { token });
       assert.equal(delRes.status, 200);
 
@@ -389,6 +398,65 @@ function httpJson(port, method, reqPath, { token, body } = {}) {
       const getProjChat = await httpJson(port, 'GET', `/api/conversations/${projChatRes.body.id}`, { token });
       assert.equal(getProjChat.status, 200);
       assert.equal(getProjChat.body.personaId, null);
+
+      // Orphaned shared chats become read-only archives: message mutations & /api/chat reject with 400
+      const postMsgArchived = await httpJson(port, 'POST', `/api/conversations/${wsChatRes.body.id}/messages`, {
+        token,
+        body: { role: 'user', content: 'Cannot append to archive' },
+      });
+      assert.equal(postMsgArchived.status, 400);
+      assert.equal(postMsgArchived.body.error.i18nKey, 'errors.server.conversationArchivedNoPersona');
+
+      const putMsgArchived = await httpJson(port, 'PUT', `/api/conversations/${wsChatRes.body.id}/messages/${seededMsgId}`, {
+        token,
+        body: { content: 'Cannot edit archive' },
+      });
+      assert.equal(putMsgArchived.status, 400);
+      assert.equal(putMsgArchived.body.error.i18nKey, 'errors.server.conversationArchivedNoPersona');
+
+      const delMsgArchived = await httpJson(port, 'DELETE', `/api/conversations/${wsChatRes.body.id}/messages/${seededMsgId}`, {
+        token,
+      });
+      assert.equal(delMsgArchived.status, 400);
+      assert.equal(delMsgArchived.body.error.i18nKey, 'errors.server.conversationArchivedNoPersona');
+
+      dal.upsertApiKey(user.id, 'anthropic', encrypt('sk-ant-test-key'));
+      try {
+        const chatSendArchived = await httpJson(port, 'POST', '/api/chat', {
+          token,
+          body: {
+            provider: 'anthropic',
+            model: 'claude-haiku-4-5',
+            conversationId: wsChatRes.body.id,
+            messages: [{ role: 'user', content: 'Hello' }],
+          },
+        });
+        assert.equal(chatSendArchived.status, 400);
+        assert.equal(chatSendArchived.body.error.i18nKey, 'errors.server.conversationArchivedNoPersona');
+
+        const chatStreamArchived = await httpJson(port, 'POST', '/api/chat/stream', {
+          token,
+          body: {
+            provider: 'anthropic',
+            model: 'claude-haiku-4-5',
+            conversationId: wsChatRes.body.id,
+            messages: [{ role: 'user', content: 'Hello' }],
+          },
+        });
+        assert.equal(chatStreamArchived.status, 400);
+        assert.equal(chatStreamArchived.body.error.i18nKey, 'errors.server.conversationArchivedNoPersona');
+      } finally {
+        dal.deleteApiKey(user.id, 'anthropic');
+      }
+
+      // Metadata organization (rename / pin / private) still succeeds on read-only archives
+      const renameArchive = await httpJson(port, 'PUT', `/api/conversations/${wsChatRes.body.id}`, {
+        token,
+        body: { title: 'Archived Workspace Chat', pinned: true, isPrivate: true },
+      });
+      assert.equal(renameArchive.status, 200);
+      assert.equal(renameArchive.body.title, 'Archived Workspace Chat');
+      assert.equal(renameArchive.body.isPrivate, true);
     });
 
     // ------------------------------------------------------------------

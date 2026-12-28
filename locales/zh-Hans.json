@@ -2253,5 +2253,15 @@
   "errors.actions.updateLockedGrant": "更新锁定空间访问权限",
   "settings.presets.cap.studyTitle": "书房浏览",
   "settings.presets.cap.studyCond": "此对话开启书房浏览时激活",
-  "tools.lockedCard.statusGlobalUnlocked": "已解锁"
+  "tools.lockedCard.statusGlobalUnlocked": "已解锁",
+  "models.pinnedByPersonaTitle": "由 {persona} 固定 — 请在角色设置中更改",
+  "models.noPinnedModelSet": "未设置固定模型",
+  "models.pinnedModelUnavailable": "{model}（不可用）",
+  "models.fixPinnedModelTitle": "固定模型不可用 — 点击更新 {persona}",
+  "composer.fixPinnedModelBeforeSend": "发送前请先为 {persona} 选择有效的固定模型。",
+  "chat.formerPersona": "原角色",
+  "chat.archivedReadOnlyBadge": "只读",
+  "chat.archivedPersonaTooltip": "只读归档 — 此对话的角色已被删除",
+  "chat.archivedReadOnlyNotice": "此对话的角色已被删除，当前为只读状态。",
+  "errors.server.conversationArchivedNoPersona": "此对话的角色已被删除，当前为只读状态。"
 }

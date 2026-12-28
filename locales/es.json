@@ -2253,5 +2253,15 @@
   "errors.actions.updateLockedGrant": "actualizar el acceso al espacio bloqueado",
   "settings.presets.cap.studyTitle": "Exploración del estudio",
   "settings.presets.cap.studyCond": "Activo cuando la exploración del estudio está activada para este chat",
-  "tools.lockedCard.statusGlobalUnlocked": "Desbloqueado"
+  "tools.lockedCard.statusGlobalUnlocked": "Desbloqueado",
+  "models.pinnedByPersonaTitle": "Fijado por {persona} — cámbialo en los ajustes de la persona",
+  "models.noPinnedModelSet": "Sin modelo fijado",
+  "models.pinnedModelUnavailable": "{model} (no disponible)",
+  "models.fixPinnedModelTitle": "Modelo fijado no disponible — haz clic para actualizar {persona}",
+  "composer.fixPinnedModelBeforeSend": "Elige un modelo fijado válido para {persona} antes de enviar.",
+  "chat.formerPersona": "Persona anterior",
+  "chat.archivedReadOnlyBadge": "Solo lectura",
+  "chat.archivedPersonaTooltip": "Archivo de solo lectura — se eliminó la persona de este chat",
+  "chat.archivedReadOnlyNotice": "Este chat es de solo lectura porque su persona fue eliminada.",
+  "errors.server.conversationArchivedNoPersona": "Este chat es de solo lectura porque su persona fue eliminada."
 }

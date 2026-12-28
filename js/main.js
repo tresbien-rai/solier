@@ -28,7 +28,7 @@
 
 import { API } from './api-client.js';
 import { CONFIG } from './config.js';
-import { state, getActivePersona, getActiveConversation } from './state.js';
+import { state, getActivePersona, getActiveConversation, getConversationPersona, isArchivedConversation } from './state.js';
 import { setActiveConversation } from './active-conversation.js';
 import { elements } from './dom.js';
 import {
@@ -554,11 +554,12 @@ function setPersonaModelMode(mode) {
     if (!persona || personaModelMode(persona) === mode) return;
     if (mode === 'fixed') {
         const layer = getActiveModelConfig();
+        const validCurrent = hasActiveModel(layer);
         persona.modelConfig = {
             ...(persona.modelConfig || {}),
             mode: 'fixed',
-            provider: layer.provider,
-            model: layer.model,
+            provider: validCurrent ? layer.provider : null,
+            model: validCurrent ? layer.model : null,
         };
     } else {
         const { mode: _m, provider: _p, model: _id, ...rest } = persona.modelConfig || {};
@@ -567,6 +568,8 @@ function setPersonaModelMode(mode) {
     persona.updatedAt = Date.now();
     savePersonas();
     syncPersonaModelModeControls();
+    setModelIndicator(getModelDisplayName(getActiveModelConfig().model));
+    updateSendButtonState();
 }
 
 // Likewise `updatePersona(id, updates)` — no callers. Persona edits go through
@@ -1347,8 +1350,14 @@ async function updateUI() {
     if ((state.ui.mainView || {}).type === 'models') renderModelsCatalog();
     if ((state.ui.mainView || {}).type === 'usage') refreshUsageDashboardView();
 
-    // Update header
-    elements.headerAssistantName.textContent = personaDisplayName(persona);
+    // Update header (inside a chat, respect the thread's locked host or archive state)
+    const inChat = (state.ui.mainView || {}).type === 'chat';
+    if (inChat && isArchivedConversation()) {
+        elements.headerAssistantName.textContent = t('chat.formerPersona', {}, 'Former persona');
+    } else {
+        const headerPersona = inChat ? getConversationPersona() : persona;
+        elements.headerAssistantName.textContent = personaDisplayName(headerPersona);
+    }
     setModelIndicator(getModelDisplayName(modelConfig.model));
     syncPersonaEditTitle();
 

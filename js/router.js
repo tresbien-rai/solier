@@ -26,9 +26,8 @@
  * here because `syncChatChrome` refreshes the toggle.
  */
 
-import { state } from './state.js';
+import { state, getActivePersona, getActiveConversation, getConversationPersona, isArchivedConversation } from './state.js';
 import { elements } from './dom.js';
-import { getActivePersona, getActiveConversation } from './state.js';
 import { currentSection, navigate, renderChatThread, registerShell } from './shell.js';
 import { renderChatsListMain } from './views/chats.js';
 import { renderWorkspacesListMain, renderBreadcrumb, renderContainerPage, flushContainerSave } from './views/workspaces.js';
@@ -44,7 +43,8 @@ import { autoResizeTextarea } from './chat/composer.js';
 import { renderRailRecent } from './rail-recent.js';
 import { CONFIG } from './config.js';
 import { UiPrefs } from './ui-prefs.js';
-import { personaAvatarHTML, personaDisplayName } from './persona-helpers.js';
+import { personaAvatarHTML, personaDisplayName, applyPersonaModelSettings } from './persona-helpers.js';
+import { personaModelMode, setModelIndicator, getModelDisplayName, getActiveModelConfig, updateSendButtonState } from './model-layer.js';
 import { getSessionLocationState } from './location-store.js';
 import { syncAvatarDisplayState } from './avatar.js';
 import { t } from './i18n.js';
@@ -255,7 +255,7 @@ export function effectiveToolsEnabled() {
     const override = getToolsOverride();
     if (override === true) return true;
     if (override === false) return false;
-    return personaToolsBase(getActivePersona());
+    return personaToolsBase(getConversationPersona());
 }
 
 /** Whether the effective state comes from a per-chat override vs the persona base. */
@@ -312,7 +312,7 @@ export function effectiveWebSearchEnabled() {
     const override = getWebSearchOverride();
     if (override === true) return true;
     if (override === false) return false;
-    return personaWebSearchBase(getActivePersona());
+    return personaWebSearchBase(getConversationPersona());
 }
 
 /** Whether the effective web-search state comes from a per-chat override. */
@@ -355,7 +355,7 @@ export function effectiveImageGenEnabled() {
     const override = getImageGenOverride();
     if (override === true) return true;
     if (override === false) return false;
-    return personaImageGenBase(getActivePersona());
+    return personaImageGenBase(getConversationPersona());
 }
 
 export function imageGenOverrideActive() {
@@ -408,7 +408,7 @@ export function syncLocationIndicator() {
     const btn = elements.locationToggleBtn;
     if (!btn) return;
     const inChat = (state.ui.mainView || {}).type === 'chat';
-    const enabled = inChat && personaLocationAwarenessEnabled(getActivePersona());
+    const enabled = inChat && !isArchivedConversation() && personaLocationAwarenessEnabled(getConversationPersona());
     btn.hidden = !enabled;
 
     if (!enabled) {
@@ -481,25 +481,41 @@ export function renderShell() {
  */
 export function syncChatChrome() {
     const inChat = (state.ui.mainView || {}).type === 'chat';
+    const archived = inChat && isArchivedConversation();
+    if (inChat && !archived) {
+        const hostPersona = getConversationPersona();
+        if (personaModelMode(hostPersona) === 'fixed') {
+            applyPersonaModelSettings(hostPersona);
+        }
+    }
     if (elements.inputContainer) {
         const wasHidden = elements.inputContainer.hidden;
         elements.inputContainer.hidden = !inChat;
+        const composerField = elements.inputContainer.querySelector('.composer-field');
+        const archivedBanner = document.getElementById('chatArchivedBanner');
+        if (composerField) composerField.hidden = archived;
+        if (archivedBanner) archivedBanner.hidden = !archived;
+        if (elements.composerKeyHint) elements.composerKeyHint.hidden = archived;
         // Showing the composer is the first moment its height can actually be
         // measured: the draft restored on the way in (setActiveConversation)
         // ran while it was still display:none, where every measurement is 0.
-        if (wasHidden && inChat && elements.messageInput) {
+        if ((wasHidden || !archived) && inChat && !archived && elements.messageInput) {
             autoResizeTextarea(elements.messageInput);
         }
     }
     syncAvatarDisplayState();
-    // Reflect this chat's effective capability toggles on the composer pills.
+    // Reflect this chat's effective capability toggles & model lock on the composer pills.
     if (inChat) {
-        syncToolsToggle();
-        syncMemoryToggle();
-        syncChatRefToggle();
-        syncBrowseSolierToggle();
-        syncWebSearchToggle();
-        syncImageGenToggle();
+        setModelIndicator(getModelDisplayName(getActiveModelConfig().model));
+        updateSendButtonState();
+        if (!archived) {
+            syncToolsToggle();
+            syncMemoryToggle();
+            syncChatRefToggle();
+            syncBrowseSolierToggle();
+            syncWebSearchToggle();
+            syncImageGenToggle();
+        }
     }
     // Contextual top-bar location trigger (shown only in chats whose persona enabled it).
     syncLocationIndicator();
@@ -656,12 +672,48 @@ export function renderTopBar() {
     if (elements.chatTitleDisplay) elements.chatTitleDisplay.textContent = title;
     if (elements.chatTitleBtn) elements.chatTitleBtn.title = t('chat.renameChatWithTitle', { title }, `${title} — click to rename`);
 
-    const persona = (convo && convo.personaId && state.personas[convo.personaId]) || getActivePersona();
+    const archived = isArchivedConversation(convo);
+    const persona = getConversationPersona(convo);
+    const hostLabel = archived
+        ? t('chat.formerPersona', {}, 'Former persona')
+        : personaDisplayName(persona);
+    const personaTitle = archived
+        ? t('chat.archivedPersonaTooltip', {}, "Read-only archive — this chat's persona was deleted")
+        : t('chat.personaOptions', {}, 'Persona options');
     if (elements.headerAssistantName) {
-        elements.headerAssistantName.textContent = personaDisplayName(persona);
+        elements.headerAssistantName.textContent = hostLabel;
+    }
+    if (elements.chatPersonaBtn) {
+        elements.chatPersonaBtn.disabled = archived;
+        elements.chatPersonaBtn.title = personaTitle;
+        elements.chatPersonaBtn.setAttribute('aria-label', personaTitle);
+    }
+    const titleRow = elements.chatTitleBtn?.parentElement || elements.chatPersonaBtn?.parentElement;
+    if (titleRow) {
+        let badge = titleRow.querySelector('.chat-archived-pill');
+        if (archived) {
+            if (!badge) {
+                badge = document.createElement('span');
+                badge.className = 'chat-archived-pill';
+                const anchor = elements.chatPrivateBadge || elements.chatTitleBtn;
+                if (anchor && anchor.parentElement === titleRow) {
+                    anchor.insertAdjacentElement('afterend', badge);
+                } else {
+                    titleRow.appendChild(badge);
+                }
+            }
+            badge.textContent = t('chat.archivedReadOnlyBadge', {}, 'Read-only');
+            badge.title = personaTitle;
+            badge.hidden = false;
+        } else if (badge) {
+            badge.hidden = true;
+        }
     }
     if (elements.chatPersonaAvatarBtn) {
         elements.chatPersonaAvatarBtn.innerHTML = personaAvatarHTML(persona);
+        elements.chatPersonaAvatarBtn.disabled = archived;
+        elements.chatPersonaAvatarBtn.title = personaTitle;
+        elements.chatPersonaAvatarBtn.setAttribute('aria-label', personaTitle);
     }
 }
 
