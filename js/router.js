@@ -26,9 +26,9 @@
  * here because `syncChatChrome` refreshes the toggle.
  */
 
-import { state, getActivePersona, getActiveConversation, getConversationPersona, isArchivedConversation } from './state.js';
+import { state, getActivePersona, getActiveConversation, getConversationPersona, getConversationArchiveState, isArchivedConversation } from './state.js';
 import { elements } from './dom.js';
-import { currentSection, navigate, renderChatThread, registerShell } from './shell.js';
+import { currentSection, navigate, renderChatThread, restoreRetiredPersona, registerShell } from './shell.js';
 import { renderChatsListMain } from './views/chats.js';
 import { renderWorkspacesListMain, renderBreadcrumb, renderContainerPage, flushContainerSave } from './views/workspaces.js';
 import { renderPersonasListMain, syncPersonaEditorPreview, closePersonaFixedModelMenu } from './views/personas.js';
@@ -494,7 +494,48 @@ export function syncChatChrome() {
         const composerField = elements.inputContainer.querySelector('.composer-field');
         const archivedBanner = document.getElementById('chatArchivedBanner');
         if (composerField) composerField.hidden = archived;
-        if (archivedBanner) archivedBanner.hidden = !archived;
+        if (archivedBanner) {
+            archivedBanner.hidden = !archived;
+            if (archived) {
+                const archiveState = getConversationArchiveState();
+                const hostPersona = getConversationPersona();
+                const textSpan = archivedBanner.querySelector('span');
+                let restoreBtn = archivedBanner.querySelector('.chat-archived-restore-btn');
+                if (archiveState === 'retired' && hostPersona) {
+                    const hostName = personaDisplayName(hostPersona);
+                    if (textSpan) {
+                        textSpan.removeAttribute('data-i18n');
+                        textSpan.textContent = t(
+                            'chat.retiredReadOnlyNotice',
+                            { name: hostName },
+                            `This chat is read-only while ${hostName} is retired.`
+                        );
+                    }
+                    if (!restoreBtn) {
+                        restoreBtn = document.createElement('button');
+                        restoreBtn.type = 'button';
+                        restoreBtn.className = 'btn btn-sm btn-pill btn-soft-accent chat-archived-restore-btn';
+                        restoreBtn.addEventListener('click', () => {
+                            const p = getConversationPersona();
+                            if (p && p.id) restoreRetiredPersona(p.id);
+                        });
+                        archivedBanner.appendChild(restoreBtn);
+                    }
+                    restoreBtn.textContent = t('persona.retired.restoreBtn', {}, 'Restore');
+                    restoreBtn.hidden = false;
+                } else {
+                    if (textSpan) {
+                        textSpan.setAttribute('data-i18n', 'chat.archivedReadOnlyNotice');
+                        textSpan.textContent = t(
+                            'chat.archivedReadOnlyNotice',
+                            {},
+                            'This chat is read-only because its persona was deleted.'
+                        );
+                    }
+                    if (restoreBtn) restoreBtn.hidden = true;
+                }
+            }
+        }
         if (elements.composerKeyHint) elements.composerKeyHint.hidden = archived;
         // Showing the composer is the first moment its height can actually be
         // measured: the draft restored on the way in (setActiveConversation)
@@ -672,14 +713,17 @@ export function renderTopBar() {
     if (elements.chatTitleDisplay) elements.chatTitleDisplay.textContent = title;
     if (elements.chatTitleBtn) elements.chatTitleBtn.title = t('chat.renameChatWithTitle', { title }, `${title} — click to rename`);
 
-    const archived = isArchivedConversation(convo);
+    const archiveState = getConversationArchiveState(convo);
+    const archived = archiveState !== 'none';
     const persona = getConversationPersona(convo);
-    const hostLabel = archived
-        ? t('chat.formerPersona', {}, 'Former persona')
-        : personaDisplayName(persona);
-    const personaTitle = archived
+    const hostLabel = persona
+        ? personaDisplayName(persona)
+        : t('chat.formerPersona', {}, 'Former persona');
+    const personaTitle = archiveState === 'deleted'
         ? t('chat.archivedPersonaTooltip', {}, "Read-only archive — this chat's persona was deleted")
-        : t('chat.personaOptions', {}, 'Persona options');
+        : (archiveState === 'retired'
+            ? t('chat.retiredPersonaTooltip', { name: hostLabel }, `Read-only — ${hostLabel} is retired`)
+            : t('chat.personaOptions', {}, 'Persona options'));
     if (elements.headerAssistantName) {
         elements.headerAssistantName.textContent = hostLabel;
     }
@@ -702,7 +746,9 @@ export function renderTopBar() {
                     titleRow.appendChild(badge);
                 }
             }
-            badge.textContent = t('chat.archivedReadOnlyBadge', {}, 'Read-only');
+            badge.textContent = archiveState === 'retired'
+                ? t('persona.retiredBadge', {}, 'Retired')
+                : t('chat.archivedReadOnlyBadge', {}, 'Read-only');
             badge.title = personaTitle;
             badge.hidden = false;
         } else if (badge) {

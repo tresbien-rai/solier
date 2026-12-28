@@ -113,6 +113,24 @@ function getPersonasByUser(userId) {
 }
 
 /**
+ * Get active (non-retired) personas for a user, ordered by updated_at desc.
+ * @param {string} userId
+ * @returns {Array}
+ */
+function getActivePersonasByUser(userId) {
+  const db = getDb();
+  const personas = db.prepare(`
+    SELECT p.*,
+           (SELECT COUNT(*) FROM memory_topics mt WHERE mt.persona_id = p.id) AS memory_count
+    FROM personas p
+    WHERE p.user_id = ? AND p.retired_at IS NULL
+    ORDER BY p.updated_at DESC
+  `).all(userId);
+
+  return personas.map(parsePersonaJson);
+}
+
+/**
  * Get the image references for every persona across ALL users.
  * Maintenance-only projection for the orphaned-avatar sweep — deliberately
  * unscoped by user_id, since the sweep reconciles the shared avatars directory
@@ -159,9 +177,16 @@ function getPersonaById(personaId, userId) {
  * @param {Object} data - Persona data
  * @returns {Object} The created persona record
  */
-function createPersona(userId, { name, tagline, roleLabel, localizedMeta, systemPrompt, sections, traits, profile, callingCard, prefill, avatarFilename, expressions, modelConfig, isStarter = false }) {
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function createPersona(userId, { id: requestedId, name, tagline, roleLabel, localizedMeta, systemPrompt, sections, traits, profile, callingCard, prefill, avatarFilename, expressions, modelConfig, isStarter = false }) {
   const db = getDb();
-  const id = generateId();
+  const candidateId = typeof requestedId === 'string' && UUID_RE.test(requestedId.trim())
+    ? requestedId.trim().toLowerCase()
+    : null;
+  const id = (candidateId && !db.prepare('SELECT 1 FROM personas WHERE id = ?').get(candidateId))
+    ? candidateId
+    : generateId();
   const timestamp = now();
 
   const stmt = db.prepare(`
@@ -281,7 +306,55 @@ function updatePersona(personaId, userId, data) {
 }
 
 /**
- * Delete a persona and all its conversations
+ * Soft-delete ("retire") a custom persona while keeping its permanent ID,
+ * memories, avatar/expression assets, and linked chats intact.
+ * @param {string} personaId
+ * @param {string} userId
+ * @returns {Object|undefined}
+ */
+function retirePersona(personaId, userId) {
+  const db = getDb();
+  const existing = getPersonaById(personaId, userId);
+  if (!existing) return undefined;
+
+  if (existing.is_starter) {
+    throw new Error("Soli is Solier's built-in companion and cannot be retired");
+  }
+  if (existing.retired_at) {
+    return existing;
+  }
+
+  const activeCount = countActivePersonasByUser(userId);
+  if (activeCount <= 1) {
+    throw new Error('Cannot retire the last remaining active persona');
+  }
+
+  const timestamp = now();
+  db.prepare('UPDATE personas SET retired_at = ?, updated_at = ? WHERE id = ? AND user_id = ?')
+    .run(timestamp, timestamp, personaId, userId);
+  return getPersonaById(personaId, userId);
+}
+
+/**
+ * Restore a previously retired persona back to active status.
+ * @param {string} personaId
+ * @param {string} userId
+ * @returns {Object|undefined}
+ */
+function restorePersona(personaId, userId) {
+  const db = getDb();
+  const existing = getPersonaById(personaId, userId);
+  if (!existing) return undefined;
+  if (!existing.retired_at) return existing;
+
+  const timestamp = now();
+  db.prepare('UPDATE personas SET retired_at = NULL, updated_at = ? WHERE id = ? AND user_id = ?')
+    .run(timestamp, personaId, userId);
+  return getPersonaById(personaId, userId);
+}
+
+/**
+ * Permanently delete ("permanently retire") a persona and its personal unfiled chats.
  * @param {string} personaId - The persona's UUID
  * @param {string} userId - The user's UUID
  * @returns {boolean} True if deleted, false if not found
@@ -295,9 +368,8 @@ function deletePersona(personaId, userId) {
     throw new Error("Soli is Solier's built-in companion and cannot be deleted");
   }
 
-  // Check if this is the user's only persona
-  const count = db.prepare('SELECT COUNT(*) as count FROM personas WHERE user_id = ?').get(userId);
-  if (count.count <= 1) {
+  // Block deleting the user's last active persona
+  if (!existing.retired_at && countActivePersonasByUser(userId) <= 1) {
     throw new Error('Cannot delete the last remaining persona');
   }
 
@@ -439,6 +511,12 @@ function deleteUser(userId) {
 function countPersonasByUser(userId) {
   const db = getDb();
   const result = db.prepare('SELECT COUNT(*) as count FROM personas WHERE user_id = ?').get(userId);
+  return result.count;
+}
+
+function countActivePersonasByUser(userId) {
+  const db = getDb();
+  const result = db.prepare('SELECT COUNT(*) as count FROM personas WHERE user_id = ? AND retired_at IS NULL').get(userId);
   return result.count;
 }
 
@@ -3601,12 +3679,16 @@ module.exports = {
 
   // Personas
   getPersonasByUser,
+  getActivePersonasByUser,
   getAllPersonaImageRefs,
   getPersonaById,
   createPersona,
   updatePersona,
+  retirePersona,
+  restorePersona,
   deletePersona,
   countPersonasByUser,
+  countActivePersonasByUser,
   ensureStarterPersona,
   resetStarterPersona,
 

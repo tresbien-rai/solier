@@ -16,7 +16,7 @@
  * state, this is what paints it on return.
  */
 
-import { state, getActiveConversation, getConversationPersona, isArchivedConversation } from '../state.js';
+import { state, getActiveConversation, getConversationPersona, getConversationArchiveState, isArchivedConversation } from '../state.js';
 import { elements, scrollToBottom } from '../dom.js';
 import { API } from '../api-client.js';
 import { CONFIG } from '../config.js';
@@ -285,11 +285,12 @@ export function renderChatThread() {
 
     const activeConvo = getActiveConversation();
     const messages = activeConvo ? activeConvo.messages : [];
-    const archived = isArchivedConversation(activeConvo);
+    const archiveState = getConversationArchiveState(activeConvo);
+    const archived = archiveState !== 'none';
     const persona = getConversationPersona(activeConvo);
-    const assistantName = archived
-        ? t('chat.formerPersona', {}, 'Former persona')
-        : personaDisplayName(persona);
+    const assistantName = persona
+        ? personaDisplayName(persona)
+        : t('chat.formerPersona', {}, 'Former persona');
 
     if (messages.length === 0 && !threadIsVisible(state.streamingConversationId)) {
         if (archived) {
@@ -298,7 +299,9 @@ export function renderChatThread() {
             const h1 = document.createElement('h1');
             h1.textContent = assistantName;
             const p = document.createElement('p');
-            p.textContent = t('chat.archivedReadOnlyNotice', {}, 'This chat is read-only because its persona was deleted.');
+            p.textContent = archiveState === 'retired'
+                ? t('chat.retiredReadOnlyNotice', { name: assistantName }, `This chat is read-only while ${assistantName} is retired.`)
+                : t('chat.archivedReadOnlyNotice', {}, 'This chat is read-only because its persona was deleted.');
             welcomeDiv.append(h1, p);
             elements.messagesContainer.replaceChildren(welcomeDiv);
             return;
@@ -511,9 +514,9 @@ export async function appendMessage(role, content, save = true, explicitIndex = 
         const activeConvo = getActiveConversation();
         const persona = getConversationPersona(activeConvo);
         const who = document.createElement('span');
-        who.textContent = isArchivedConversation(activeConvo)
-            ? t('chat.formerPersona', {}, 'Former persona')
-            : personaDisplayName(persona);
+        who.textContent = persona
+            ? personaDisplayName(persona)
+            : t('chat.formerPersona', {}, 'Former persona');
         labelDiv.appendChild(who);
         if (messageModel) {
             labelDiv.appendChild(createModelTagButton(messageModel));

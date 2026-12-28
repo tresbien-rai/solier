@@ -10,7 +10,7 @@
  * Splitting them would need another seam and buys nothing today.
  */
 
-import { state, getActivePersona, getConversationPersona, isArchivedConversation } from '../state.js';
+import { state, getActivePersona, getActivePersonas, isPersonaRetired, getConversationPersona, isArchivedConversation } from '../state.js';
 import { elements } from '../dom.js';
 import { API } from '../api-client.js';
 import { CONFIG } from '../config.js';
@@ -69,8 +69,15 @@ export async function createConversation(title = 'New Chat', container = null) {
     state.pendingChatRefOverride = undefined;
     state.pendingBrowseSolierOverride = undefined;
     state.ui.nextChatPrivate = false;
+    const activeP = getActivePersona();
+    const hostPersonaId = (activeP && !isPersonaRetired(activeP))
+        ? activeP.id
+        : (getActivePersonas()[0]?.id || state.activePersonaId);
+    if (hostPersonaId && state.activePersonaId !== hostPersonaId) {
+        state.activePersonaId = hostPersonaId;
+    }
     const created = await API.conversations.create({
-        personaId: state.activePersonaId,
+        personaId: hostPersonaId,
         projectId: target.projectId || null,
         workspaceId: target.workspaceId || null,
         title,
@@ -692,7 +699,7 @@ export async function switchConversation(conversationId) {
     // bandwidth and risking cross-write clobbers). Always re-apply fixed model
     // settings even when activePersonaId matched, in case the user switched the
     // global layer while browsing Models.
-    if (convo.personaId && state.personas[convo.personaId]) {
+    if (convo.personaId && state.personas[convo.personaId] && !isPersonaRetired(state.personas[convo.personaId])) {
         state.activePersonaId = convo.personaId;
         applyPersonaModelSettings(state.personas[convo.personaId]);
     }
@@ -1067,7 +1074,7 @@ export async function deleteConversationPrompt(conversationId) {
             : null;
         setActiveConversation(next, { outgoing: 'discard' });
         const nextConvo = next ? state.conversations[next] : null;
-        if (nextConvo && nextConvo.personaId && state.personas[nextConvo.personaId]) {
+        if (nextConvo && nextConvo.personaId && state.personas[nextConvo.personaId] && !isPersonaRetired(state.personas[nextConvo.personaId])) {
             state.activePersonaId = nextConvo.personaId;
             applyPersonaModelSettings(state.personas[nextConvo.personaId]);
         }
@@ -1231,7 +1238,9 @@ export function renderChatsListMain() {
     const homeLabel = formatNextHomeLabel(nextHome);
 
     const hasAnyChats = Object.keys(state.conversations).length > 0;
+    const personaIdsWithChats = new Set(Object.values(state.conversations).map((conv) => conv.personaId).filter(Boolean));
     const personasList = Object.values(state.personas)
+        .filter((p) => !isPersonaRetired(p) || personaIdsWithChats.has(p.id) || state.ui.chatsPersonaFilter === p.id)
         .sort((a, b) => personaDisplayName(a, '').localeCompare(personaDisplayName(b, ''), locale));
     const activePersonaFilter = (state.ui.chatsPersonaFilter && state.ui.chatsPersonaFilter !== 'all' && state.personas[state.ui.chatsPersonaFilter])
         ? state.ui.chatsPersonaFilter

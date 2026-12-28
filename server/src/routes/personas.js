@@ -274,6 +274,7 @@ function formatPersona(persona) {
     expressions: persona.expressions,
     modelConfig: persona.modelConfig,
     isStarter: Boolean(persona.is_starter),
+    retiredAt: persona.retired_at ?? null,
     memoryCount: Number(persona.memory_count || 0),
     createdAt: persona.created_at,
     updatedAt: persona.updated_at,
@@ -427,6 +428,7 @@ router.post('/import', express.json({ limit: '64mb' }), asyncHandler(async (req,
   const { persona: incoming, avatar, expressionImages } = validateBundle(req.body);
 
   const created = dal.createPersona(userId, {
+    id: incoming.id || undefined,
     name: incoming.name,
     tagline: incoming.tagline,
     roleLabel: incoming.roleLabel,
@@ -613,9 +615,49 @@ router.put('/:id', asyncHandler(async (req, res) => {
 }));
 
 /**
+ * POST /api/personas/:id/retire
+ * Soft-deletes ("retires") a custom persona while keeping its permanent ID,
+ * avatar, expressions, memories, and linked chats intact.
+ */
+router.post('/:id/retire', asyncHandler(async (req, res) => {
+  const persona = dal.getPersonaById(req.params.id, req.user.userId);
+  if (!persona) {
+    throw AppError.notFound('Persona');
+  }
+
+  if (persona.is_starter) {
+    throw AppError.validation("Soli is Solier's built-in companion and cannot be retired")
+      .withI18n('errors.server.soliCannotRetire');
+  }
+
+  if (!persona.retired_at && dal.countActivePersonasByUser(req.user.userId) <= 1) {
+    throw AppError.validation('Cannot retire the last active persona')
+      .withI18n('errors.server.personaCannotRetireLast');
+  }
+
+  const updated = dal.retirePersona(req.params.id, req.user.userId);
+  res.json(formatPersona(updated));
+}));
+
+/**
+ * POST /api/personas/:id/restore
+ * Restores a previously retired persona back into active use with the same ID.
+ */
+router.post('/:id/restore', asyncHandler(async (req, res) => {
+  const persona = dal.getPersonaById(req.params.id, req.user.userId);
+  if (!persona) {
+    throw AppError.notFound('Persona');
+  }
+
+  const updated = dal.restorePersona(req.params.id, req.user.userId);
+  res.json(formatPersona(updated));
+}));
+
+/**
  * DELETE /api/personas/:id
- * Deletes a persona and cascades to its conversations + messages.
- * Refuses to delete if it's the user's only persona.
+ * Permanently retires (hard-deletes) a persona, deleting its unfiled personal
+ * chats + persona-tier memories while turning shared Workspace/Project chats
+ * into read-only archives.
  */
 router.delete('/:id', asyncHandler(async (req, res) => {
   // Verify the persona exists and belongs to the user before counting
@@ -629,9 +671,8 @@ router.delete('/:id', asyncHandler(async (req, res) => {
       .withI18n('errors.server.soliCannotDelete');
   }
 
-  // Block deleting the only persona, surfacing it as a 400 VALIDATION_ERROR
-  const count = dal.countPersonasByUser(req.user.userId);
-  if (count <= 1) {
+  // Block deleting the last remaining active persona, surfacing a 400 VALIDATION_ERROR
+  if (!persona.retired_at && dal.countActivePersonasByUser(req.user.userId) <= 1) {
     throw AppError.validation('Cannot delete the last remaining persona')
       .withI18n('errors.server.personaCannotDeleteLast');
   }

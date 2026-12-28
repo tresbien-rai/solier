@@ -513,7 +513,7 @@ function executeBrowseSolier(input = {}, ctx = {}) {
   // 1. Root Study Overview: `/`
   // ---------------------------------------------------------------------------
   if (segments.length === 0) {
-    const personas = dal.getPersonasByUser(userId) || [];
+    const personas = dal.getActivePersonasByUser(userId) || [];
     const ownUnfiledChats = activePersonaId
       ? allNonPrivateChats.filter((c) => !c.workspaceId && !c.projectId && c.personaId === activePersonaId)
       : [];
@@ -610,7 +610,7 @@ function executeBrowseSolier(input = {}, ctx = {}) {
   // 2. `/personas` and `/personas/<id_or_name>`
   // ---------------------------------------------------------------------------
   if (root === 'personas' || root === 'persona') {
-    const personas = dal.getPersonasByUser(userId) || [];
+    const personas = dal.getActivePersonasByUser(userId) || [];
     if (segments.length === 1) {
       const entries = personas.map((p) => formatPersonaDirectoryEntry(p, activePersonaId));
       const body = [

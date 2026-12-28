@@ -28,7 +28,7 @@
 
 import { API } from './api-client.js';
 import { CONFIG } from './config.js';
-import { state, getActivePersona, getActiveConversation, getConversationPersona, isArchivedConversation } from './state.js';
+import { state, getActivePersona, getActivePersonas, isPersonaRetired, getActiveConversation, getConversationPersona, isArchivedConversation } from './state.js';
 import { setActiveConversation } from './active-conversation.js';
 import { elements } from './dom.js';
 import {
@@ -689,7 +689,8 @@ async function init() {
     // the persona or engine mid-conversation.
     const restoredConvo = getActiveConversation();
     if (restoredConvo) {
-        if (restoredConvo.personaId && state.personas[restoredConvo.personaId]) {
+        const restoredPersona = restoredConvo.personaId ? state.personas[restoredConvo.personaId] : null;
+        if (restoredPersona && !isPersonaRetired(restoredPersona)) {
             state.activePersonaId = restoredConvo.personaId;
             applyPersonaModelSettings(getActivePersona()); // fixed pin wins
         }
@@ -939,7 +940,7 @@ function restoreActiveContainer() {
 }
 
 function pickActivePersona() {
-    const personas = Object.values(state.personas);
+    const personas = getActivePersonas();
     if (personas.length === 0) {
         state.activePersonaId = null;
         return;
@@ -1352,12 +1353,10 @@ async function updateUI() {
 
     // Update header (inside a chat, respect the thread's locked host or archive state)
     const inChat = (state.ui.mainView || {}).type === 'chat';
-    if (inChat && isArchivedConversation()) {
-        elements.headerAssistantName.textContent = t('chat.formerPersona', {}, 'Former persona');
-    } else {
-        const headerPersona = inChat ? getConversationPersona() : persona;
-        elements.headerAssistantName.textContent = personaDisplayName(headerPersona);
-    }
+    const headerPersona = inChat ? getConversationPersona() : persona;
+    elements.headerAssistantName.textContent = headerPersona
+        ? personaDisplayName(headerPersona)
+        : t('chat.formerPersona', {}, 'Former persona');
     setModelIndicator(getModelDisplayName(modelConfig.model));
     syncPersonaEditTitle();
 
@@ -3417,6 +3416,7 @@ window.__tessera = {
     get sendMessage() { return sendMessage; },
     get switchConversation() { return switchConversation; },
     get navigate() { return navigate; },
+    get updateUI() { return updateUI; },
     get getActiveModelConfig() { return getActiveModelConfig; },
     i18n: { getLocale, setLocale, t, tp },
 };

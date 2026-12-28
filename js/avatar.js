@@ -497,9 +497,9 @@ export function updateStageAvatars(overrideExpr = null) {
         portrait
     );
     if (elements.stagePersonaName) {
-        elements.stagePersonaName.textContent = archived
-            ? t('chat.formerPersona', {}, 'Former persona')
-            : personaDisplayName(persona);
+        elements.stagePersonaName.textContent = persona
+            ? personaDisplayName(persona)
+            : t('chat.formerPersona', {}, 'Former persona');
     }
 
     const userUrl = getUserAvatarUrl();
@@ -629,9 +629,9 @@ export async function updateFloatingAvatar(overrideExpr = null) {
     );
 
     if (elements.floatingAvatarName) {
-        elements.floatingAvatarName.textContent = archived
-            ? t('chat.formerPersona', {}, 'Former persona')
-            : personaDisplayName(persona);
+        elements.floatingAvatarName.textContent = persona
+            ? personaDisplayName(persona)
+            : t('chat.formerPersona', {}, 'Former persona');
     }
 
     updateStageAvatars(exprName);

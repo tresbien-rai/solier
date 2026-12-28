@@ -1358,9 +1358,14 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
  */
 function assertConversationWritable(conversation, userId) {
   if (!conversation) return;
-  if (!conversation.persona_id || !dal.getPersonaById(conversation.persona_id, userId)) {
+  const persona = conversation.persona_id ? dal.getPersonaById(conversation.persona_id, userId) : null;
+  if (!persona) {
     throw AppError.validation('This chat is read-only because its persona was deleted.')
       .withI18n('errors.server.conversationArchivedNoPersona');
+  }
+  if (persona.retired_at) {
+    throw AppError.validation('This chat is read-only while its persona is retired. Restore the persona to continue chatting.')
+      .withI18n('errors.server.conversationReadOnlyPersonaRetired');
   }
 }
 

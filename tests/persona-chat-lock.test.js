@@ -90,7 +90,11 @@ globalThis.hljs = {
 
 const {
     state,
+    isPersonaRetired,
+    getActivePersonas,
+    getRetiredPersonas,
     getConversationPersona,
+    getConversationArchiveState,
     isArchivedConversation,
     getEffectiveChatPersona,
 } = await import('../js/state.js');
@@ -282,6 +286,29 @@ check('setModelIndicator & updateSendButtonState lock valid fixed pins and block
     state.currentModelConfig.model = 'claude-sonnet-4-5';
     updateSendButtonState();
     assert.equal(elements.sendButton.disabled, true);
+    assert.equal(getConversationArchiveState(state.conversations.c_archived), 'deleted');
+
+    // 4. Soft-retired persona chat: keeps host persona identity, blocks sending until restored
+    state.personas.p_fixed.retiredAt = 1767000000000;
+    assert.equal(isPersonaRetired(state.personas.p_fixed), true);
+    assert.equal(getActivePersonas().some((p) => p.id === 'p_fixed'), false);
+    assert.equal(getRetiredPersonas().map((p) => p.id).includes('p_fixed'), true);
+
+    state.activeConversationId = 'c_clara';
+    state.currentModelConfig.provider = 'anthropic';
+    state.currentModelConfig.model = 'claude-haiku-4-5';
+    assert.equal(getConversationPersona(state.conversations.c_clara)?.id, 'p_fixed');
+    assert.equal(getConversationArchiveState(state.conversations.c_clara), 'retired');
+    assert.equal(isArchivedConversation(state.conversations.c_clara), true);
+    updateSendButtonState();
+    assert.equal(elements.sendButton.disabled, true);
+
+    // Restoring clears retiredAt and immediately makes the chat writable again
+    state.personas.p_fixed.retiredAt = null;
+    assert.equal(getConversationArchiveState(state.conversations.c_clara), 'none');
+    assert.equal(isArchivedConversation(state.conversations.c_clara), false);
+    updateSendButtonState();
+    assert.equal(elements.sendButton.disabled, false);
 });
 
 if (failures > 0) {

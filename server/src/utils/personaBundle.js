@@ -79,6 +79,7 @@ const MAX_PROFILE_KEY = 40;
 const MAX_PROFILE_VALUE = 4000;
 const MAX_PROFILE_TOTAL = 16_000;
 const MAX_CALLING_CARD = 1200;
+const BUNDLE_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_EXPRESSIONS = 48;
 const MAX_EMOJI = 8;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024; // matches the 20 MB pre-optimization avatar upload limit
@@ -337,8 +338,12 @@ function validateBundle(bundle) {
     }
   }
 
+  const rawId = typeof src.id === 'string' ? src.id.trim() : '';
+  const preservedId = BUNDLE_UUID_PATTERN.test(rawId) ? rawId.toLowerCase() : null;
+
   return {
     persona: {
+      id: preservedId,
       name,
       tagline: str(src.tagline, MAX_TAGLINE),
       roleLabel: str(src.roleLabel, MAX_ROLE_LABEL),

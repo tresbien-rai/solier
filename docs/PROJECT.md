@@ -674,16 +674,19 @@ Things that cost real time. Most were silent — nothing errored.
   (persona "Speech" was relabelled "Voice", id stays `speech`).
 - `normalizeBlocks` *appends* missing preset blocks on purpose; the user's order wins.
 - `IMPLEMENTED_PROVIDER_IDS` ≠ valid provider ids.
-- **Fixed persona model pins are edited only in Persona Editor, and open chats bind strictly to `convo.personaId`.**
+- **Fixed persona model pins are edited only in Persona Editor, open chats bind strictly to `convo.personaId`, and custom personas soft-delete via `retired_at`.**
   `updateFixedPersonaPin()` was removed: switching models in chat, on the Chats
   page, or in `Models` never overwrites a Persona's `modelConfig`. When the
   governing persona is in `fixed` mode with a valid pinned model, the model
   pills (`#composerModelButton` and `#chatsModelBtn`) lock with `.is-pinned`;
   when a `fixed` pin is unset or deleted from `customModels`, the pill shows
   `.is-unset` and blocks sending until fixed. Inside a chat, read the host
-  persona via `getConversationPersona()` (`js/state.js`), never `getActivePersona()`
-  — saved conversations whose `personaId` is `null` (custom persona deleted on a
-  shared Workspace/Project chat) are read-only archives on both client and server.
+  persona via `getConversationPersona()` (`js/state.js`), never `getActivePersona()`.
+  Soft-retiring a custom persona (`POST /api/personas/:id/retire`, `retired_at`)
+  keeps its permanent UUID, memories, and chats intact as read-only until
+  restored (`POST /api/personas/:id/restore`); permanently retiring (`DELETE /api/personas/:id`)
+  deletes personal unfiled chats and detaches shared Workspace/Project chats
+  (`persona_id = NULL`, rendered as `"Former persona"` read-only archives).
 - **`.context-menu-item.active::after` (`styles/models.css`) floats a `'✓'` on
   every active menu button.** Flex menu rows that render their own indicator
   (`.model-menu-row`, `.context-menu-check-item`) must reset

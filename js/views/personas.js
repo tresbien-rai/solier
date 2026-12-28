@@ -9,7 +9,10 @@
  * util/blob.js once they had a second caller.
  */
 
-import { state, getActivePersona, getConversationPersona, isArchivedConversation } from '../state.js';
+import {
+    state, getActivePersona, getActivePersonas, getRetiredPersonas, isPersonaRetired,
+    getConversationPersona, isArchivedConversation,
+} from '../state.js';
 import { elements } from '../dom.js';
 import { API } from '../api-client.js';
 import { CONFIG } from '../config.js';
@@ -74,7 +77,7 @@ import { wireHintTooltips } from '../components/tooltips.js';
  * @param {string} personaId
  */
 export async function switchPersona(personaId) {
-    if (!state.personas[personaId]) return;
+    if (!state.personas[personaId] || isPersonaRetired(state.personas[personaId])) return;
 
     state.activePersonaId = personaId;
     state.pendingMemoryOverride = undefined;
@@ -98,7 +101,7 @@ export async function switchPersona(personaId) {
  * @param {'identity'|'avatar'|'memories'|'defaults'} [tabId]
  */
 export function editPersona(personaId, tabId = 'identity') {
-    if (!state.personas[personaId]) return;
+    if (!state.personas[personaId] || isPersonaRetired(state.personas[personaId])) return;
 
     state.activePersonaId = personaId;
     applyPersonaModelSettings(getActivePersona()); // fixed mode loads its settings
@@ -166,11 +169,11 @@ export function showPersonaPopover(anchorEl) {
         if (activePersona.isStarter) {
             html += `<button class="context-menu-item danger" data-action="reset">${escapeHtml(t('persona.popover.resetDefaults', {}, 'Reset to defaults…'))}</button>`;
         } else {
-            html += `<button class="context-menu-item danger" data-action="delete">${escapeHtml(t('persona.popover.delete', {}, 'Delete persona'))}</button>`;
+            html += `<button class="context-menu-item" data-action="retire">${escapeHtml(t('persona.popover.retire', {}, 'Retire persona'))}</button>`;
         }
     }
 
-    const personas = Object.values(state.personas)
+    const personas = getActivePersonas()
         .sort((a, b) => personaDisplayName(a, '').localeCompare(personaDisplayName(b, ''), getLocale()));
     if (personas.length > 0) {
         html += `<div class="context-menu-separator"></div>`;
@@ -194,8 +197,8 @@ export function showPersonaPopover(anchorEl) {
                 startNewPersona();
             } else if (action === 'reset') {
                 if (targetPersonaId) resetStarterPersonaPrompt(targetPersonaId);
-            } else if (action === 'delete') {
-                if (targetPersonaId) deletePersonaPrompt(targetPersonaId);
+            } else if (action === 'retire') {
+                if (targetPersonaId) retirePersonaPrompt(targetPersonaId);
             } else if (item.dataset.personaId) {
                 switchPersona(item.dataset.personaId);
             }
@@ -206,10 +209,92 @@ export function showPersonaPopover(anchorEl) {
 }
 
 /**
- * Prompt to delete a persona
+ * Prompt to soft-retire a persona (reversible from the Retired section).
  * @param {string} personaId
  */
-async function deletePersonaPrompt(personaId) {
+async function retirePersonaPrompt(personaId) {
+    const persona = state.personas[personaId];
+    if (!persona || persona.isStarter || isPersonaRetired(persona)) return;
+
+    const displayName = personaDisplayName(persona);
+    const ok = await confirmDialog({
+        title: t('persona.retire.title', { name: displayName }, `Retire ${displayName}?`),
+        body: t(
+            'persona.retire.body',
+            { name: displayName },
+            `"${displayName}" will move to the Retired section on Personas. Existing chats stay intact as read-only until you restore ${displayName}.`
+        ),
+        confirmLabel: t('persona.retire.confirmBtn', {}, 'Retire'),
+        danger: false,
+    });
+    if (!ok) return;
+
+    let updated;
+    try {
+        updated = await trackSave(API.personas.retire(personaId));
+    } catch (err) {
+        console.error('Failed to retire persona:', err);
+        displayError(err, { action: t('errors.actions.retirePersona', {}, 'retire persona') });
+        return;
+    }
+
+    if (updated && updated.id) {
+        state.personas[personaId] = normalizePersonaRecord(updated);
+    } else if (state.personas[personaId]) {
+        state.personas[personaId].retiredAt = Date.now();
+    }
+
+    if (state.activePersonaId === personaId) {
+        const remaining = getActivePersonas();
+        state.activePersonaId = remaining.length > 0 ? remaining[0].id : null;
+        applyPersonaModelSettings(getActivePersona());
+    }
+
+    if ((state.ui.mainView || {}).type === 'persona-edit') {
+        state.ui.mainView = { type: 'personas' };
+    }
+
+    renderConversationList();
+    renderConversation();
+    await updateUI();
+    showToast(t('persona.retire.doneToast', { name: displayName }, `Retired ${displayName}`));
+}
+
+/**
+ * Restore a soft-retired persona back to active status with its permanent ID.
+ * @param {string} personaId
+ */
+export async function restoreRetiredPersona(personaId) {
+    const persona = state.personas[personaId];
+    if (!persona || !isPersonaRetired(persona)) return;
+
+    const displayName = personaDisplayName(persona);
+    let updated;
+    try {
+        updated = await trackSave(API.personas.restore(personaId));
+    } catch (err) {
+        console.error('Failed to restore persona:', err);
+        displayError(err, { action: t('errors.actions.restorePersona', {}, 'restore persona') });
+        return;
+    }
+
+    if (updated && updated.id) {
+        state.personas[personaId] = normalizePersonaRecord(updated);
+    } else if (state.personas[personaId]) {
+        state.personas[personaId].retiredAt = null;
+    }
+
+    renderConversationList();
+    renderConversation();
+    await updateUI();
+    showToast(t('persona.retired.restoredToast', { name: displayName }, `Restored ${displayName}`), { type: 'success' });
+}
+
+/**
+ * Prompt to permanently retire (hard-delete) a persona.
+ * @param {string} personaId
+ */
+async function permanentlyRetirePersonaPrompt(personaId) {
     const persona = state.personas[personaId];
     if (!persona || persona.isStarter) return;
 
@@ -221,16 +306,16 @@ async function deletePersonaPrompt(personaId) {
 
     const displayName = personaDisplayName(persona);
     const body = unfiledLinked.length > 0
-        ? tp('persona.delete.bodyWithChats', unfiledLinked.length, { name: displayName }, {
-            one: `"${displayName}", its avatar, and its expressions will be deleted. This also deletes ${unfiledLinked.length} linked chat. This can't be undone.`,
-            other: `"${displayName}", its avatar, and its expressions will be deleted. This also deletes ${unfiledLinked.length} linked chats. This can't be undone.`,
+        ? tp('persona.permanentRetire.bodyWithChats', unfiledLinked.length, { name: displayName }, {
+            one: `"${displayName}", its memories, avatar, and expressions will be permanently removed. This also deletes ${unfiledLinked.length} personal chat (shared workspace chats stay as read-only archives). This can't be undone.`,
+            other: `"${displayName}", its memories, avatar, and expressions will be permanently removed. This also deletes ${unfiledLinked.length} personal chats (shared workspace chats stay as read-only archives). This can't be undone.`,
         })
-        : t('persona.delete.body', { name: displayName }, `"${displayName}", its avatar, and its expressions will be deleted. This can't be undone.`);
+        : t('persona.permanentRetire.body', { name: displayName }, `"${displayName}", its memories, avatar, and expressions will be permanently removed. Shared workspace chats stay as read-only archives. This can't be undone.`);
 
     const ok = await confirmDialog({
-        title: t('persona.delete.title', {}, 'Delete persona?'),
+        title: t('persona.permanentRetire.title', { name: displayName }, `Permanently retire ${displayName}?`),
         body,
-        confirmLabel: t('common.delete', {}, 'Delete'),
+        confirmLabel: t('persona.permanentRetire.confirmBtn', {}, 'Permanently retire'),
         danger: true,
     });
     if (!ok) return;
@@ -240,8 +325,8 @@ async function deletePersonaPrompt(personaId) {
     try {
         await API.personas.delete(personaId);
     } catch (err) {
-        console.error('Failed to delete persona:', err);
-        displayError(err, { action: t('errors.actions.deletePersona', {}, 'delete persona') });
+        console.error('Failed to permanently retire persona:', err);
+        displayError(err, { action: t('errors.actions.permanentlyRetirePersona', {}, 'permanently retire persona') });
         return;
     }
 
@@ -254,9 +339,9 @@ async function deletePersonaPrompt(personaId) {
     });
     delete state.personas[personaId];
 
-    // If we deleted the active persona, switch to another.
+    // If we deleted the active persona, switch to another active one.
     if (state.activePersonaId === personaId) {
-        const remaining = Object.values(state.personas);
+        const remaining = getActivePersonas();
         state.activePersonaId = remaining.length > 0 ? remaining[0].id : null;
         applyPersonaModelSettings(getActivePersona()); // fixed mode loads its settings
     }
@@ -352,14 +437,19 @@ export function renderPersonasListMain() {
     const prevOpen = c.contains(document.activeElement)
         ? document.activeElement.closest('[data-persona-open]')?.dataset.personaOpen
         : null;
-    const personas = Object.values(state.personas)
+    const personas = getActivePersonas()
+        .sort((a, b) => personaDisplayName(a, '').localeCompare(personaDisplayName(b, ''), getLocale()));
+    const retiredPersonas = getRetiredPersonas()
         .sort((a, b) => personaDisplayName(a, '').localeCompare(personaDisplayName(b, ''), getLocale()));
 
     const activeBadge = escapeHtml(t('common.active', {}, 'Active'));
+    const retiredBadge = escapeHtml(t('persona.retiredBadge', {}, 'Retired'));
     const untitled = t('common.untitled', {}, 'Untitled');
     const addTagline = escapeHtml(t('persona.list.addTagline', {}, 'Add a tagline'));
     const chatLabel = escapeHtml(t('persona.list.chatBtn', {}, 'Chat'));
     const editLabel = escapeHtml(t('common.edit', {}, 'Edit'));
+    const restoreLabel = escapeHtml(t('persona.retired.restoreBtn', {}, 'Restore'));
+    const permRetireLabel = escapeHtml(t('persona.permanentRetire.shortBtn', {}, 'Permanently retire'));
     const optionsTitle = escapeHtml(t('chat.personaOptions', {}, 'Persona options'));
 
     const cards = personas.map(p => {
@@ -387,6 +477,41 @@ export function renderPersonasListMain() {
             </div>`;
     }).join('');
 
+    const retiredCollapsed = Boolean(state.ui.collapsedSections?.has('personas:retired'));
+    const retiredCards = retiredPersonas.map(p => {
+        const tagline = personaDisplayTagline(p);
+        const role = personaDisplayRole(p);
+        return `
+            <div class="persona-tile is-retired">
+                <div class="persona-tile-open is-static">
+                    <div class="persona-tile-portrait">
+                        ${personaAvatarHTML(p)}
+                        <span class="persona-tile-retired">${retiredBadge}</span>
+                    </div>
+                    <div class="persona-tile-caption">
+                        <span class="persona-tile-name">${escapeHtml(personaDisplayName(p, untitled))}</span>
+                        ${role ? `<span class="persona-tile-role">${escapeHtml(role)}</span>` : ''}
+                        <span class="persona-tile-tagline${tagline ? '' : ' empty'}">${tagline ? escapeHtml(tagline) : addTagline}</span>
+                    </div>
+                </div>
+                <div class="persona-tile-actions persona-tile-actions-retired">
+                    <button type="button" class="btn btn-sm btn-pill btn-soft-accent persona-tile-btn" data-persona-restore="${escapeHtml(p.id)}">${restoreLabel}</button>
+                    <button type="button" class="btn btn-sm btn-pill btn-secondary persona-tile-btn persona-tile-danger-btn" data-persona-permanent-retire="${escapeHtml(p.id)}">${permRetireLabel}</button>
+                </div>
+                <button type="button" class="project-menu-btn persona-tile-menu" data-persona-menu="${escapeHtml(p.id)}" title="${optionsTitle}" aria-label="${optionsTitle}">⋯</button>
+            </div>`;
+    }).join('');
+
+    const retiredSectionHTML = retiredPersonas.length > 0 ? `
+        <section class="personas-retired-section" aria-label="${escapeHtml(t('persona.retired.heading', {}, 'Retired'))}">
+            <button type="button" class="personas-retired-toggle" id="personasRetiredToggle" aria-expanded="${String(!retiredCollapsed)}">
+                <svg class="chevron${retiredCollapsed ? ' is-collapsed' : ''}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                <span class="personas-retired-heading">${escapeHtml(t('persona.retired.heading', {}, 'Retired'))}</span>
+                <span class="personas-retired-count">${escapeHtml(formatLocaleNumber(retiredPersonas.length))}</span>
+            </button>
+            <div class="persona-tile-grid personas-retired-grid" id="personasRetiredGrid"${retiredCollapsed ? ' hidden' : ''}>${retiredCards}</div>
+        </section>` : '';
+
     c.innerHTML = `
         <div class="section-view">
             <div class="section-head">
@@ -400,13 +525,26 @@ export function renderPersonasListMain() {
                 </div>
             </div>
             ${personas.length ? `<div class="persona-tile-grid">${cards}</div>` : `<p class="empty-state small">${escapeHtml(t('persona.list.empty', {}, 'No personas yet.'))}</p>`}
+            ${retiredSectionHTML}
         </div>`;
 
     const nb = c.querySelector('#personaNewBtn');
     if (nb) nb.addEventListener('click', startNewPersona);
     const ib = c.querySelector('#personaImportBtn');
     if (ib) ib.addEventListener('click', promptPersonaImport);
-    c.querySelectorAll('[data-persona-open]').forEach(el => {
+    const rt = c.querySelector('#personasRetiredToggle');
+    if (rt) {
+        rt.addEventListener('click', () => {
+            if (!state.ui.collapsedSections) state.ui.collapsedSections = new Set();
+            if (state.ui.collapsedSections.has('personas:retired')) {
+                state.ui.collapsedSections.delete('personas:retired');
+            } else {
+                state.ui.collapsedSections.add('personas:retired');
+            }
+            renderPersonasListMain();
+        });
+    }
+    c.querySelectorAll('[data-persona-open]:not(.is-static)').forEach(el => {
         el.addEventListener('click', () => activatePersona(el.dataset.personaOpen));
         el.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -419,6 +557,10 @@ export function renderPersonasListMain() {
         btn.addEventListener('click', (e) => { e.stopPropagation(); chatWithPersona(btn.dataset.personaChat); }));
     c.querySelectorAll('[data-persona-edit]').forEach(btn =>
         btn.addEventListener('click', (e) => { e.stopPropagation(); editPersona(btn.dataset.personaEdit); }));
+    c.querySelectorAll('[data-persona-restore]').forEach(btn =>
+        btn.addEventListener('click', (e) => { e.stopPropagation(); restoreRetiredPersona(btn.dataset.personaRestore); }));
+    c.querySelectorAll('[data-persona-permanent-retire]').forEach(btn =>
+        btn.addEventListener('click', (e) => { e.stopPropagation(); permanentlyRetirePersonaPrompt(btn.dataset.personaPermanentRetire); }));
     c.querySelectorAll('[data-persona-menu]').forEach(btn =>
         btn.addEventListener('click', (e) => { e.stopPropagation(); showPersonaCardMenu(btn, btn.dataset.personaMenu); }));
 
@@ -430,7 +572,7 @@ export function renderPersonasListMain() {
 
 /** Make a persona active from the Personas section (stays on the section). */
 export function activatePersona(personaId) {
-    if (!state.personas[personaId]) return;
+    if (!state.personas[personaId] || isPersonaRetired(state.personas[personaId])) return;
     state.activePersonaId = personaId;
     applyPersonaModelSettings(getActivePersona()); // fixed mode loads its settings
     savePersonas();
@@ -439,7 +581,7 @@ export function activatePersona(personaId) {
 
 /** Activate a persona and immediately start a new chat with it (optionally in `container`). */
 export async function chatWithPersona(personaId, container = null) {
-    if (!state.personas[personaId]) return;
+    if (!state.personas[personaId] || isPersonaRetired(state.personas[personaId])) return;
     state.activePersonaId = personaId;
     applyPersonaModelSettings(getActivePersona());
     savePersonas();
@@ -540,6 +682,7 @@ async function exportPersona(personaId, opts = {}) {
             kind: 'persona',
             exportedAt: Date.now(),
             persona: {
+                id: persona.id,
                 name: persona.name || 'Untitled',
                 tagline: persona.tagline || '',
                 roleLabel: persona.roleLabel || '',
@@ -609,16 +752,26 @@ function showPersonaCardMenu(anchorEl, personaId) {
     if (existing) existing.remove();
 
     const persona = state.personas[personaId];
-    const dangerAction = persona?.isStarter
-        ? `<button class="context-menu-item danger" data-action="reset">${escapeHtml(t('persona.popover.resetDefaults', {}, 'Reset to defaults…'))}</button>`
-        : `<button class="context-menu-item danger" data-action="delete">${escapeHtml(t('common.delete', {}, 'Delete'))}</button>`;
+    if (!persona) return;
+    const retired = isPersonaRetired(persona);
+    let lifecycleActions = '';
+    if (persona.isStarter) {
+        lifecycleActions = `<button class="context-menu-item danger" data-action="reset">${escapeHtml(t('persona.popover.resetDefaults', {}, 'Reset to defaults…'))}</button>`;
+    } else if (retired) {
+        lifecycleActions = `
+            <button class="context-menu-item" data-action="restore">${escapeHtml(t('persona.retired.restoreBtn', {}, 'Restore'))}</button>
+            <button class="context-menu-item danger" data-action="permanent-retire">${escapeHtml(t('persona.permanentRetire.shortBtn', {}, 'Permanently retire'))}</button>
+        `;
+    } else {
+        lifecycleActions = `<button class="context-menu-item" data-action="retire">${escapeHtml(t('persona.retire.confirmBtn', {}, 'Retire'))}</button>`;
+    }
 
     const menu = document.createElement('div');
     menu.className = 'context-menu';
     menu.innerHTML = `
         <button class="context-menu-item" data-action="export">${escapeHtml(t('persona.menu.export', {}, 'Export'))}</button>
         <button class="context-menu-item" data-action="export-full">${escapeHtml(t('persona.menu.exportFullQuality', {}, 'Export (full quality)'))}</button>
-        ${dangerAction}
+        ${lifecycleActions}
     `;
     positionPopover(menu, anchorEl, 'right');
 
@@ -629,7 +782,9 @@ function showPersonaCardMenu(anchorEl, personaId) {
             if (action === 'export') exportPersona(personaId);
             else if (action === 'export-full') exportPersona(personaId, { fullQuality: true });
             else if (action === 'reset') resetStarterPersonaPrompt(personaId);
-            else if (action === 'delete') deletePersonaPrompt(personaId);
+            else if (action === 'retire') retirePersonaPrompt(personaId);
+            else if (action === 'restore') restoreRetiredPersona(personaId);
+            else if (action === 'permanent-retire') permanentlyRetirePersonaPrompt(personaId);
         });
     });
     attachPopoverOutsideClose(menu, anchorEl);
@@ -2022,4 +2177,4 @@ export function refreshPersonaEditorLocale() {
     syncPersonaFixedModelPicker();
 }
 
-registerShell({ showPersonaPopover, editPersona });
+registerShell({ showPersonaPopover, editPersona, restoreRetiredPersona });

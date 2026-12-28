@@ -15,12 +15,11 @@
  * nothing outside has any business touching it.
  */
 
-import { state } from './state.js';
+import { state, getActivePersona, getActivePersonas } from './state.js';
 import { elements } from './dom.js';
 import { API } from './api-client.js';
 import { getActiveModelConfig, mirrorLayerToModelProfile, PROVIDERS, updateSendButtonState } from './model-layer.js';
 import { CONFIG } from './config.js';
-import { getActivePersona } from './state.js';
 import { confirmDialog } from './components/dialogs.js';
 import { updateSettingsUI, renderModelsCatalog, refreshAddModelModal } from './shell.js';
 import { displayError } from './components/errors.js';
@@ -38,7 +37,7 @@ import { AUTHORED_SECTION_IDS, PERSONA_PROFILE_FIELD_IDS } from './persona-secti
  * (toast UX comes in P0-17). Runs the updates in parallel.
  */
 export function savePersonas() {
-    const personas = Object.values(state.personas);
+    const personas = getActivePersonas();
     if (personas.length === 0) return;
     trackSave(
         Promise.all(personas.map(p => {

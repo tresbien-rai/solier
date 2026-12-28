@@ -147,6 +147,7 @@ export function normalizePersonaRecord(p, fallbackExpressions = null, fallbackMo
         // once, then slims them down.
         modelConfig: (p.modelConfig && typeof p.modelConfig === 'object') ? p.modelConfig : (fallbackModelConfig || {}),
         isStarter: Boolean(p.isStarter),
+        retiredAt: p.retiredAt ? Number(p.retiredAt) : null,
         memoryCount: Number(p.memoryCount || 0),
         createdAt: p.createdAt,
         updatedAt: p.updatedAt,

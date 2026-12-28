@@ -437,6 +437,9 @@ try {
       && convCols041.includes('locked_container_grants')
       && db.prepare('SELECT locked_container_grants FROM conversations WHERE id = ?').get(cP1).locked_container_grants === '{}'
   );
+  check('042_retired_personas applied', applied.includes('042_retired_personas'));
+  const personaCols042 = db.prepare('PRAGMA table_info(personas)').all().map((c) => c.name);
+  check('042 adds retired_at to personas', personaCols042.includes('retired_at'));
 
   // Production boot-order guard: `connection.js` runs `schema.sql` BEFORE
   // `runMigrations(db)`. Confirm a real pre-034 database (with full `users`,
