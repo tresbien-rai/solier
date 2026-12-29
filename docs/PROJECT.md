@@ -140,7 +140,8 @@ How we work (branches, verification, merging, wrap-up) lives in
 > 2026-12-21: shipped **Account Usage & Spend Dashboard** (`U-06`…`U-09`, `#333`–`#336`): `U-06` (`#333`: migration `034_usage_ledger_v2` adding `user_id`, `persona_id`, `kind`, `ON DELETE SET NULL`, and `image_input_tokens`/`image_output_tokens`/`images_generated`, multimodal/Aux capture across `imageGen`, `generateImage`, `webSearchBridge`, `title`, and `expression`, plus `GET /api/usage`), `U-07` (`#334`: migration `035_model_pricing`, published Anthropic/Google/OpenAI rate catalog `pricingCatalog.js` + 100%-parity `js/util/model-pricing.js` cost engine, and editable **Pricing rates** card in Models), `U-08` (`#335`: Hybrid v3 Harmonized Compact Workbench top-level **Usage** rail view with Rolling + Calendar local-TZ windows, `% spend` / `% tokens` share toggle, provider hero filter cards, `Daily pulse` stacked chart + `By activity` split, compact single-line `Models` & `Daily log` ledgers, drill-down & rate-edit modals across 10 locales, and quote-hardened `escapeHtml()`), and `U-09` (`#336`: per-chat `Token usage` modal spend estimates `~$X.XX`, generated-image counts, friendly Aux background labels, and quick `Open Usage →` jump).
 > 2026-12-25: shipped **`MEM-01`** (`#337`, migration `036_mem01_locks_and_calling_card`): locked conversation host personas (`PUT /api/conversations/:id` immutable `persona_id`, in-chat Persona popover `"Start new chat with"` + `"Current host"`, and `deletePersona` preserving shared Workspace/Project threads while deleting unfiled personal chats), `Private` conversation toggles & indicators (`conversations.is_private` on top bar, Chats `"Next chat starts with"` strip, and `⋯`/right-click menus), `Locked` Workspaces & Projects (`workspaces.is_locked` & `projects.is_locked` with inherited parent-lock disclosure and badges across lists/breadcrumbs), and Persona **Calling cards** (`personas.calling_card` below `Basic details` — excluded from `<main_persona>`, zero-cost auto-derived fallback, shade-locked Aux **Generate** via `POST /api/personas/:id/calling-card` logging `kind: 'persona_card'`, and `.solier` bundle round-trip across 10 locales).
 > 2026-12-26: shipped **`MEM-02`** (`#338`, migration `037_memory_library`): 3-tier `memory_topics` (`general`, `shared`, `personal`, plus v2 `subject_persona_id` hook & subjective author columns) + append-only `memory_revisions` snapshot/unified-diff log + trigger-synced multilingual SQLite FTS5 (`memory_topics_fts` `unicode61` + `memory_topics_trigram` `trigram` + 1–2 char CJK parameterized `LIKE` fallback), `memoryDal.js` & `/api/memories` CRUD/history/restore/undo routes, Persona Editor 4th **`Memories`** tab, and Workspace/Project **`Overview` | `Notes`** tabs using the Compact Ledger + native `<dialog>` inspector (with fixed-vocabulary `Scope` pills preventing long-name column overflow, sanitized Markdown reader, IME-safe search, and word-level diff restore across 10 locales).
-> 2026-12-26 (evening): shipped **`MEM-03`** (`#339`, migration `038_memory_index_and_toggle`: cache-safe frozen `<memory_index>` snapshot per conversation, batch `read_memories` [16 KB cap], `search_memories`, and `save_memory` tools, Persona/Composer Memory toggles, and inline chat diff/undo memory chips), **`MEM-04`** (`#340`, migration `039_mem04_writer_and_tidy`: 3-mode writer `hybrid` / `main_only` / `readonly` globally + per-persona, post-chat Aux extraction `kind: 'memory_extract'` with character-sheet context, watermark idempotency & step-back, and `Private`/`Locked` anti-bleed guards, manual + optional auto **Tidy memory** `kind: 'memory_tidy'`, and quiet background-update banner with 1-click Undo across 10 locales), **`MEM-05`** (`#341`, migration `040_mem05_chat_reference`: trigger-synced multilingual `messages_fts` + `messages_trigram` SQLite FTS5 index, `recent_chats` / `search_chats` / `read_chat` enforcing unfiled Persona isolation, shared Workspace/Project host attribution, and `Private`/`Locked` boundaries, plus Persona/Composer **Chat reference** toggles across 10 locales), and **`MEM-06`** (migration `041_mem06_study_browsing`: `browse_solier` virtual study shelves `/`, `/workspaces`, `/projects`, `/unfiled`, and `/personas` Calling Card directory, Persona/Composer **Study** toggles, `POST /api/conversations/:id/container-grant` + cache-safe in-chat `Locked` container permission card offering `Allow once` / `Allow for this chat` / `Keep locked` / `Revoke` across all cognitive tools, and `everGranted` Aux anti-bleed guard across 10 locales — completing `MEM-01`…`MEM-06`).
+> 2026-12-26 (evening): shipped **`MEM-03`** (`#339`, migration `038_memory_index_and_toggle`: cache-safe frozen `<memory_index>` snapshot per conversation, batch `read_memories` [16 KB cap], `search_memories`, and `save_memory` tools, Persona/Composer Memory toggles, and inline chat diff/undo memory chips), **`MEM-04`** (`#340`, migration `039_mem04_writer_and_tidy`: 3-mode writer `hybrid` / `main_only` / `readonly` globally + per-persona, post-chat Aux extraction `kind: 'memory_extract'` with character-sheet context, watermark idempotency & step-back, and `Private`/`Locked` anti-bleed guards, manual + optional auto **Tidy memory** `kind: 'memory_tidy'`, and quiet background-update banner with 1-click Undo across 10 locales), **`MEM-05`** (`#341`, migration `040_mem05_chat_reference`: trigger-synced multilingual `messages_fts` + `messages_trigram` SQLite FTS5 index, `recent_chats` / `search_chats` / `read_chat` enforcing unfiled Persona isolation, shared Workspace/Project host attribution, and `Private`/`Locked` boundaries, plus Persona/Composer **Chat reference** toggles across 10 locales), and **`MEM-06`** (`#342`, migration `041_mem06_study_browsing`: `browse_solier` virtual study shelves `/`, `/workspaces`, `/projects`, `/unfiled`, and `/personas` Calling Card directory, Persona/Composer **Study** toggles, `POST /api/conversations/:id/container-grant` + cache-safe in-chat `Locked` container permission card offering `Allow once` / `Allow for this chat` / `Keep locked` / `Revoke` across all cognitive tools, and `everGranted` Aux anti-bleed guard across 10 locales — completing `MEM-01`…`MEM-06`).
+> 2026-12-28: shipped locked Fixed-model pins, open-chat host binding, and soft-delete **Retired** personas (`#343`, migration `042_retired_personas`); recorded post-launch refinement & roadmap slices across four tracks: **`U-10`** (current-gen pricing catalog sweep, **Models** / **+ Add model** rate tags, and repeatable live `/models` pricing-audit workflow in `USAGE_DASHBOARD_DESIGN.md`), **`EX-01`** (historical `[expression: <name>]` replay + Aux recent-expression history, prompt variety, and conditional sampling in `EXPRESSION_VARIETY_DESIGN.md`), **`CTX-01`…`03`** (live composer **Current Context** window gauge, prototype-first per-chat Context & Usage breakdown, and long-chat **Context Compaction & Target Retrieval** in `CONTEXT_AND_COMPACTION_DESIGN.md`), and **`MEM-07`…`08`** (post-launch Aux cadence ~30m idle findings, Shared Notes ↔ Persona Memories discoverability, and memory-vs-Scratchpad/Chat-Reference philosophy in `MEMORY_SYSTEM_DESIGN.md`).
 
 ---
 
@@ -381,16 +382,17 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 | Session state + tool feedback | ✅ | SS-01…04, #162–#166 | `SESSION_STATE_DESIGN.md` |
 | File provenance | ✅ live-verified | FP-01…04 (were "P-"), #173, #174 | `FILE_PROVENANCE_DESIGN.md` |
 | Usage measurement | ✅ | U-01…05, #175–#179 | `USAGE_MEASUREMENT_DESIGN.md` |
-| Account usage & spend dashboard (rail view, background Aux & image capture, pre-filled editable rate cards, per-chat spend) | ✅ | U-06…09, #333–#336 | `USAGE_DASHBOARD_DESIGN.md` |
+| Account usage & spend dashboard (rail view, background Aux & image capture, pre-filled editable rate cards, per-chat spend; `U-10` current-gen pricing sweep, catalog rate tags & dev audit flow next) | ✅ (`U-06…09`); `U-10` 📐 | U-06…09, #333–#336; U-10 planned | `USAGE_DASHBOARD_DESIGN.md` |
+| Live chat context gauge, per-chat context/usage UX & long-chat compaction / target retrieval | 📐 (`CTX-01…02` planned; `CTX-03` ⏸ design first) | CTX-01…03 | `CONTEXT_AND_COMPACTION_DESIGN.md` |
 | Prompt caching | ✅ live-verified (92% hit) | PC-01, PC-02, #180–#182 | `PROMPT_CACHING_DESIGN.md` |
 | Aux model + auto chat titles | ✅ | AX-01, AX-02, #185, #186, #190 | — |
-| Prompt skeleton & expression delivery (Option A + opt-in aux Option B) | 🟡 | #243 | — |
+| Prompt skeleton & expression delivery (Option A + opt-in aux Option B; `EX-01` expression variety & history continuity planned) | 🟡 (#243 shipped; `EX-01` 📐) | #243; EX-01 planned | `EXPRESSION_VARIETY_DESIGN.md` |
 | Brand constant + rename to Solier + `.solier` bundles | ✅ | BR-01, BR-02, BR-03 (#194, #228, #328) | `PROFILE_DESIGN.md` §8 |
 | User profile (tier 1) | ✅ live-confirmed | UP-01…03, UIP-13, UIP-15, #195–#198 (migrations 020 `Basic details`, 029 `localizedNames`, 030 avatar, 031 `localizedFullNames`) | `PROFILE_DESIGN.md` |
 | Answer preferences | ❌ reverted on purpose | UP-04, #199 → #200 | `PROFILE_DESIGN.md` (D3 withdrawn) |
 | Persona sections + six-field editor | ✅ | PS-01, PS-02, UIP-15, #201–#203 | `PROFILE_DESIGN.md` §9 |
 | Persona notes (tier 2, aux-written) | ↪ superseded by `MEM-*` | ~~UP-05, UP-06~~ | `PROFILE_DESIGN.md` → `MEMORY_SYSTEM_DESIGN.md` |
-| Persona memory system, chat reference & `browse_solier` (tiered topic library, calling cards, 3-mode writer & tidy, FTS5 chat search, locked containers & grants) | 🟡 (`MEM-01`…`06` shipped; real-key live check owed) | MEM-01 (#337), MEM-02 (#338), MEM-03 (#339), MEM-04 (#340), MEM-05 (#341), MEM-06 | `MEMORY_SYSTEM_DESIGN.md` |
+| Persona memory system, chat reference & `browse_solier` (tiered topic library, calling cards, 3-mode writer & tidy, FTS5 chat search, locked containers & grants; `MEM-07…08` cadence, shared-note UX & selectivity design deferred) | 🟡 (`MEM-01`…`06` shipped, live check owed; `MEM-07…08` ⏸) | MEM-01…06 (#337–#342); MEM-07…08 deferred | `MEMORY_SYSTEM_DESIGN.md` |
 | File digests | 📐 | — | `SESSION_STATE_DESIGN.md` §7 |
 | Tool trail in history | ✅ live-verified | TT-01…03, #214–#216, #218 | `TOOL_TRAIL_DESIGN.md` |
 | UI polish backlog | ✅ (UIP-01…16) | UIP-01…13 (#230–#245, #268–#275); UIP-14 (#322–#323); UIP-15 (#324); UIP-16 (#329) | `../UI_POLISH.md` |
@@ -413,11 +415,18 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
 ## 7. Current focus and next targets
 
 **Next up (unless the user redirects):**
-1. **Agentic Skill System & built-in `how-to-solier` skill on Soli** *(flagged by the user on 2026-12-20 for its own dedicated design/build session)*:
+1. **Current-Gen Model Pricing Sweep, Catalog Rate Tags & Live Pricing Audit Workflow (`U-10`)** (`docs/design/USAGE_DASHBOARD_DESIGN.md` §5):
+   Populate built-in rates for all current-generation models returned by live provider `/models` endpoints (Claude 4.8 / 5 / 5.5 / Fable, Gemini 3.5 / 3.6 / 3.8 / 4 Argon / Nano Banana 3, OpenAI GPT-6 / 6.2), surface subtle at-a-glance rate tags directly on **Models** catalog cards and **+ Add model** browser rows, and add a repeatable dev/CLI audit workflow to diff live `/models` lists against `pricingCatalog.js`.
+2. **Avatar Expression Variety & History Continuity (`EX-01`)** (`docs/design/EXPRESSION_VARIETY_DESIGN.md`):
+   Fix repetitive avatar poses across both expression modes: replay historical `[expression: <name>]` prefixes on Main-model requests (100% `PC-01` cache-safe since past `msg.meta.expression` is immutable) + light variety prompt guidance, and feed recent expression history into Aux `/expression` alongside prompt variety rules and conditional non-zero sampling where supported.
+3. **Live Chat Context Gauge, Friendly Per-Chat Usage UX & Long-Chat Compaction (`CTX-01`…`CTX-03`)** (`docs/design/CONTEXT_AND_COMPACTION_DESIGN.md`):
+   - `CTX-01` & `CTX-02` *(dedicated prototype-first session)*: Make **Current Context** (against the active model's max context window) the primary live readout on the composer bar before & after sending, and prototype 2–3 HTML designs for a friendlier per-chat **Context & Usage** modal disclosing exact space taken by System/Persona, Tool Schemas, Profile/`<memory_index>`, Workspace/Project KB, History, and Scratchpad/Active Files/Draft.
+   - `CTX-03` *(dedicated design session)*: **Context Compaction & In-Thread Target Retrieval** — design cache-safe step compaction checkpoints and/or FTS5 in-thread turn indexing & target retrieval so long chats approaching context limits stay coherent without losing details or breaking prompt caching.
+4. **Persona Memory System Refinements & Purpose/Selectivity Design (`MEM-07`…`MEM-08`)** (`docs/design/MEMORY_SYSTEM_DESIGN.md` §5; core `MEM-01`…`06` shipped `#337`–`#342`, real-key live check in §8):
+   Dedicated design discussion before modifying memory triggers: rethink Aux extraction cadence (~30m realistic idle threshold, meaningful progression gate rather than firing on every 35s pause / tab hide / exit), bridge the UX gap where Project/Workspace Shared Notes authored by a Persona appear "missing" from **Persona → `Memories`**, and clarify Memory's role vs. **Scratchpad** and **Chat Reference** (including whether every chat should auto-commit to memory).
+5. **Agentic Skill System & built-in `how-to-solier` skill on Soli** *(flagged by the user on 2026-12-20 for its own dedicated design/build session)*:
    Design an on-demand skill system so personas can load specialized knowledge/workflows without bloating their everyday system prompt, and ship Soli with a default `how-to-solier` skill so users can ask her how Workspaces, Presets, Expressions, Memory, and Tools work inside Solier (also laying groundwork for future Soli-led tutorials).
-2. **Persona Memory System, Chat Reference & Study Browsing (`MEM-01`…`MEM-06` complete; real-key live verification owed in §8)** (`docs/design/MEMORY_SYSTEM_DESIGN.md` — *supersedes `UP-05/06`*):
-   All six slices are shipped: `MEM-01` (`#337`, locked chat host personas, `Private` chats, `Locked` Workspaces & Projects, and Persona **Calling cards**); `MEM-02` (`#338`, 3-tier `memory_topics` + `memory_revisions` + multilingual SQLite FTS5 `unicode61`/`trigram`/`LIKE`, `/api/memories` CRUD/history/restore/undo routes, Persona Editor `Memories` tab, and Workspace/Project `Overview` | `Notes` tabs); `MEM-03` (`#339`, cache-safe frozen `<memory_index>` snapshot, batch `read_memories` [16 KB cap], `search_memories`, and `save_memory` tools, Persona/Composer Memory toggles, and inline chat diff/undo chips); `MEM-04` (`#340`, 3-mode writer `hybrid` / `main_only` / `readonly`, post-chat Aux extraction `kind: 'memory_extract'`, manual + optional auto **Tidy memory** `kind: 'memory_tidy'`, and quiet background-update banner); `MEM-05` (`#341`, multilingual `messages` SQLite FTS5/trigram index, `recent_chats` / `search_chats` / `read_chat`, and Persona/Composer **Chat reference** toggles); and `MEM-06` (`browse_solier` virtual study shelves + Persona Calling Card directory, Persona/Composer **Study** toggles, and cache-safe in-chat `Locked` container permission cards with `'once'`/`'chat'` grants + `everGranted` Aux anti-bleed guard).
-3. **Multimodal capabilities (`MM-01`…`MM-05` + Pass 1–3 QoL shipped `#287`–`#297`; live localhost checks owed)** (`docs/design/MULTIMODAL_DESIGN.md`):
+6. **Multimodal capabilities (`MM-01`…`MM-05` + Pass 1–3 QoL shipped `#287`–`#297`; live localhost checks owed)** (`docs/design/MULTIMODAL_DESIGN.md`):
    Core multimodal slices (`#287`–`#291`), Pass 1 composer/media UX (`#293`–`#295`), QoL Pass 2 (`#296` pinning & save indicator), and QoL Pass 3 (`#297` Soli Option 2, Drive `Tessera` → `Solier` rename, Danger Zone) are merged to `main` and ready for live verification + follow-up polish (checklist in §8):
    - `MM-01` (`#287`, `#294`): Model capability metadata + catalog pills, pure image model discovery (`imagen-*`, `gpt-image-*`, `dall-e-*`) & composer guards.
    - `MM-02` (`#288`, `#294`): Cross-device **Drive-backed chat media** (multipart upload, server-side resolution, `?inline=1` caching, snug framing, upload progress pill, click/wheel zoom lightbox, `activeMediaTurns` window & visual `read_file`).
@@ -426,12 +435,12 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
    - `MM-05` (`#291`, `#293`): **Image generation** via Dedicated Image Model + `generate_image` tool (optional `reference_image`, Drive save, vision QC across Anthropic/Gemini/OpenAI, 2/turn cap, `<tool_trail>`) + direct native Gemini multimodal image Drive persistence.
    - `QoL-Pass2/Pass3` (`#296`–`#297`): Sidebar Recent Chats `⋯` + right-click Pin/Rename/Delete menu, Pinned rail section, quiet top-right save/sync indicator, Soli Option 2 always-present starter + `Reset to defaults`, in-place `Tessera` → `Solier` Drive folder rename, and Settings → Account Danger Zone.
    - `MM-06` *(parked for its own planning pass)*: **Audio input & on-demand TTS**.
-4. **Live verification pass** — test the completed UI polish (`UIP-03…09`),
+7. **Live verification pass** — test the completed UI polish (`UIP-03…09`),
    persona traits (`PT-05` + `#251` list assembly), Persona Profile (`#252`),
    and Defaults v2 / expression streaming (`#243`, `#246–#249`) on a real phone
    and with real provider keys (checklist in §8). PT-06 (bundles) and PT-07
    (user-saved traits) stay parked unless living with traits asks for them.
-5. **Web search — Stage 2 remaining (`WS-05`)** (`docs/design/WEB_SEARCH_DESIGN.md`):
+8. **Web search — Stage 2 remaining (`WS-05`)** (`docs/design/WEB_SEARCH_DESIGN.md`):
    Stage 1 (`WS-01`…`WS-04`, provider-native Anthropic + OpenAI + Gemini/Search Bridge,
    C1 composer pill, S2 collapsible sources strip, `<tool_trail>`, and Usage search counts)
    and `WS-06` (`#304`–`#306`, `fetch_url` companion tool + auto-attached editable web link
@@ -439,31 +448,31 @@ Status: ✅ shipped · 🟡 shipped, live check owed · 📐 designed, not built
    users who prefer it or for providers/local LLMs without native search.
 
 **Later:**
-6. **Solier Studio (`ST-*`)** *(horizon)* — a dedicated creative Studio view alongside
+9. **Solier Studio (`ST-*`)** *(horizon)* — a dedicated creative Studio view alongside
    the *solar* study for direct prompting of pure image models, video generation models,
    specialized creative providers (e.g. NovelAI native controls, Nano Banana 3 advanced
    editing controls after developer-doc research), reference-image workflows, Drive-backed
    gallery, and future 3D/rigging/MCP creative tools.
-7. **File digests** (`docs/design/SESSION_STATE_DESIGN.md` §7) — deterministic first line,
-   then model-written summaries, then aux model; store provenance from day one.
-8. **More providers — OpenAI-compatible gateways** (`docs/design/OPENAI_COMPAT_GATEWAY_DESIGN.md`,
-   `GW-01`…`GW-04`): First-class OpenAI (Responses API) is shipped (`OA-01`…`OA-04`);
-   next is a Chat Completions (`/v1/chat/completions`) adapter with user-configured base URL
-   + optional key for third-party & local gateways (OpenRouter, Ollama, LM Studio, DeepSeek, etc.).
-9. **Persona-powered sub-agents & Harness** (`docs/design/SUBAGENTS_DESIGN.md`,
-   `SA-01`…`SA-05` — sits later, after Memory System, Web Search, and early Multimodal):
-   v1 starts lean with opt-in helper personas (`chat → persona → off`), single-turn
-   read-only `consult_persona` calls with parallel fan-out (max 4 per turn, pinned-model
-   routing, no recursion), inline collapsible Guest Cards (prototyped before build), and
-   composer `@mention` summoning. Longer-horizon v2 expands into helper tool use,
-   multi-turn sub-threads, and deeper Harness autonomy.
-10. **Time & location awareness — Horizon (`TL-03b` & `TL-04`)** (`docs/design/TIME_LOCATION_AWARENESS_DESIGN.md`):
+10. **File digests** (`docs/design/SESSION_STATE_DESIGN.md` §7) — deterministic first line,
+    then model-written summaries, then aux model; store provenance from day one.
+11. **More providers — OpenAI-compatible gateways** (`docs/design/OPENAI_COMPAT_GATEWAY_DESIGN.md`,
+    `GW-01`…`GW-04`): First-class OpenAI (Responses API) is shipped (`OA-01`…`OA-04`);
+    next is a Chat Completions (`/v1/chat/completions`) adapter with user-configured base URL
+    + optional key for third-party & local gateways (OpenRouter, Ollama, LM Studio, DeepSeek, etc.).
+12. **Persona-powered sub-agents & Harness** (`docs/design/SUBAGENTS_DESIGN.md`,
+    `SA-01`…`SA-05` — sits later, after Memory System, Web Search, and early Multimodal):
+    v1 starts lean with opt-in helper personas (`chat → persona → off`), single-turn
+    read-only `consult_persona` calls with parallel fan-out (max 4 per turn, pinned-model
+    routing, no recursion), inline collapsible Guest Cards (prototyped before build), and
+    composer `@mention` summoning. Longer-horizon v2 expands into helper tool use,
+    multi-turn sub-threads, and deeper Harness autonomy.
+13. **Time & location awareness — Horizon (`TL-03b` & `TL-04`)** (`docs/design/TIME_LOCATION_AWARENESS_DESIGN.md`):
     Stage 1 (`TL-01`…`TL-02`, opt-in persona clock + immutable user timestamps + subtle UI
     timestamps) and Stage 2 (`TL-03`, opt-in coarse offline location + manual override +
     contextual top-bar popover) are shipped (`#281–#284`). Next on this track: `TL-03b`
     (external reverse geocoding & Google Maps API / Gemini Maps grounding for routes and
     nearby recommendations) and `TL-04` (time- & location-based triggers/scheduled tasks).
-11. ~~**Inline (messaging-style) avatar mode (`UIP-14`)**~~ *(shipped 2026-12-14 in `docs/UI_POLISH.md`)*:
+14. ~~**Inline (messaging-style) avatar mode (`UIP-14`)**~~ *(shipped 2026-12-14 in `docs/UI_POLISH.md`)*:
     4-way mutually exclusive avatar modes (`Stage` default `M`/`128px` + `Inline` default
     `L`/`64px` + `Floating` w/ bounds fix + `Off`), user profile photo upload/rail icon
     replacement, and `messages.meta.expression` persistence + restore.
@@ -801,7 +810,7 @@ check it isn't here, then add it.** (Two features once both used `P-`.)
 | TS | Streaming tool loop |
 | SS | Session state |
 | FP | File provenance (the design doc still says `P-`) |
-| U | Usage measurement + account usage & spend dashboard (`U-01…09` shipped) |
+| U | Usage measurement + account usage & spend dashboard (`U-01…09` shipped; `U-10` pricing sweep & catalog tags planned) |
 | PC | Prompt caching |
 | AX | Aux model |
 | BR | Branding |
@@ -820,4 +829,6 @@ check it isn't here, then add it.** (Two features once both used `P-`.)
 | GW | OpenAI-compatible gateways (Chat Completions adapter for OpenRouter, Ollama, LM Studio, custom URL) |
 | TL | Time & location awareness (opt-in persona clock, immutable message timestamps, coarse live location, triggers) |
 | I18N | App UI localisation / multilingual UI (pre-i18n copy & tooltip audit, zero-build i18n engine, EN/KO/JA + 7 LTR languages) |
-| MEM | Persona memory system, calling cards, chat reference, locked containers & `browse_solier` (`MEM-01…06` shipped) |
+| MEM | Persona memory system, calling cards, chat reference, locked containers & `browse_solier` (`MEM-01…06` shipped; `MEM-07…08` refinements deferred) |
+| CTX | Live chat context window gauge, per-chat context/usage breakdown & long-chat compaction / target retrieval (`CTX-01…03`) |
+| EX | Avatar expression variety & history continuity across Main and Aux models (`EX-01`) |
