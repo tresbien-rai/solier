@@ -10,7 +10,7 @@
  * The INJECT_MODE_* constants travel with it because nothing else uses them.
  */
 
-import { state, getActivePersona } from '../state.js';
+import { state, getConversationPersona } from '../state.js';
 import { elements } from '../dom.js';
 import { API } from '../api-client.js';
 import { UiPrefs } from '../ui-prefs.js';
@@ -315,7 +315,7 @@ export const FilePanel = {
         if (!convo) return false;
         if (convo.scratchpadEnabled === true) return true;
         if (convo.scratchpadEnabled === false) return false;
-        const persona = (convo.personaId && state.personas[convo.personaId]) || getActivePersona();
+        const persona = getConversationPersona(convo);
         if (persona?.modelConfig?.scratchpadEnabled === false) return false;
         if (persona?.modelConfig?.scratchpadEnabled === true) return true;
         return true;

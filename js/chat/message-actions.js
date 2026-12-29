@@ -22,7 +22,7 @@
 
 import { elements } from '../dom.js';
 import { API } from '../api-client.js';
-import { getActiveConversation } from '../state.js';
+import { getActiveConversation, isArchivedConversation } from '../state.js';
 import { ImageStore } from '../util/image-store.js';
 import { confirmDialog } from '../components/dialogs.js';
 import { displayError } from '../components/errors.js';
@@ -228,7 +228,7 @@ export function copyMessageText(msgIndex, triggerEl = null) {
 
 export async function deleteMessage(msgIndex) {
     const activeConvo = getActiveConversation();
-    if (!activeConvo || !activeConvo.messages[msgIndex]) return;
+    if (!activeConvo || !activeConvo.messages[msgIndex] || isArchivedConversation(activeConvo)) return;
 
     const ok = await confirmDialog({
         title: t('chat.deleteMessageTitle', {}, 'Delete message?'),
@@ -298,7 +298,7 @@ function makeEditButton(label, cls, onClick, attrs = {}) {
 
 export function editMessageInPlace(messageDiv, msgIndex) {
     const activeConvo = getActiveConversation();
-    if (!activeConvo || !activeConvo.messages[msgIndex]) return;
+    if (!activeConvo || !activeConvo.messages[msgIndex] || isArchivedConversation(activeConvo)) return;
 
     const msg = activeConvo.messages[msgIndex];
     const isUser = msg.role === 'user';

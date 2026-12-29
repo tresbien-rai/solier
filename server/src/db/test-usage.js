@@ -553,9 +553,10 @@ async function check(label, fn) {
         const { encrypt } = require('../utils/encryption');
 
         const nonStreamUser = dal.createUser({ googleId: `ns-gem-${Date.now()}`, email: 'nsgem@test.local' });
+        const nsPersona = dal.ensureStarterPersona(nonStreamUser.id);
         dal.upsertApiKey(nonStreamUser.id, 'google', encrypt('fake-google-key'));
         // Disable scratchpad so POST /api/chat exercises the toolless non-streaming branch
-        const nsConv = dal.createConversation(nonStreamUser.id, { title: 'Toolless Non-Stream' });
+        const nsConv = dal.createConversation(nonStreamUser.id, { personaId: nsPersona.id, title: 'Toolless Non-Stream' });
         dal.updateConversation(nsConv.id, nonStreamUser.id, { scratchpadEnabled: false, toolsEnabled: false });
 
         const app = express();

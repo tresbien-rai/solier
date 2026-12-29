@@ -222,3 +222,73 @@ export function getActiveConversation() {
     }
     return state.conversations[state.activeConversationId] || null;
 }
+
+/** True when `persona` has been soft-retired (`retiredAt` timestamp set). */
+export function isPersonaRetired(persona) {
+    return Boolean(persona && persona.retiredAt);
+}
+
+/** Active (non-retired) personas available for new chats and active switchers. */
+export function getActivePersonas() {
+    return Object.values(state.personas).filter((p) => p && !isPersonaRetired(p));
+}
+
+/** Soft-retired personas shown in the Retired section on the Personas page. */
+export function getRetiredPersonas() {
+    return Object.values(state.personas).filter((p) => isPersonaRetired(p));
+}
+
+/**
+ * Resolve the host persona for `convo` (defaults to the active conversation).
+ * - Unsaved draft chat (`convo === null`): returns `getActivePersona()`.
+ * - Saved conversation with a `personaId` in `state.personas` (active OR retired):
+ *   returns that locked host persona.
+ * - Saved conversation whose `personaId` is null or permanently deleted: returns `null`
+ *   (read-only archived thread — never silently adopts `state.activePersonaId`).
+ * @param {Object|null} [convo]
+ * @returns {Object|null}
+ */
+export function getConversationPersona(convo = getActiveConversation()) {
+    if (!convo) return getActivePersona();
+    if (!convo.personaId) return null;
+    return state.personas[convo.personaId] || null;
+}
+
+/**
+ * Read-only archive state for `convo`:
+ * - `'none'`: writable conversation (or unsaved draft).
+ * - `'retired'`: host persona is currently soft-retired (read-only until restored).
+ * - `'deleted'`: host persona was permanently retired (`personaId === null` or missing).
+ * @param {Object|null} [convo]
+ * @returns {'none'|'retired'|'deleted'}
+ */
+export function getConversationArchiveState(convo = getActiveConversation()) {
+    if (!convo) return 'none';
+    const persona = convo.personaId ? state.personas[convo.personaId] : null;
+    if (!persona) return 'deleted';
+    if (isPersonaRetired(persona)) return 'retired';
+    return 'none';
+}
+
+/**
+ * True when `convo` is read-only because its host persona is retired or was
+ * permanently deleted.
+ * @param {Object|null} [convo]
+ * @returns {boolean}
+ */
+export function isArchivedConversation(convo = getActiveConversation()) {
+    return getConversationArchiveState(convo) !== 'none';
+}
+
+/**
+ * Resolve the persona that owns the current surface: inside the chat view, the
+ * open conversation's locked host (`null` if archived); everywhere else,
+ * `getActivePersona()`.
+ * @returns {Object|null}
+ */
+export function getEffectiveChatPersona() {
+    if ((state.ui.mainView || {}).type === 'chat') {
+        return getConversationPersona();
+    }
+    return getActivePersona();
+}

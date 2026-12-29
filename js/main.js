@@ -28,7 +28,7 @@
 
 import { API } from './api-client.js';
 import { CONFIG } from './config.js';
-import { state, getActivePersona, getActiveConversation } from './state.js';
+import { state, getActivePersona, getActivePersonas, isPersonaRetired, getActiveConversation, getConversationPersona, isArchivedConversation } from './state.js';
 import { setActiveConversation } from './active-conversation.js';
 import { elements } from './dom.js';
 import {
@@ -554,11 +554,12 @@ function setPersonaModelMode(mode) {
     if (!persona || personaModelMode(persona) === mode) return;
     if (mode === 'fixed') {
         const layer = getActiveModelConfig();
+        const validCurrent = hasActiveModel(layer);
         persona.modelConfig = {
             ...(persona.modelConfig || {}),
             mode: 'fixed',
-            provider: layer.provider,
-            model: layer.model,
+            provider: validCurrent ? layer.provider : null,
+            model: validCurrent ? layer.model : null,
         };
     } else {
         const { mode: _m, provider: _p, model: _id, ...rest } = persona.modelConfig || {};
@@ -567,6 +568,8 @@ function setPersonaModelMode(mode) {
     persona.updatedAt = Date.now();
     savePersonas();
     syncPersonaModelModeControls();
+    setModelIndicator(getModelDisplayName(getActiveModelConfig().model));
+    updateSendButtonState();
 }
 
 // Likewise `updatePersona(id, updates)` — no callers. Persona edits go through
@@ -686,7 +689,8 @@ async function init() {
     // the persona or engine mid-conversation.
     const restoredConvo = getActiveConversation();
     if (restoredConvo) {
-        if (restoredConvo.personaId && state.personas[restoredConvo.personaId]) {
+        const restoredPersona = restoredConvo.personaId ? state.personas[restoredConvo.personaId] : null;
+        if (restoredPersona && !isPersonaRetired(restoredPersona)) {
             state.activePersonaId = restoredConvo.personaId;
             applyPersonaModelSettings(getActivePersona()); // fixed pin wins
         }
@@ -936,7 +940,7 @@ function restoreActiveContainer() {
 }
 
 function pickActivePersona() {
-    const personas = Object.values(state.personas);
+    const personas = getActivePersonas();
     if (personas.length === 0) {
         state.activePersonaId = null;
         return;
@@ -1347,8 +1351,12 @@ async function updateUI() {
     if ((state.ui.mainView || {}).type === 'models') renderModelsCatalog();
     if ((state.ui.mainView || {}).type === 'usage') refreshUsageDashboardView();
 
-    // Update header
-    elements.headerAssistantName.textContent = personaDisplayName(persona);
+    // Update header (inside a chat, respect the thread's locked host or archive state)
+    const inChat = (state.ui.mainView || {}).type === 'chat';
+    const headerPersona = inChat ? getConversationPersona() : persona;
+    elements.headerAssistantName.textContent = headerPersona
+        ? personaDisplayName(headerPersona)
+        : t('chat.formerPersona', {}, 'Former persona');
     setModelIndicator(getModelDisplayName(modelConfig.model));
     syncPersonaEditTitle();
 
@@ -3408,6 +3416,7 @@ window.__tessera = {
     get sendMessage() { return sendMessage; },
     get switchConversation() { return switchConversation; },
     get navigate() { return navigate; },
+    get updateUI() { return updateUI; },
     get getActiveModelConfig() { return getActiveModelConfig; },
     i18n: { getLocale, setLocale, t, tp },
 };

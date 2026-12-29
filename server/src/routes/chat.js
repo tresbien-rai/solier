@@ -1356,6 +1356,19 @@ async function runToolLoop({ providerModule, provider, apiKey, params, toolConte
  *   stopReason?: string
  * }
  */
+function assertConversationWritable(conversation, userId) {
+  if (!conversation) return;
+  const persona = conversation.persona_id ? dal.getPersonaById(conversation.persona_id, userId) : null;
+  if (!persona) {
+    throw AppError.validation('This chat is read-only because its persona was deleted.')
+      .withI18n('errors.server.conversationArchivedNoPersona');
+  }
+  if (persona.retired_at) {
+    throw AppError.validation('This chat is read-only while its persona is retired. Restore the persona to continue chatting.')
+      .withI18n('errors.server.conversationReadOnlyPersonaRetired');
+  }
+}
+
 router.post('/', asyncHandler(async (req, res) => {
   const { provider, model, messages, systemPrompt, modelParams, prefill, attachments, expressionNames } = req.body;
 
@@ -1369,6 +1382,7 @@ router.post('/', asyncHandler(async (req, res) => {
 
   // Assemble the request (FC-03a KB relocation + FC-03b active-file injection).
   const containers = resolveRequestContainers(req);
+  assertConversationWritable(containers.conversation, req.user.userId);
   const assembled = await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
   const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled, browseSolierEnabled, webSearchEnabled, imageGenEnabled, imageModel } = assembled;
   const turnContainerGrants = containers.conversation?.id
@@ -1548,6 +1562,7 @@ router.post('/stream', asyncHandler(async (req, res) => {
   // Assemble the request (FC-03a KB relocation + FC-03b active-file injection).
   // Resolved before any SSE headers are sent so the warning header is valid.
   const containers = resolveRequestContainers(req);
+  assertConversationWritable(containers.conversation, req.user.userId);
   const assembled = await assembleChatRequest(req, containers, { systemPrompt, messages, expressionNames, model });
   const { system: effectiveSystemPrompt, requestContext, currentTurn, toolsEnabled, scratchpadEnabled, memoryEnabled, memoryWriteEnabled, chatReferenceEnabled, browseSolierEnabled, webSearchEnabled, imageGenEnabled, imageModel } = assembled;
   const turnContainerGrants = containers.conversation?.id

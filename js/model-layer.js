@@ -22,10 +22,10 @@
  * resets unexpectedly.
  */
 
-import { state } from './state.js';
+import { state, getActivePersona, getConversationPersona, isArchivedConversation } from './state.js';
 import { elements } from './dom.js';
-import { getDefaultModelConfig } from './config.js';
-import { formatCompactNumber, t } from './i18n.js';
+import { CONFIG, getDefaultModelConfig } from './config.js';
+import { formatCompactNumber, getLocale, t } from './i18n.js';
 import { FilePanel } from './file-panel/index.js';
 import {
     isCurrentClaude, claudeAcceptsPrefill, claudeSupportsEffort, claudeSupportsMaxEffort, isCurrentGemini,
@@ -144,6 +144,90 @@ export function findModelProvider(modelId) {
 /** @returns {'shared'|'fixed'} */
 export function personaModelMode(persona) {
     return persona?.modelConfig?.mode === 'fixed' ? 'fixed' : 'shared';
+}
+
+/** True when at least one chat-capable model exists in any provider's catalog. */
+export function hasAnyConfiguredChatModel() {
+    for (const [provider, list] of Object.entries(state.settings.customModels || {})) {
+        if (Array.isArray(list) && list.some(m => m && !isPureImageModel(provider, m.id))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Inspect a persona's model-pin status.
+ * - `shared`: `{ isFixed: false, isValid: false, provider: null, model: null, entry: null }`
+ * - `fixed`: `isValid` is true only when `(provider, model)` exists in the
+ *   user's catalog as a chat-capable model.
+ * @param {Object|null} persona
+ */
+export function getPersonaPinStatus(persona) {
+    if (personaModelMode(persona) !== 'fixed') {
+        return { isFixed: false, isValid: false, provider: null, model: null, entry: null };
+    }
+    const pin = persona?.modelConfig || {};
+    const provider = pin.provider || null;
+    const model = pin.model || null;
+    const entry = (provider && model && !isPureImageModel(provider, model))
+        ? getCatalogEntry(provider, model)
+        : null;
+    return {
+        isFixed: true,
+        isValid: Boolean(entry),
+        provider,
+        model,
+        entry,
+    };
+}
+
+function pillPersonaName(persona) {
+    if (!persona) return CONFIG.defaults.assistantName;
+    const loc = getLocale();
+    const localized = persona.localizedMeta?.[loc]?.name?.trim();
+    if (localized) return localized;
+    return (persona.name || '').trim() || CONFIG.defaults.assistantName;
+}
+
+/**
+ * Describe how a model pill (composer chip or Chats next-chat strip) should
+ * render for its governing `persona`.
+ * @param {Object|null} persona
+ * @param {string} [fallbackName]
+ */
+export function describeModelPillForPersona(persona, fallbackName = '') {
+    const pin = getPersonaPinStatus(persona);
+    if (pin.isFixed) {
+        const personaName = pillPersonaName(persona);
+        if (pin.isValid) {
+            return {
+                label: pin.entry.name,
+                title: t('models.pinnedByPersonaTitle', { persona: personaName }, `Pinned by ${personaName} — change in Persona settings`),
+                unset: false,
+                pinned: true,
+                missingPin: false,
+            };
+        }
+        return {
+            label: pin.model
+                ? t('models.pinnedModelUnavailable', { model: pin.model }, `${pin.model} (unavailable)`)
+                : t('models.noPinnedModelSet', {}, 'No pinned model'),
+            title: t('models.fixPinnedModelTitle', { persona: personaName }, `Pinned model unavailable — click to update ${personaName}`),
+            unset: true,
+            pinned: false,
+            missingPin: true,
+        };
+    }
+    const unset = !hasActiveModel();
+    const activeName = fallbackName || getModelDisplayName(getActiveModelConfig()?.model);
+    return {
+        label: unset ? t('models.noModelSet', {}, 'No model set') : activeName,
+        title: unset ? t('models.pickModelTitle', {}, 'Pick a model in Models') : t('models.switchModel', {}, 'Switch model'),
+        unset,
+        pinned: false,
+        missingPin: false,
+    };
 }
 
 /**
@@ -381,26 +465,47 @@ export function getModelDisplayName(modelId) {
     return modelId;
 }
 
+function applyModelPillElement(btnEl, nameEl, pill) {
+    if (nameEl) nameEl.textContent = pill.label;
+    if (!btnEl) return;
+    btnEl.classList.toggle('is-unset', pill.unset);
+    btnEl.classList.toggle('is-pinned', pill.pinned);
+    btnEl.title = pill.title;
+    btnEl.setAttribute('aria-label', pill.title);
+    if (pill.pinned) {
+        btnEl.setAttribute('aria-disabled', 'true');
+        btnEl.removeAttribute('aria-haspopup');
+    } else {
+        btnEl.removeAttribute('aria-disabled');
+        btnEl.setAttribute('aria-haspopup', 'true');
+    }
+    const chev = btnEl.querySelector('.chevron');
+    const lockIcon = btnEl.querySelector('.pin-lock-icon');
+    if (chev && lockIcon) {
+        // `<svg>` is an SVGElement, whose `.hidden` property is not a reflected IDL
+        // attribute across browsers — sync both the attribute and property.
+        chev.hidden = pill.pinned;
+        if (typeof chev.toggleAttribute === 'function') chev.toggleAttribute('hidden', pill.pinned);
+        lockIcon.hidden = !pill.pinned;
+        if (typeof lockIcon.toggleAttribute === 'function') lockIcon.toggleAttribute('hidden', !pill.pinned);
+    }
+}
+
 /**
- * Update the model name shown on the composer chip and the Chats next-chat strip.
+ * Update the model name and lock/unset state shown on the composer chip
+ * (governed by the active chat's host persona) and the Chats next-chat strip
+ * (governed by `getActivePersona()`).
  */
 export function setModelIndicator(name) {
-    const unset = !hasActiveModel();
-    const label = unset ? t('models.noModelSet', {}, 'No model set') : name;
-    const title = unset ? t('models.pickModelTitle', {}, 'Pick a model in Models') : t('models.switchModel', {}, 'Switch model');
-    if (elements.composerModelName) elements.composerModelName.textContent = label;
-    if (elements.composerModelButton) {
-        elements.composerModelButton.classList.toggle('is-unset', unset);
-        elements.composerModelButton.title = title;
-        elements.composerModelButton.setAttribute('aria-label', title);
-    }
-    const chatsModelName = document.getElementById('chatsModelName');
-    if (chatsModelName) chatsModelName.textContent = label;
-    const chatsModelBtn = document.getElementById('chatsModelBtn');
-    if (chatsModelBtn) {
-        chatsModelBtn.classList.toggle('is-unset', unset);
-        chatsModelBtn.title = title;
-    }
+    const composerPill = describeModelPillForPersona(getConversationPersona(), name);
+    applyModelPillElement(elements.composerModelButton, elements.composerModelName, composerPill);
+
+    const chatsPill = describeModelPillForPersona(getActivePersona(), name);
+    applyModelPillElement(
+        document.getElementById('chatsModelBtn'),
+        document.getElementById('chatsModelName'),
+        chatsPill
+    );
 }
 
 /**
@@ -434,14 +539,17 @@ export function ensureActiveModelValid() {
 
 export function updateSendButtonState() {
     const modelConfig = getActiveModelConfig();
+    const chatPersona = getConversationPersona();
+    const pin = getPersonaPinStatus(chatPersona);
+    const archived = isArchivedConversation();
     const provider = modelConfig.provider;
-    const hasModel = hasActiveModel(modelConfig);
+    const hasModel = hasActiveModel(modelConfig) && (!pin.isFixed || pin.isValid);
     const hasApiKey = hasModel && !!state.apiKeyStatus[provider]?.hasKey;
     const hasMessage = elements.messageInput.value.trim().length > 0;
     const hasAttachments = state.pendingAttachments.length > 0;
     const notLoading = !state.isLoading;
 
-    elements.sendButton.disabled = !(hasModel && hasApiKey && (hasMessage || hasAttachments) && notLoading);
+    elements.sendButton.disabled = archived || !(hasModel && hasApiKey && (hasMessage || hasAttachments) && notLoading);
     // Lock/unlock the file panel editor in step with the turn (SP-03b). This is
     // the one place isLoading transitions are always reflected in the UI.
     FilePanel.syncTurnLock();

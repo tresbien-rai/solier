@@ -275,6 +275,21 @@ function resolveContainerIds(userId, { projectId, workspaceId }) {
  * The chat's container is resolved with the hierarchy invariant (workspace
  * derived from the project when a project is given).
  */
+/**
+ * Guard message mutations on archived (deleted persona) or retired-persona conversations.
+ */
+function assertConversationMessagesWritable(conversation, userId) {
+  const persona = conversation.persona_id ? dal.getPersonaById(conversation.persona_id, userId) : null;
+  if (!persona) {
+    throw AppError.validation('This chat is read-only because its persona was deleted.')
+      .withI18n('errors.server.conversationArchivedNoPersona');
+  }
+  if (persona.retired_at) {
+    throw AppError.validation('This chat is read-only while its persona is retired. Restore the persona to continue chatting.')
+      .withI18n('errors.server.conversationReadOnlyPersonaRetired');
+  }
+}
+
 router.post('/', asyncHandler(async (req, res) => {
   const { personaId, title, projectId, workspaceId, isPrivate, chatReferenceEnabled, browseSolierEnabled } = req.body;
 
@@ -293,10 +308,14 @@ router.post('/', asyncHandler(async (req, res) => {
     throw AppError.validation('browseSolierEnabled must be true, false, or null');
   }
 
-  // Verify the persona exists and belongs to the user
+  // Verify the persona exists, belongs to the user, and is not retired
   const persona = dal.getPersonaById(personaId, req.user.userId);
   if (!persona) {
     throw AppError.validation('Invalid personaId: persona not found');
+  }
+  if (persona.retired_at) {
+    throw AppError.validation('Cannot start a new chat with a retired persona. Restore it first.')
+      .withI18n('errors.server.personaRetiredCannotStartChat');
   }
 
   const container = resolveContainerIds(req.user.userId, { projectId, workspaceId });
@@ -560,6 +579,7 @@ router.post('/:id/messages', asyncHandler(async (req, res) => {
   if (!conversation) {
     throw AppError.notFound('Conversation');
   }
+  assertConversationMessagesWritable(conversation, req.user.userId);
 
   // Validate role
   if (!role || !['user', 'assistant'].includes(role)) {
@@ -640,6 +660,7 @@ router.put('/:id/messages/:messageId', asyncHandler(async (req, res) => {
   if (!conversation) {
     throw AppError.notFound('Conversation');
   }
+  assertConversationMessagesWritable(conversation, req.user.userId);
 
   // Check if the message belongs to this conversation
   const existingMessage = conversation.messages.find(m => m.id === messageId);
@@ -679,6 +700,7 @@ router.delete('/:id/messages/:messageId', asyncHandler(async (req, res) => {
   if (!conversation) {
     throw AppError.notFound('Conversation');
   }
+  assertConversationMessagesWritable(conversation, req.user.userId);
 
   // Check if the message belongs to this conversation
   const existingMessage = conversation.messages.find(m => m.id === messageId);

@@ -320,6 +320,14 @@ const API = (function () {
       update(id, data) {
         return request('PUT', `/api/personas/${encodeURIComponent(id)}`, { body: data });
       },
+      /** Soft-delete ("retire") a custom persona while keeping its permanent ID, memories, and chats. */
+      retire(id) {
+        return request('POST', `/api/personas/${encodeURIComponent(id)}/retire`);
+      },
+      /** Restore a previously retired persona back into active use. */
+      restore(id) {
+        return request('POST', `/api/personas/${encodeURIComponent(id)}/restore`);
+      },
       delete(id) {
         return request('DELETE', `/api/personas/${encodeURIComponent(id)}`);
       },

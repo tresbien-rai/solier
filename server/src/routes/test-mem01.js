@@ -45,7 +45,7 @@ const cookieParser = require('cookie-parser');
 const { getDb, closeDb } = require('../db/connection');
 const dal = require('../db/dal');
 const { encrypt } = require('../utils/encryption');
-const { generateToken } = require('../middleware/authenticate');
+const { authenticate, generateToken } = require('../middleware/authenticate');
 const { errorHandler } = require('../middleware/errorHandler');
 const anthropic = require('../providers/anthropic');
 const {
@@ -57,6 +57,7 @@ const {
 
 const personaRoutes = require('./personas');
 const conversationRoutes = require('./conversations');
+const { chatRouter } = require('./chat');
 const workspaceRoutes = require('./workspaces');
 const projectRoutes = require('./projects');
 const usageRoutes = require('./usage');
@@ -112,6 +113,7 @@ function httpJson(port, method, reqPath, { token, body } = {}) {
   app.use(express.json());
   app.use('/api/personas', personaRoutes);
   app.use('/api/conversations', conversationRoutes);
+  app.use('/api/chat', authenticate, chatRouter);
   app.use('/api/workspaces', workspaceRoutes);
   app.use('/api/projects', projectRoutes);
   app.use('/api/usage', usageRoutes);
@@ -374,6 +376,13 @@ function httpJson(port, method, reqPath, { token, body } = {}) {
       assert.equal(wsChatRes.status, 201);
       assert.equal(projChatRes.status, 201);
 
+      const wsMsgSeed = await httpJson(port, 'POST', `/api/conversations/${wsChatRes.body.id}/messages`, {
+        token,
+        body: { role: 'user', content: 'Hello before deletion' },
+      });
+      assert.equal(wsMsgSeed.status, 201);
+      const seededMsgId = wsMsgSeed.body.id;
+
       const delRes = await httpJson(port, 'DELETE', `/api/personas/${tempPersonaId}`, { token });
       assert.equal(delRes.status, 200);
 
@@ -389,6 +398,65 @@ function httpJson(port, method, reqPath, { token, body } = {}) {
       const getProjChat = await httpJson(port, 'GET', `/api/conversations/${projChatRes.body.id}`, { token });
       assert.equal(getProjChat.status, 200);
       assert.equal(getProjChat.body.personaId, null);
+
+      // Orphaned shared chats become read-only archives: message mutations & /api/chat reject with 400
+      const postMsgArchived = await httpJson(port, 'POST', `/api/conversations/${wsChatRes.body.id}/messages`, {
+        token,
+        body: { role: 'user', content: 'Cannot append to archive' },
+      });
+      assert.equal(postMsgArchived.status, 400);
+      assert.equal(postMsgArchived.body.error.i18nKey, 'errors.server.conversationArchivedNoPersona');
+
+      const putMsgArchived = await httpJson(port, 'PUT', `/api/conversations/${wsChatRes.body.id}/messages/${seededMsgId}`, {
+        token,
+        body: { content: 'Cannot edit archive' },
+      });
+      assert.equal(putMsgArchived.status, 400);
+      assert.equal(putMsgArchived.body.error.i18nKey, 'errors.server.conversationArchivedNoPersona');
+
+      const delMsgArchived = await httpJson(port, 'DELETE', `/api/conversations/${wsChatRes.body.id}/messages/${seededMsgId}`, {
+        token,
+      });
+      assert.equal(delMsgArchived.status, 400);
+      assert.equal(delMsgArchived.body.error.i18nKey, 'errors.server.conversationArchivedNoPersona');
+
+      dal.upsertApiKey(user.id, 'anthropic', encrypt('sk-ant-test-key'));
+      try {
+        const chatSendArchived = await httpJson(port, 'POST', '/api/chat', {
+          token,
+          body: {
+            provider: 'anthropic',
+            model: 'claude-haiku-4-5',
+            conversationId: wsChatRes.body.id,
+            messages: [{ role: 'user', content: 'Hello' }],
+          },
+        });
+        assert.equal(chatSendArchived.status, 400);
+        assert.equal(chatSendArchived.body.error.i18nKey, 'errors.server.conversationArchivedNoPersona');
+
+        const chatStreamArchived = await httpJson(port, 'POST', '/api/chat/stream', {
+          token,
+          body: {
+            provider: 'anthropic',
+            model: 'claude-haiku-4-5',
+            conversationId: wsChatRes.body.id,
+            messages: [{ role: 'user', content: 'Hello' }],
+          },
+        });
+        assert.equal(chatStreamArchived.status, 400);
+        assert.equal(chatStreamArchived.body.error.i18nKey, 'errors.server.conversationArchivedNoPersona');
+      } finally {
+        dal.deleteApiKey(user.id, 'anthropic');
+      }
+
+      // Metadata organization (rename / pin / private) still succeeds on read-only archives
+      const renameArchive = await httpJson(port, 'PUT', `/api/conversations/${wsChatRes.body.id}`, {
+        token,
+        body: { title: 'Archived Workspace Chat', pinned: true, isPrivate: true },
+      });
+      assert.equal(renameArchive.status, 200);
+      assert.equal(renameArchive.body.title, 'Archived Workspace Chat');
+      assert.equal(renameArchive.body.isPrivate, true);
     });
 
     // ------------------------------------------------------------------
@@ -550,6 +618,129 @@ function httpJson(port, method, reqPath, { token, body } = {}) {
       } finally {
         anthropic.chatRaw = origChatRaw;
       }
+    });
+
+    // ------------------------------------------------------------------
+    // 5. Retired Personas (Soft-Delete), Restore & Permanent IDs
+    // ------------------------------------------------------------------
+    console.log('\n5. Retired Personas (Soft-Delete), Restore & Permanent IDs...');
+
+    await check('retire soft-deletes without orphaning chats, blocks new/mutating chat turns while retired, restores with same ID, and bundle import preserves free UUIDs', async () => {
+      // Starter Soli cannot be retired
+      const retireSoli = await httpJson(port, 'POST', `/api/personas/${starterSoli.id}/retire`, { token });
+      assert.equal(retireSoli.status, 400);
+      assert.equal(retireSoli.body.error.i18nKey, 'errors.server.soliCannotRetire');
+
+      // Create a colleague Nora with 1 personal unfiled chat + 1 message
+      const noraRes = await httpJson(port, 'POST', '/api/personas', {
+        token,
+        body: { name: 'Nora Sterling', roleLabel: 'Editor' },
+      });
+      assert.equal(noraRes.status, 201);
+      const noraId = noraRes.body.id;
+
+      const noraChatRes = await httpJson(port, 'POST', '/api/conversations', {
+        token,
+        body: { personaId: noraId, title: 'Nora Personal Notes' },
+      });
+      assert.equal(noraChatRes.status, 201);
+      const noraMsgRes = await httpJson(port, 'POST', `/api/conversations/${noraChatRes.body.id}/messages`, {
+        token,
+        body: { role: 'user', content: 'Draft chapter 1' },
+      });
+      assert.equal(noraMsgRes.status, 201);
+
+      // Retire Nora
+      const retiredRes = await httpJson(port, 'POST', `/api/personas/${noraId}/retire`, { token });
+      assert.equal(retiredRes.status, 200);
+      assert.equal(retiredRes.body.id, noraId);
+      assert.equal(typeof retiredRes.body.retiredAt, 'number');
+
+      // Active roster excludes Nora while full list still includes her with retiredAt
+      assert.equal(dal.getActivePersonasByUser(user.id).some((p) => p.id === noraId), false);
+      const allList = await httpJson(port, 'GET', '/api/personas', { token });
+      assert.equal(allList.status, 200);
+      assert.equal(allList.body.find((p) => p.id === noraId)?.retiredAt, retiredRes.body.retiredAt);
+
+      // Nora's personal unfiled chat survived intact with her permanent personaId
+      const noraChatWhileRetired = await httpJson(port, 'GET', `/api/conversations/${noraChatRes.body.id}`, { token });
+      assert.equal(noraChatWhileRetired.status, 200);
+      assert.equal(noraChatWhileRetired.body.personaId, noraId);
+
+      // Cannot start a new chat with a retired persona
+      const newWithRetired = await httpJson(port, 'POST', '/api/conversations', {
+        token,
+        body: { personaId: noraId, title: 'Blocked While Retired' },
+      });
+      assert.equal(newWithRetired.status, 400);
+      assert.equal(newWithRetired.body.error.i18nKey, 'errors.server.personaRetiredCannotStartChat');
+
+      // Existing chat is read-only while retired (blocks message append/edit/delete and /api/chat)
+      const appendWhileRetired = await httpJson(port, 'POST', `/api/conversations/${noraChatRes.body.id}/messages`, {
+        token,
+        body: { role: 'user', content: 'Blocked append' },
+      });
+      assert.equal(appendWhileRetired.status, 400);
+      assert.equal(appendWhileRetired.body.error.i18nKey, 'errors.server.conversationReadOnlyPersonaRetired');
+
+      dal.upsertApiKey(user.id, 'anthropic', encrypt('sk-ant-test-key'));
+      try {
+        const chatWhileRetired = await httpJson(port, 'POST', '/api/chat', {
+          token,
+          body: {
+            provider: 'anthropic',
+            model: 'claude-haiku-4-5',
+            conversationId: noraChatRes.body.id,
+            messages: [{ role: 'user', content: 'Hello Nora' }],
+          },
+        });
+        assert.equal(chatWhileRetired.status, 400);
+        assert.equal(chatWhileRetired.body.error.i18nKey, 'errors.server.conversationReadOnlyPersonaRetired');
+      } finally {
+        dal.deleteApiKey(user.id, 'anthropic');
+      }
+
+      // Restore Nora -> exact same permanent ID, active again, existing chat immediately writable!
+      const restoredRes = await httpJson(port, 'POST', `/api/personas/${noraId}/restore`, { token });
+      assert.equal(restoredRes.status, 200);
+      assert.equal(restoredRes.body.id, noraId);
+      assert.equal(restoredRes.body.retiredAt, null);
+      assert.equal(dal.getActivePersonasByUser(user.id).some((p) => p.id === noraId), true);
+
+      const appendAfterRestore = await httpJson(port, 'POST', `/api/conversations/${noraChatRes.body.id}/messages`, {
+        token,
+        body: { role: 'assistant', content: 'Ready for chapter 2!' },
+      });
+      assert.equal(appendAfterRestore.status, 201);
+
+      // Duplicate import while noraId is still in DB safely mints a fresh UUID
+      const dupImport = await httpJson(port, 'POST', '/api/personas/import', {
+        token,
+        body: {
+          format: 'solier.bundle',
+          version: 1,
+          kind: 'persona',
+          persona: { id: noraId, name: 'Nora Copy', expressions: {} },
+        },
+      });
+      assert.equal(dupImport.status, 201);
+      assert.notEqual(dupImport.body.id, noraId);
+
+      // Permanently retire Nora, then re-import bundle carrying noraId -> preserves exact permanent UUID!
+      const permDel = await httpJson(port, 'DELETE', `/api/personas/${noraId}`, { token });
+      assert.equal(permDel.status, 200);
+
+      const reimportedNora = await httpJson(port, 'POST', '/api/personas/import', {
+        token,
+        body: {
+          format: 'solier.bundle',
+          version: 1,
+          kind: 'persona',
+          persona: { id: noraId, name: 'Nora Sterling', expressions: {} },
+        },
+      });
+      assert.equal(reimportedNora.status, 201);
+      assert.equal(reimportedNora.body.id, noraId);
     });
   } finally {
     await new Promise((resolve) => server.close(resolve));

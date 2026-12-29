@@ -11,7 +11,7 @@
  * keyword-matching fallback was removed deliberately.
  */
 
-import { state, getActivePersona } from '../state.js';
+import { state, getConversationPersona } from '../state.js';
 import { CONFIG } from '../config.js';
 import { updateFloatingAvatar } from '../avatar.js';
 import { updateStatusBar } from '../status-bar.js';
@@ -45,7 +45,7 @@ export {
  * @returns {string|null}
  */
 export function detectDeclaredExpression(text) {
-    const persona = getActivePersona();
+    const persona = getConversationPersona();
     const expressions = persona ? persona.expressions : CONFIG.defaultExpressions;
     return findDeclaredExpression(text, expressions, CONFIG.generatingExpression);
 }
@@ -100,7 +100,7 @@ export function stripPrefillText(text, prefill) {
 }
 
 export async function setExpression(exprName) {
-    const persona = getActivePersona();
+    const persona = getConversationPersona();
     const expressions = persona ? persona.expressions : CONFIG.defaultExpressions;
 
     if (expressions[exprName]) {
@@ -116,8 +116,7 @@ export async function setExpression(exprName) {
  * @param {Object|null} conversation
  */
 export function restoreConversationExpression(conversation) {
-    const persona = (conversation && conversation.personaId && state.personas[conversation.personaId])
-        || getActivePersona();
+    const persona = getConversationPersona(conversation);
     const expressions = persona ? (persona.expressions || {}) : CONFIG.defaultExpressions;
 
     let restored = 'neutral';

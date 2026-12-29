@@ -65,6 +65,8 @@ const impl = {
     renderChatThread: null,
     refreshContainerChats: null,
     showPersonaPopover: null,
+    editPersona: null,
+    restoreRetiredPersona: null,
     showModelMenu: null,
 };
 
@@ -193,6 +195,16 @@ export function renderChatThread() {
 /** Open the Persona quick-switcher popover anchored to `anchorEl`. */
 export function showPersonaPopover() {
     return call('showPersonaPopover', arguments);
+}
+
+/** Open the Persona Editor for `personaId` on `tabId`. */
+export function editPersona() {
+    return call('editPersona', arguments);
+}
+
+/** Restore a retired persona (`personaId`) back into active use. */
+export function restoreRetiredPersona() {
+    return call('restoreRetiredPersona', arguments);
 }
 
 /** Open the Model quick-switcher popover anchored to `anchorEl`. */

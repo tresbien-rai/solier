@@ -12,7 +12,8 @@ import { state } from './state.js';
 import { CONFIG } from './config.js';
 import { API } from './api-client.js';
 import {
-    personaModelMode, applyModelToLayer, getCatalogEntry, } from './model-layer.js';
+    personaModelMode, getPersonaPinStatus, applyModelToLayer, getCatalogEntry,
+} from './model-layer.js';
 import { persistSettings } from './settings-store.js';
 import { escapeHtml } from './util/format.js';
 import { getLocale } from './i18n.js';
@@ -146,6 +147,7 @@ export function normalizePersonaRecord(p, fallbackExpressions = null, fallbackMo
         // once, then slims them down.
         modelConfig: (p.modelConfig && typeof p.modelConfig === 'object') ? p.modelConfig : (fallbackModelConfig || {}),
         isStarter: Boolean(p.isStarter),
+        retiredAt: p.retiredAt ? Number(p.retiredAt) : null,
         memoryCount: Number(p.memoryCount || 0),
         createdAt: p.createdAt,
         updatedAt: p.updatedAt,
@@ -154,13 +156,14 @@ export function normalizePersonaRecord(p, fallbackExpressions = null, fallbackMo
 
 /**
  * Apply a persona's model-settings mode on activation: 'fixed' selects its
- * pinned model (loading that model's profile); 'shared' leaves the layer
- * untouched.
+ * pinned model (loading that model's profile) when valid in the catalog;
+ * 'shared' leaves the layer untouched.
  */
 export function applyPersonaModelSettings(persona) {
     if (!persona || personaModelMode(persona) !== 'fixed') return;
     const pin = persona.modelConfig || {};
     if (!pin.provider || !pin.model) return;
+    let mutatedPersona = false;
     // One-time legacy migration: pre-profiles fixed personas snapshotted full
     // params. Seed the pinned model's profile from them (unless it already
     // has one), fold in the persona's old prefill, then slim to a pure pin.
@@ -175,9 +178,17 @@ export function applyPersonaModelSettings(persona) {
         const { modelParams: _mp, ...rest } = pin;
         persona.modelConfig = { ...rest, mode: 'fixed', provider: pin.provider, model: pin.model };
         persona.updatedAt = Date.now();
+        mutatedPersona = true;
     }
-    applyModelToLayer(pin.provider, pin.model);
-    persistSettings();
+    const status = getPersonaPinStatus(persona);
+    if (!status.isValid) {
+        if (mutatedPersona) persistSettings();
+        return;
+    }
+    const changed = applyModelToLayer(status.provider, status.model);
+    if (changed || mutatedPersona) {
+        persistSettings();
+    }
 }
 
 export function hydratePersonas(personas) {

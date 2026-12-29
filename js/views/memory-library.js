@@ -16,7 +16,7 @@
  *     inspector modal.
  */
 
-import { state } from '../state.js';
+import { state, getActivePersonas } from '../state.js';
 import { API } from '../api-client.js';
 import { navigate } from '../shell.js';
 import { escapeHtml, formatTimeAgo } from '../util/format.js';
@@ -329,8 +329,12 @@ function renderTopicDialog() {
                 ? t('memories.editNoteTitle', {}, 'Edit note')
                 : t('memories.editMemoryTitle', {}, 'Edit memory'));
 
-        const personas = Object.values(state.personas)
-            .sort((a, b) => personaDisplayName(a, '').localeCompare(personaDisplayName(b, ''), getLocale()));
+        const activeSet = getActivePersonas();
+        const personas = [...activeSet];
+        if (topic?.personaId && state.personas[topic.personaId] && !personas.some((p) => p.id === topic.personaId)) {
+            personas.push(state.personas[topic.personaId]);
+        }
+        personas.sort((a, b) => personaDisplayName(a, '').localeCompare(personaDisplayName(b, ''), getLocale()));
 
         let visibilityRowHTML = '';
         if (isContainer) {
