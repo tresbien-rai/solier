@@ -132,7 +132,7 @@ function approxEqual(actual, expected, eps = 1e-9) {
   });
 
   await check('unrecognized or future models return null ("No rate set"), never fake $0.00', () => {
-    const unknown = serverPricing.resolveEffectiveRateCard('openai', 'gpt-6.2-sol', {});
+    const unknown = serverPricing.resolveEffectiveRateCard('openai', 'gpt-99-unknown', {});
     assert.equal(unknown.rates, null);
     assert.equal(unknown.source, 'unset');
     assert.equal(unknown.isPriced, false);
@@ -410,11 +410,66 @@ function approxEqual(actual, expected, eps = 1e-9) {
     }
   });
 
+  console.log('\n5. U-10 current-gen coverage & CLI pricing audit...');
+
+  await check('current-gen Anthropic, Google, and OpenAI models resolve with client/server parity', () => {
+    const cases = [
+      // Anthropic 4.8 / 5.x / Fable
+      ['anthropic', 'claude-opus-4-8', { inputPer1M: 5.00, outputPer1M: 25.00 }],
+      ['anthropic', 'claude-opus-5-6', { inputPer1M: 4.00, outputPer1M: 20.00 }],
+      ['anthropic', 'claude-sonnet-5-6', { inputPer1M: 2.00, outputPer1M: 10.00 }],
+      ['anthropic', 'claude-haiku-5-5', { inputPer1M: 0.10, outputPer1M: 0.50 }],
+      ['anthropic', 'claude-fable-5-2', { inputPer1M: 8.00, outputPer1M: 40.00 }],
+      // Google 3.5-3.8 / 4 / Nano Banana 3 / Omni
+      ['google', 'gemini-3.5-flash-lite', { inputPer1M: 0.30, outputPer1M: 2.50 }],
+      ['google', 'gemini-3.8-flash', { inputPer1M: 1.50, outputPer1M: 7.50 }],
+      ['google', 'gemini-4-argon', { inputPer1M: 4.00, outputPer1M: 20.00 }],
+      ['google', 'gemini-4-neon', { inputPer1M: 3.00, outputPer1M: 15.00 }],
+      ['google', 'gemini-4-hydrogen', { inputPer1M: 1.50, outputPer1M: 7.50 }],
+      ['google', 'gemini-nano-banana-3', { inputPer1M: 0.50, imageOutputPer1M: 30.00 }],
+      ['google', 'gemini-omni-1.2-flash', { inputPer1M: 1.50, outputPer1M: 9.00 }],
+      // OpenAI 5.5 / 5.6 / 6.x / GPT-Image 2.x
+      ['openai', 'gpt-5.5', { inputPer1M: 5.00, outputPer1M: 30.00 }],
+      ['openai', 'gpt-5.6-sol', { inputPer1M: 5.00, outputPer1M: 30.00 }],
+      ['openai', 'gpt-6-luna', { inputPer1M: 0.10, outputPer1M: 0.50 }],
+      ['openai', 'gpt-6.1-terra-healthcare', { inputPer1M: 1.00, outputPer1M: 5.00 }],
+      ['openai', 'gpt-6.2-sol', { inputPer1M: 2.00, outputPer1M: 10.00 }],
+      ['openai', 'gpt-6.3-astra', { inputPer1M: 8.00, outputPer1M: 40.00 }],
+      ['openai', 'gpt-image-2.6-sunburst', { inputPer1M: 5.00, imageOutputPer1M: 30.00 }],
+    ];
+
+    for (const [prov, id, expected] of cases) {
+      const s = serverPricing.getBuiltinRateCard(prov, id);
+      const c = clientPricing.getBuiltinRateCard(prov, id);
+      assert.ok(s, `expected server rate card for ${prov}/${id}`);
+      assert.deepEqual(s, c, `client/server parity for ${prov}/${id}`);
+      for (const [field, val] of Object.entries(expected)) {
+        assert.equal(s[field], val, `${prov}/${id}.${field}`);
+      }
+    }
+  });
+
+  await check('auditProviderModels flags unpriced models and reports matched prefixes cleanly', () => {
+    const { auditProviderModels } = require('../scripts/audit-pricing');
+    const report = auditProviderModels('openai', [
+      { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', role: 'chat' },
+      { id: 'gpt-image-2.6-flare', name: 'GPT Image 2.6 Flare', role: 'image' },
+      { id: 'gpt-future-99', name: 'GPT Future 99', role: 'chat' },
+    ], { pricingCatalog: serverPricing, providerModule: openai });
+
+    assert.equal(report.total, 3);
+    assert.equal(report.pricedCount, 2);
+    assert.equal(report.unpricedCount, 1);
+    assert.equal(report.priced[0].matchedPrefix, 'gpt-6.2-sol');
+    assert.equal(report.priced[1].matchedPrefix, 'gpt-image-2.6');
+    assert.equal(report.unpriced[0].id, 'gpt-future-99');
+  });
+
   console.log('\n' + '='.repeat(60));
   if (failures > 0) {
     console.error(`FAILED: ${failures} pricing check(s) failed`);
     process.exit(1);
   }
-  console.log('All U-07 model pricing tests passed!');
+  console.log('All U-07 / U-10 model pricing tests passed!');
   console.log('='.repeat(60));
 })();

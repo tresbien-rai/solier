@@ -2668,6 +2668,25 @@ dialog.card-modal .persona-live-card {
     gap: 2px;
 }
 
+.available-model-actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+@media (max-width: 520px) {
+    .available-model-row {
+        flex-wrap: wrap;
+        gap: 8px 10px;
+    }
+
+    .available-model-actions {
+        width: 100%;
+        justify-content: space-between;
+    }
+}
+
 .available-model-name {
     display: flex;
     align-items: center;

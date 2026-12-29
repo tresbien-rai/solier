@@ -39,6 +39,7 @@ import {
     clearModelRateOverrides,
     formatRateInputValue,
 } from '../util/model-pricing.js';
+import { buildUpfrontRateSummary } from '../util/usage-dashboard-math.js';
 import { showToast } from '../components/toast.js';
 import { displayError } from '../components/errors.js';
 import { activateModalFocus, deactivateModalFocus } from '../components/dialogs.js';
@@ -316,6 +317,31 @@ function getPricingSourceBadgeMeta(resolved) {
         cls: 'is-unset',
         text: t('models.pricing.badgeUnset', {}, 'No rates set'),
     };
+}
+
+/**
+ * Render a quiet, compact rate tag for Models catalog cards and Add-model rows (U-10).
+ * Reuses `buildUpfrontRateSummary()` so formatting matches the Usage ledger 1:1.
+ */
+function renderModelRateTagHTML(provider, modelId) {
+    const resolved = resolveEffectiveRateCard(provider, modelId, state.settings.modelPricing);
+    const rs = buildUpfrontRateSummary(resolved);
+    if (rs.isUnset) {
+        return `<span class="model-rate-tag is-unset">${escapeHtml(t('models.pricing.badgeUnset', {}, 'No rates set'))}</span>`;
+    }
+    let unitStr = '';
+    if (rs.unitType === 'perImage') unitStr = t('usageDashboard.unitShortPerImg', {}, '/img');
+    else if (rs.unitType === 'per1MImage') unitStr = t('usageDashboard.unitShortPer1MImg', {}, '/M img');
+    else unitStr = t('usageDashboard.unitShortPer1M', {}, '/M');
+
+    const sourceLabel = rs.isCustom
+        ? t('models.pricing.badgeCustom', {}, 'Custom')
+        : t('models.pricing.badgeDefault', {}, 'Default');
+    const title = `${sourceLabel}: ${rs.text.replace(/^●\s*/, '')} ${unitStr}`;
+    return `<span class="model-rate-tag${rs.isCustom ? ' is-custom' : ''}" title="${escapeHtml(title)}">`
+        + `<span>${escapeHtml(rs.text)}</span>`
+        + `<span class="model-rate-unit">${escapeHtml(unitStr)}</span>`
+        + `</span>`;
 }
 
 /**
@@ -1196,6 +1222,7 @@ export function renderModelsCatalog() {
                             ${renderCapabilitiesStrip(provider, m.id, { compact: true })}
                         </div>
                     </div>
+                    ${renderModelRateTagHTML(provider, m.id)}
                     <button type="button" class="project-menu-btn model-card-menu" data-model-menu="${escapeHtml(m.id)}" data-provider="${provider}" title="${optionsTitle}" aria-label="${optionsTitle}">⋯</button>
                 </div>`;
         });
@@ -1626,9 +1653,12 @@ export function renderAvailableModelsGrid(models, provider) {
                     <span class="available-model-name">${escapeHtml(model.display_name)}${kindTag}</span>
                     <span class="available-model-id">${escapeHtml(model.id)}</span>
                 </div>
-                <button type="button" class="add-available-model-btn" data-model-id="${escapeHtml(model.id)}" data-model-name="${escapeHtml(model.display_name)}" ${alreadyAdded ? 'disabled' : ''}>
-                    <span class="ui-btn-label">${escapeHtml(alreadyAdded ? addedCheckText : addShortText)}</span>
-                </button>
+                <div class="available-model-actions">
+                    ${renderModelRateTagHTML(provider, model.id)}
+                    <button type="button" class="add-available-model-btn" data-model-id="${escapeHtml(model.id)}" data-model-name="${escapeHtml(model.display_name)}" ${alreadyAdded ? 'disabled' : ''}>
+                        <span class="ui-btn-label">${escapeHtml(alreadyAdded ? addedCheckText : addShortText)}</span>
+                    </button>
+                </div>
             `;
             frag.appendChild(row);
         }
