@@ -1,6 +1,6 @@
 # Account Usage & Spend Dashboard — Design & Implementation Plan
 
-> **Status (2026-12-28):** In progress — `U-06`…`U-09` shipped (`#333`–`#336`); `U-10` (current-gen built-in pricing coverage, catalog & Add-model rate tags, and repeatable live `/models` pricing-audit workflow) designed and queued in §5. Current status of everything: `docs/PROJECT.md`.
+> **Status (2026-12-28):** Complete — `U-06`…`U-10` shipped (`#333`–`#336`, plus `U-10` current-gen pricing sweep, Models & Add-model rate tags, and `npm run audit-pricing` live `/models` audit workflow). Current status of everything: `docs/PROJECT.md`.
 
 Arising from: the 2026-12-20 Persona Memory System & Usage design session.
 **Relates to:** `docs/design/USAGE_MEASUREMENT_DESIGN.md` (`U-01`…`U-05`), `docs/design/MULTIMODAL_DESIGN.md` (`MM-05`), `docs/design/WEB_SEARCH_DESIGN.md` (`WS-01`…`WS-04`), and `docs/design/MEMORY_SYSTEM_DESIGN.md` (`MEM-01`…`MEM-06`).
