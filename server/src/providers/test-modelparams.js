@@ -616,6 +616,55 @@ const IDS = ['claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude
     );
   });
 
+  check('buildAuxModelParams forwards optional temperature override while respecting model guards (EX-01)', () => {
+    const gpt41 = openai.buildRequestBody({
+      model: 'gpt-4.1',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: registry.buildAuxModelParams('openai', 'gpt-4.1', { temperature: 0.35 }),
+    });
+    assert.strictEqual(gpt41.temperature, 0.35);
+
+    const gpt6 = openai.buildRequestBody({
+      model: 'gpt-6-luna',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: registry.buildAuxModelParams('openai', 'gpt-6-luna', { temperature: 0.35 }),
+    });
+    assert.ok(!('temperature' in gpt6), 'GPT-6 reasoning mode still omits temperature');
+
+    const gem25 = gemini.buildRequestBody({
+      model: 'gemini-2.5-flash',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: registry.buildAuxModelParams('google', 'gemini-2.5-flash', { temperature: 0.35 }),
+    });
+    assert.strictEqual(gem25.generationConfig.temperature, 0.35);
+
+    const gem38 = gemini.buildRequestBody({
+      model: 'gemini-3.8-flash',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: registry.buildAuxModelParams('google', 'gemini-3.8-flash', { temperature: 0.35 }),
+    });
+    assert.ok(!('temperature' in gem38.generationConfig), 'Gemini 3.8 still omits temperature');
+
+    const haiku45 = anthropic.buildRequestBody({
+      model: 'claude-haiku-4-5-20251001',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: registry.buildAuxModelParams('anthropic', 'claude-haiku-4-5-20251001', { temperature: 0.35 }),
+    });
+    assert.strictEqual(haiku45.temperature, 0.35);
+
+    const haiku55 = anthropic.buildRequestBody({
+      model: 'claude-haiku-5-5',
+      messages: [{ role: 'user', content: 'hi' }],
+      modelParams: registry.buildAuxModelParams('anthropic', 'claude-haiku-5-5', { temperature: 0.35 }),
+    });
+    assert.ok(!('temperature' in haiku55), 'Claude 5.5 still omits temperature');
+
+    assert.deepStrictEqual(
+      registry.buildAuxModelParams({}, 'openrouter/some-model', { temperature: 0.35 }),
+      { maxTokens: 512, temperature: 0.35, temperatureEnabled: true }
+    );
+  });
+
   console.log('');
   if (failures > 0) {
     console.error(`${failures} model-parameter test(s) FAILED`);

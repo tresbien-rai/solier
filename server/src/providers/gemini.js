@@ -1105,11 +1105,11 @@ async function listModels(apiKey) {
  * the output budget on internal thoughts before emitting a label.
  *
  * @param {string} model
- * @param {{ maxTokens?: number }} [opts]
+ * @param {{ maxTokens?: number, temperature?: number }} [opts]
  * @returns {Object}
  */
-function buildAuxModelParams(model, { maxTokens = 512 } = {}) {
-  const base = { maxTokens, temperature: 0, temperatureEnabled: true };
+function buildAuxModelParams(model, { maxTokens = 512, temperature = 0 } = {}) {
+  const base = { maxTokens, temperature, temperatureEnabled: true };
   const id = String(model || '');
   if (isCurrentGenerationModel(id) || /^gemini-3(?:\.|$|-)/i.test(id)) {
     return { ...base, google: { thinkingApi: 'level', thinkingLevel: 'low' } };

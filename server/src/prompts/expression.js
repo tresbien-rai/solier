@@ -10,6 +10,7 @@ const { sanitizeExpressionNames } = require('./tessera');
 
 const MAX_PERSONA_CHARS = 1800;
 const MAX_CONTEXT_MESSAGES = 4;
+const MAX_RECENT_EXPRESSIONS = 6;
 const MAX_PRIOR_MSG_CHARS = 350;
 const MAX_LAST_USER_CHARS = 700;
 const MAX_LAST_REPLY_CHARS = 1200;
@@ -19,7 +20,9 @@ const EXPRESSION_SYSTEM_PROMPT = [
   '',
   'Rules:',
   '- Reply with ONE expression name from the provided list and nothing else. No brackets, quotes, punctuation, or explanation.',
-  "- Base your choice on the persona's character and the tone and emotion of their latest reply in context.",
+  "- Base your choice on the persona's character, the tone and subtext of their latest reply in context, and the recent expressions already used.",
+  '- When a turn introduces a new beat, reaction, or nuance (such as curiosity, wryness, warmth, focus, hesitation, or surprise), shift to a fitting expression from the available palette rather than repeating the same default pose every turn.',
+  '- If the emotional beat genuinely stays sustained across turns, keeping the same expression is fine — avoid forced whiplash.',
   '- If nothing fits exactly, pick the closest match from the list.',
 ].join('\n');
 
@@ -52,9 +55,30 @@ function buildExpressionRequest({
   const assistantLabel = (personaName || '').trim() || 'Assistant';
   const trimmedPersona = clip(personaPrompt, MAX_PERSONA_CHARS);
 
-  const window = (Array.isArray(recentMessages) ? recentMessages : [])
-    .filter((m) => m && typeof m.content === 'string' && m.content.trim() !== '')
-    .slice(-MAX_CONTEXT_MESSAGES);
+  const allMessages = (Array.isArray(recentMessages) ? recentMessages : [])
+    .filter((m) => m && typeof m.content === 'string' && m.content.trim() !== '');
+
+  // Collect recent prior assistant expressions (oldest -> newest), excluding
+  // the latest assistant reply itself since that is the turn being classified.
+  // Duplicates are preserved so Aux can see multi-turn streaks (EX-01).
+  let latestAssistantOverall = -1;
+  for (let i = allMessages.length - 1; i >= 0; i--) {
+    if (allMessages[i].role === 'assistant') {
+      latestAssistantOverall = i;
+      break;
+    }
+  }
+  const priorExpressions = [];
+  const priorCutoff = latestAssistantOverall > 0 ? latestAssistantOverall : 0;
+  for (let i = 0; i < priorCutoff; i++) {
+    const m = allMessages[i];
+    if (m.role !== 'assistant' || typeof m.expression !== 'string') continue;
+    const valid = sanitizeExpressionNames([m.expression])[0];
+    if (valid) priorExpressions.push(valid);
+  }
+  const recentExpressions = priorExpressions.slice(-MAX_RECENT_EXPRESSIONS);
+
+  const window = allMessages.slice(-MAX_CONTEXT_MESSAGES);
 
   let lastAssistantIdx = -1;
   let lastUserIdx = -1;
@@ -80,6 +104,9 @@ function buildExpressionRequest({
   }
   if (turns.length > 0) {
     parts.push(`<recent_conversation>\n${turns.join('\n\n')}\n</recent_conversation>`);
+  }
+  if (recentExpressions.length > 0) {
+    parts.push(`Recent expressions used (oldest → newest): ${recentExpressions.join(' → ')}`);
   }
   parts.push(`Available expressions: ${names.join(', ')}`);
   parts.push('Expression:');
@@ -152,6 +179,7 @@ module.exports = {
   EXPRESSION_SYSTEM_PROMPT,
   MAX_PERSONA_CHARS,
   MAX_CONTEXT_MESSAGES,
+  MAX_RECENT_EXPRESSIONS,
   MAX_PRIOR_MSG_CHARS,
   MAX_LAST_USER_CHARS,
   MAX_LAST_REPLY_CHARS,

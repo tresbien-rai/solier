@@ -1,6 +1,6 @@
 # Avatar Expression Variety & History Continuity — Design & Slice Plan
 
-> **Status (2026-12-28):** Designed, not built — diagnoses why both Main-model and Aux-model avatar expressions repeat the same pose across turns and locks the cache-safe fix (`EX-01`) for a focused build session. Current status of everything: `docs/PROJECT.md`.
+> **Status (2026-12-28):** Complete — `EX-01` shipped (Main-model cache-safe `[expression: <name>]` history replay + `EXPRESSION_SECTION` variety nudge, and Aux-model recent-expression sequence + variety rules + safe `temperature: 0.35` override); live multi-turn verification via actual usage owed in `docs/PROJECT.md` §8. Current status of everything: `docs/PROJECT.md`.
 
 Arising from: the 2026-12-28 post-`UIP-16` / `DF-06` live expression review.
 **Relates to:** `server/src/prompts/tessera.js` (`EXPRESSION_SECTION`), `server/src/prompts/expression.js` (Aux Option B), `js/chat/expressions.js`, `js/chat/send.js`, and `docs/design/PROMPT_CACHING_DESIGN.md` (`PC-01`).
