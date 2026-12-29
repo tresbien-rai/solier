@@ -1,6 +1,6 @@
 # Account Usage & Spend Dashboard — Design & Implementation Plan
 
-> **Status (2026-12-21):** `U-06`…`U-09` shipped (`#333`–`#336`) — account-wide `usage_events` v2 ledger, pre-filled user-editable model rate cards, top-level `Usage` rail view (Hybrid v3 Harmonized Compact Workbench), and per-chat usage modal spend & activity polish. Current status of everything: `docs/PROJECT.md`.
+> **Status (2026-12-28):** In progress — `U-06`…`U-09` shipped (`#333`–`#336`); `U-10` (current-gen built-in pricing coverage, catalog & Add-model rate tags, and repeatable live `/models` pricing-audit workflow) designed and queued in §5. Current status of everything: `docs/PROJECT.md`.
 
 Arising from: the 2026-12-20 Persona Memory System & Usage design session.
 **Relates to:** `docs/design/USAGE_MEASUREMENT_DESIGN.md` (`U-01`…`U-05`), `docs/design/MULTIMODAL_DESIGN.md` (`MM-05`), `docs/design/WEB_SEARCH_DESIGN.md` (`WS-01`…`WS-04`), and `docs/design/MEMORY_SYSTEM_DESIGN.md` (`MEM-01`…`MEM-06`).
@@ -109,6 +109,7 @@ Prototyped in `docs/design/prototypes/usage-dashboard-u08.html` (comparing Study
 | **U-07** | Pre-filled pricing catalog, math engine & Model rate editor | Gather & verify published Anthropic, Google Gemini/Nano Banana/Imagen, and OpenAI rates via subagent into `pricingCatalog.js`; provider-aware fresh-vs-cached input cost calculator + unit tests; `settings.model_pricing` migration/validation; editable **Pricing rates** card on the Model detail view in `js/views/models.js` with `Reset to default` |
 | **U-08** | `Usage` rail view (prototype → build) | Build 2–3 throwaway UI prototypes for user selection; wire `Usage` in `.rail-nav` (`index.html`, `js/router.js`, `js/shell.js`) and `js/views/usage-dashboard.js` with Relative + Calendar time controls, Provider summary cards, Daily drill-down, By Model & By Activity breakdowns, inline `Set rates…` modal/popover, and 10-locale `locales/*.json` strings |
 | **U-09** | Per-chat usage panel polish & live verification | Show optional estimated spend beside model rows in `js/views/usage-panel.js` when rates exist; verify end-to-end across chat, Aux title/expression, Web Search, and Image Generation |
+| **U-10** | Current-gen pricing catalog sweep, Models rate tags & dev pricing-audit workflow | Populate built-in rates for all current-gen models returned by live provider `/models` endpoints; render subtle rate tags on **Models** catalog cards and **+ Add model** browser rows; add a repeatable dev/CLI audit workflow to diff live `/models` lists against `pricingCatalog.js` |
 
 ---
 
@@ -118,3 +119,27 @@ Per `CLAUDE.md` §4 and `docs/PROJECT.md` §9:
 - **Migration & DAL tests:** Verify existing `usage_events` rows survive migration with `user_id` backfilled, `turn IS NULL` tagged `'background'`, and deleting a conversation sets `conversation_id = NULL` while keeping the row in `GET /api/usage`.
 - **Pricing math unit tests:** Explicitly test end-to-end `extractUsage()` → pricing calculation across Anthropic, Gemini, and OpenAI fixtures (proving `cache_read` is neither double-charged nor double-subtracted), Nano Banana / `gpt-image-*` separate `imageOutputPer1M` math, flat `perImage` math, `searchPer1K` math, snapshot prefix matching, user overrides, and `"No rate set"` null propagation.
 - **UI & i18n checks:** Run `tests/i18n.test.js` across all 10 locales, browser smoke harness (`tests/frontend-smoke.js`), and desktop + 390px phone verification on `http://localhost:3457` (confirming content wraps cleanly with zero horizontal scroll and modals avoid `transition: all`).
+
+---
+
+## 5. Follow-Up Slice `U-10` — Current-Gen Pricing Coverage, Catalog Rate Tags & Live Audit Workflow
+
+Recorded 2026-12-28 after reviewing live account model catalogs:
+
+### 5.1 Problem
+
+1. **Missing built-in rules for current-generation provider models:**
+   `server/src/providers/pricingCatalog.js` and `js/util/model-pricing.js` currently top out at `claude-opus-4-7` / `claude-sonnet-4-6` / `claude-haiku-4-5`, `gemini-3.1-*` / `gemini-3-*`, and `gpt-5.4`. Newer families already supported in `js/util/model-rules.js` and returned by live provider `/models` endpoints — including **Claude 4.8 / 5 / 5.5 / Fable** (`claude-haiku-5-5`, `claude-sonnet-5*`, `claude-opus-5*`, `claude-fable-*`), **Gemini 3.5 / 3.6 / 3.8 / 4 Argon / Nano Banana 3** (`gemini-3.5-*`, `gemini-3.6-*`, `gemini-3.8-*`, `gemini-4-*`, `nano-banana-3`), and **OpenAI GPT-6+** (`gpt-6`, `gpt-6.2-sol`, `gpt-6-luna`) — match no prefix rule and fall back to `"No rates set"` on both already-added models and newly fetched ones.
+2. **Rates are hidden while browsing or managing models:**
+   Even when a model has a built-in or custom rate card, `renderModelsCatalog()` (`js/views/models.js`) and the **+ Add model** `Browse` list (`renderAvailableModelsGrid()`) display no pricing indicator — forcing users to add a model, open `⋯ → Edit settings`, and scroll to the bottom `Pricing rates` card (or spend tokens first and open `Usage`) to see what a model costs.
+3. **No repeatable maintenance check as providers ship new models:**
+   Because users add models via live `GET /api/models/:provider` discovery, new provider releases will periodically outrun static prefix tables unless there is a simple, repeatable audit flow to spot unpriced selectable models.
+
+### 5.2 Locked Decisions for `U-10`
+
+- **D6. Subtle at-a-glance rate tags on Models cards & Add-model rows:**
+  - Show a quiet, compact rate pill on **Models** catalog cards and on rows in the **+ Add model** `Browse` list (e.g., `$1 / $5 /M` for text/chat models, `$0.04 / img` for flat-rate image models, custom-override marker when edited, or a muted `No rates set` indicator when unknown).
+  - Because Solier computes spend dynamically via *"Overrides, not copies"* (`resolveEffectiveRateCard`), updating `pricingCatalog.js` + `js/util/model-pricing.js` will automatically populate rates across all models already saved on existing accounts with zero migration or re-adding required.
+- **D7. Full coverage of live-fetchable provider models + repeatable dev audit workflow:**
+  - Every selectable model currently returned by Anthropic, Google Gemini/Imagen, and OpenAI's live model-list endpoints should carry a verified built-in rate rule (keeping `test-pricing.js` 100% client/server parity checks intact).
+  - Provide a **dev-only / CLI audit workflow** (runnable locally against stored DB keys or manually supplied provider API keys without persisting secrets to disk/logs) that calls each implemented provider's `listModels()` adapter, checks every returned model ID against `getBuiltinRateCard()` (and capability/generation rules), and outputs a crisp diff report of any newly released or unpriced model IDs so catalog updates stay effortless.

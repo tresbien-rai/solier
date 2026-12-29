@@ -1,6 +1,6 @@
 # Persona Memory System, Chat Reference & Study Browsing — Design & Implementation Plan
 
-> **Status (2026-12-26):** Complete — all six slices (`MEM-01`…`MEM-06`) shipped: `MEM-01` (`#337`, locked chat hosts, `Private` chats, `Locked` containers, Calling cards), `MEM-02` (`#338`, 3-tier `memory_topics` + `memory_revisions` + multilingual SQLite FTS5 `unicode61`/`trigram`/`LIKE`, `/api/memories`, Persona Editor `Memories` tab, and Workspace/Project `Notes` tab with Compact Ledger + stacked modal inspector across 10 locales), `MEM-03` (`#339`, frozen `<memory_index>` snapshot, batch `read_memories`/`search_memories`/`save_memory` tools, Persona/Composer memory toggles, and inline chat diff/undo chips), `MEM-04` (`#340`, 3-mode writer `hybrid`/`main_only`/`readonly`, post-chat Aux `memory_extract` with character-sheet context & `Private`/`Locked` isolation, manual + optional auto `Tidy memory` `memory_tidy`, and quiet background-update banner), `MEM-05` (`#341`, multilingual `messages` SQLite FTS5/trigram index, `recent_chats` / `search_chats` / `read_chat` with unfiled persona isolation, shared container visibility, and `Private`/`Locked` boundaries, plus Persona/Composer toggles), and `MEM-06` (`browse_solier` virtual study shelves + Persona Calling Card directory, Persona/Composer **Study** toggles, ephemeral `'once'`/`'chat'` `Locked` container grants across all cognitive tools with cache-safe in-chat permission cards, and `everGranted` Aux anti-bleed protection). Current status of everything: `docs/PROJECT.md`.
+> **Status (2026-12-28):** In progress — core `MEM-01`…`MEM-06` shipped (`#337`–`#342`); post-launch live findings, Aux cadence & shared-note discoverability refinements (`MEM-07`), and broader memory philosophy / selectivity questions (`MEM-08`) recorded in §5 for a dedicated design session. Current status of everything: `docs/PROJECT.md`.
 
 Arising from: the 2026-12-20 Persona Memory System design session.
 **Relates to:** `docs/design/PROFILE_DESIGN.md` (supersedes Tier 2 `UP-05`/`UP-06`), `docs/design/USAGE_DASHBOARD_DESIGN.md` (`U-06`…`U-08`, prerequisite), `docs/design/DEFAULTS_V2_DESIGN.md` (`<capabilities>` & `DF-07` inactive disclosure), `docs/design/PROMPT_CACHING_DESIGN.md` (`PC-01`), `docs/design/SESSION_STATE_DESIGN.md` (§7 File Digests parallel), and `docs/design/SUBAGENTS_DESIGN.md` (`SA-01`…`SA-05`).
@@ -142,3 +142,43 @@ Per `CLAUDE.md` §4 and `docs/PROJECT.md` §9:
 - **Batch & FTS5 tests:** Test `read_memories` with 1 ID, multiple IDs, and `scope` overflow truncation (>16 KB); test search across English keywords, ≥3-character CJK phrases, and 1–2 character CJK terms (`LIKE` fallback) in Korean, Japanese, and Chinese.
 - **Usage attribution:** Confirm `persona_card`, `memory_extract`, and `memory_tidy` Aux calls record `usage_events` rows with their exact `kind`, `user_id`, and `persona_id`.
 - **UI & i18n checks:** Prototype new surfaces before building, verify desktop (`1280×900`) and phone (`390×844`) layouts on `http://localhost:3457`, and pass `tests/i18n.test.js` + `tests/frontend-smoke.js`.
+
+---
+
+## 5. Post-Launch Findings & Deferred Design Track (`MEM-07`…`MEM-08`)
+
+Recorded 2026-12-28 from real multi-turn usage in a Project chat:
+
+### 5.1 What surfaced in live use
+
+1. **Aux extraction fires far too eagerly mid-conversation (`js/chat/memory-bg.js`):**
+   - `IDLE_EXTRACT_DELAY_MS` is currently `35_000` (35 seconds after *every* finished reply), and `document.addEventListener('visibilitychange', ...)` flushes pending extractions immediately whenever the tab becomes hidden (including brief Alt-Tabbing or browser tab switches, and page reloads where the browser aborts the in-flight `fetch()` mid-unload).
+   - Humans routinely take several minutes — often up to **~30 minutes** — between turns while thinking or working alongside a chat. A 35-second timer causes `memory_extract` to run after nearly every single turn instead of waiting for a genuine pause.
+   - Extracting automatically on every chat exit/switch is also unnecessary when a conversation has barely progressed.
+2. **Main-model `save_memory` restraint is healthy:**
+   - Across ~6 normal collaboration turns where nothing explicitly warranted an in-turn memory write, the main model made zero unnecessary `save_memory` calls. The over-eager churn comes specifically from the background Aux trigger rules.
+3. **UX discoverability gap — Project/Workspace Shared Notes look "lost" from Persona Memories:**
+   - Inside a Project or Workspace chat, `memoryMaintenance.js` defaults Aux `create` operations to `project` or `workspace` Shared Notes (`persona_id = NULL`, `updated_by_persona_id = <personaId>`).
+   - Following the chat top-bar Persona menu to **Persona Editor → `Memories`** queries `personaId = <id>` (showing only Tier 1 General + Tier 3 Personal container notes, where `persona_id` is set). Shared Notes authored *by* that Persona in a Project/Workspace do not appear there at all — making it look as if the newly extracted memories vanished after reloading the page (especially once the in-memory `#memoryBgBanner` notice clears on reload, and while the active chat's `<memory_index>` remains frozen at its Turn-1 snapshot).
+4. **Role overlap with Scratchpad & Chat Reference:**
+   - In live Project work, post-chat Aux extraction summarized the ongoing back-and-forth in a way that largely mirrored ideas already evolving live on the **Scratchpad**, while verbatim historical lookup is now covered by **Chat Reference** (`recent_chats` / `search_chats` / `read_chat` in `MEM-05`).
+
+### 5.2 Open questions for a dedicated Memory v2 design session (`MEM-07` / `MEM-08`)
+
+Before building changes, revisit these together in a focused design session:
+
+1. **What is Memory *for* — in Solier and across AI tools generally?**
+   - Draw a sharper boundary between Solier's four persistence surfaces so Aux doesn't duplicate transient working state:
+     - **Scratchpad:** evolving drafts, active brainstorming, and work-in-progress inside *this* chat.
+     - **Working / Knowledge Files:** durable deliverables and curated reference documents.
+     - **Chat Reference (`MEM-05`):** searchable episodic recall of *what was discussed* across past threads without pre-distilling every turn.
+     - **Memory Library (`MEM-02`…`04`):** high-signal, durable facts, settled decisions, enduring preferences, and relational continuity that a Persona (or container team) should carry forward into *future* sessions' `<memory_index>`.
+2. **Should every chat be committed to memory?**
+   - Today's `hybrid` mode assumes every non-`Private` chat is eligible for automatic Aux extraction. Evaluate whether extraction should require stronger thresholds (e.g., ~30-minute true idle or meaningful turn/content progression, skipping scratchpad-heavy working drafts unless settled decisions emerged, or opt-in / explicit milestone triggers).
+3. **Bridging Shared Container Notes & Persona Memories UX:**
+   - When a user opens **Persona → `Memories`** from a Project/Workspace chat (or views a Persona's memory ledger generally), how should Shared Notes authored by (or visible to) that Persona in Workspaces/Projects be surfaced or linked so notes never feel "lost" inside a container tab?
+
+| Slice | Status | Scope |
+|---|---|---|
+| **MEM-07** | ⏸ deferred (design first) | Aux firing cadence & lifecycle redesign (~30m realistic idle threshold, progression gate on exit/idle, reload-safe handling) + Persona `Memories` ↔ Container `Shared Notes` UX discoverability bridge |
+| **MEM-08** | ⏸ deferred (design session) | Memory purpose & selectivity audit: role boundaries vs. Scratchpad & Chat Reference, whether every chat should auto-commit to memory, and Aux prompt/rubric refinement |
