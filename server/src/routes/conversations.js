@@ -1476,7 +1476,11 @@ router.post('/:id/expression', asyncHandler(async (req, res) => {
 
   const messages = dal.getMessagesByConversation(req.params.id, userId);
   const recentMessages = messages
-    .map((m) => ({ role: m.role, content: messageText(m) }))
+    .map((m) => ({
+      role: m.role,
+      content: messageText(m),
+      ...(m.role === 'assistant' && m.meta?.expression ? { expression: m.meta.expression } : {}),
+    }))
     .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content.trim() !== '');
   if (recentMessages.length === 0 || recentMessages[recentMessages.length - 1].role !== 'assistant') {
     return skip('no assistant reply');
@@ -1507,7 +1511,7 @@ router.post('/:id/expression', asyncHandler(async (req, res) => {
       model: aux.model,
       messages: exprMessages,
       systemPrompt: system,
-      modelParams: buildAuxModelParams(providerModule, aux.model, { maxTokens: 512 }),
+      modelParams: buildAuxModelParams(providerModule, aux.model, { maxTokens: 512, temperature: 0.35 }),
     });
 
     try {

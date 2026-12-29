@@ -11,10 +11,41 @@ import { stripLeadingTimestamp } from './time.js';
 
 export const TAG_OPEN = '[expression:';
 export const MAX_TAG_NAME_LENGTH = 40;
+export const VALID_EXPRESSION_NAME = /^[a-z0-9][a-z0-9_-]{0,30}$/i;
 
 export const EXPRESSION_TAG_RE = /\[expression:\s*([\w -]+)\]/gi;
 export const EXPRESSION_TAG_STRIP_RE = /\[expression:\s*[\w -]+\][ \t]*(?:\r?\n)?/gi;
 export const LEADING_EXPRESSION_TAG = /^\s*\[expression:\s*([\w -]+)\]\s*/i;
+
+/**
+ * Re-attach a saved historical expression as a leading `[expression: <name>]`
+ * tag on outbound assistant history turns (EX-01).
+ *
+ * Pure and deterministic: because `msg.meta.expression` is immutable once an
+ * assistant turn finishes, historical turns stay byte-identical from turn to
+ * turn and preserve prompt caching (PC-01). Gated off via `include: false`
+ * when Aux Expressions (Option B) is active so the main model is never primed
+ * by example into emitting inline tags.
+ *
+ * @param {string} content
+ * @param {string|null|undefined} expression
+ * @param {{ include?: boolean, reservedName?: string }} [opts]
+ * @returns {string}
+ */
+export function withExpressionPrefix(content, expression, { include = true, reservedName = 'working' } = {}) {
+    if (!include || typeof content !== 'string' || typeof expression !== 'string') {
+        return content;
+    }
+    const clean = expression.trim();
+    const lower = clean.toLowerCase();
+    if (!clean || !VALID_EXPRESSION_NAME.test(clean) || lower === reservedName || lower === 'generating') {
+        return content;
+    }
+    if (LEADING_EXPRESSION_TAG.test(content)) {
+        return content;
+    }
+    return content ? `[expression: ${clean}] ${content}` : `[expression: ${clean}]`;
+}
 
 /**
  * Could `text` still grow into a complete `[expression: name]` tag?

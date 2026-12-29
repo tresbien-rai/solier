@@ -12,6 +12,7 @@ const {
   EXPRESSION_SYSTEM_PROMPT,
   MAX_PERSONA_CHARS,
   MAX_CONTEXT_MESSAGES,
+  MAX_RECENT_EXPRESSIONS,
   buildExpressionRequest,
   parseExpressionReply,
 } = require('./expression');
@@ -105,7 +106,7 @@ check('sends a single user turn with persona, clipped conversation, and sanitize
   assert.ok(!body.includes('working') && !body.includes('generating'), 'reserved expressions excluded from list');
 });
 
-check('omits <persona> block when persona prompt is empty', () => {
+check('omits <persona> block and recent expressions line when empty', () => {
   const req = buildExpressionRequest({
     personaName: 'Assistant',
     personaPrompt: '',
@@ -113,7 +114,59 @@ check('omits <persona> block when persona prompt is empty', () => {
     recentMessages: [{ role: 'assistant', content: 'Hello!' }],
   });
   assert.ok(!req.messages[0].content.includes('<persona>'));
+  assert.ok(!req.messages[0].content.includes('Recent expressions used'));
   assert.ok(req.messages[0].content.includes('Available expressions: neutral, happy'));
+});
+
+check('includes prior assistant expression sequence ahead of available expressions (EX-01)', () => {
+  const messages = [
+    { role: 'user', content: 'Hi' },
+    { role: 'assistant', content: 'Hey!', expression: 'happy' },
+    { role: 'user', content: 'Tell me a joke' },
+    { role: 'assistant', content: 'Why did the...', expression: 'amused' },
+    { role: 'user', content: 'Haha another' },
+    { role: 'assistant', content: 'Okay here goes...', expression: 'amused' },
+    { role: 'user', content: 'Now let us focus' },
+    { role: 'assistant', content: 'On it.', expression: 'neutral' }, // latest reply: must be excluded
+  ];
+  const req = buildExpressionRequest({
+    personaName: 'Soli',
+    personaPrompt: 'Warm companion',
+    expressionNames: ['neutral', 'happy', 'amused', 'thinking'],
+    recentMessages: messages,
+  });
+  const body = req.messages[0].content;
+  const seqLine = 'Recent expressions used (oldest → newest): happy → amused → amused';
+  assert.ok(body.includes(seqLine), `expected sequence line in:\n${body}`);
+  assert.ok(body.indexOf(seqLine) < body.indexOf('Available expressions:'), 'sequence precedes available expressions');
+  assert.ok(!body.includes('amused → neutral'), 'latest assistant reply expression must not be included');
+});
+
+check('filters reserved/invalid prior expressions and caps sequence length (EX-01)', () => {
+  const messages = [];
+  for (let i = 0; i < MAX_RECENT_EXPRESSIONS + 3; i++) {
+    messages.push({ role: 'user', content: `u${i}` });
+    messages.push({ role: 'assistant', content: `a${i}`, expression: `mood${i}` });
+  }
+  messages.push({ role: 'assistant', content: 'reserved', expression: 'working' });
+  messages.push({ role: 'assistant', content: 'legacy', expression: 'generating' });
+  messages.push({ role: 'assistant', content: 'invalid', expression: 'bad mood!' });
+  messages.push({ role: 'user', content: 'latest user' });
+  messages.push({ role: 'assistant', content: 'latest reply' });
+
+  const req = buildExpressionRequest({
+    personaName: 'Soli',
+    expressionNames: ['neutral', 'happy'],
+    recentMessages: messages,
+  });
+  const body = req.messages[0].content;
+  const match = body.match(/Recent expressions used \(oldest → newest\): (.+)/);
+  assert.ok(match, 'expected recent expressions line');
+  const listed = match[1].split(' → ');
+  assert.strictEqual(listed.length, MAX_RECENT_EXPRESSIONS);
+  assert.strictEqual(listed[0], 'mood3');
+  assert.strictEqual(listed[listed.length - 1], `mood${MAX_RECENT_EXPRESSIONS + 2}`);
+  assert.ok(!listed.includes('working') && !listed.includes('generating') && !listed.includes('bad mood!'));
 });
 
 console.log('\n' + '='.repeat(60));

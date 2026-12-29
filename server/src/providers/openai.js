@@ -1056,11 +1056,11 @@ async function listModels(apiKey) {
  * by the model family so reasoning models don't exhaust `max_output_tokens`.
  *
  * @param {string} model
- * @param {{ maxTokens?: number }} [opts]
+ * @param {{ maxTokens?: number, temperature?: number }} [opts]
  * @returns {Object}
  */
-function buildAuxModelParams(model, { maxTokens = 512 } = {}) {
-  const base = { maxTokens, temperature: 0, temperatureEnabled: true };
+function buildAuxModelParams(model, { maxTokens = 512, temperature = 0 } = {}) {
+  const base = { maxTokens, temperature, temperatureEnabled: true };
   if (!isReasoningModel(model)) return base;
   const allowed = allowedReasoningEfforts(model);
   const effort = ['none', 'minimal', 'low'].find((e) => allowed.has(e));

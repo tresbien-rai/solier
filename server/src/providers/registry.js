@@ -46,17 +46,17 @@ function getProviderModule(id) {
  *
  * @param {string|Object} providerOrModule - Provider id or resolved module
  * @param {string} model
- * @param {{ maxTokens?: number }} [opts]
+ * @param {{ maxTokens?: number, temperature?: number }} [opts]
  * @returns {Object}
  */
-function buildAuxModelParams(providerOrModule, model, { maxTokens = 512 } = {}) {
+function buildAuxModelParams(providerOrModule, model, { maxTokens = 512, temperature = 0 } = {}) {
   const mod = typeof providerOrModule === 'string'
     ? getProviderModule(providerOrModule)
     : providerOrModule;
   if (typeof mod?.buildAuxModelParams === 'function') {
-    return mod.buildAuxModelParams(model, { maxTokens });
+    return mod.buildAuxModelParams(model, { maxTokens, temperature });
   }
-  return { maxTokens, temperature: 0, temperatureEnabled: true };
+  return { maxTokens, temperature, temperatureEnabled: true };
 }
 
 module.exports = { providers, IMPLEMENTED_PROVIDER_IDS, getProviderModule, buildAuxModelParams };

@@ -54,7 +54,7 @@ import { buildToolRunDisclosure, updateToolRunDisclosure } from './tool-progress
 import { buildSourcesDisclosure } from './sources.js';
 import {
     detectDeclaredExpression, setExpression, settleGeneratingExpression,
-    stripExpressionTag, stripPrefillText, } from './expressions.js';
+    stripExpressionTag, stripPrefillText, withExpressionPrefix, } from './expressions.js';
 import { createInlineAvatarEl } from '../avatar.js';
 import {
     buildAttachmentContentBlocks, storeAttachmentsToIndexedDB, renderAttachmentPreviews,
@@ -72,7 +72,7 @@ let auxExpressionSeq = 0;
 
 function shouldUseAuxExpressions() {
     const aux = state.settings.auxModel;
-    return Boolean(state.settings.auxExpressions && aux && state.apiKeyStatus[aux.provider]?.hasKey);
+    return Boolean(state.settings.auxExpressions && aux && aux.provider && aux.model && state.apiKeyStatus[aux.provider]?.hasKey);
 }
 
 /**
@@ -794,15 +794,26 @@ export function buildChatRequest() {
     // TT-02: a past reply carries a one-line trail of the tools it ran, built
     // from its saved attachments, so the model has a record behind its own
     // "Created… moved…" (docs/design/TOOL_TRAIL_DESIGN.md).
+    // EX-01: when Main-model inline tags are active (Aux Expressions off), also
+    // replay each past reply's immutable `meta.expression` as a leading
+    // `[expression: <name>]` tag so the model sees its own emotional arc while
+    // keeping historical turns byte-identical for prompt caching (PC-01).
     // TL-02: pass persisted `id` so the server matches immutable `created_at`
     // and `timezone` rows when Time Awareness is enabled.
     // MM-02: user messages with Drive-backed media attachments carry lightweight
     // `drive_media` references that the server resolves from Drive across devices.
+    const includeExpressionHistory = !shouldUseAuxExpressions();
     const messages = conversationMessages.map(msg => ({
         ...(msg.id ? { id: msg.id } : {}),
         role: msg.role,
         content: msg.role === 'assistant'
-            ? withToolTrail(msg.content, msg.attachments)
+            ? withToolTrail(
+                withExpressionPrefix(msg.content, msg.meta?.expression, {
+                    include: includeExpressionHistory,
+                    reservedName: CONFIG.generatingExpression,
+                }),
+                msg.attachments
+            )
             : buildDriveMediaMessageContent(msg.content, msg.attachments),
     }));
 

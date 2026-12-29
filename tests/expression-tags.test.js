@@ -11,7 +11,9 @@ import {
     stripExpressionTag,
     filterStreamingExpressionTags,
     splitLeadingExpressionTag,
+    withExpressionPrefix,
 } from '../js/util/expression-tags.js';
+import { withToolTrail } from '../js/util/tool-trail.js';
 
 let failures = 0;
 function check(label, fn) {
@@ -140,6 +142,24 @@ check('9. strips copied <tool_trail> alongside expression tags in either order',
         filterStreamingExpressionTags('[expression: happy]\n<tool_trail>write_scratchpad</tool_trail>\nHello').display,
         'Hello'
     );
+});
+
+check('10. withExpressionPrefix replays valid historical expressions and respects Aux gating (EX-01)', () => {
+    assert.strictEqual(withExpressionPrefix('Hello!', 'happy'), '[expression: happy] Hello!');
+    assert.strictEqual(withExpressionPrefix('Really?', 'side-eye'), '[expression: side-eye] Really?');
+    assert.strictEqual(withExpressionPrefix('', 'amused'), '[expression: amused]');
+    assert.strictEqual(withExpressionPrefix('Hello!', 'happy', { include: false }), 'Hello!');
+    assert.strictEqual(withExpressionPrefix('Hello!', 'working'), 'Hello!');
+    assert.strictEqual(withExpressionPrefix('Hello!', 'generating'), 'Hello!');
+    assert.strictEqual(withExpressionPrefix('Hello!', 'bad name!'), 'Hello!');
+    assert.strictEqual(withExpressionPrefix('Hello!', null), 'Hello!');
+    assert.strictEqual(withExpressionPrefix('[expression: happy] Hello!', 'amused'), '[expression: happy] Hello!');
+
+    const withTrail = withToolTrail(
+        withExpressionPrefix('Done!', 'excited'),
+        [{ type: 'tool_event', tool: 'write_scratchpad', ok: true }]
+    );
+    assert.strictEqual(withTrail, '<tool_trail>write_scratchpad</tool_trail>\n[expression: excited] Done!');
 });
 
 if (failures) {

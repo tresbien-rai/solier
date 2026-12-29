@@ -144,7 +144,7 @@ When the user shares their current location for a session, \`<current_location>\
 const EXPRESSION_SECTION = `## Avatar Expressions
 Associated commands: \`[expression: name]\`
 List of available avatar expressions: {{expressions}}
-Pick one tag from the list above (pick the closest match if none is exact), and place it once at the start of your final chat reply (not on tool-use turns). ${config.brand} strips the tag before display, so never mention it.`;
+Pick one tag from the list above (pick the closest match if none is exact), and place it once at the start of your final chat reply (not on tool-use turns). Vary expressions naturally across conversational beats, reactions, and poses in your palette rather than repeating the same default expression every turn when a more specific nuance fits. ${config.brand} strips the tag before display, so never mention it.`;
 
 /**
  * The user-profile block (UP-03, DF-02).

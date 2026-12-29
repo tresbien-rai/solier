@@ -24,6 +24,7 @@ import {
     filterStreamingExpressionTags,
     stripExpressionTag,
     findDeclaredExpression,
+    withExpressionPrefix,
 } from '../util/expression-tags.js';
 
 export {
@@ -35,6 +36,7 @@ export {
     filterStreamingExpressionTags,
     stripExpressionTag,
     findDeclaredExpression,
+    withExpressionPrefix,
 };
 
 // ===== Expression Detection =====
